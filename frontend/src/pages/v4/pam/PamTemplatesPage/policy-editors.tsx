@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
@@ -17,10 +16,7 @@ export type PolicyEditorProps = {
   policy: TPamPolicyDescriptor;
   accountType: PamAccountType;
   value: unknown;
-  draft?: string;
-  onDraft: (draft?: string) => void;
-  onSave: (value: unknown) => Promise<boolean>;
-  pending: boolean;
+  onChange: (value: unknown) => void;
 };
 
 const DEFAULT_PATTERN_PLACEHOLDER =
@@ -32,78 +28,45 @@ const COMMAND_BLOCKING_PLACEHOLDERS: Partial<Record<PamAccountType, string>> = {
 };
 const MASKING_PLACEHOLDER = "acme_[a-z0-9]{24}\ninternal-vault://\\S+";
 
-const commitOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
-  if (event.key === "Enter") event.currentTarget.blur();
-};
-
-export const BooleanPolicyEditor = ({ policy, value, onSave, pending }: PolicyEditorProps) => (
+export const BooleanPolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => (
   <Switch
     layout="row"
     label={policy.label}
     description={policy.description}
     checked={value === true}
-    disabled={pending}
-    onCheckedChange={(checked) => onSave(checked)}
+    onCheckedChange={onChange}
   />
 );
 
-export const DurationPolicyEditor = ({
-  policy,
-  value,
-  draft,
-  onDraft,
-  onSave
-}: PolicyEditorProps) => {
-  const stored = typeof value === "number" ? String(value) : "";
-  return (
-    <Field label={policy.label} description={policy.description}>
-      <Input
-        type="number"
-        width="sm"
-        placeholder="3600"
-        value={draft ?? stored}
-        onChange={(event) =>
-          onDraft(event.target.value === stored ? undefined : event.target.value)
-        }
-        onKeyDown={commitOnEnter}
-        onBlur={() => {
-          if (draft === undefined) return;
-          const parsed = Number(draft);
-          onSave(draft === "" || Number.isNaN(parsed) ? null : parsed);
-        }}
-        onWheel={(event) => event.currentTarget.blur()}
-      />
-    </Field>
-  );
-};
+export const DurationPolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => (
+  <Field label={policy.label} description={policy.description}>
+    <Input
+      type="number"
+      width="sm"
+      placeholder="3600"
+      value={typeof value === "number" ? String(value) : ""}
+      onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}
+      onWheel={(event) => event.currentTarget.blur()}
+    />
+  </Field>
+);
 
 export const CommandBlockingEditor = ({
   policy,
   accountType,
   value,
-  draft,
-  onDraft,
-  onSave
-}: PolicyEditorProps) => {
-  const stored = typeof value === "string" ? value : "";
-  return (
-    <Field label={policy.label} description={policy.description}>
-      <Textarea
-        mono
-        rows={5}
-        placeholder={COMMAND_BLOCKING_PLACEHOLDERS[accountType] ?? DEFAULT_PATTERN_PLACEHOLDER}
-        value={draft ?? stored}
-        onChange={(event) =>
-          onDraft(event.target.value === stored ? undefined : event.target.value)
-        }
-        onBlur={() => {
-          if (draft === undefined) return;
-          onSave(draft.trim() ? draft : null);
-        }}
-      />
-    </Field>
-  );
-};
+  onChange
+}: PolicyEditorProps) => (
+  <Field label={policy.label} description={policy.description}>
+    <Textarea
+      mono
+      rows={5}
+      placeholder={COMMAND_BLOCKING_PLACEHOLDERS[accountType] ?? DEFAULT_PATTERN_PLACEHOLDER}
+      value={typeof value === "string" ? value : ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  </Field>
+);
 
 const PRESETS: { value: PamOutputMaskingPreset; label: string; meta: string }[] = [
   {
@@ -138,19 +101,8 @@ const parseMasking = (value: unknown): TOutputMasking => {
   };
 };
 
-export const OutputMaskingPolicyEditor = ({
-  policy,
-  value,
-  draft,
-  onDraft,
-  onSave
-}: PolicyEditorProps) => {
-  const stored = parseMasking(value);
-  const [pendingPresets, setPendingPresets] = useState<PamOutputMaskingPreset[]>();
-  const presets = pendingPresets ?? stored.presets;
-  const { patterns } = stored;
-  const save = (next: TOutputMasking) =>
-    onSave(next.presets.length > 0 || next.patterns.trim() ? next : null);
+export const OutputMaskingPolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => {
+  const { presets, patterns } = parseMasking(value);
 
   return (
     <FieldSet legend={policy.label} legendVariant="label" description={policy.description}>
@@ -164,12 +116,9 @@ export const OutputMaskingPolicyEditor = ({
             clearLabel="Clear all presets"
             options={PRESETS}
             value={presets}
-            onValueChange={async (selection) => {
-              const next = selection as PamOutputMaskingPreset[];
-              setPendingPresets(next);
-              await save({ patterns, presets: next });
-              setPendingPresets((current) => (current === next ? undefined : current));
-            }}
+            onValueChange={(selection) =>
+              onChange({ patterns, presets: selection as PamOutputMaskingPreset[] })
+            }
           />
         </Field>
         <Field
@@ -180,13 +129,8 @@ export const OutputMaskingPolicyEditor = ({
             mono
             rows={3}
             placeholder={MASKING_PLACEHOLDER}
-            value={draft ?? patterns}
-            onChange={(event) =>
-              onDraft(event.target.value === patterns ? undefined : event.target.value)
-            }
-            onBlur={() => {
-              if (draft !== undefined) save({ presets, patterns: draft });
-            }}
+            value={patterns}
+            onChange={(event) => onChange({ presets, patterns: event.target.value })}
           />
         </Field>
         <Alert tone="warn" title="Output masking is best effort">

@@ -1,8 +1,6 @@
-import { type HTMLAttributes, useId, useMemo, useState, useRef } from "react";
-import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { type HTMLAttributes, useId, useMemo, useState } from "react";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -25,6 +23,7 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 
 import {
+  accountTypeRequiresRecording,
   PamAccountAccessibilityIssue,
   PamFieldWidget,
   PamResourcePermissionActions,
@@ -40,6 +39,7 @@ import { errorMessage, failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { PamAdapter } from "../../data/pam/contract";
 import { orgHref, useGo } from "../../links";
+import { SaveFooterSlot, SheetSaveFooter, useSheetDiscardGuard } from "../sheet-save";
 import {
   applyForcedRules,
   buildEditCredentialValues,
@@ -306,30 +306,16 @@ const AccountForm = ({
           </Stack>
         </form>
       </SheetBody>
-      <SheetFooter>
-        <Inline gap={8} justify="end">
-          <Button
-            variant="outline"
-            disabled={!dirty || pending}
-            onClick={() => {
-              setDraft(initial);
-              setErrors({});
-              onDirtyChange(false);
-            }}
-          >
-            Discard
-          </Button>
-          <Button
-            variant="accent"
-            type="submit"
-            form="pam-account-configure"
-            loading={pending}
-            disabledReason={dirty ? undefined : "No changes to save"}
-          >
-            Save
-          </Button>
-        </Inline>
-      </SheetFooter>
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={pending}
+        form="pam-account-configure"
+        onDiscard={() => {
+          setDraft(initial);
+          setErrors({});
+          onDirtyChange(false);
+        }}
+      />
     </>
   );
 };
@@ -395,22 +381,38 @@ const AccountTabBody = ({
     );
   if (activeTab === PamSheetTab.Rotation)
     return (
-      <SheetBody {...panel}>
-        <RotationPanel accountId={account.id} metadata={metadata} />
-      </SheetBody>
+      <RotationPanel
+        key={account.id}
+        accountId={account.id}
+        metadata={metadata}
+        panel={panel}
+        onDirtyChange={onDirtyChange}
+      />
     );
   if (activeTab === PamSheetTab.Advanced)
     return (
-      <SheetBody {...panel}>
-        <OverridesPanel
-          key={account.id}
-          account={account}
-          metadata={metadata}
-          onDirtyChange={onDirtyChange}
-        />
-      </SheetBody>
+      <OverridesPanel
+        key={`${account.id}-${account.updatedAt}`}
+        account={account}
+        metadata={metadata}
+        panel={panel}
+        onDirtyChange={onDirtyChange}
+      />
     );
   return <SheetBody {...(activeTab ? panel : {})} />;
+};
+
+const tabHasSaveFooter = (
+  tab: PamSheetTab | undefined,
+  account: TPamAccount | undefined,
+  metadata: TPamAccountTypeMetadata | undefined,
+  canManageRotation: boolean
+) => {
+  if (!account || !metadata) return false;
+  if (tab === PamSheetTab.Configuration) return true;
+  if (tab === PamSheetTab.Rotation) return canManageRotation;
+  if (tab !== PamSheetTab.Advanced) return false;
+  return metadata.requiresGateway !== false || accountTypeRequiresRecording(account.accountType);
 };
 
 export const AccountSheet = ({
@@ -427,30 +429,21 @@ export const AccountSheet = ({
   const { can } = pam.useAccountActions(accountId ?? "", Boolean(accountId));
   const update = pam.useUpdateAccount();
   const [dirty, setDirty] = useState(false);
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
   const metadata = accountTypes.find(({ type }) => type === account?.accountType);
 
   const close = () => {
     setDirty(false);
     onOpenChange(false);
   };
-  const pendingTab = useRef<string | null>(null);
-  const guard = useDiscardChangesGuard({
-    isDirty: dirty,
-    onDiscard: () => {
-      const nextTab = pendingTab.current;
-      pendingTab.current = null;
-      if (!nextTab) {
-        close();
-        return;
-      }
+  const guard = useSheetDiscardGuard({
+    dirty,
+    onClose: close,
+    onTabChange: (next) => {
       setDirty(false);
-      setTab(nextTab);
+      setTab(next);
     }
   });
-  const requestClose = () => {
-    pendingTab.current = null;
-    guard.requestDiscard();
-  };
 
   const tabs = account
     ? visibleAccountTabs(can, account.accountType).map((definition) => ({
@@ -474,13 +467,19 @@ export const AccountSheet = ({
     id: `${tabsId}-panel`,
     "aria-labelledby": `${tabsId}-${activeTab}`
   };
+  const hasSaveFooter = tabHasSaveFooter(
+    activeTab,
+    isPending ? undefined : account,
+    metadata,
+    can(PamResourcePermissionActions.ManageRotation)
+  );
 
   return (
     <>
       <Sheet
         open={Boolean(accountId)}
         onOpenChange={(next) => {
-          if (!next) requestClose();
+          if (!next) guard.requestClose();
         }}
       >
         <SheetContent size="xl" pending={update.isPending}>
@@ -516,17 +515,7 @@ export const AccountSheet = ({
           <SheetHeader
             tabs={
               activeTab && (
-                <Tabs
-                  value={activeTab}
-                  onChange={(next) => {
-                    if (dirty) {
-                      pendingTab.current = next;
-                      guard.requestDiscard();
-                      return;
-                    }
-                    setTab(next);
-                  }}
-                >
+                <Tabs value={activeTab} onChange={guard.requestTab}>
                   <TabsList aria-label="Account sections">
                     {tabs.map(({ value, label }) => (
                       <TabsTrigger
@@ -543,16 +532,19 @@ export const AccountSheet = ({
               )
             }
           />
-          <AccountTabBody
-            account={isPending ? undefined : account}
-            metadata={metadata}
-            error={error}
-            activeTab={activeTab}
-            panel={panel}
-            update={update}
-            canCheckHealth={can(PamResourcePermissionActions.ViewCredentials)}
-            onDirtyChange={setDirty}
-          />
+          <SaveFooterSlot value={footer}>
+            <AccountTabBody
+              account={isPending ? undefined : account}
+              metadata={metadata}
+              error={error}
+              activeTab={activeTab}
+              panel={panel}
+              update={update}
+              canCheckHealth={can(PamResourcePermissionActions.ViewCredentials)}
+              onDirtyChange={setDirty}
+            />
+          </SaveFooterSlot>
+          {hasSaveFooter && <SheetFooter ref={setFooter} />}
         </SheetContent>
       </Sheet>
       <DiscardChangesAlertDialog

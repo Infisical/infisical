@@ -1,5 +1,4 @@
-import { useId, useState } from "react";
-import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { type HTMLAttributes, useId, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -15,6 +14,7 @@ import {
   SheetAside,
   SheetBody,
   SheetContent,
+  SheetFooter,
   SheetHeader
 } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -33,7 +33,6 @@ import {
   maxGeneratedPasswordLength,
   pamAccountTypeSupportsSessionLogMasking,
   PamPolicyType,
-  type TPamAccountTemplate,
   type TPamAccountTemplateDetail,
   type TPamAccountTypeMetadata,
   type TUpdatePamAccountTemplateDTO
@@ -46,6 +45,7 @@ import { errorMessage, failed, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { GatewayPicker } from "../../networking/gateway-picker";
+import { SaveFooterSlot, SheetSaveFooter, useSheetDiscardGuard } from "../sheet-save";
 import {
   BooleanPolicyEditor,
   CommandBlockingEditor,
@@ -67,83 +67,64 @@ const POLICY_EDITORS: Partial<
   [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor
 };
 
-type Drafts = Record<string, unknown>;
-type CardProps = {
-  template: TPamAccountTemplateDetail;
-  drafts: Drafts;
-  setDraft: (key: string, value?: unknown, onlyIf?: unknown) => void;
-};
-
 const APPROVAL_DEPENDENT_POLICIES = [
   PamPolicyType.AllowAutoApproval,
   PamPolicyType.AllowBreakGlass
 ];
 const DEFAULT_INTERVAL = 86400;
 
-type TemplateState = Pick<TPamAccountTemplate, "settings" | "policies" | "updatedAt">;
+type Policies = Record<string, unknown>;
+type TabProps = {
+  template: TPamAccountTemplateDetail;
+  panel: HTMLAttributes<HTMLDivElement>;
+  onDirtyChange: (dirty: boolean) => void;
+};
 
-const settingsOf = (template: TemplateState) =>
+const settingsOf = (template: TPamAccountTemplateDetail) =>
   (template.settings ?? {}) as Record<string, unknown>;
-const policiesOf = (template: TemplateState) =>
-  (template.policies ?? {}) as Record<string, unknown>;
+const policiesOf = (template: TPamAccountTemplateDetail) => (template.policies ?? {}) as Policies;
 
-// Settings and policies are replaced whole on save, so each card's change is replayed onto the
-// newest saved copy, one save at a time, instead of sending the snapshot it rendered with.
-const saveQueues = new Map<string, Promise<unknown>>();
-const lastSaved = new Map<string, TemplateState>();
+const stable = (value: unknown) =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    entry && typeof entry === "object" && !Array.isArray(entry)
+      ? Object.fromEntries(
+          Object.entries(entry as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
+        )
+      : entry
+  );
+const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 
-const rebase = (
-  latest: Record<string, unknown>,
-  base: Record<string, unknown>,
-  next: Record<string, unknown>,
-  touched: string[] = []
-) => {
-  const out = { ...latest };
-  const forced = new Set(touched);
-  new Set([...Object.keys(base), ...Object.keys(next), ...touched]).forEach((key) => {
-    if (!forced.has(key) && JSON.stringify(base[key]) === JSON.stringify(next[key])) return;
-    if (key in next) out[key] = next[key];
-    else delete out[key];
+const isEmptyMasking = (value: unknown) => {
+  const { presets, patterns } = (value ?? {}) as { presets?: unknown[]; patterns?: string };
+  return !presets?.length && !patterns?.trim();
+};
+
+const cleanPolicies = (policies: Policies) => {
+  const out: Policies = {};
+  Object.entries(policies).forEach(([key, value]) => {
+    if (value === null || value === undefined) return;
+    if (typeof value === "string" && !value.trim()) return;
+    if (key === PamPolicyType.OutputMasking && isEmptyMasking(value)) return;
+    out[key] = value;
   });
+  if (out[PamPolicyType.RequiresApproval] !== true)
+    APPROVAL_DEPENDENT_POLICIES.forEach((dependent) => delete out[dependent]);
   return out;
 };
 
-const useTemplateUpdate = (template: TPamAccountTemplateDetail) => {
+const useTemplateSave = (template: TPamAccountTemplateDetail) => {
   const update = useV4Adapter("pam").useUpdateTemplate();
-  const run = async (
-    patch: Omit<TUpdatePamAccountTemplateDTO, "templateId">,
-    success: string,
-    failure: string,
-    touched?: string[]
-  ) => {
-    const base = template;
-    const queued = (saveQueues.get(base.id) ?? Promise.resolve()).then(async () => {
-      const stored = lastSaved.get(base.id);
-      const latest = stored && stored.updatedAt > base.updatedAt ? stored : base;
-      const result = await update.mutateAsync({
-        templateId: base.id,
-        ...patch,
-        ...(patch.settings && {
-          settings: rebase(settingsOf(latest), settingsOf(base), patch.settings)
-        }),
-        ...(patch.policies && {
-          policies: rebase(policiesOf(latest), policiesOf(base), patch.policies, touched)
-        })
-      });
-      lastSaved.set(base.id, result);
-      return result;
-    });
-    saveQueues.set(base.id, Promise.allSettled([queued]));
+  const save = async (patch: Omit<TUpdatePamAccountTemplateDTO, "templateId">) => {
     try {
-      const result = await queued;
-      saved(success);
+      const result = await update.mutateAsync({ templateId: template.id, ...patch });
+      saved("Template updated");
       return result;
     } catch (error) {
-      failed(failure, error);
+      failed("Could not update the template", error);
       return undefined;
     }
   };
-  return { run, status: update.isPending ? ("saving" as const) : ("idle" as const) };
+  return { save, pending: update.isPending };
 };
 
 const intervalOptions = (current?: number | null) =>
@@ -151,69 +132,6 @@ const intervalOptions = (current?: number | null) =>
     value: String(option.seconds),
     label: option.label
   }));
-
-const PoliciesCard = ({
-  template,
-  meta,
-  drafts,
-  setDraft
-}: CardProps & { meta?: TPamAccountTypeMetadata }) => {
-  const { run, status } = useTemplateUpdate(template);
-  const policies = (template.policies ?? {}) as Record<string, unknown>;
-  const requiresApproval = policies[PamPolicyType.RequiresApproval] === true;
-  const applicable = (meta?.applicablePolicies ?? []).filter(
-    (policy) =>
-      POLICY_EDITORS[policy.key] &&
-      (!APPROVAL_DEPENDENT_POLICIES.includes(policy.key) || requiresApproval)
-  );
-
-  const savePolicy = async (key: PamPolicyType, label: string, value: unknown) => {
-    const next = { ...policies };
-    const submitted = drafts[`policy:${key}`];
-    const touched: string[] = [key];
-    if (value === null || value === undefined) delete next[key];
-    else next[key] = value;
-    if (key === PamPolicyType.RequiresApproval && value !== true)
-      APPROVAL_DEPENDENT_POLICIES.forEach((dependent) => {
-        delete next[dependent];
-        touched.push(dependent);
-      });
-    const result = await run(
-      { policies: next },
-      `${label} updated`,
-      `Could not update ${label}`,
-      touched
-    );
-    if (result) setDraft(`policy:${key}`, undefined, submitted);
-    return Boolean(result);
-  };
-
-  return (
-    <SettingsCard title="Policies" saveStatus={status}>
-      {applicable.length ? (
-        <Stack gap={20}>
-          {applicable.map((policy) => {
-            const Editor = POLICY_EDITORS[policy.key]!;
-            return (
-              <Editor
-                key={policy.key}
-                policy={policy}
-                accountType={template.type}
-                value={policies[policy.key]}
-                draft={drafts[`policy:${policy.key}`] as string | undefined}
-                onDraft={(draft) => setDraft(`policy:${policy.key}`, draft)}
-                onSave={(value) => savePolicy(policy.key, policy.label, value)}
-                pending={status === "saving"}
-              />
-            );
-          })}
-        </Stack>
-      ) : (
-        <SmallText muted>No policies apply to this account type.</SmallText>
-      )}
-    </SettingsCard>
-  );
-};
 
 type Requirements = {
   length: number;
@@ -264,150 +182,17 @@ const requirementErrors = (values: Requirements, maxLength: number) => {
   return errors;
 };
 
-const RequirementsCard = ({ template, drafts, setDraft }: CardProps) => {
-  const { run } = useTemplateUpdate(template);
-  const maxLength = maxGeneratedPasswordLength(template.type);
-  const stored = requirementsOf(template, Math.min(32, maxLength));
-  const draft = drafts.requirements as Requirements | undefined;
-  const values = draft ?? stored;
-  const errors = requirementErrors(values, maxLength);
-  const hasErrors = Object.keys(errors).length > 0;
-  const edit = (patch: Partial<Requirements>) => setDraft("requirements", { ...values, ...patch });
+type Schedule = { enabled: boolean; intervalSeconds: number };
 
-  return (
-    <SettingsCard
-      title="Credential requirements"
-      description="Applies at onboarding and on rotation."
-      dirty={Boolean(draft)}
-      saveDisabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
-      onDiscard={() => setDraft("requirements")}
-      onSave={async () => {
-        const result = await run(
-          {
-            settings: {
-              ...settingsOf(template),
-              passwordRequirements: {
-                length: values.length,
-                required: {
-                  uppercase: values.uppercase,
-                  lowercase: values.lowercase,
-                  digits: values.digits,
-                  symbols: values.symbols
-                },
-                ...(values.allowedSymbols ? { allowedSymbols: values.allowedSymbols } : {})
-              }
-            }
-          },
-          "Credential requirements updated",
-          "Could not update the credential requirements"
-        );
-        if (!result) throw new Error("Could not update the credential requirements");
-        setDraft("requirements");
-      }}
-    >
-      <Stack gap={16}>
-        <Grid columns={2} gap={12}>
-          {REQUIREMENT_FIELDS.map(({ key, label }) => (
-            <Field
-              key={key}
-              label={label}
-              error={errors[key]}
-              description={key === "length" ? `1 to ${maxLength} characters` : undefined}
-            >
-              <Input
-                type="number"
-                width="xs"
-                max={key === "length" ? maxLength : undefined}
-                value={String(values[key])}
-                invalid={Boolean(errors[key])}
-                onChange={(event) => edit({ [key]: Number(event.target.value) })}
-                onWheel={(event) => event.currentTarget.blur()}
-              />
-            </Field>
-          ))}
-        </Grid>
-        <Field
-          label="Allowed symbols"
-          description="Quotes, backticks, backslashes, semicolons, and question marks are not allowed."
-        >
-          <Input
-            mono
-            placeholder="-_.~!*"
-            value={values.allowedSymbols}
-            onChange={(event) => edit({ allowedSymbols: event.target.value })}
-          />
-        </Field>
-      </Stack>
-    </SettingsCard>
-  );
-};
-
-type Schedule = { enabled?: boolean; intervalSeconds?: number | null };
-
-const ScheduleCard = ({
-  template,
-  settingKey,
-  title,
-  description,
-  switchLabel,
-  intervalLabel,
-  children
-}: {
-  template: TPamAccountTemplateDetail;
-  settingKey: "rotation" | "heartbeat";
-  title: string;
-  description?: string;
-  switchLabel: string;
-  intervalLabel: string;
-  children?: React.ReactNode;
-}) => {
-  const { run, status } = useTemplateUpdate(template);
-  const schedule = (settingsOf(template)[settingKey] ?? {}) as Schedule;
-  const enabled = Boolean(schedule.enabled);
-  const interval = schedule.intervalSeconds ?? DEFAULT_INTERVAL;
-  const save = (next: Schedule) =>
-    run(
-      { settings: { ...settingsOf(template), [settingKey]: next } },
-      `${title} updated`,
-      `Could not update ${title.toLowerCase()}`
-    );
-
-  return (
-    <SettingsCard
-      title={title}
-      description={description}
-      saveStatus={status}
-      action={
-        <Switch
-          aria-label={switchLabel}
-          checked={enabled}
-          disabled={status === "saving"}
-          onCheckedChange={(checked) =>
-            save({ enabled: checked, intervalSeconds: checked ? interval : null })
-          }
-        />
-      }
-    >
-      {enabled && (
-        <Stack gap={16}>
-          {children}
-          <Field label={intervalLabel}>
-            <Select
-              label={intervalLabel}
-              width="md"
-              value={String(interval)}
-              disabled={status === "saving"}
-              options={intervalOptions(schedule.intervalSeconds)}
-              onValueChange={(value) => {
-                if (Number(value) !== interval)
-                  save({ enabled: true, intervalSeconds: Number(value) });
-              }}
-            />
-          </Field>
-        </Stack>
-      )}
-    </SettingsCard>
-  );
+const scheduleOf = (template: TPamAccountTemplateDetail, key: "rotation" | "heartbeat") => {
+  const schedule = (settingsOf(template)[key] ?? {}) as {
+    enabled?: boolean;
+    intervalSeconds?: number | null;
+  };
+  return {
+    enabled: Boolean(schedule.enabled),
+    intervalSeconds: schedule.intervalSeconds ?? DEFAULT_INTERVAL
+  };
 };
 
 const RotationImpact = ({ template }: { template: TPamAccountTemplateDetail }) => {
@@ -425,26 +210,6 @@ const RotationImpact = ({ template }: { template: TPamAccountTemplateDetail }) =
     >
       {`Set a rotation account on ${one ? "it" : "them"} to enable rotation.${ready}`}
     </Alert>
-  );
-};
-
-const GatewayCard = ({ template }: { template: TPamAccountTemplateDetail }) => {
-  const { run, status } = useTemplateUpdate(template);
-  return (
-    <SettingsCard title="Gateway" saveStatus={status}>
-      <Field description="Used to reach accounts unless overridden on the account.">
-        <GatewayPicker
-          label="Gateway"
-          noGatewayLabel="No gateway"
-          disabled={status === "saving"}
-          value={{
-            gatewayId: template.gatewayId ?? null,
-            gatewayPoolId: template.gatewayPoolId ?? null
-          }}
-          onChange={(value) => run(value, "Gateway updated", "Could not update the gateway")}
-        />
-      </Field>
-    </SettingsCard>
   );
 };
 
@@ -489,58 +254,247 @@ const probeCors = async (url: string) => {
   }
 };
 
+type Masking = { builtIn: boolean; patterns: string };
+
+type GeneralDraft = {
+  policies: Policies;
+  requirements: Requirements;
+  rotation: Schedule;
+  heartbeat: Schedule;
+  gateway: { gatewayId: string | null; gatewayPoolId: string | null };
+  recording: Recording;
+  masking: Masking;
+};
+
+const generalOf = (template: TPamAccountTemplateDetail): GeneralDraft => {
+  const settings = settingsOf(template);
+  return {
+    policies: policiesOf(template),
+    requirements: requirementsOf(template, Math.min(32, maxGeneratedPasswordLength(template.type))),
+    rotation: scheduleOf(template, "rotation"),
+    heartbeat: scheduleOf(template, "heartbeat"),
+    gateway: {
+      gatewayId: template.gatewayId ?? null,
+      gatewayPoolId: template.gatewayPoolId ?? null
+    },
+    recording: recordingOf(template),
+    masking: {
+      builtIn: settings.sessionLogMaskingBuiltInDetection === true,
+      patterns:
+        typeof settings.sessionLogMaskingPatterns === "string"
+          ? settings.sessionLogMaskingPatterns
+          : ""
+    }
+  };
+};
+
+const changedParts = (draft: GeneralDraft, stored: GeneralDraft) => ({
+  policies: !same(cleanPolicies(draft.policies), cleanPolicies(stored.policies)),
+  requirements: !same(draft.requirements, stored.requirements),
+  rotation: !same(draft.rotation, stored.rotation),
+  heartbeat: !same(draft.heartbeat, stored.heartbeat),
+  gateway: !same(draft.gateway, stored.gateway),
+  recording: !same(draft.recording, stored.recording),
+  masking: !same(draft.masking, stored.masking)
+});
+
+const PoliciesCard = ({
+  template,
+  meta,
+  policies,
+  onChange
+}: {
+  template: TPamAccountTemplateDetail;
+  meta?: TPamAccountTypeMetadata;
+  policies: Policies;
+  onChange: (policies: Policies) => void;
+}) => {
+  const requiresApproval = policies[PamPolicyType.RequiresApproval] === true;
+  const applicable = (meta?.applicablePolicies ?? []).filter(
+    (policy) =>
+      POLICY_EDITORS[policy.key] &&
+      (!APPROVAL_DEPENDENT_POLICIES.includes(policy.key) || requiresApproval)
+  );
+
+  return (
+    <SettingsCard title="Policies">
+      {applicable.length ? (
+        <Stack gap={20}>
+          {applicable.map((policy) => {
+            const Editor = POLICY_EDITORS[policy.key]!;
+            return (
+              <Editor
+                key={policy.key}
+                policy={policy}
+                accountType={template.type}
+                value={policies[policy.key]}
+                onChange={(value) => onChange({ ...policies, [policy.key]: value })}
+              />
+            );
+          })}
+        </Stack>
+      ) : (
+        <SmallText muted>No policies apply to this account type.</SmallText>
+      )}
+    </SettingsCard>
+  );
+};
+
+const RequirementsCard = ({
+  values,
+  errors,
+  maxLength,
+  onChange
+}: {
+  values: Requirements;
+  errors: Partial<Record<keyof Requirements, string>>;
+  maxLength: number;
+  onChange: (values: Requirements) => void;
+}) => {
+  const edit = (patch: Partial<Requirements>) => onChange({ ...values, ...patch });
+  return (
+    <SettingsCard
+      title="Credential requirements"
+      description="Applies at onboarding and on rotation."
+    >
+      <Stack gap={16}>
+        <Grid columns={2} gap={12}>
+          {REQUIREMENT_FIELDS.map(({ key, label }) => (
+            <Field
+              key={key}
+              label={label}
+              error={errors[key]}
+              description={key === "length" ? `1 to ${maxLength} characters` : undefined}
+            >
+              <Input
+                type="number"
+                width="xs"
+                max={key === "length" ? maxLength : undefined}
+                value={String(values[key])}
+                invalid={Boolean(errors[key])}
+                onChange={(event) => edit({ [key]: Number(event.target.value) })}
+                onWheel={(event) => event.currentTarget.blur()}
+              />
+            </Field>
+          ))}
+        </Grid>
+        <Field
+          label="Allowed symbols"
+          description="Quotes, backticks, backslashes, semicolons, and question marks are not allowed."
+        >
+          <Input
+            mono
+            placeholder="-_.~!*"
+            value={values.allowedSymbols}
+            onChange={(event) => edit({ allowedSymbols: event.target.value })}
+          />
+        </Field>
+      </Stack>
+    </SettingsCard>
+  );
+};
+
+const ScheduleCard = ({
+  value,
+  storedInterval,
+  title,
+  description,
+  switchLabel,
+  intervalLabel,
+  onChange,
+  children
+}: {
+  value: Schedule;
+  storedInterval: number;
+  title: string;
+  description?: string;
+  switchLabel: string;
+  intervalLabel: string;
+  onChange: (value: Schedule) => void;
+  children?: React.ReactNode;
+}) => (
+  <SettingsCard
+    title={title}
+    description={description}
+    action={
+      <Switch
+        aria-label={switchLabel}
+        checked={value.enabled}
+        onCheckedChange={(enabled) => onChange({ ...value, enabled })}
+      />
+    }
+  >
+    {value.enabled && (
+      <Stack gap={16}>
+        {children}
+        <Field label={intervalLabel}>
+          <Select
+            label={intervalLabel}
+            width="md"
+            value={String(value.intervalSeconds)}
+            options={intervalOptions(storedInterval)}
+            onValueChange={(next) => onChange({ ...value, intervalSeconds: Number(next) })}
+          />
+        </Field>
+      </Stack>
+    )}
+  </SettingsCard>
+);
+
+const GatewayCard = ({
+  value,
+  onChange
+}: {
+  value: GeneralDraft["gateway"];
+  onChange: (value: GeneralDraft["gateway"]) => void;
+}) => (
+  <SettingsCard title="Gateway">
+    <Field description="Used to reach accounts unless overridden on the account.">
+      <GatewayPicker
+        label="Gateway"
+        noGatewayLabel="No gateway"
+        value={value}
+        onChange={onChange}
+      />
+    </Field>
+  </SettingsCard>
+);
+
+const recordingErrors = (values: Recording) => {
+  const isS3 = values.backend === "aws-s3";
+  return {
+    connectionId: isS3 && !values.connectionId ? "Select a connection" : undefined,
+    bucket: isS3 && !values.bucket.trim() ? "Bucket is required" : undefined
+  };
+};
+
 const RecordingCard = ({
   template,
   typeName,
-  drafts,
-  setDraft
-}: CardProps & { typeName: string }) => {
+  values,
+  showErrors,
+  onChange
+}: {
+  template: TPamAccountTemplateDetail;
+  typeName: string;
+  values: Recording;
+  showErrors: boolean;
+  onChange: (values: Recording) => void;
+}) => {
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = useV4Adapter("pam").useRecordingConnections(projectId);
-  const { run } = useTemplateUpdate(template);
-  const draft = drafts.recording as Recording | undefined;
-  const values = draft ?? recordingOf(template);
-  const edit = (patch: Partial<Recording>) => setDraft("recording", { ...values, ...patch });
+  const edit = (patch: Partial<Recording>) => onChange({ ...values, ...patch });
   const isS3 = values.backend === "aws-s3";
   const connectionApp = connections.find(
     (connection) => connection.id === values.connectionId
   )?.app;
-  const errors = {
-    connectionId: isS3 && !values.connectionId ? "Select a connection" : undefined,
-    bucket: isS3 && !values.bucket.trim() ? "Bucket is required" : undefined
-  };
+  const errors: Partial<ReturnType<typeof recordingErrors>> = showErrors
+    ? recordingErrors(values)
+    : {};
 
   return (
-    <SettingsCard
-      title="Session recording"
-      dirty={Boolean(draft)}
-      saveDisabledReason={errors.connectionId ?? errors.bucket}
-      onDiscard={() => setDraft("recording")}
-      onSave={async () => {
-        const settings: Record<string, unknown> = {
-          ...settingsOf(template),
-          recordingStorageBackend: values.backend
-        };
-        if (isS3 && values.bucket)
-          settings.recordingS3Config = {
-            bucket: values.bucket,
-            ...(connectionApp === AppConnection.S3Compatible
-              ? {}
-              : { region: values.region || "us-east-1" }),
-            ...(values.keyPrefix ? { keyPrefix: values.keyPrefix } : {})
-          };
-        else delete settings.recordingS3Config;
-        const result = await run(
-          { settings, recordingConnectionId: isS3 ? values.connectionId : null },
-          "Session recording updated",
-          "Could not update session recording"
-        );
-        if (!result) throw new Error("Could not update session recording");
-        setDraft("recording");
-        if (result.corsProbeUrl) await probeCors(result.corsProbeUrl);
-      }}
-    >
+    <SettingsCard title="Session recording">
       <Stack gap={16}>
         <Field label="Storage backend">
           <Select
@@ -566,7 +520,7 @@ const RecordingCard = ({
             </Alert>
             <Field
               label="Connection"
-              error={draft ? errors.connectionId : undefined}
+              error={errors.connectionId}
               description={
                 connections.length
                   ? undefined
@@ -577,7 +531,7 @@ const RecordingCard = ({
                 label="Connection"
                 placeholder="Select a connection"
                 value={values.connectionId ?? ""}
-                invalid={Boolean(draft && errors.connectionId)}
+                invalid={Boolean(errors.connectionId)}
                 options={connections.map((connection) => ({
                   value: connection.id,
                   label: connection.name,
@@ -587,12 +541,12 @@ const RecordingCard = ({
                 onValueChange={(connectionId) => edit({ connectionId: connectionId || null })}
               />
             </Field>
-            <Field label="Bucket" error={draft ? errors.bucket : undefined}>
+            <Field label="Bucket" error={errors.bucket}>
               <Input
                 mono
                 placeholder="my-recordings-bucket"
                 value={values.bucket}
-                invalid={Boolean(draft && errors.bucket)}
+                invalid={Boolean(errors.bucket)}
                 onChange={(event) => edit({ bucket: event.target.value })}
               />
             </Field>
@@ -622,174 +576,280 @@ const RecordingCard = ({
   );
 };
 
-const MaskingCard = ({ template, drafts, setDraft }: CardProps) => {
-  const { run, status } = useTemplateUpdate(template);
-  const settings = settingsOf(template);
-  const stored =
-    typeof settings.sessionLogMaskingPatterns === "string"
-      ? settings.sessionLogMaskingPatterns
-      : "";
-  const draft = drafts.maskingPatterns as string | undefined;
+const MaskingCard = ({
+  values,
+  onChange
+}: {
+  values: Masking;
+  onChange: (values: Masking) => void;
+}) => (
+  <SettingsCard title="Session log masking">
+    <Stack gap={16}>
+      <Switch
+        layout="row"
+        label={
+          <Inline gap={8} align="center">
+            Built-in detection
+            <Badge tone="ok">Recommended</Badge>
+          </Inline>
+        }
+        description="API keys and tokens from known providers, and the account's own credentials, are masked automatically."
+        checked={values.builtIn}
+        onCheckedChange={(builtIn) => onChange({ ...values, builtIn })}
+      />
+      <Field label="Custom patterns" description="One regex per line.">
+        <Textarea
+          mono
+          rows={5}
+          placeholder={"acme_[a-z0-9]{24}\ninternal-vault://\\S+"}
+          value={values.patterns}
+          onChange={(event) => onChange({ ...values, patterns: event.target.value })}
+        />
+      </Field>
+    </Stack>
+  </SettingsCard>
+);
+
+const generalSettings = (
+  template: TPamAccountTemplateDetail,
+  draft: GeneralDraft,
+  changed: ReturnType<typeof changedParts>,
+  connectionApp?: AppConnection
+) => {
+  const settings: Record<string, unknown> = { ...settingsOf(template) };
+  const { requirements, recording, masking } = draft;
+  if (changed.requirements)
+    settings.passwordRequirements = {
+      length: requirements.length,
+      required: {
+        uppercase: requirements.uppercase,
+        lowercase: requirements.lowercase,
+        digits: requirements.digits,
+        symbols: requirements.symbols
+      },
+      ...(requirements.allowedSymbols ? { allowedSymbols: requirements.allowedSymbols } : {})
+    };
+  (["rotation", "heartbeat"] as const).forEach((key) => {
+    if (changed[key])
+      settings[key] = {
+        enabled: draft[key].enabled,
+        intervalSeconds: draft[key].enabled ? draft[key].intervalSeconds : null
+      };
+  });
+  if (changed.recording) {
+    settings.recordingStorageBackend = recording.backend;
+    if (recording.backend === "aws-s3" && recording.bucket)
+      settings.recordingS3Config = {
+        bucket: recording.bucket,
+        ...(connectionApp === AppConnection.S3Compatible
+          ? {}
+          : { region: recording.region || "us-east-1" }),
+        ...(recording.keyPrefix ? { keyPrefix: recording.keyPrefix } : {})
+      };
+    else delete settings.recordingS3Config;
+  }
+  if (changed.masking) {
+    settings.sessionLogMaskingBuiltInDetection = masking.builtIn;
+    if (masking.patterns.trim()) settings.sessionLogMaskingPatterns = masking.patterns.trim();
+    else delete settings.sessionLogMaskingPatterns;
+  }
+  return settings;
+};
+
+const GeneralTab = ({
+  template,
+  meta,
+  panel,
+  onDirtyChange
+}: TabProps & { meta?: TPamAccountTypeMetadata }) => {
+  const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
+  const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
+  const { data: connections = [] } = useV4Adapter("pam").useRecordingConnections(projectId);
+  const { save, pending } = useTemplateSave(template);
+  const stored = generalOf(template);
+  const [draft, setDraftState] = useState<GeneralDraft | null>(null);
+  const values = draft ?? stored;
+  const changed = changedParts(values, stored);
+  const dirty = Object.values(changed).some(Boolean);
+  const setDraft = (next: GeneralDraft | null) => {
+    setDraftState(next);
+    onDirtyChange(Boolean(next) && Object.values(changedParts(next!, stored)).some(Boolean));
+  };
+  const edit = (patch: Partial<GeneralDraft>) => setDraft({ ...values, ...patch });
+  const typeName = meta?.name ?? template.type;
+  const showGatewaySettings = meta?.requiresGateway !== false;
+  const rotatable = isRotatablePamAccountType(template.type);
+  const maxLength = maxGeneratedPasswordLength(template.type);
+  const requirementProblems =
+    rotatable && changed.requirements ? requirementErrors(values.requirements, maxLength) : {};
+  const recordingProblems =
+    showGatewaySettings && changed.recording ? recordingErrors(values.recording) : {};
+  const hasErrors =
+    Object.keys(requirementProblems).length > 0 || Object.values(recordingProblems).some(Boolean);
+
+  const submit = async () => {
+    if (hasErrors) return;
+    const connectionApp = connections.find(
+      (connection) => connection.id === values.recording.connectionId
+    )?.app;
+    const settingsChanged =
+      changed.requirements ||
+      changed.rotation ||
+      changed.heartbeat ||
+      changed.recording ||
+      changed.masking;
+    const result = await save({
+      ...(changed.policies ? { policies: cleanPolicies(values.policies) } : {}),
+      ...(settingsChanged
+        ? { settings: generalSettings(template, values, changed, connectionApp) }
+        : {}),
+      ...(changed.gateway ? values.gateway : {}),
+      ...(changed.recording
+        ? {
+            recordingConnectionId:
+              values.recording.backend === "aws-s3" ? values.recording.connectionId : null
+          }
+        : {})
+    });
+    if (!result) return;
+    setDraft(null);
+    if (changed.recording && result.corsProbeUrl) await probeCors(result.corsProbeUrl);
+  };
 
   return (
-    <SettingsCard title="Session log masking" saveStatus={status}>
-      <Stack gap={16}>
-        <Switch
-          layout="row"
-          label={
-            <Inline gap={8} align="center">
-              Built-in detection
-              <Badge tone="ok">Recommended</Badge>
-            </Inline>
-          }
-          description="API keys and tokens from known providers, and the account's own credentials, are masked automatically."
-          checked={settings.sessionLogMaskingBuiltInDetection === true}
-          disabled={status === "saving"}
-          onCheckedChange={(checked) =>
-            run(
-              { settings: { ...settings, sessionLogMaskingBuiltInDetection: checked } },
-              "Built-in detection updated",
-              "Could not update built-in detection"
-            )
-          }
-        />
-        <Field label="Custom patterns" description="One regex per line.">
-          <Textarea
-            mono
-            rows={5}
-            placeholder={"acme_[a-z0-9]{24}\ninternal-vault://\\S+"}
-            value={draft ?? stored}
-            onChange={(event) =>
-              setDraft(
-                "maskingPatterns",
-                event.target.value === stored ? undefined : event.target.value
-              )
-            }
-            onBlur={async () => {
-              if (draft === undefined) return;
-              const next = { ...settings };
-              if (draft.trim()) next.sessionLogMaskingPatterns = draft.trim();
-              else delete next.sessionLogMaskingPatterns;
-              const result = await run(
-                { settings: next },
-                "Masking patterns updated",
-                "Could not update the masking patterns"
-              );
-              if (result) setDraft("maskingPatterns", undefined, draft);
-            }}
+    <>
+      <SheetBody {...panel}>
+        <Stack gap={16}>
+          <PoliciesCard
+            template={template}
+            meta={meta}
+            policies={values.policies}
+            onChange={(policies) => edit({ policies })}
           />
-        </Field>
-      </Stack>
-    </SettingsCard>
+          {rotatable && (
+            <>
+              <RequirementsCard
+                values={values.requirements}
+                errors={requirementProblems}
+                maxLength={maxLength}
+                onChange={(requirements) => edit({ requirements })}
+              />
+              <ScheduleCard
+                value={values.rotation}
+                storedInterval={stored.rotation.intervalSeconds}
+                title="Automatic rotation"
+                description="When off, credentials rotate only when triggered manually."
+                switchLabel="Automatically rotate credentials"
+                intervalLabel="Rotate every"
+                onChange={(rotation) => edit({ rotation })}
+              >
+                <RotationImpact template={template} />
+              </ScheduleCard>
+            </>
+          )}
+          <ScheduleCard
+            value={values.heartbeat}
+            storedInterval={stored.heartbeat.intervalSeconds}
+            title="Credential health"
+            description="Checks that stored credentials still work and shows the result on each account."
+            switchLabel="Check credentials"
+            intervalLabel="Check every"
+            onChange={(heartbeat) => edit({ heartbeat })}
+          />
+          {showGatewaySettings && (
+            <>
+              <GatewayCard value={values.gateway} onChange={(gateway) => edit({ gateway })} />
+              <RecordingCard
+                template={template}
+                typeName={typeName}
+                values={values.recording}
+                showErrors={changed.recording}
+                onChange={(recording) => edit({ recording })}
+              />
+              {pamAccountTypeSupportsSessionLogMasking(template.type) && (
+                <MaskingCard values={values.masking} onChange={(masking) => edit({ masking })} />
+              )}
+            </>
+          )}
+        </Stack>
+      </SheetBody>
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={pending}
+        disabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
+        onDiscard={() => setDraft(null)}
+        onSave={submit}
+      />
+    </>
   );
 };
 
 type Details = { name: string; description: string };
 
-const DetailsCard = ({ template, drafts, setDraft }: CardProps) => {
-  const { run, status } = useTemplateUpdate(template);
-  const stored = { name: template.name, description: template.description ?? "" };
-  const draft = drafts.details as Details | undefined;
+const DetailsTab = ({ template, panel, onDirtyChange }: TabProps) => {
+  const { save, pending } = useTemplateSave(template);
+  const stored: Details = { name: template.name, description: template.description ?? "" };
+  const [draft, setDraftState] = useState<Details | null>(null);
   const values = draft ?? stored;
-  const edit = (patch: Partial<Details>) => {
-    const next = { ...values, ...patch };
-    setDraft(
-      "details",
-      next.name === stored.name && next.description === stored.description ? undefined : next
-    );
+  const dirty = !same(values, stored);
+  const setDraft = (next: Details | null) => {
+    setDraftState(next);
+    onDirtyChange(Boolean(next) && !same(next, stored));
   };
+  const edit = (patch: Partial<Details>) => setDraft({ ...values, ...patch });
   const errors = {
     name: values.name.trim() ? undefined : "Name is required",
     description:
       values.description.length > 256 ? "Keep the description under 256 characters" : undefined
   };
   if (!errors.name && values.name.length > 64) errors.name = "Keep the name under 64 characters";
-  const commit = async () => {
-    if (!draft || errors.name || errors.description) return;
-    const result = await run(
-      { name: values.name.trim(), description: values.description || null },
-      "Template updated",
-      "Could not update the template"
-    );
-    if (result) setDraft("details", undefined, draft);
-  };
+  const hasErrors = Boolean(errors.name || errors.description);
 
   return (
-    <SettingsCard title="Details" saveStatus={status}>
-      <Stack gap={16}>
-        <Field label="Name" error={errors.name}>
-          <Input
-            value={values.name}
-            invalid={Boolean(errors.name)}
-            autoComplete="off"
-            onChange={(event) => edit({ name: event.target.value })}
-            onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-            onBlur={commit}
-          />
-        </Field>
-        <Field label="Description" optional error={errors.description}>
-          <Textarea
-            rows={3}
-            value={values.description}
-            aria-invalid={Boolean(errors.description) || undefined}
-            onChange={(event) => edit({ description: event.target.value })}
-            onBlur={commit}
-          />
-        </Field>
-      </Stack>
-    </SettingsCard>
-  );
-};
-
-const GeneralTab = ({
-  template,
-  meta,
-  drafts,
-  setDraft
-}: CardProps & { meta?: TPamAccountTypeMetadata }) => {
-  const typeName = meta?.name ?? template.type;
-  const showGatewaySettings = meta?.requiresGateway !== false;
-  return (
-    <Stack gap={16}>
-      <PoliciesCard template={template} meta={meta} drafts={drafts} setDraft={setDraft} />
-      {isRotatablePamAccountType(template.type) && (
-        <>
-          <RequirementsCard template={template} drafts={drafts} setDraft={setDraft} />
-          <ScheduleCard
-            template={template}
-            settingKey="rotation"
-            title="Automatic rotation"
-            description="When off, credentials rotate only when triggered manually."
-            switchLabel="Automatically rotate credentials"
-            intervalLabel="Rotate every"
-          >
-            <RotationImpact template={template} />
-          </ScheduleCard>
-        </>
-      )}
-      <ScheduleCard
-        template={template}
-        settingKey="heartbeat"
-        title="Credential health"
-        description="Checks that stored credentials still work and shows the result on each account."
-        switchLabel="Check credentials"
-        intervalLabel="Check every"
+    <>
+      <SheetBody {...panel}>
+        <form
+          id="pam-template-details"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!dirty || hasErrors) return;
+            const result = await save({
+              name: values.name.trim(),
+              description: values.description || null
+            });
+            if (result) setDraft(null);
+          }}
+        >
+          <SettingsCard title="Details">
+            <Stack gap={16}>
+              <Field label="Name" error={errors.name}>
+                <Input
+                  value={values.name}
+                  invalid={Boolean(errors.name)}
+                  autoComplete="off"
+                  onChange={(event) => edit({ name: event.target.value })}
+                />
+              </Field>
+              <Field label="Description" optional error={errors.description}>
+                <Textarea
+                  rows={3}
+                  value={values.description}
+                  aria-invalid={Boolean(errors.description) || undefined}
+                  onChange={(event) => edit({ description: event.target.value })}
+                />
+              </Field>
+            </Stack>
+          </SettingsCard>
+        </form>
+      </SheetBody>
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={pending}
+        form="pam-template-details"
+        disabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
+        onDiscard={() => setDraft(null)}
       />
-      {showGatewaySettings && (
-        <>
-          <GatewayCard template={template} />
-          <RecordingCard
-            template={template}
-            typeName={typeName}
-            drafts={drafts}
-            setDraft={setDraft}
-          />
-          {pamAccountTypeSupportsSessionLogMasking(template.type) && (
-            <MaskingCard template={template} drafts={drafts} setDraft={setDraft} />
-          )}
-        </>
-      )}
-    </Stack>
+    </>
   );
 };
 
@@ -805,32 +865,55 @@ const TemplateSummary = ({ template }: { template: TPamAccountTemplateDetail }) 
 );
 
 const TemplateTabContent = ({
-  cardProps,
+  template,
   tab,
   meta,
-  error
+  error,
+  panel,
+  onDirtyChange
 }: {
-  cardProps?: CardProps;
+  template?: TPamAccountTemplateDetail;
   tab: PamSheetTab;
   meta?: TPamAccountTypeMetadata;
   error: unknown;
+  panel: HTMLAttributes<HTMLDivElement>;
+  onDirtyChange: (dirty: boolean) => void;
 }) => {
-  if (cardProps && tab === PamSheetTab.Configuration) return <DetailsCard {...cardProps} />;
-  if (cardProps) return <GeneralTab {...cardProps} meta={meta} />;
-  if (error)
+  if (template && tab === PamSheetTab.Configuration)
     return (
-      <EmptyState
-        size="sm"
-        icon="alert"
-        title="Could not load this template"
-        description={errorMessage(error) || "Please try again."}
+      <DetailsTab
+        key={template.id}
+        template={template}
+        panel={panel}
+        onDirtyChange={onDirtyChange}
+      />
+    );
+  if (template)
+    return (
+      <GeneralTab
+        key={template.id}
+        template={template}
+        meta={meta}
+        panel={panel}
+        onDirtyChange={onDirtyChange}
       />
     );
   return (
-    <Stack gap={16}>
-      <Skeleton height={32} width={240} />
-      <Skeleton lines={6} />
-    </Stack>
+    <SheetBody>
+      {error ? (
+        <EmptyState
+          size="sm"
+          icon="alert"
+          title="Could not load this template"
+          description={errorMessage(error) || "Please try again."}
+        />
+      ) : (
+        <Stack gap={16}>
+          <Skeleton height={32} width={240} />
+          <Skeleton lines={6} />
+        </Stack>
+      )}
+    </SheetBody>
   );
 };
 
@@ -853,30 +936,30 @@ export const TemplateSheet = ({
   const pam = useV4Adapter("pam");
   const { data: template, error } = pam.useTemplate(templateId);
   const { data: accountTypes = [] } = pam.useAccountTypes();
-  const [drafts, setDrafts] = useState<Drafts>({});
-  const close = () => {
-    setDrafts({});
-    onClose();
-  };
-  const guard = useDiscardChangesGuard({
-    isDirty: Object.keys(drafts).length > 0,
-    onDiscard: close
+  const [dirty, setDirty] = useState(false);
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const guard = useSheetDiscardGuard({
+    dirty,
+    onClose: () => {
+      setDirty(false);
+      onClose();
+    },
+    onTabChange: (next) => {
+      setDirty(false);
+      onTabChange(next);
+    }
   });
-  const setDraft = (key: string, value?: unknown, onlyIf?: unknown) =>
-    setDrafts((current) => {
-      if (onlyIf !== undefined && current[key] !== onlyIf) return current;
-      const next = { ...current };
-      if (value === undefined) delete next[key];
-      else next[key] = value;
-      return next;
-    });
   const meta = accountTypes.find((entry) => entry.type === template?.type);
-  const cardProps = template ? { template, drafts, setDraft } : undefined;
   const tabsId = useId();
+  const panel = {
+    role: "tabpanel",
+    id: `${tabsId}-panel`,
+    "aria-labelledby": `${tabsId}-${tab}`
+  };
 
   return (
     <>
-      <Sheet open={Boolean(templateId)} onOpenChange={(open) => !open && guard.requestDiscard()}>
+      <Sheet open={Boolean(templateId)} onOpenChange={(open) => !open && guard.requestClose()}>
         <SheetContent size="xl">
           <SheetAside
             mainLabel="Template"
@@ -888,15 +971,15 @@ export const TemplateSheet = ({
           </SheetAside>
           <SheetHeader
             tabs={
-              cardProps && (
-                <Tabs value={tab} onChange={onTabChange}>
+              template && (
+                <Tabs value={tab} onChange={guard.requestTab}>
                   <TabsList aria-label="Template sections">
                     {TEMPLATE_TABS.map(({ value, label }) => (
                       <TabsTrigger
                         key={value}
                         value={value}
                         id={`${tabsId}-${value}`}
-                        aria-controls={`${tabsId}-panel`}
+                        aria-controls={panel.id}
                       >
                         {label}
                       </TabsTrigger>
@@ -906,15 +989,17 @@ export const TemplateSheet = ({
               )
             }
           />
-          <SheetBody
-            {...(cardProps && {
-              role: "tabpanel",
-              id: `${tabsId}-panel`,
-              "aria-labelledby": `${tabsId}-${tab}`
-            })}
-          >
-            <TemplateTabContent cardProps={cardProps} tab={tab} meta={meta} error={error} />
-          </SheetBody>
+          <SaveFooterSlot value={footer}>
+            <TemplateTabContent
+              template={template}
+              tab={tab}
+              meta={meta}
+              error={error}
+              panel={panel}
+              onDirtyChange={setDirty}
+            />
+          </SaveFooterSlot>
+          {template && <SheetFooter ref={setFooter} />}
         </SheetContent>
       </Sheet>
       <DiscardChangesAlertDialog

@@ -1,4 +1,4 @@
-import { type HTMLAttributes, useId, useRef, useState } from "react";
+import { type HTMLAttributes, useId, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
@@ -22,7 +22,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
-import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
+import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import {
   Sheet,
   SheetBody,
@@ -43,6 +43,7 @@ import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { SheetSaveFooter, useSheetDiscardGuard } from "../sheet-save";
 import { ConfirmAction } from "./confirm-action";
 import { FolderAlertView } from "./folder-alerts";
 import { FolderApprovals } from "./folder-approvals";
@@ -299,78 +300,90 @@ export const DeleteAccountDialog = ({
   );
 };
 
-const FolderSettings = ({ folder }: { folder: TPamFolderWithCount }) => {
+const FolderSettings = ({
+  folder,
+  panel,
+  onDirtyChange
+}: {
+  folder: TPamFolderWithCount;
+  panel: HTMLAttributes<HTMLDivElement>;
+  onDirtyChange: (dirty: boolean) => void;
+}) => {
   const update = useV4Adapter("pam").useUpdateFolder();
-  const [nameProblem, setNameProblem] = useState<string>();
-  const name = useAutosave({
-    value: folder.name,
-    errorMessage: "Failed to rename folder",
-    onSave: async (next) => {
-      await update.mutateAsync({ folderId: folder.id, name: next.trim() });
+  const stored = { name: folder.name, description: folder.description ?? "" };
+  const [draft, setDraftState] = useState(stored);
+  const [showErrors, setShowErrors] = useState(false);
+  const dirty = draft.name !== stored.name || draft.description !== stored.description;
+  const setDraft = (next: typeof stored) => {
+    setDraftState(next);
+    onDirtyChange(next.name !== stored.name || next.description !== stored.description);
+  };
+  const errors = {
+    name: nameError(draft.name),
+    description:
+      draft.description.length > DESCRIPTION_MAX
+        ? `Must be ${DESCRIPTION_MAX} characters or fewer`
+        : undefined
+  };
+
+  const save = async () => {
+    setShowErrors(true);
+    if (errors.name || errors.description) return;
+    try {
+      await update.mutateAsync({
+        folderId: folder.id,
+        name: draft.name.trim(),
+        description: draft.description.trim() || null
+      });
+      saved("Folder updated");
+      onDirtyChange(false);
+    } catch (error) {
+      failed("Failed to update folder", error);
     }
-  });
-  const description = useAutosave({
-    value: folder.description ?? "",
-    errorMessage: "Failed to update folder description",
-    onSave: async (next) => {
-      await update.mutateAsync({ folderId: folder.id, description: next.trim() || null });
-    }
-  });
-  const descriptionProblem =
-    description.value.length > DESCRIPTION_MAX
-      ? `Must be ${DESCRIPTION_MAX} characters or fewer`
-      : undefined;
+  };
 
   return (
-    <SettingsCard
-      title="General"
-      saveStatus={name.status === "idle" ? description.status : name.status}
-    >
-      <Stack gap={16}>
-        <Field label="Name" error={nameProblem}>
-          <Input
-            autoComplete="off"
-            value={name.value}
-            invalid={Boolean(nameProblem)}
-            disabled={name.pending}
-            onChange={(event) => {
-              name.edit(event.target.value);
-              setNameProblem(undefined);
-            }}
-            onBlur={() => {
-              const problem = nameError(name.value);
-              setNameProblem(problem);
-              if (problem) return;
-              if (name.value.trim() !== folder.name) name.save(name.value.trim());
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-              if (event.key === "Escape") {
-                name.reset();
-                setNameProblem(undefined);
-              }
-            }}
-          />
-        </Field>
-        <Field label="Description" optional error={descriptionProblem}>
-          <Textarea
-            rows={3}
-            value={description.value}
-            disabled={description.pending}
-            aria-invalid={Boolean(descriptionProblem) || undefined}
-            onChange={(event) => description.edit(event.target.value)}
-            onBlur={() => {
-              if (descriptionProblem) return;
-              if (description.value.trim() !== (folder.description ?? ""))
-                description.save(description.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") description.reset();
-            }}
-          />
-        </Field>
-      </Stack>
-    </SettingsCard>
+    <>
+      <SheetBody {...panel}>
+        <form
+          id="pam-folder-configure"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <SettingsCard title="General">
+            <Stack gap={16}>
+              <Field label="Name" error={showErrors ? errors.name : undefined}>
+                <Input
+                  autoComplete="off"
+                  value={draft.name}
+                  invalid={showErrors && Boolean(errors.name)}
+                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                />
+              </Field>
+              <Field label="Description" optional error={errors.description}>
+                <Textarea
+                  rows={3}
+                  value={draft.description}
+                  aria-invalid={Boolean(errors.description) || undefined}
+                  onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                />
+              </Field>
+            </Stack>
+          </SettingsCard>
+        </form>
+      </SheetBody>
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={update.isPending}
+        form="pam-folder-configure"
+        onDiscard={() => {
+          setDraft(stored);
+          setShowErrors(false);
+        }}
+      />
+    </>
   );
 };
 
@@ -408,7 +421,14 @@ const FolderSheetBody = ({
   if (folder && activeTab === PamSheetTab.Permissions)
     content = <MembersPanel scope="folder" resourceId={folder.id} />;
   if (folder && activeTab === PamSheetTab.Configuration)
-    content = <FolderSettings key={folder.id} folder={folder} />;
+    return (
+      <FolderSettings
+        key={`${folder.id}-${folder.name}-${folder.description}`}
+        folder={folder}
+        panel={panel}
+        onDirtyChange={onDirtyChange}
+      />
+    );
   return <SheetBody {...(folder && activeTab ? panel : {})}>{content}</SheetBody>;
 };
 
@@ -446,24 +466,14 @@ export const FolderSheet = ({
     setAlertDirty(false);
     setView(ALERT_VIEW);
   };
-  const pendingTab = useRef<string | null>(null);
-  const guard = useDiscardChangesGuard({
-    isDirty: dirty,
-    onDiscard: () => {
-      const nextTab = pendingTab.current;
-      pendingTab.current = null;
-      if (!nextTab) {
-        close();
-        return;
-      }
+  const guard = useSheetDiscardGuard({
+    dirty,
+    onClose: close,
+    onTabChange: (next) => {
       setDirty(false);
-      setTab(nextTab);
+      setTab(next);
     }
   });
-  const requestClose = () => {
-    pendingTab.current = null;
-    guard.requestDiscard();
-  };
   const tabs = isLoading ? [] : FOLDER_TABS.filter(({ action }) => can(action));
   const activeTab = tabs.find(({ value }) => value === tab)?.value ?? tabs[0]?.value;
   const tabsId = useId();
@@ -475,7 +485,7 @@ export const FolderSheet = ({
 
   return (
     <>
-      <Sheet open={Boolean(folderId)} onOpenChange={(open) => !open && requestClose()}>
+      <Sheet open={Boolean(folderId)} onOpenChange={(open) => !open && guard.requestClose()}>
         <SheetContent size="xl">
           <SheetAside mainLabel="Folder" title={folder?.name ?? "Folder"}>
             {folder ? (
@@ -498,17 +508,7 @@ export const FolderSheet = ({
               tabs={
                 folder &&
                 activeTab && (
-                  <Tabs
-                    value={activeTab}
-                    onChange={(next) => {
-                      if (dirty) {
-                        pendingTab.current = next;
-                        guard.requestDiscard();
-                        return;
-                      }
-                      setTab(next);
-                    }}
-                  >
+                  <Tabs value={activeTab} onChange={guard.requestTab}>
                     <TabsList aria-label="Folder sections">
                       {tabs.map(({ value, label }) => (
                         <TabsTrigger
