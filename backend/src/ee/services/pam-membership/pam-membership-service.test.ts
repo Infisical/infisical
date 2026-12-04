@@ -4,12 +4,20 @@ import { describe, expect, test, vi } from "vitest";
 import { AccessScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
 
 import { PamProductRole } from "../pam/pam-enums";
 import { pamMembershipServiceFactory } from "./pam-membership-service";
+
+const capConfig = vi.hoisted(() => ({ isCloud: true }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: capConfig.isCloud }) };
+});
 
 const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
@@ -266,5 +274,83 @@ describe("pamMembership member lists", () => {
       PermissionDeniedError
     );
     expect(deps.membershipDAL.find).not.toHaveBeenCalled();
+  });
+});
+
+describe("pamMembership member caps", () => {
+  const FOLDER_ID = "folder-1";
+
+  const buildCapService = ({
+    cap,
+    used,
+    isCloud = true
+  }: {
+    cap: number | null | undefined;
+    used: number;
+    isCloud?: boolean;
+  }) => {
+    capConfig.isCloud = isCloud;
+    const deps = {
+      pamPermissionService: { getPamPermission: vi.fn().mockResolvedValue({ assert: () => undefined }) },
+      pamFolderDAL: { findById: vi.fn().mockResolvedValue({ id: FOLDER_ID, projectId: PROJECT_ID }) },
+      groupDAL: { findById: vi.fn().mockResolvedValue({ id: "group-1" }) },
+      membershipDAL: {
+        find: vi
+          .fn()
+          .mockResolvedValueOnce([{ id: "org-membership" }])
+          .mockResolvedValueOnce([{ id: "product-membership" }])
+          .mockResolvedValue([]),
+        transaction: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
+        countResourceMembers: vi.fn().mockResolvedValue(used),
+        deleteLapsedResourceMembers: vi.fn(),
+        create: vi.fn().mockResolvedValue({ id: "membership-new", createdAt: new Date() })
+      },
+      membershipRoleDAL: {
+        create: vi.fn().mockResolvedValue({ role: "connector", temporaryAccessEndTime: null })
+      },
+      licenseService: new FakeLicenseService().setPlan(ORG_ID, {
+        pamMembersPerFolderLimit: cap,
+        pamMembersPerAccountLimit: cap
+      })
+    };
+    const service = pamMembershipServiceFactory(deps as unknown as Parameters<typeof pamMembershipServiceFactory>[0]);
+    const addToFolder = () =>
+      service.addFolderMember({
+        ...ctx,
+        actor: { ...ctx.actor, org: { id: ORG_ID, rootOrgId: ORG_ID } },
+        projectId: PROJECT_ID,
+        folderId: FOLDER_ID,
+        groupId: "group-1",
+        role: "connector",
+        expiry: null
+      } as never);
+    return { deps, addToFolder };
+  };
+
+  test("refuses a member once the folder holds as many as its plan allows", async () => {
+    const { deps, addToFolder } = buildCapService({ cap: 2, used: 2 });
+    await expect(addToFolder()).rejects.toThrow("This folder already has the maximum of 2 members");
+    expect(deps.membershipDAL.deleteLapsedResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
+    expect(deps.membershipDAL.countResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
+    expect(deps.membershipDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("adds a member while the folder is under its cap", async () => {
+    const { deps, addToFolder } = buildCapService({ cap: 2, used: 1 });
+    await addToFolder();
+    expect(deps.membershipDAL.create).toHaveBeenCalledTimes(1);
+  });
+
+  test("skips the count when the plan sets no member cap", async () => {
+    const { deps, addToFolder } = buildCapService({ cap: undefined, used: 100 });
+    await addToFolder();
+    expect(deps.membershipDAL.countResourceMembers).not.toHaveBeenCalled();
+  });
+
+  test("never caps members on self-hosted", async () => {
+    const { deps, addToFolder } = buildCapService({ cap: 1, used: 100, isCloud: false });
+    await addToFolder();
+    expect(deps.membershipDAL.countResourceMembers).not.toHaveBeenCalled();
+    expect(deps.membershipDAL.create).toHaveBeenCalledTimes(1);
   });
 });

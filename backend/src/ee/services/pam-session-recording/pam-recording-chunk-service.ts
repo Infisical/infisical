@@ -6,6 +6,10 @@ import { PamResourcePermissionActions, TPamPermissionService } from "@app/domain
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -16,12 +20,17 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
+import { publishPamSessionTerminated, sendPamSessionCancellationSignal } from "../pam-session/pam-session-fns";
 import { PamProductRole, PamSessionStatus } from "../pam/pam-enums";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import { isExternalRecordingBackend, PAM_RECORDING_BACKEND_DETAILS } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
 import { buildExternalRecordingConfig, getRecordingLocation } from "./pam-recording-config-fns";
-import { PAM_RECORDING_MAX_CHUNK_BYTES, PAM_RECORDING_MAX_SERVER_READ_BYTES } from "./pam-recording-constants";
+import {
+  PAM_RECORDING_MAX_CHUNK_BYTES,
+  PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION,
+  PAM_RECORDING_MAX_SERVER_READ_BYTES
+} from "./pam-recording-constants";
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 import { decryptRecordingChunk, decryptSessionKey, verifyGatewayUploadToken } from "./pam-recording-secrets";
 import { PAM_RECORDING_STORAGE_FACTORY_MAP } from "./pam-recording-storage-factory";
@@ -36,6 +45,10 @@ type TPamSessionChunkServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TPamSessionChunkServiceFactory = ReturnType<typeof pamSessionChunkServiceFactory>;
@@ -54,8 +67,41 @@ export const pamSessionChunkServiceFactory = ({
   pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL
+  appConnectionDAL,
+  keyStore,
+  gatewayV2Service,
+  auditLogService,
+  eventBusService
 }: TPamSessionChunkServiceFactoryDep) => {
+  // A running byte total per session, so the backstop never re-sums every chunk row on each upload.
+  const getSessionPostgresBytes = async (sessionId: string) => {
+    const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
+    const cached = await keyStore.getItem(key);
+    if (cached !== null) return Number(cached);
+    const total = await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId);
+    // Set only if absent: a racing fill must never overwrite an increment another upload already applied.
+    await keyStore.setItemWithExpiryNX(key, KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds, total);
+    return Number((await keyStore.getItem(key)) ?? total);
+  };
+
+  const countSavedPostgresBytes = async (sessionId: string, ciphertextBytes: number) => {
+    const key = KeyStorePrefixes.PamPostgresRecordingBytesBySession(sessionId);
+    try {
+      const total = await keyStore.incrementByWithExpiry(
+        key,
+        ciphertextBytes,
+        KeyStoreTtls.PamPostgresRecordingSessionBytesInSeconds
+      );
+      // The key expired before this increment, so it holds only this chunk; drop it to re-sum on the next upload.
+      if (total <= ciphertextBytes) await keyStore.deleteItem(key);
+    } catch (err) {
+      logger.error({ sessionId, err }, `Failed to count saved recording bytes [sessionId=${sessionId}]`);
+      await keyStore.deleteItem(key).catch((deleteErr: unknown) => {
+        logger.error({ sessionId, err: deleteErr }, `Failed to reset recording byte count [sessionId=${sessionId}]`);
+      });
+    }
+  };
+
   const resolveRecordingConfig = async (accountId: string): Promise<TPamRecordingResolvedConfig | null> => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account) return null;
@@ -253,6 +299,44 @@ export const pamSessionChunkServiceFactory = ({
           message: `Declared ciphertextBytes does not match body length [declared=${ciphertextBytes}, actual=${ciphertext.length}]`
         });
       }
+
+      if ((await getSessionPostgresBytes(sessionId)) + ciphertextBytes > PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION) {
+        // A session must not keep running unrecorded, so reaching the limit ends it.
+        const sessionActorId = session.identityId ?? session.userId;
+        if (await pamSessionDAL.terminateSessionById(sessionId)) {
+          publishPamSessionTerminated(eventBusService, sessionId);
+          if (session.gatewayId && sessionActorId) {
+            sendPamSessionCancellationSignal({
+              sessionId,
+              gatewayId: session.gatewayId,
+              accountType: session.accountType,
+              actorId: sessionActorId,
+              actorType: session.identityId ? ActorType.IDENTITY : ActorType.USER,
+              actorEmail: session.actorEmail,
+              gatewayV2Service
+            });
+          }
+          await auditLogService
+            .createAuditLog({
+              projectId: session.projectId,
+              actor: { type: ActorType.PLATFORM, metadata: {} },
+              event: {
+                type: EventType.PAM_SESSION_TERMINATE,
+                metadata: {
+                  sessionId,
+                  accountId: session.accountId ?? undefined,
+                  accountName: session.accountName,
+                  reason: "Session recording reached the limit for recordings stored in Infisical"
+                }
+              }
+            })
+            .catch((err) => logger.error(err, `PAM recording limit audit log write failed [sessionId=${sessionId}]`));
+        }
+        throw new BadRequestError({
+          name: "PAM_RECORDING_SESSION_STORAGE_EXCEEDED",
+          message: `Session recording reached the ${PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION / 1_000_000_000} GB limit for recordings stored in Infisical, so the session was ended [sessionId=${sessionId}]`
+        });
+      }
     }
 
     const isExternal = isExternalRecordingBackend(backend);
@@ -283,7 +367,7 @@ export const pamSessionChunkServiceFactory = ({
     }
 
     try {
-      await pamSessionEventChunkDAL.insertIgnoreDuplicate({
+      const inserted = await pamSessionEventChunkDAL.insertIgnoreDuplicate({
         sessionId,
         chunkIndex,
         startElapsedMs,
@@ -298,6 +382,9 @@ export const pamSessionChunkServiceFactory = ({
         ciphertextBytes,
         iv
       });
+      if (inserted && backend === PamRecordingStorageBackend.Postgres) {
+        await countSavedPostgresBytes(sessionId, ciphertextBytes);
+      }
     } catch (err) {
       logger.error(
         { sessionId, chunkIndex, err },

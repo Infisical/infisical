@@ -8,7 +8,7 @@ import {
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
-import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -22,6 +22,7 @@ import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/ident
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "@app/services/approval-policy/approval-policy-enums";
@@ -69,6 +70,8 @@ type TPamMembershipServiceFactoryDep = {
     | "findResourceMembershipsForActors"
     | "lockById"
     | "transaction"
+    | "countResourceMembers"
+    | "deleteLapsedResourceMembers"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "deleteStepApproversBySubject" | "deleteBypassersBySubject">;
@@ -88,6 +91,7 @@ type TPamMembershipServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   eventBusService: Pick<TEventBusService, "publish">;
   usageMeteringService: TUsageMeteringService;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPamMembershipServiceFactory = ReturnType<typeof pamMembershipServiceFactory>;
@@ -135,8 +139,9 @@ export const pamMembershipServiceFactory = ({
   projectPermissionService,
   pamPermissionService,
   gatewayV2Service,
-  eventBusService,
-  usageMeteringService
+  usageMeteringService,
+  licenseService,
+  eventBusService
 }: TPamMembershipServiceFactoryDep) => {
   // Shared helpers
 
@@ -760,6 +765,10 @@ export const pamMembershipServiceFactory = ({
     const { column, id, kind } = await validateActorExists(dto, dto.actor.org.id, projectId);
     await validateProductMember(projectId, dto);
 
+    const isFolder = resourceType === ResourceType.PamFolder;
+    const memberLimit = isFolder ? ResourceLimit.PamMembersPerFolder : ResourceLimit.PamMembersPerAccount;
+    const resourceLimits = await getResourceLimits(licenseService, dto.actor.org.id);
+
     return membershipDAL.transaction(async (tx) => {
       await lockActorForGrant(kind, id, dto.actor.org.id, tx);
       const existing = await membershipDAL.find(
@@ -780,6 +789,16 @@ export const pamMembershipServiceFactory = ({
         }
         await membershipRoleDAL.delete({ membershipId: existing[0].id }, tx);
         await membershipDAL.deleteById(existing[0].id, tx);
+      }
+
+      if (resourceLimits.max(memberLimit) !== null) {
+        await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
+        resourceLimits.assertWithin({
+          limit: memberLimit,
+          used: await membershipDAL.countResourceMembers(resourceType, resourceId, tx),
+          describe: (max) =>
+            `This ${isFolder ? "folder" : "account"} already has the maximum of ${max} members. Remove members who no longer need access before adding another.`
+        });
       }
 
       const membership = await membershipDAL.create(

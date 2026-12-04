@@ -1560,6 +1560,13 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
+    await resources[policyType]?.assertCanCreatePendingRequest?.({
+      projectId,
+      requestData,
+      actor,
+      skipsApproverNotification: Boolean(skipApproverNotification)
+    });
+
     const created = await createRequestFromPolicy({
       projectId,
       organizationId: actor.orgId,
