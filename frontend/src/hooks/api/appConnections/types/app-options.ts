@@ -423,6 +423,10 @@ export type TCoolifyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Coolify;
 };
 
+export type TBuildkiteConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Buildkite;
+};
+
 export type TRfc2136ConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Rfc2136;
 };
@@ -530,6 +534,7 @@ export type TAppConnectionOption =
   | TLinearConnectionOption
   | TJenkinsConnectionOption
   | TCoolifyConnectionOption
+  | TBuildkiteConnectionOption
   | TRfc2136ConnectionOption;
 
 export type TAppConnectionOptionMap = {
@@ -635,5 +640,6 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Linear]: TLinearConnectionOption;
   [AppConnection.Jenkins]: TJenkinsConnectionOption;
   [AppConnection.Coolify]: TCoolifyConnectionOption;
+  [AppConnection.Buildkite]: TBuildkiteConnectionOption;
   [AppConnection.Rfc2136]: TRfc2136ConnectionOption;
 };

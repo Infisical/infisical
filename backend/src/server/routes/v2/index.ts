@@ -1,5 +1,11 @@
+import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
+import {
+  registerOrganizationV2Router,
+  registerUserOrganizationsRouter
+} from "@app/domains/platform/organizations/ce/module";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
+import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
 import { registerCaRouter } from "./certificate-authority-router";
 import { registerDeprecatedGroupProjectRouter } from "./deprecated-group-project-router";
 import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-project-router";
@@ -18,10 +24,22 @@ import { registerSecretImportRouter } from "./secret-import-router";
 import { registerServiceTokenRouter } from "./service-token-router";
 import { registerUserRouter } from "./user-router";
 
-export const registerV2Routes = async (server: FastifyZodProvider) => {
+export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
+  const { organizationsService } = domains.organizations;
+  await server.register(registerIdentityProjectPrivilegeV2Router, {
+    prefix: "/identity-project-additional-privilege",
+    projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
+  });
+  await registerProjectsEeV2Routers(server, domains);
   await server.register(registerMfaRouter, { prefix: "/auth" });
   await server.register(registerMfaSessionRouter, { prefix: "/mfa-sessions" });
-  await server.register(registerUserRouter, { prefix: "/users" });
+  await server.register(
+    async (userRouter) => {
+      await userRouter.register(registerUserRouter);
+      await userRouter.register(registerUserOrganizationsRouter, { organizationsService });
+    },
+    { prefix: "/users" }
+  );
   await server.register(registerServiceTokenRouter, { prefix: "/service-token" });
   await server.register(registerPasswordRouter, { prefix: "/password" });
 
@@ -38,6 +56,10 @@ export const registerV2Routes = async (server: FastifyZodProvider) => {
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerOrganizationV2Router, {
+        organizationsService,
+        auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
+      });
       await orgRouter.register(registerIdentityOrgRouter);
     },
     { prefix: "/organizations" }

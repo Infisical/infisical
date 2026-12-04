@@ -64,6 +64,16 @@ export const writeLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+// Machine identity logins carry no token, so this per-IP ceiling is the only limit before the route's
+// server.identityLoginRateLimit preHandler looks up the identity's organization and applies its plan's write limit.
+// It caps how many of those lookups one address can cause, and so also the highest limit a plan can give a login.
+export const identityLoginLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 1000,
+  keyGenerator: (req) => req.realIp
+};
+
 // Each request to a bulk endpoint can carry up to 50 writes, so writeLimit would let one address
 // run thousands per minute.
 export const bulkWriteLimit: RateLimitOptions = {

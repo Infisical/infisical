@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -56,7 +57,7 @@ const projectPermissionsOver = (actorGrantsService: FakeActorGrantsService) => {
       });
     }
     const grants = await actorGrantsService.getCachedProjectGrants({
-      actor: { type: principal.type, id: principal.id },
+      actor: Actor.restore({ type: principal.type, id: principal.id }),
       orgId: ORG_ID,
       projectId
     });

@@ -9,14 +9,14 @@ import {
   TMembershipRolesInsert,
   TUsers
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
@@ -24,7 +24,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -32,18 +31,12 @@ import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
-import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { lockMembershipsById } from "../membership/membership-dal";
-import { assertProductWillRetainAdmin, assertSecretsTemporaryAccessAllowed } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
 import { TOrgDALFactory } from "../org/org-dal";
-import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { isCustomOrgRole } from "../org/org-role-fns";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectAccessRequestDALFactory } from "../project/project-access-request-dal";
@@ -54,7 +47,6 @@ import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TMembershipUserDALFactory } from "./membership-user-dal";
-import { assertWillRetainOrgAdmin } from "./membership-user-fns";
 import {
   TCreateMembershipUserDTO,
   TDeleteMembershipUserDTO,
@@ -81,30 +73,28 @@ type TMembershipUserServiceFactoryDep = {
   roleDAL: Pick<TRoleDALFactory, "find">;
   userDAL: TUserDALFactory;
   orgPermissionService: TOrgPermissionService;
-  projectPermissionService: TProjectPermissionService;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   userAliasDAL: TUserAliasDALFactory;
   smtpService: TSmtpService;
   tokenService: TAuthTokenServiceFactory;
-  userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectDAL: TProjectDALFactory;
-  additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRequestDAL: TProjectAccessRequestDALFactory;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorApplicationMemberships"
   >;
-  projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
-  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  projectMembershipService: Pick<
+    TProjectMembershipService,
+    "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
+  >;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
   ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  eventEmitter: TEventEmitter;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
 };
 
@@ -117,7 +107,6 @@ export const membershipUserServiceFactory = ({
   membershipRoleDAL,
   userDAL,
   orgPermissionService,
-  projectPermissionService,
   secretsPermissionService,
   orgDAL,
   userAliasDAL,
@@ -125,20 +114,16 @@ export const membershipUserServiceFactory = ({
   usageMeteringService,
   smtpService,
   tokenService,
-  userGroupMembershipDAL,
   projectDAL,
-  additionalPrivilegeDAL,
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
-  projectAccessRevokeService,
-  auditLogService,
+  projectMembershipService,
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
   ldapConfigDAL,
   keyStore,
   alertChannelRecipientDAL,
-  eventEmitter,
   orgInviteQuota
 }: TMembershipUserServiceFactoryDep) => {
   const scopeFactory = {
@@ -150,7 +135,6 @@ export const membershipUserServiceFactory = ({
       orgDAL,
       tokenService,
       userDAL,
-      userGroupMembershipDAL,
       membershipUserDAL,
       emailDomainDAL,
       oidcConfigDAL,
@@ -160,15 +144,14 @@ export const membershipUserServiceFactory = ({
     }),
     [AccessScope.Project]: newProjectMembershipUserFactory({
       orgDAL,
-      projectPermissionService,
       secretsPermissionService,
       membershipUserDAL,
       projectDAL,
       smtpService,
-      userDAL,
       projectAccessRequestDAL
     })
   };
+  const orgFactory = scopeFactory[AccessScope.Organization];
 
   const $resolveUsers = async (usernames: string[], orgId: string, rootOrgId?: string | null) => {
     const existingUsers = await userDAL.find({ $in: { username: usernames } });
@@ -261,9 +244,186 @@ export const membershipUserServiceFactory = ({
     return users;
   };
 
-  const createMembership = async (dto: TCreateMembershipUserDTO) => {
+  // Legacy row shape: each role row names its membership.
+  const $toMembershipRow = ({ roles, ...membership }: TMembershipRecord) => ({
+    ...membership,
+    roles: roles.map((role) => ({ ...role, membershipId: membership.id }))
+  });
+
+  // Users must be active org members. A deactivated one is named as such, the rest as outsiders.
+  const $assertUsersInOrg = async (
+    orgId: string,
+    users: { id: string; email?: string | null }[],
+    newUserEmails: string[]
+  ) => {
+    const withOrgAccess = await orgDAL.findActorsWithActiveOrgAccess({
+      orgId,
+      userIds: users.map((el) => el.id),
+      identityIds: []
+    });
+    const withoutActiveAccess = users.filter((el) => !withOrgAccess.userIds.has(el.id));
+    if (!withoutActiveAccess.length && !newUserEmails.length) return;
+    const withAnyAccess = await orgDAL.findActorsWithOrgAccess({
+      orgId,
+      userIds: withoutActiveAccess.map((el) => el.id),
+      identityIds: []
+    });
+    const deactivatedUsers = withoutActiveAccess.filter((el) => withAnyAccess.userIds.has(el.id));
+    if (deactivatedUsers.length) {
+      throw new BadRequestError({
+        message: `${deactivatedUsers.map((el) => `'${el.email}'`).join(", ")} ${
+          deactivatedUsers.length === 1 ? "is" : "are"
+        } deactivated in this organization. Reactivate them before adding them to this project.`
+      });
+    }
+    throw new BadRequestError({
+      message: `Users ${[...withoutActiveAccess.map((el) => el.email), ...newUserEmails].join(",")} not part of organization`
+    });
+  };
+
+  const $createProjectMembership = async (dto: TCreateMembershipUserDTO) => {
     const { scopeData, data } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { projectId } = scopeData;
+    const factory = scopeFactory[AccessScope.Project];
+
+    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
+      orgDAL.findById(dto.actor.org.id)
+    );
+    await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles: data.roles });
+
+    if (isDisposableEmail(data.usernames)) {
+      throw new BadRequestError({ message: "Disposable emails are not allowed" });
+    }
+    const { existingUsers: users, newUserEmails } = await $resolveUsers(
+      data.usernames.map((el) => sanitizeEmail(el)),
+      dto.actor.org.id,
+      orgDetails.rootOrgId
+    );
+    const existingMemberships = await membershipUserDAL.find({
+      scope: AccessScope.Project,
+      ...factory.getScopeDatabaseFields(scopeData),
+      $in: { actorUserId: users.map((el) => el.id) }
+    });
+    const existingUserIds = new Set(existingMemberships.map((el) => el.actorUserId as string));
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
+
+    const addition = await projectMembershipService.authorizeAdd({
+      actor: dto.actor,
+      projectId,
+      kind: ProjectMemberKind.User,
+      roles: data.roles,
+      beforeRoleRules: () => $assertUsersInOrg(dto.actor.org.id, newExistingUsers, newUserEmails),
+      checkTargets: async () =>
+        newExistingUsers.map((user) => ({
+          member: Actor.user(user.id),
+          fields: { userEmail: user.email ?? undefined }
+        }))
+    });
+
+    const added = await membershipUserDAL.transaction((tx) =>
+      projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
+        addition,
+        ifAlreadyMember: "skip"
+      })
+    );
+    const addedUserIds = new Set(added.map((membership) => membership.actor.id));
+    const memberships = added.map((membership) => {
+      const { roles: _roles, ...row } = membership.toJSON();
+      return row;
+    });
+
+    const { signUpTokens } = await factory.onCreateMembershipComplete(
+      dto,
+      newExistingUsers.filter((user) => addedUserIds.has(user.id))
+    );
+
+    // Adding a user to a project changes the secret-manager and PAM identity meters (a direct member).
+    usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
+    await invalidateFolderAccessCache(keyStore, projectId);
+    return { memberships, signUpTokens };
+  };
+
+  const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
+    const { scopeData, data } = dto;
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { projectId } = scopeData;
+
+    const change = await projectMembershipService.authorizeUpdate({
+      actor: dto.actor,
+      projectId,
+      kind: ProjectMemberKind.User,
+      member: Actor.user(dto.selector.userId),
+      roles: data.roles.map((role) => ({ ...role, isTemporary: Boolean(role.isTemporary) })),
+      isActive: data.isActive,
+      checkTarget: async () => {
+        const targetUser = await requestMemoize(requestMemoKeys.userFindById(dto.selector.userId), () =>
+          userDAL.findById(dto.selector.userId)
+        );
+        if (!targetUser) {
+          throw new NotFoundError({ message: `User not found for project membership update` });
+        }
+        return { userEmail: targetUser.email || undefined };
+      }
+    });
+
+    const membership = await membershipUserDAL.transaction((tx) =>
+      projectMembershipService.within(sealKnexTransaction(tx)).applyChange(change)
+    );
+    return { membership: $toMembershipRow(membership.toJSON()) };
+  };
+
+  const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
+    const { scopeData } = dto;
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { projectId } = scopeData;
+    const { userId } = dto.selector;
+
+    const removal = await projectMembershipService.authorizeRemoval({
+      actor: dto.actor,
+      projectId,
+      kind: ProjectMemberKind.User,
+      member: Actor.user(userId),
+      checkTarget: async () => {
+        const targetUser = await requestMemoize(requestMemoKeys.userFindById(userId), () => userDAL.findById(userId));
+        return { userEmail: targetUser?.email || undefined };
+      }
+    });
+
+    const performDelete = async (tx: Knex) => {
+      const [removed] = await projectMembershipService.within(sealKnexTransaction(tx)).removeMembers({
+        scope: removal.scope,
+        membershipIds: [removal.membershipId],
+        retainAdmin: removal.retainAdmin
+      });
+      // Removed by someone else since the check.
+      if (!removed) throw new BadRequestError({ message: "User doesn't have membership" });
+      // After the membership delete: clearing Agent Vault personal values keeps them for anyone still a project admin.
+      await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
+        { projectId, actorKind: ApplicationMemberKind.User, actorId: userId },
+        tx
+      );
+      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [userId] }, tx);
+      const { roles: _roles, ...row } = removed.toJSON();
+      return row;
+    };
+
+    const membershipDoc = externalTx
+      ? await performDelete(externalTx)
+      : await membershipUserDAL.transaction(performDelete);
+
+    usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
+    await invalidateFolderAccessCache(keyStore, projectId);
+    return { membership: membershipDoc };
+  };
+
+  const createMembership = async (dto: TCreateMembershipUserDTO) => {
+    if (dto.scopeData.scope === AccessScope.Project) return $createProjectMembership(dto);
+    const { scopeData, data } = dto;
+    const factory = orgFactory;
 
     const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
       orgDAL.findById(dto.actor.org.id)
@@ -312,15 +472,6 @@ export const membershipUserServiceFactory = ({
         message: "Temporary role must have access start time and range"
       });
     }
-
-    await assertSecretsTemporaryAccessAllowed({
-      licenseService,
-      projectDAL,
-      scope: scopeData.scope,
-      projectId: scopeData.scope === AccessScope.Project ? scopeData.projectId : undefined,
-      orgId: scopeData.orgId,
-      roles: rolesToUse
-    });
 
     const isEmailInvalid = isDisposableEmail(data.usernames);
     if (isEmailInvalid) {
@@ -426,12 +577,6 @@ export const membershipUserServiceFactory = ({
       const dropped = newExistingUsers.length + newUserEmails.length - members.length;
       if (!members.length) return { docs: [], members, dropped };
 
-      if (scopeData.scope === AccessScope.Project) {
-        await lockAndAssertActiveOrgAccess(
-          { orgDAL, orgId: scopeData.orgId, userIds: members.map((user) => user.id) },
-          tx
-        );
-      }
       const docs = await membershipUserDAL.insertMany(members.map(toMembership), tx);
 
       const roleDocs: TMembershipRolesInsert[] = [];
@@ -480,251 +625,7 @@ export const membershipUserServiceFactory = ({
 
     const { signUpTokens } = await factory.onCreateMembershipComplete(dto, newMembershipUsers);
 
-    // Adding a user to a project changes the secret-manager and PAM identity meters (a direct member).
-    if (scopeData.scope === AccessScope.Project) {
-      usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
-      await invalidateFolderAccessCache(keyStore, scopeData.projectId);
-    }
     return { memberships: membershipDoc, signUpTokens };
-  };
-
-  const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
-    const { scopeData, data } = dto;
-    const factory = scopeFactory[scopeData.scope];
-
-    await factory.onUpdateMembershipUserGuard(dto);
-
-    const customInputRoles = data.roles.filter((el) => factory.isCustomRole(el.role));
-    const hasCustomRole = customInputRoles.length > 0;
-    if (hasCustomRole) {
-      const plan = await licenseService.getPlan(scopeData.orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message:
-            "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role."
-        });
-    }
-
-    const hasNoPermanentRole = data.roles.every((el) => el.isTemporary);
-    if (hasNoPermanentRole) {
-      throw new BadRequestError({
-        message: "User must have at least one permanent role"
-      });
-    }
-    const isInvalidTemporaryRole = data.roles.some((el) => {
-      if (el.isTemporary) {
-        if (!el.temporaryAccessStartTime || !el.temporaryRange) {
-          return true;
-        }
-      }
-      return false;
-    });
-    if (isInvalidTemporaryRole) {
-      throw new BadRequestError({
-        message: "Temporary role must have access start time and range"
-      });
-    }
-
-    await assertSecretsTemporaryAccessAllowed({
-      licenseService,
-      projectDAL,
-      scope: scopeData.scope,
-      projectId: scopeData.scope === AccessScope.Project ? scopeData.projectId : undefined,
-      orgId: scopeData.orgId,
-      roles: data.roles
-    });
-
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const existingMembership = await membershipUserDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      actorUserId: dto.selector.userId
-    });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "User doesn't have membership"
-      });
-
-    const newIsActive = typeof data.isActive === "undefined" ? existingMembership.isActive : data.isActive;
-    const newRolesHavePermanentAdmin =
-      newIsActive && data.roles.some((r) => r.role === OrgMembershipRole.Admin && !r.isTemporary);
-
-    const scopeField = factory.getScopeField(dto.scopeData);
-    const customRoles = hasCustomRole
-      ? await roleDAL.find({
-          [scopeField.key]: scopeField.value,
-          $in: { slug: customInputRoles.map(({ role }) => role) }
-        })
-      : [];
-    if (customRoles.length !== customInputRoles.length) {
-      throw new NotFoundError({ message: "One or more custom roles not found" });
-    }
-
-    const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
-
-    const membershipDoc = await membershipUserDAL.transaction(async (tx) => {
-      if (!newRolesHavePermanentAdmin && scopeData.scope === AccessScope.Organization) {
-        await assertWillRetainOrgAdmin({
-          scopeOrgId: scopeData.orgId,
-          excludeMembershipIds: [existingMembership.id],
-          dal: membershipUserDAL,
-          tx
-        });
-      }
-      if (!newRolesHavePermanentAdmin && scopeData.scope === AccessScope.Project) {
-        await assertProductWillRetainAdmin({
-          project: await projectDAL.findById(scopeData.projectId, tx),
-          excludeMembershipIds: [existingMembership.id],
-          tx
-        });
-      }
-
-      const doc =
-        typeof data?.isActive === "undefined"
-          ? existingMembership
-          : await membershipUserDAL.updateById(
-              existingMembership.id,
-              {
-                isActive: data.isActive
-              },
-              tx
-            );
-
-      const roleDocs: TMembershipRolesInsert[] = [];
-      data.roles.forEach((membershipRole) => {
-        const isCustomRole = Boolean(customRolesGroupBySlug?.[membershipRole.role]?.[0]);
-        if (membershipRole.isTemporary) {
-          const relativeTimeInMs = membershipRole.temporaryRange ? ms(membershipRole.temporaryRange) : null;
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null,
-            isTemporary: true,
-            temporaryMode: TemporaryPermissionMode.Relative,
-            temporaryRange: membershipRole.temporaryRange,
-            temporaryAccessStartTime: new Date(membershipRole.temporaryAccessStartTime as string),
-            temporaryAccessEndTime: new Date(
-              new Date(membershipRole.temporaryAccessStartTime as string).getTime() + (relativeTimeInMs as number)
-            )
-          });
-        } else {
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null
-          });
-        }
-      });
-      await membershipRoleDAL.delete(
-        {
-          membershipId: doc.id
-        },
-        tx
-      );
-      const insertedRoles = await membershipRoleDAL.insertMany(roleDocs, tx);
-      return { ...doc, roles: insertedRoles };
-    });
-
-    return { membership: membershipDoc };
-  };
-
-  const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
-    const { scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
-
-    await factory.onDeleteMembershipUserGuard(dto);
-
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const existingMembership = await membershipUserDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      actorUserId: dto.selector.userId
-    });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "User doesn't have membership"
-      });
-
-    if (existingMembership.actorUserId === dto.actor.principal.id)
-      throw new BadRequestError({
-        message: "You can't delete your own membership"
-      });
-
-    const performDelete = async (tx: Knex) => {
-      if (dto.scopeData.scope === AccessScope.Organization) {
-        // Org-scope last-admin guard runs inside deleteOrgMembershipsFn's transaction so the
-        // advisory lock and count are race-safe with the delete itself.
-        const [doc] = await deleteOrgMembershipsFn({
-          orgMembershipIds: [existingMembership.id],
-          orgId: dto.actor.org.id,
-          orgDAL,
-          userAliasDAL,
-          usageMeteringService,
-          userId: dto.actor.principal.id,
-          membershipUserDAL,
-          userGroupMembershipDAL,
-          projectAccessRevokeService,
-          auditLogService,
-          eventEmitter
-        });
-        return doc;
-      }
-
-      if (dto.scopeData.scope === AccessScope.Project) {
-        await assertProductWillRetainAdmin({
-          project: await projectDAL.findById(dto.scopeData.projectId, tx),
-          excludeMembershipIds: [existingMembership.id],
-          tx
-        });
-
-        const [lockedMembership] = await lockMembershipsById([existingMembership.id], tx);
-        if (lockedMembership) {
-          await additionalPrivilegeDAL.delete(
-            {
-              actorUserId: dto.selector.userId,
-              projectId: dto.scopeData.projectId
-            },
-            tx
-          );
-        }
-      }
-
-      await membershipRoleDAL.delete({ membershipId: existingMembership.id }, tx);
-      const doc = await membershipUserDAL.deleteById(existingMembership.id, tx);
-
-      if (dto.scopeData.scope === AccessScope.Project) {
-        // After the membership delete: clearing Agent Vault personal values keeps them for anyone still a project admin.
-        await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
-          {
-            projectId: dto.scopeData.projectId,
-            actorKind: ApplicationMemberKind.User,
-            actorId: dto.selector.userId
-          },
-          tx
-        );
-        await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [dto.selector.userId] }, tx);
-      }
-
-      return doc;
-    };
-
-    const membershipDoc = externalTx
-      ? await performDelete(externalTx)
-      : await membershipUserDAL.transaction(performDelete);
-
-    // Removing a user from a project drops a direct member; removing them from the org cascades their
-    // project + group memberships. Either way the secret-manager and PAM identity meters change.
-    usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
-    usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
-    if (scopeData.scope === AccessScope.Project) {
-      await invalidateFolderAccessCache(keyStore, scopeData.projectId);
-    }
-    return { membership: membershipDoc };
   };
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {
