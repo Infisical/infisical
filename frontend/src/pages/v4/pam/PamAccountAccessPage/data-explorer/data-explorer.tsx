@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
@@ -117,6 +117,7 @@ export const DataExplorer = ({
       setClosingTabId(null);
     }
   });
+  const closeHintId = useId();
   const requestCloseTab = (tab: (typeof tabs.tabs)[number]) => {
     const hasInput =
       tab.kind === "query"
@@ -276,44 +277,52 @@ export const DataExplorer = ({
                 <Tabs value={tabs.activeTabId ?? undefined} onChange={tabs.setActiveTab}>
                   <TabsList aria-label="Open tabs">
                     {tabs.tabs.map((tab) => (
-                      <div
+                      <TabsTrigger
                         key={tab.id}
-                        style={{ display: "inline-flex", alignItems: "center", flex: "0 0 auto" }}
+                        value={tab.id}
+                        aria-keyshortcuts="Delete Backspace"
+                        aria-describedby={closeHintId}
+                        className={tab.isDead ? styles.deadTab : undefined}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Delete" && event.key !== "Backspace") return;
+                          event.preventDefault();
+                          requestCloseTab(tab);
+                        }}
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault();
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button === 1) requestCloseTab(tab);
+                        }}
                       >
-                        <TabsTrigger
-                          value={tab.id}
-                          aria-keyshortcuts="Delete"
-                          className={tab.isDead ? styles.deadTab : undefined}
-                          onKeyDown={(event) => {
-                            if (event.key !== "Delete") return;
+                        <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
+                        {tab.title}
+                        <span
+                          aria-hidden
+                          className={styles.tabClose}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
                             event.preventDefault();
-                            requestCloseTab(tab);
                           }}
                           onMouseDown={(event) => {
-                            if (event.button === 1) event.preventDefault();
+                            event.stopPropagation();
+                            event.preventDefault();
                           }}
-                          onAuxClick={(event) => {
-                            if (event.button === 1) requestCloseTab(tab);
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            requestCloseTab(tab);
                           }}
                         >
-                          <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
-                          {tab.title}
-                        </TabsTrigger>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          iconOnly
-                          icon="x"
-                          tabIndex={-1}
-                          aria-hidden
-                          aria-label={`Close ${tab.title}`}
-                          onClick={() => requestCloseTab(tab)}
-                        />
-                      </div>
+                          <Icon name="x" />
+                        </span>
+                      </TabsTrigger>
                     ))}
                   </TabsList>
                 </Tabs>
               )}
+              <span id={closeHintId} className="sr-only">
+                Press Delete or Backspace to close the tab
+              </span>
             </div>
             <Button
               variant="outline"
