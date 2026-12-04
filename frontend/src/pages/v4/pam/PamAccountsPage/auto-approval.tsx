@@ -465,7 +465,8 @@ const RuleCard = ({
     .filter(({ constraints }) => constraints.length > 0);
 
   const aiConditions = rule.aiConditions ?? [];
-  const conditionCount = rule.conditions.length + aiConditions.length;
+  const conditionCount =
+    rule.conditions.length + aiConditions.length + (rule.devicePosture ? 1 : 0);
   const canAddAi = aiConditions.length === 0;
 
   let addBlocker: string | undefined;
@@ -572,6 +573,16 @@ const RuleCard = ({
                       />
                     </Fragment>
                   ))}
+                  {rule.devicePosture && (
+                    <>
+                      {rule.conditions.length + aiConditions.length > 0 && (
+                        <Meta mono={false}>and</Meta>
+                      )}
+                      <Meta mono={false}>
+                        {"The requester's device passes the device posture policy"}
+                      </Meta>
+                    </>
+                  )}
                 </Stack>
               )}
               {missingChecks.map(({ condition, constraint, message, action }) => (

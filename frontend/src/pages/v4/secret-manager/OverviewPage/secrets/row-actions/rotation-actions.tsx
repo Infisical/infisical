@@ -36,7 +36,6 @@ import { SecretRotationFlow } from "../flows/secret-rotation-flow";
 import { type RotationResource, rotationTypeOf } from "../flows/secret-rotation/model";
 import {
   HpIloRotationMethod,
-  SECRET_ROTATION_MAP,
   SecretRotation,
   UnixLinuxLocalAccountRotationMethod,
   WindowsLocalAccountRotationMethod
@@ -258,7 +257,7 @@ export function RotationActions({
     });
   const target = (rotation: RotationResource) => ({
     rotationId: rotation.id,
-    type: rotationTypeOf(rotation) as unknown as ApiSecretRotation,
+    type: (rotation.type ?? rotationTypeOf(rotation)) as ApiSecretRotation,
     projectId: scope.project,
     secretPath: rotation.path
   });
@@ -292,7 +291,7 @@ export function RotationActions({
         resource.kind === "rotation" && resource.id === last.entry.id
     ) ?? last.entry;
   const type = rotationTypeOf(rotation);
-  const rotationType = SECRET_ROTATION_MAP[type].name;
+  const rotationType = rotation.provider;
   const isOpen = (kind: Action["action"]) => action?.action === kind;
   const onOpenChange = (open: boolean) => {
     if (!open) onClose();

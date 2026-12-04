@@ -3,6 +3,8 @@ import {
   ApprovalPolicyType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   type TAutoApprovalCatalogConnection,
@@ -29,6 +31,7 @@ export type TDraftRule = {
   name: string;
   conditions: TDraftCondition[];
   aiConditions?: TDraftAiCondition[];
+  devicePosture?: boolean;
 };
 
 export type TAutoApprovalDraft = {
@@ -76,12 +79,15 @@ export const toAutoApprovalDraft = (config?: TAutoApprovalConfigResponse): TAuto
         : []
     ),
     aiConditions: rule.conditions
-      .filter((condition) => !condition.connectionId)
+      .filter((condition) => condition.subject === AUTO_APPROVAL_AI_SUBJECT)
       .map(({ id, prompt, contextConnectionIds }) => ({
         key: id,
         prompt: prompt ?? "",
         contextConnectionIds
-      }))
+      })),
+    devicePosture: rule.conditions.some(
+      (condition) => condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT
+    )
   }))
 });
 
@@ -103,7 +109,17 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
         values: [],
         prompt: prompt.trim(),
         contextConnectionIds
-      }))
+      })),
+      ...(rule.devicePosture
+        ? [
+            {
+              connectionId: null,
+              subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
+              constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+              values: []
+            }
+          ]
+        : [])
     ]
   }))
 });
@@ -177,7 +193,8 @@ export const aiConditionError = (condition: TDraftAiCondition): string | null =>
 
 export const ruleError = (rule: TDraftRule): string | null => {
   if (!rule.name.trim()) return "Name this rule";
-  const count = rule.conditions.length + (rule.aiConditions?.length ?? 0);
+  const count =
+    rule.conditions.length + (rule.aiConditions?.length ?? 0) + (rule.devicePosture ? 1 : 0);
   if (count === 0) return "Add at least one condition";
   if (count > AUTO_APPROVAL_LIMITS.conditions)
     return `A rule can have at most ${AUTO_APPROVAL_LIMITS.conditions} conditions`;

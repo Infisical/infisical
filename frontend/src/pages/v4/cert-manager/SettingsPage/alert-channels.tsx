@@ -784,7 +784,7 @@ const ChannelCard = ({
         channelType,
         config,
         recipients,
-        description: alertDescription?.trim() || undefined
+        description: alertDescription?.trim()
       });
       if (result.success) {
         saved(

@@ -238,6 +238,9 @@ export const rotationTypeOf = (rotation: RotationResource) => {
   );
 };
 
+export const isRotationTypeSupported = (rotation: RotationResource) =>
+  !rotation.type || Object.values<string>(SecretRotation).includes(rotation.type);
+
 export const rotationConnectionOf = (rotation: RotationResource): RotationConnection => ({
   id: rotation.connectionId ?? "",
   name: rotation.connection,
