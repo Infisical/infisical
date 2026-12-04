@@ -734,7 +734,7 @@ describe("generatePkcs12FromCertificate", () => {
     expect(keyLocalKeyId).toEqual(thumbprint);
   });
 
-  test("names the certificate and its key with the alias, which keytool and the .p12 import show as the entry's name", async () => {
+  test("names the certificate and its key with the alias, which keytool lists the entry under and the .p12 import reads back as its alias", async () => {
     const ca = await makeCa("ec");
     const leaf = await issueRsaLeaf(ca);
 
