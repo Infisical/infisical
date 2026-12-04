@@ -21,6 +21,7 @@ import type {
   TCertificateRenewalPreview,
   TDashboardStats,
   TDeleteCertDTO,
+  TDeleteCertResponse,
   TImportCertificateDTO,
   TImportCertificateResponse,
   TImportPkcs12EntriesDTO,
@@ -99,7 +100,7 @@ export type CertificatesAdapter = {
     totalCount: number;
   }>;
   useInstallations: (dto: TListPkiInstallationsDTO) => V4QueryResult<TListPkiInstallationsResponse>;
-  useDeleteCertificate: V4Mutation<TDeleteCertDTO, TCertificate>;
+  useDeleteCertificate: V4Mutation<TDeleteCertDTO, TDeleteCertResponse>;
   useRevokeCertificate: V4Mutation<TRevokeCertDTO, TRevokeCertResponse>;
   useRenewalPreview: (certificateId: string) => V4QueryResult<TCertificateRenewalPreview>;
   useRenewCertificate: V4Mutation<TRenewCertificateDTO, TRenewCertificateResponse>;

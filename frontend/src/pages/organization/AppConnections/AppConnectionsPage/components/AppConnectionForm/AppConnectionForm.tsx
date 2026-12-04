@@ -22,6 +22,7 @@ import { Auth0ConnectionForm } from "./Auth0ConnectionForm";
 import { AwsConnectionForm } from "./AwsConnectionForm";
 import { AzureADCSConnectionForm } from "./AzureADCSConnectionForm";
 import { AzureAppConfigurationConnectionForm } from "./AzureAppConfigurationConnectionForm";
+import { AzureBlobStorageConnectionForm } from "./AzureBlobStorageConnectionForm";
 import { AzureClientSecretsConnectionForm } from "./AzureClientSecretsConnectionForm";
 import { AzureDevOpsConnectionForm } from "./AzureDevOpsConnectionForm";
 import { AzureDNSConnectionForm } from "./AzureDNSConnectionForm";
@@ -58,7 +59,6 @@ import { GoDaddyConnectionForm } from "./GoDaddyConnectionForm";
 import { HasuraCloudConnectionForm } from "./HasuraCloudConnectionForm";
 import { HCVaultConnectionForm } from "./HCVaultConnectionForm";
 import { HerokuConnectionForm } from "./HerokuAppConnectionForm";
-import { HpeIloConnectionForm } from "./HpeIloConnectionForm";
 import { HumanitecConnectionForm } from "./HumanitecConnectionForm";
 import { ImpervaConnectionForm } from "./ImpervaConnectionForm";
 import { IncidentIoConnectionForm } from "./IncidentIoConnectionForm";
@@ -68,6 +68,7 @@ import { KeeperConnectionForm } from "./KeeperConnectionForm";
 import { KempLoadMasterConnectionForm } from "./KempLoadMasterConnectionForm";
 import { LaravelForgeConnectionForm } from "./LaravelForgeConnectionForm";
 import { LdapConnectionForm } from "./LdapConnectionForm";
+import { LinearConnectionForm } from "./LinearConnectionForm";
 import { LiteLLMConnectionForm } from "./LiteLLMConnectionForm";
 import { MicrosoftIntuneConnectionForm } from "./MicrosoftIntuneConnectionForm";
 import { MongoDBConnectionForm } from "./MongoDBConnectionForm";
@@ -91,12 +92,14 @@ import { PostgresConnectionForm } from "./PostgresConnectionForm";
 import { PowerDnsConnectionForm } from "./PowerDnsConnectionForm";
 import { QoveryConnectionForm } from "./QoveryConnectionForm";
 import { RailwayConnectionForm } from "./RailwayConnectionForm";
+import { RedfishConnectionForm } from "./RedfishConnectionForm";
 import { RedisConnectionForm } from "./RedisConnectionForm";
 import { RenderConnectionForm } from "./RenderConnectionForm";
 import { Rfc2136ConnectionForm } from "./Rfc2136ConnectionForm";
 import { RundeckConnectionForm } from "./RundeckConnectionForm";
 import { S3CompatibleConnectionForm } from "./S3CompatibleConnectionForm";
 import { SalesforceConnectionForm } from "./SalesforceConnectionForm";
+import { SentinelOneConnectionForm } from "./SentinelOneConnectionForm";
 import { ServiceNowConnectionForm } from "./ServiceNowConnectionForm";
 import { SmbConnectionForm } from "./SmbConnectionForm";
 import { SnowflakeConnectionForm } from "./SnowflakeConnectionForm";
@@ -305,6 +308,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <SpaceliftConnectionForm onSubmit={onSubmit} />;
       case AppConnection.S3Compatible:
         return <S3CompatibleConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.AzureBlobStorage:
+        return <AzureBlobStorageConnectionForm onSubmit={onSubmit} />;
       case AppConnection.AzureDNS:
         return <AzureDNSConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Bitbucket:
@@ -355,6 +360,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <FireworksConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} />;
       case AppConnection.ServiceNow:
@@ -403,12 +410,14 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DatadogConnectionForm onSubmit={onSubmit} />;
       case AppConnection.F5BigIp:
         return <F5BigIpConnectionForm onSubmit={onSubmit} />;
-      case AppConnection.HpeIloRedFish:
-        return <HpeIloConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Redfish:
+        return <RedfishConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Jira:
         return <JiraConnectionForm onSubmit={onSubmit} />;
       case AppConnection.IncidentIo:
         return <IncidentIoConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Linear:
+        return <LinearConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Convex:
         return <ConvexConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Rundeck:
@@ -641,6 +650,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <SpaceliftConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.S3Compatible:
         return <S3CompatibleConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.AzureBlobStorage:
+        return <AzureBlobStorageConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.AzureDNS:
         return <AzureDNSConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Bitbucket:
@@ -689,6 +700,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <FireworksConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.ServiceNow:
@@ -731,12 +744,14 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DatadogConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.F5BigIp:
         return <F5BigIpConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
-      case AppConnection.HpeIloRedFish:
-        return <HpeIloConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Redfish:
+        return <RedfishConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Jira:
         return <JiraConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.IncidentIo:
         return <IncidentIoConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Linear:
+        return <LinearConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Convex:
         return <ConvexConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Rundeck:

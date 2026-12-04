@@ -5,6 +5,7 @@ import { Cluster, Redis } from "ioredis";
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -59,6 +60,7 @@ import { TPamAccountHeartbeatServiceFactory } from "@app/ee/services/pam-account
 import { TPamAccountRotationServiceFactory } from "@app/ee/services/pam-account-rotation/pam-account-rotation-service";
 import { TPamAccountTemplateServiceFactory } from "@app/ee/services/pam-account-template/pam-account-template-service";
 import { TPamAccountServiceFactory } from "@app/ee/services/pam-account/pam-account-service";
+import { TPamDevicePostureServiceFactory } from "@app/ee/services/pam-device-posture/pam-device-posture-service";
 import { TPamDiscoverySourceServiceFactory } from "@app/ee/services/pam-discovery/pam-discovery-source-service";
 import { TPamFolderServiceFactory } from "@app/ee/services/pam-folder/pam-folder-service";
 import { TPamMembershipServiceFactory } from "@app/ee/services/pam-membership/pam-membership-service";
@@ -91,11 +93,13 @@ import { TSecretScanningServiceFactory } from "@app/ee/services/secret-scanning/
 import { TSubOrgServiceFactory } from "@app/ee/services/sub-org/sub-org-service";
 import { TTrustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-types";
 import { ActorAuthMethod, ActorType, MfaMethod } from "@app/lib/auth/actor-types";
+import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { RequestMemoizer } from "@app/lib/request-context/request-memoizer";
 import type { TRequestActor } from "@app/lib/types";
 import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
+import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAccountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { TAdditionalPrivilegeServiceFactory } from "@app/services/additional-privilege/additional-privilege-service";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
@@ -105,6 +109,7 @@ import { TAnnouncementServiceFactory } from "@app/services/announcement/announce
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { TApprovalSlackInteractionService } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TAuthPasswordFactory } from "@app/services/auth/auth-password-service";
@@ -164,7 +169,6 @@ import { TMembershipUserServiceFactory } from "@app/services/membership-user/mem
 import { TMfaRecoveryCodeServiceFactory } from "@app/services/mfa-recovery-code/mfa-recovery-code-service";
 import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOfflineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -190,7 +194,6 @@ import { TProjectServiceFactory } from "@app/services/project/project-service";
 import { TReminderServiceFactory } from "@app/services/reminder/reminder-types";
 import { TResourceMetadataServiceFactory } from "@app/services/resource-metadata/resource-metadata-service";
 import { TRoleServiceFactory } from "@app/services/role/role-service";
-import { TSecretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { TSecretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
 import { TSecretReplicationServiceFactory } from "@app/services/secret-replication/secret-replication-service";
@@ -238,6 +241,8 @@ declare module "@fastify/request-context" {
       name: string;
       slug: string;
     };
+    // Every project this request resolved access to, by id, so its audit logs need no project read.
+    projectAuditConfigs?: Record<string, { orgId: string; name: string; retentionDays: number | null }>;
     identityAuthInfo?: {
       identityId: string;
       identityName: string;
@@ -301,6 +306,7 @@ declare module "fastify" {
     shouldForwardWritesToPrimaryInstance: boolean;
     actor: TRequestActor;
     rateLimits: RateLimitConfiguration;
+    rateLimitPlanSlug: string | null;
     passportUser: TProviderAuthCallback;
     passportMachineIdentity: {
       identityId: string;
@@ -333,6 +339,8 @@ declare module "fastify" {
     // this is exclusive use for middlewares in which we need to inject data
     // everywhere else access using service layer
     store: FastifyStore;
+    secretReadSlot: (req: FastifyRequest, reply?: FastifyReply) => TConcurrencySlot;
+    secretsOrgBudget: (req: FastifyRequest, reply?: FastifyReply) => TSecretsOrgBudget;
   }
 
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per
@@ -397,6 +405,7 @@ declare module "fastify" {
     scim: TScimServiceFactory;
     ldap: TLdapConfigServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;
     certificate: TCertificateServiceFactory;
@@ -457,7 +466,6 @@ declare module "fastify" {
     orgPermissionService: TOrgPermissionService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
-    secretBlindIndex: TSecretBlindIndexServiceFactory;
     telemetry: TTelemetryServiceFactory;
     updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
@@ -469,6 +477,7 @@ declare module "fastify" {
     externalKms: TExternalKmsServiceFactory;
     orgAdmin: TOrgAdminServiceFactory;
     slack: TSlackServiceFactory;
+    approvalSlackInteraction: TApprovalSlackInteractionService;
     workflowIntegration: TWorkflowIntegrationServiceFactory;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
@@ -510,7 +519,6 @@ declare module "fastify" {
     projectEvents: TProjectEventsService;
     projectEventsSSE: TProjectEventsSSEService;
     identityAuthTemplate: TIdentityAuthTemplateServiceFactory;
-    notification: TNotificationServiceFactory;
     alert: TAlertServiceFactory;
     alertChannelTest: TAlertChannelTestServiceFactory;
     announcement: TAnnouncementServiceFactory;
@@ -527,6 +535,7 @@ declare module "fastify" {
     pamSessionChunk: TPamSessionChunkServiceFactory;
     pamSessionActivity: TPamSessionActivityServiceFactory;
     pamAccessRequest: TPamAccessRequestServiceFactory;
+    pamDevicePosture: TPamDevicePostureServiceFactory;
     pamWebAccess: TPamWebAccessServiceFactory;
     mfaSession: TMfaSessionServiceFactory;
     membershipUser: TMembershipUserServiceFactory;

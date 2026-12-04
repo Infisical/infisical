@@ -9,6 +9,7 @@ import { DbtConnectionMethod } from "@app/hooks/api/appConnections/types/dbt-con
 import { DevinConnectionMethod } from "@app/hooks/api/appConnections/types/devin-connection";
 import { FireworksConnectionMethod } from "@app/hooks/api/appConnections/types/fireworks-connection";
 import { IncidentIoConnectionMethod } from "@app/hooks/api/appConnections/types/incident-io-connection";
+import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
 import { OnaConnectionMethod } from "@app/hooks/api/appConnections/types/ona-connection";
 import { OpenAIConnectionMethod } from "@app/hooks/api/appConnections/types/open-ai-connection";
@@ -26,6 +27,7 @@ import {
   dbtConnectionFormSchema,
   devinConnectionFormSchema,
   fireworksConnectionFormSchema,
+  linearConnectionFormSchema,
   liteLLMConnectionFormSchema,
   onaConnectionFormSchema,
   openAIConnectionFormSchema,
@@ -192,6 +194,27 @@ export const SERVICE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>
             kind: "secret",
             description:
               "Create one in incident.io under Settings > API keys, with the View on-call resources permission."
+          }
+        ]
+      }
+    ]
+  },
+  [AppConnection.Linear]: {
+    app: AppConnection.Linear,
+    name: APP_CONNECTION_MAP[AppConnection.Linear].name,
+    schema: linearConnectionFormSchema,
+    methods: [
+      {
+        value: LinearConnectionMethod.ApiKey,
+        label: methodLabel(LinearConnectionMethod.ApiKey),
+        credentials: { apiKey: "" },
+        fields: [
+          {
+            name: "credentials.apiKey",
+            label: "API key",
+            kind: "secret",
+            description:
+              "Create one in Linear under Settings > Account > Security & Access, with the Read permission."
           }
         ]
       }

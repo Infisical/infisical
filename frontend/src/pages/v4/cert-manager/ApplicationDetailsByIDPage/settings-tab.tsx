@@ -59,8 +59,7 @@ import {
   AlertRunStatus,
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
-  type TAlert,
-  type TCertificateAlertEventType
+  type TAlert
 } from "@app/hooks/api/alerts/types";
 import { ApprovalPolicyScope, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
 import {
@@ -92,7 +91,7 @@ import { canCreateAttachableProfile } from "../components/profile-model";
 import { ChannelTypeLabel } from "../SettingsPage/alert-channels";
 import {
   CertificateAlertScopeKind,
-  getScopeEventTypes,
+  MAX_ALERTS_PER_APPLICATION,
   type TCertificateAlertScope,
   toMemberEmails
 } from "../SettingsPage/alert-model";
@@ -735,17 +734,11 @@ const AlertsCard = ({
   const canEdit = can(PkiApplicationResourceActions.Edit);
   const canDelete = can(PkiApplicationResourceActions.Delete);
   const alerts = data ?? [];
-  const usedEventTypes = new Set(
-    alerts.map((alert) => alert.eventType as TCertificateAlertEventType)
-  );
-  const hasAllEventTypes = getScopeEventTypes(scope).every((eventType) =>
-    usedEventTypes.has(eventType)
-  );
   let createRestriction: string | undefined;
   if (!canCreate) createRestriction = RESTRICTED;
   else if (isPending) createRestriction = "Loading this application's alerts";
-  else if (hasAllEventTypes)
-    createRestriction = "This application already has an alert for every alert type";
+  else if (alerts.length >= MAX_ALERTS_PER_APPLICATION)
+    createRestriction = `This application has the maximum of ${MAX_ALERTS_PER_APPLICATION} alerts. Delete one to add another.`;
 
   const openWizard = (alert?: TAlert) => {
     setOpened((current) => ({ alert, session: current.session + 1 }));
@@ -899,7 +892,6 @@ const AlertsCard = ({
           members={members}
           hasEnterprise={hasEnterprise}
           scope={scope}
-          usedEventTypes={usedEventTypes}
         />
       )}
       <ConfirmDelete

@@ -1,0 +1,56 @@
+---
+title: "Create an access bundle"
+description: "Create an Agent Vault access bundle with the Go SDK."
+---
+
+`client.AgentVault().AccessBundles().Create()` creates an [access bundle](/documentation/platform/agent-vault/access-bundles). The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Infisical grants the new access bundle to you, unless you're in the Agent Vault project only through a group. The SDK can't add services to an access bundle. To add them in Infisical, see [Services](/documentation/platform/agent-vault/services).
+
+## Parameters
+
+<ResponseField name="options" type="infisical.AgentVaultCreateAccessBundleOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to create the access bundle in.
+    </ResponseField>
+    <ResponseField name="Name" type="string" required>
+      The name of the access bundle, in lowercase letters, numbers, and hyphens. Up to 64 characters.
+    </ResponseField>
+    <ResponseField name="Description" type="string">
+      A description of the access bundle's purpose. Up to 256 characters, without line breaks or tabs.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="accessBundle" type="infisical.AgentVaultAccessBundle">
+  The new access bundle.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+accessBundle, err := client.AgentVault().AccessBundles().Create(infisical.AgentVaultCreateAccessBundleOptions{
+	ProjectID:   "<project-id>",
+	Name:        "release",
+	Description: "Release and deploy tools", // Optional
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+  "name": "release",
+  "description": "Release and deploy tools",
+  "createdAt": "2026-12-02T12:30:00Z",
+  "updatedAt": "2026-12-02T12:30:00Z"
+}
+```
+
+</ResponseExample>

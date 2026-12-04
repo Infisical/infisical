@@ -36,10 +36,9 @@ type Props = {
   form: UseFormReturn<TCertificateAlertForm>;
   scope: TCertificateAlertScope;
   isEditing: boolean;
-  usedEventTypes: TCertificateAlertEventType[];
 };
 
-export const DetailsStep = ({ form, scope, isEditing, usedEventTypes }: Props) => {
+export const DetailsStep = ({ form, scope, isEditing }: Props) => {
   const eventType = useWatch({ control: form.control, name: "eventType" });
   const eventGroups = getScopeEventGroups(scope);
 
@@ -79,11 +78,7 @@ export const DetailsStep = ({ form, scope, isEditing, usedEventTypes }: Props) =
                       {index > 0 && <SelectSeparator />}
                       <SelectLabel>{group.label}</SelectLabel>
                       {group.events.map((event) => (
-                        <SelectItem
-                          key={event}
-                          value={event}
-                          disabled={!isEditing && usedEventTypes.includes(event)}
-                        >
+                        <SelectItem key={event} value={event}>
                           {CERTIFICATE_ALERT_EVENT_LABELS[event]}
                         </SelectItem>
                       ))}
@@ -127,6 +122,7 @@ export const DetailsStep = ({ form, scope, isEditing, usedEventTypes }: Props) =
                 rows={3}
                 isError={Boolean(error)}
               />
+              <FieldDescription>Included in every notification this alert sends.</FieldDescription>
               <FieldError errors={[error]} />
             </FieldContent>
           </Field>

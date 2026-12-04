@@ -7,6 +7,7 @@ import { TAuth0Connection } from "./auth0-connection";
 import { TAwsConnection } from "./aws-connection";
 import { TAzureADCSConnection } from "./azure-adcs-connection";
 import { TAzureAppConfigurationConnection } from "./azure-app-configuration-connection";
+import { TAzureBlobStorageConnection } from "./azure-blob-storage-connection";
 import { TAzureClientSecretsConnection } from "./azure-client-secrets-connection";
 import { TAzureDevOpsConnection } from "./azure-devops-connection";
 import { TAzureDNSConnection } from "./azure-dns-connection";
@@ -43,7 +44,6 @@ import { TGoDaddyConnection } from "./godaddy-connection";
 import { THasuraCloudConnection } from "./hasura-cloud-connection";
 import { THCVaultConnection } from "./hc-vault-connection";
 import { THerokuConnection } from "./heroku-connection";
-import { THpeIloConnection } from "./hpe-ilo-connection";
 import { THumanitecConnection } from "./humanitec-connection";
 import { TImpervaConnection } from "./imperva-connection";
 import { TIncidentIoConnection } from "./incident-io-connection";
@@ -53,6 +53,7 @@ import { TKeeperConnection } from "./keeper-connection";
 import { TKempLoadMasterConnection } from "./kemp-loadmaster-connection";
 import { TLaravelForgeConnection } from "./laravel-forge-connection";
 import { TLdapConnection } from "./ldap-connection";
+import { TLinearConnection } from "./linear-connection";
 import { TLiteLLMConnection } from "./litellm-connection";
 import { TMicrosoftIntuneConnection } from "./microsoft-intune-connection";
 import { TMongoDBConnection } from "./mongodb-connection";
@@ -76,12 +77,14 @@ import { TPostgresConnection } from "./postgres-connection";
 import { TPowerDnsConnection } from "./powerdns-connection";
 import { TQoveryConnection } from "./qovery-connection";
 import { TRailwayConnection } from "./railway-connection";
+import { TRedfishConnection } from "./redfish-connection";
 import { TRedisConnection } from "./redis-connection";
 import { TRenderConnection } from "./render-connection";
 import { TRfc2136Connection } from "./rfc2136-connection";
 import { TRundeckConnection } from "./rundeck-connection";
 import { TS3CompatibleConnection } from "./s3-compatible-connection";
 import { TSalesforceConnection } from "./salesforce-connection";
+import { TSentinelOneConnection } from "./sentinelone-connection";
 import { TServiceNowConnection } from "./servicenow-connection";
 import { TSmbConnection } from "./smb-connection";
 import { TSnowflakeConnection } from "./snowflake-connection";
@@ -102,6 +105,7 @@ import { TWinRMConnection } from "./winrm-connection";
 import { TZabbixConnection } from "./zabbix-connection";
 
 export * from "./1password-connection";
+export * from "./sentinelone-connection";
 export * from "./adcs-connection";
 export * from "./auth0-connection";
 export * from "./aws-connection";
@@ -141,10 +145,11 @@ export * from "./gitlab-connection";
 export * from "./hasura-cloud-connection";
 export * from "./hc-vault-connection";
 export * from "./heroku-connection";
-export * from "./hpe-ilo-connection";
+export * from "./redfish-connection";
 export * from "./humanitec-connection";
 export * from "./imperva-connection";
 export * from "./incident-io-connection";
+export * from "./linear-connection";
 export * from "./jenkins-connection";
 export * from "./coolify-connection";
 export * from "./jira-connection";
@@ -179,6 +184,7 @@ export * from "./railway-connection";
 export * from "./redis-connection";
 export * from "./render-connection";
 export * from "./rundeck-connection";
+export * from "./azure-blob-storage-connection";
 export * from "./s3-compatible-connection";
 export * from "./salesforce-connection";
 export * from "./servicenow-connection";
@@ -270,6 +276,7 @@ export type TAppConnection =
   | TDopplerConnection
   | TOvhConnection
   | TDevinConnection
+  | TSentinelOneConnection
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
@@ -292,12 +299,14 @@ export type TAppConnection =
   | TDaytonaConnection
   | TStripeConnection
   | TKeeperConnection
-  | THpeIloConnection
+  | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
+  | TAzureBlobStorageConnection
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TLinearConnection
   | TJenkinsConnection
   | TCoolifyConnection
   | TRfc2136Connection;

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import {
   ALERT_CHANNEL_TYPE_LABELS,
+  alertDescriptionFormSchema,
   AlertChannelType,
   AlertPrincipalType,
   AlertResourceType,
@@ -143,6 +144,7 @@ export const getAlertResourceType = (
 };
 
 export const MAX_CHANNELS = 10;
+export const MAX_ALERTS_PER_APPLICATION = 20;
 
 const ALERT_BEFORE_PATTERN = /^(\d{1,4})([dwmy])$/;
 const DAYS_PER_UNIT: Record<string, number> = { d: 1, w: 7, m: 30, y: 365 };
@@ -325,7 +327,7 @@ export const alertFormSchema = z
       z.nativeEnum(SignerAlertEventType)
     ]),
     name: z.string().trim().min(1, "Name is required").max(255),
-    description: z.string().trim().max(1000),
+    description: alertDescriptionFormSchema,
     alertBefore: z.string().trim(),
     dailyReminder: z.boolean(),
     enabled: z.boolean(),

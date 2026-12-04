@@ -77,6 +77,7 @@ const authority = (
   status: CaStatus.ACTIVE,
   name,
   enableDirectIssuance: true,
+  hasDeleteProtection: false,
   configuration: {
     type,
     commonName: name,
@@ -117,6 +118,7 @@ const codeSigningAuthorities: TUnifiedCertificateAuthority[] = [
     status: CaStatus.ACTIVE,
     name: "DigiCert Code Signing",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: {
       appConnectionId: "digicert-certcentral",
       organizationId: 1184302,
@@ -131,6 +133,7 @@ const codeSigningAuthorities: TUnifiedCertificateAuthority[] = [
     status: CaStatus.ACTIVE,
     name: "Acme Corp Enterprise CA",
     enableDirectIssuance: true,
+    hasDeleteProtection: false,
     configuration: { appConnectionId: "adcs-corp", caName: "Acme Corp Enterprise CA" }
   }
 ];
@@ -882,9 +885,9 @@ export const certificatesDemo: CertificatesAdapter = {
         : [];
     return result({ installations: found, totalCount: found.length });
   },
-  useDeleteCertificate: fixtureMutation(({ id }) =>
-    change(id, { deletedAt: new Date().toISOString() })
-  ),
+  useDeleteCertificate: fixtureMutation(({ id }) => ({
+    certificate: change(id, { deletedAt: new Date().toISOString() })
+  })),
   useRevokeCertificate: fixtureMutation(({ id, revocationReason }): TRevokeCertResponse => {
     const current = store.get().find((cert) => cert.id === id);
     if (!current) throw new Error("Certificate not found");

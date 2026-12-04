@@ -587,6 +587,54 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
           },
           { name: "credentials.password", label: "Password", kind: "secret" }
         ]
+      },
+      {
+        value: AdcsConnectionMethod.Kerberos,
+        label: methodLabel(AdcsConnectionMethod.Kerberos),
+        credentials: { host: "", username: "", password: "", realm: "", kdcAddress: "", spn: "" },
+        fields: [
+          {
+            name: "credentials.host",
+            label: "CA host",
+            mono: true,
+            placeholder: "ca01.corp.example.com",
+            description:
+              "The CA server's FQDN, such as ca01.corp.example.com. For an IP address or alias, also set SPN."
+          },
+          {
+            name: "credentials.username",
+            label: "Username",
+            mono: true,
+            placeholder: "svc-pki",
+            description: "The account's pre-Windows 2000 logon name, such as svc-pki."
+          },
+          { name: "credentials.password", label: "Password", kind: "secret" },
+          {
+            name: "credentials.realm",
+            label: "Realm",
+            mono: true,
+            placeholder: "CORP.EXAMPLE.COM",
+            description:
+              "Your Active Directory domain's DNS name, such as CORP.EXAMPLE.COM. Not the short name like CORP."
+          },
+          {
+            name: "credentials.kdcAddress",
+            label: "KDC address",
+            mono: true,
+            optional: true,
+            placeholder: "dc01.corp.example.com",
+            description:
+              "A domain controller to sign in through. Leave blank to find one through DNS."
+          },
+          {
+            name: "credentials.spn",
+            label: "SPN",
+            mono: true,
+            optional: true,
+            placeholder: "host/ca01.corp.example.com",
+            description: "Leave blank to use host/ followed by the CA host."
+          }
+        ]
       }
     ]
   },

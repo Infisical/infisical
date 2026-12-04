@@ -20,6 +20,19 @@ type SecretScanningDataSourceSchemaOpts = {
   isConnectionRequired: boolean;
 };
 
+// The config keys every data source type has; each type's config schema extends this. Each key has a default, so a
+// data source saved before the key existed reads as the default. Read them only through `getSecretScanningSharedConfig`:
+// the stored config can lack keys its type says are there.
+export const SecretScanningSharedConfigSchema = z.object({
+  isScanMergeCommitsEnabled: z
+    .boolean()
+    .default(true)
+    .describe(SecretScanningDataSources.CONFIG.SHARED.isScanMergeCommitsEnabled)
+});
+
+export const getSecretScanningSharedConfig = ({ config }: { config?: unknown }) =>
+  SecretScanningSharedConfigSchema.parse(config ?? {});
+
 export const BaseSecretScanningDataSourceSchema = ({
   type,
   isConnectionRequired
@@ -145,14 +158,26 @@ export const BaseSecretScanningFindingSchema = SecretScanningFindingsSchema.omit
   fingerprint: z.string().describe(SecretScanningFindings.DEPRECATED_FIRST_LOCATION),
   scanId: z.string().uuid().describe(SecretScanningFindings.DEPRECATED_FIRST_LOCATION),
   projectId: z.string(),
-  dataSourceId: z.string().uuid(),
-  dataSourceName: z.string(),
-  resourceName: z.string(),
-  locationCount: z.number()
+  dataSourceId: z.string().uuid().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  dataSourceName: z.string().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  resourceName: z.string().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  locationCount: z.number(),
+  resources: z
+    .object({
+      id: z.string().uuid(),
+      name: z.string(),
+      dataSourceId: z.string().uuid(),
+      dataSourceName: z.string(),
+      dataSourceType: z.string(),
+      locationCount: z.number()
+    })
+    .array()
+    .describe(SecretScanningFindings.RESOURCES)
 });
 
 export const SecretScanningFindingLocationSchema = SecretScanningFindingLocationsSchema.extend({
-  details: GitRepositoryScanFindingDetailsSchema
+  details: GitRepositoryScanFindingDetailsSchema,
+  resourceName: z.string()
 });
 
 export const SecretScanningResourceSchema = SecretScanningResourcesSchema;

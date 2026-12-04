@@ -1,0 +1,96 @@
+---
+title: "Client and authentication"
+description: "Configure the Ruby SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `Infisical::Client`. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Create the client with the URL of your Infisical instance. The client uses US Cloud if you don't set a URL.
+
+<CodeGroup>
+```ruby US Cloud
+require "infisical"
+
+client = Infisical::Client.new
+```
+
+```ruby EU Cloud
+require "infisical"
+
+client = Infisical::Client.new(site_url: "https://eu.infisical.com")
+```
+
+```ruby Self-hosted
+require "infisical"
+
+client = Infisical::Client.new(site_url: "<your-instance-url>")
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="site_url" type="String" default="https://app.infisical.com">
+  The URL of your Infisical instance, starting with `http://` or `https://`.
+</ResponseField>
+
+<ResponseField name="timeout" type="Numeric" default="10">
+  The number of seconds to wait for Infisical to accept a connection, and then to respond.
+</ResponseField>
+
+## Log in
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
+
+```ruby
+credential = client.auth.universal_auth_login(
+  client_id: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"),
+  client_secret: ENV.fetch("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET")
+)
+```
+
+**Parameters:**
+
+<ResponseField name="client_id" type="String" required>
+  The machine identity's client ID.
+</ResponseField>
+
+<ResponseField name="client_secret" type="String" required>
+  The machine identity's client secret.
+</ResponseField>
+
+**Returns:**
+
+<ResponseField name="credential" type="Infisical::Models::MachineIdentityCredential">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="access_token" type="String">
+      The access token.
+    </ResponseField>
+    <ResponseField name="expires_in" type="Integer">
+      The number of seconds until the access token expires.
+    </ResponseField>
+    <ResponseField name="access_token_max_ttl" type="Integer">
+      The longest lifetime in seconds that renewals can give the access token.
+    </ResponseField>
+    <ResponseField name="token_type" type="String">
+      The type of the token, `Bearer`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, call `universal_auth_login` again before the token expires.
+
+## Use an access token
+
+If you already have an access token for a machine identity, give it to the client instead of logging in:
+
+```ruby
+client.auth.access_token("<access-token>")
+```
+
+**Parameters:**
+
+<ResponseField name="token" type="String" required>
+  The access token, without the `Bearer` prefix.
+</ResponseField>

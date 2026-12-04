@@ -43,6 +43,7 @@ import { orgHref, useGo } from "../../../links";
 export type EnforcementSectionProps = {
   isSamlConfigured: boolean;
   isOidcConfigured: boolean;
+  isLdapConfigured: boolean;
   isGoogleConfigured: boolean;
   isSamlActive: boolean;
   isOidcActive: boolean;
@@ -52,11 +53,20 @@ export type EnforcementSectionProps = {
 enum EnforceAuthType {
   SAML = "saml",
   GOOGLE = "google",
-  OIDC = "oidc"
+  OIDC = "oidc",
+  LDAP = "ldap"
 }
+
+const enforcementLabels: Record<EnforceAuthType, string> = {
+  [EnforceAuthType.SAML]: "SAML",
+  [EnforceAuthType.GOOGLE]: "Google",
+  [EnforceAuthType.OIDC]: "OIDC",
+  [EnforceAuthType.LDAP]: "LDAP"
+};
 
 const upgradeDescriptions: Record<string, string> = {
   "enforce SAML SSO": "Require SAML single sign-on for organization members.",
+  "enforce LDAP": "Require LDAP sign-in for organization members.",
   "enforce Google OAuth": "Require Google sign-in for organization members.",
   "OIDC SSO": "Authenticate organization members with OIDC single sign-on.",
   "Admin SSO Bypass": "Allow organization admins to sign in without single sign-on."
@@ -106,6 +116,7 @@ const SettingRow = ({
 export const EnforcementSection = ({
   isSamlConfigured,
   isOidcConfigured,
+  isLdapConfigured,
   isGoogleConfigured,
   isSamlActive,
   isOidcActive,
@@ -182,6 +193,15 @@ export const EnforcementSection = ({
         await logout.mutateAsync();
         window.open(`/api/v1/sso/redirect/google?org_slug=${currentOrg.slug}`);
         window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.LDAP) {
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        saved("Successfully enabled org-level LDAP enforcement");
+        setConfirmPending(false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+        await logout.mutateAsync();
+        window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
+        window.close();
       }
     } catch (error) {
       failed("Failed to enable SSO enforcement", error);
@@ -194,7 +214,7 @@ export const EnforcementSection = ({
     if (!currentOrg?.id) return;
 
     if (type === EnforceAuthType.SAML) {
-      if (!subscription?.samlSSO) {
+      if (value && !subscription?.samlSSO) {
         openUpgrade("enforce SAML SSO", "Pro");
         return;
       }
@@ -211,7 +231,7 @@ export const EnforcementSection = ({
     }
 
     if (type === EnforceAuthType.GOOGLE) {
-      if (!subscription?.enforceGoogleSSO) {
+      if (value && !subscription?.enforceGoogleSSO) {
         openUpgrade("enforce Google OAuth", "Advanced");
         return;
       }
@@ -227,7 +247,24 @@ export const EnforcementSection = ({
       return;
     }
 
-    if (!subscription?.oidcSSO) {
+    if (type === EnforceAuthType.LDAP) {
+      if (value && !subscription?.ldap) {
+        openUpgrade("enforce LDAP", "Enterprise");
+        return;
+      }
+      if (value) {
+        setBypassEnabledInModal(true);
+        setEnforcementTypeInModal(EnforceAuthType.LDAP);
+        return;
+      }
+      await runSetting(type, async () => {
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
+        saved("Successfully disabled org-level LDAP enforcement");
+      });
+      return;
+    }
+
+    if (value && !subscription?.oidcSSO) {
       openUpgrade("OIDC SSO", "Enterprise");
       return;
     }
@@ -276,7 +313,7 @@ export const EnforcementSection = ({
   const isGoogleOAuthEnforced = currentOrg?.googleSsoAuthEnforced ?? false;
   const isBypassEnabled = currentOrg?.bypassOrgAuthEnabled ?? false;
   const isAnySsoEnforced = isAuthEnforced || isGoogleOAuthEnforced;
-  const enforcementLabel = enforcementTypeInModal === EnforceAuthType.SAML ? "SAML" : "Google";
+  const enforcementLabel = enforcementLabels[enforcementTypeInModal ?? EnforceAuthType.GOOGLE];
 
   return (
     <>
@@ -312,6 +349,17 @@ export const EnforcementSection = ({
               onChange={(value) => handleEnforceOrgAuthToggle(value, EnforceAuthType.OIDC)}
             />
           )}
+          {isLdapConfigured && !isGoogleOAuthEnforced && (
+            <SettingRow
+              id="enforce-ldap-auth"
+              title="Enforce LDAP"
+              description="Members can only sign in via LDAP."
+              checked={isAuthEnforced}
+              pending={pendingKey === EnforceAuthType.LDAP}
+              disabledReason={restricted}
+              onChange={(value) => handleEnforceOrgAuthToggle(value, EnforceAuthType.LDAP)}
+            />
+          )}
           {isGoogleConfigured && !isSamlActive && !isOidcActive && !isLdapActive && (
             <SettingRow
               id="enforce-google-sso"
@@ -321,7 +369,7 @@ export const EnforcementSection = ({
               pending={pendingKey === EnforceAuthType.GOOGLE}
               disabledReason={
                 restricted ??
-                (isAuthEnforced ? "Turn off SAML or OIDC enforcement first" : undefined)
+                (isAuthEnforced ? "Turn off SAML, OIDC or LDAP enforcement first" : undefined)
               }
               onChange={(value) => handleEnforceOrgAuthToggle(value, EnforceAuthType.GOOGLE)}
             />

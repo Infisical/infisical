@@ -16,6 +16,7 @@ export type TAcmeCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     dnsAppConnectionId: string;
     dnsProviderConfig: {
@@ -36,6 +37,7 @@ export type TAzureAdCsCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     azureAdcsConnectionId: string;
     templateName: string;
@@ -49,6 +51,7 @@ export type TAdcsCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     caName: string;
@@ -62,6 +65,7 @@ export type TAwsPcaCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     certificateAuthorityArn: string;
@@ -96,6 +100,7 @@ export type TDigiCertCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     organizationId: number;
@@ -113,6 +118,7 @@ export type TGoDaddyCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     productType: GoDaddyProductType;
@@ -126,6 +132,7 @@ export type TAwsAcmPublicCaCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     dnsAppConnectionId: string;
@@ -141,6 +148,7 @@ export type TVenafiTppCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     policyDN: string;
@@ -154,6 +162,7 @@ export type TInternalCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     type: InternalCaType;
     friendlyName?: string;
@@ -220,8 +229,10 @@ export type TUpdateCertificateAuthorityResponse = TUnifiedCertificateAuthority &
 
 export type TCreateCertificateAuthorityDTO = Omit<
   TUnifiedCertificateAuthority,
-  "id" | "enableDirectIssuance" | "projectId"
->;
+  "id" | "enableDirectIssuance" | "projectId" | "hasDeleteProtection"
+> & {
+  hasDeleteProtection?: boolean;
+};
 export type TUpdateCertificateAuthorityDTO = Partial<
   Omit<TUnifiedCertificateAuthority, "projectId">
 > & {

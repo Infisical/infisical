@@ -1,5 +1,7 @@
 import { ProjectType, ResourceType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
@@ -7,6 +9,7 @@ import { ApplicationRoles } from "../../models/application-resource-roles";
 import { ApplicationPermissionService } from "./service";
 
 const actor: TActorContext = {
+  audit: new FakeActorAuditConfig(),
   principal: {
     type: ActorType.USER,
     id: "user-1",
@@ -37,12 +40,30 @@ describe("ApplicationPermissionService.getApplicationPermission", () => {
 
     // Assert
     expect(result).toBe(permission);
-    expect(getResourcePermission).toHaveBeenCalledWith({
-      actor,
-      projectId: "project-1",
-      type: ProjectType.CertificateManager,
-      resources: [{ resourceType: ResourceType.CertificateApplication, resourceId: "app-1" }],
-      roles: expect.any(ApplicationRoles) as unknown
-    });
+    expect(getResourcePermission).toHaveBeenCalledWith(
+      {
+        actor,
+        projectId: "project-1",
+        type: ProjectType.CertificateManager,
+        resources: [{ resourceType: ResourceType.CertificateApplication, resourceId: "app-1" }],
+        roles: expect.any(ApplicationRoles) as unknown
+      },
+      undefined
+    );
+  });
+
+  test("should pass the caller's read option on to the resource permission", async () => {
+    // Setup
+    const getResourcePermission = vi.fn(async () => ProjectResourcePermission.none());
+    const service = new ApplicationPermissionService({ getResourcePermission } as TProjectResourcePermissionService);
+
+    // Action
+    await service.getApplicationPermission(
+      { actor, projectId: "project-1", applicationId: "app-1" },
+      { readFrom: ReadFrom.Primary }
+    );
+
+    // Assert
+    expect(getResourcePermission).toHaveBeenCalledWith(expect.anything(), { readFrom: ReadFrom.Primary });
   });
 });

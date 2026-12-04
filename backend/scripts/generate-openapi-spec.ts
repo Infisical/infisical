@@ -78,7 +78,12 @@ const run = async () => {
     prefix: "/secret-scanning/webhooks",
     instanceConfigService
   });
-  await registerApiRoutes(server, { instanceConfigService, billing: {} as never, isApiRunModeEnabled: true });
+  await registerApiRoutes(server, {
+    instanceConfigService,
+    billing: {} as never,
+    inAppNotifications: {} as never,
+    isApiRunModeEnabled: true
+  });
 
   await server.ready();
   await writeFile(output, JSON.stringify(server.swagger()));

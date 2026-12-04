@@ -1,3 +1,5 @@
+import { generateKeyPairSync, KeyObject } from "node:crypto";
+
 import { Knex } from "knex";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +8,7 @@ import { SignerPermissionActions, SignerPermissionSub } from "@app/domains/certi
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { ExecutionError, ExecutionStats, ResourceLockedError } from "@app/lib/red-lock";
@@ -16,8 +19,8 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import { getCertificateCredentials } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
-import { NotificationType } from "../notification/notification-types";
 import { TSignerWithCertificate } from "./signer-dal";
 import {
   CertKeySource,
@@ -36,6 +39,11 @@ import { SigningActivityOrderBy, SigningActivityRange } from "./signer-types";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
+
+vi.mock("../certificate/certificate-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../certificate/certificate-fns")>();
+  return { ...actual, getCertificateCredentials: vi.fn(actual.getCertificateCredentials) };
+});
 
 vi.mock("./signer-issuance-fns", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./signer-issuance-fns")>();
@@ -171,8 +179,9 @@ const buildService = ({
     currentSigner.status === SignerStatus.Revoked || currentSigner.status === SignerStatus.RevocationPending;
   const signerDAL = {
     findById: vi.fn(async () => replicaSigner),
+    findByIdWithOwnerOrgId: vi.fn(async () => ({ ...replicaSigner, ownerOrgId: ORG_ID })),
     findByIdForUpdate: vi.fn(async () => currentSigner),
-    findByIdWithCertificate: vi.fn(async () => currentSigner),
+    findByIdWithCertificate: vi.fn(async () => ({ ...currentSigner, ownerOrgId: ORG_ID })),
     find: vi.fn().mockResolvedValue([]),
     findNamesByProjectId: vi.fn().mockResolvedValue([]),
     updateById: vi.fn(async (_id: string, data: Partial<TSignerWithCertificate>) => writeSigner(data)),
@@ -267,7 +276,7 @@ const buildService = ({
     membershipDAL,
     membershipRoleDAL,
     userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([{ groupId: "group-1", userId: GROUP_ADMIN_USER_ID }]) },
-    notificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
+    inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     orgDAL: {
       findMembership: vi.fn(async ({ $in }: { $in: { actorUserId: string[] } }) =>
         $in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
@@ -582,7 +591,7 @@ describe("signerService.revokeCertificate", () => {
         status: SignerRevocationStatus.Rejected,
         failureReason: "The CA does not accept this revocation reason."
       });
-      const [notifications] = deps.notificationService.createUserNotifications.mock.calls[0] as [
+      const [notifications] = deps.inAppNotificationService.createUserNotifications.mock.calls[0] as [
         { userId: string; type: string; body: string; orgId: string }[]
       ];
       expect(notifications.map(({ userId }) => userId).sort()).toEqual([ADMIN_USER_ID, GROUP_ADMIN_USER_ID].sort());
@@ -615,7 +624,7 @@ describe("signerService.revokeCertificate", () => {
     expect(signer().status).toBe(SignerStatus.RevocationPending);
     expect(revocation().status).toBe(SignerRevocationStatus.Failed);
     expect(revocation().failureReason).toContain("didn't finish");
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
 
     await revoke(service);
 
@@ -733,7 +742,7 @@ describe("signerService DigiCert revoke", () => {
 
     expect(revocation().status).toBe(SignerRevocationStatus.Rejected);
     expect(signer().status).toBe(SignerStatus.Active);
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalledTimes(1);
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a revocation alone once it's settled", async () => {
@@ -748,7 +757,7 @@ describe("signerService DigiCert revoke", () => {
     await service.syncPendingRevocations();
 
     expect(deps.signerDAL.updateById).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
@@ -858,7 +867,7 @@ describe("signerService revoke refusal notification recipients", () => {
 
     expect(deps.membershipDAL.find).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
     expect(deps.userGroupMembershipDAL.find).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
@@ -969,7 +978,7 @@ describe("signerService revoke on a CA that can't revoke", () => {
     expect(deps.signerIssuanceService.cancelPendingDigiCertReissue).not.toHaveBeenCalled();
     expect(deps.signerRevocationDAL.create).not.toHaveBeenCalled();
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1050,7 +1059,7 @@ describe("signerService revoking again after an unknown outcome", () => {
     expect(revocation().status).toBe(SignerRevocationStatus.Failed);
     expect(revocation().failureReason).toContain("may still be pending");
     expect(signer().status).toBe(SignerStatus.RevocationPending);
-    expect(deps.notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });
 
@@ -1274,6 +1283,48 @@ describe("signerService revokeWithCertificate", () => {
     expect(result).toEqual({ isCertificateRevoked: true, revokedSigners: [] });
     expect(signer().status).toBe(SignerStatus.Active);
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe("signerService.getPublicKey", () => {
+  const spkiPem = ({ publicKey }: { publicKey: KeyObject }) =>
+    publicKey.export({ format: "pem", type: "spki" }).toString();
+
+  it.each([
+    ["RSA_2048", () => spkiPem(generateKeyPairSync("rsa", { modulusLength: 2048 }))],
+    ["RSA_4096", () => spkiPem(generateKeyPairSync("rsa", { modulusLength: 4096 }))],
+    ["ECC_NIST_P256", () => spkiPem(generateKeyPairSync("ec", { namedCurve: "P-256" }))]
+  ])("reports %s for the signer's key", async (algorithm, certPublicKey) => {
+    const { service } = buildService();
+    vi.mocked(getCertificateCredentials).mockResolvedValueOnce({
+      certPublicKey: certPublicKey()
+    } as Awaited<ReturnType<typeof getCertificateCredentials>>);
+
+    const result = await service.getPublicKey({ ...actorFields, signerId: SIGNER_ID });
+
+    expect(result.algorithm).toBe(algorithm);
+  });
+});
+
+describe("signer lookups by ID", () => {
+  it.each([
+    [
+      "getPublicKey",
+      (service: ReturnType<typeof buildService>["service"]) =>
+        service.getPublicKey({ ...actorFields, signerId: SIGNER_ID })
+    ],
+    [
+      "getById",
+      (service: ReturnType<typeof buildService>["service"]) => service.getById({ ...actorFields, signerId: SIGNER_ID })
+    ],
+    ["revokeCertificate", revoke]
+  ])("%s answers another org's signer with the same 404 as a missing one", async (_name, call) => {
+    const { service, deps } = buildService();
+    deps.signerDAL.findByIdWithOwnerOrgId.mockResolvedValueOnce({ ...buildSigner(), ownerOrgId: "org-2" });
+    deps.signerDAL.findByIdWithCertificate.mockResolvedValueOnce({ ...buildSigner(), ownerOrgId: "org-2" });
+
+    await expect(call(service)).rejects.toThrow(`Signer with ID '${SIGNER_ID}' not found`);
+    expect(deps.signerPermissionService.getSignerPermission).not.toHaveBeenCalled();
   });
 });
 

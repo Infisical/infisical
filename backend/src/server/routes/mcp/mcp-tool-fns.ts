@@ -7,15 +7,19 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   BadRequestError,
   ConflictError,
   ForbiddenRequestError,
   NotFoundError,
+  RateLimitError,
+  ServerBusyError,
   UnauthorizedError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { toHttpError } from "@app/server/lib/domain-errors";
 import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permission-denied";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -38,14 +42,17 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
     return `You are not allowed to ${error.denial.action} on ${error.denial.subject}`;
   }
   if (error instanceof ForbiddenError) return `You are not allowed to ${error.action} on ${error.subjectType}`;
+  const httpError = error instanceof Error ? toHttpError(error) : error;
   if (
-    error instanceof BadRequestError ||
-    error instanceof NotFoundError ||
-    error instanceof ForbiddenRequestError ||
-    error instanceof UnauthorizedError ||
-    error instanceof ConflictError
+    httpError instanceof BadRequestError ||
+    httpError instanceof NotFoundError ||
+    httpError instanceof ForbiddenRequestError ||
+    httpError instanceof UnauthorizedError ||
+    httpError instanceof ConflictError ||
+    httpError instanceof RateLimitError ||
+    httpError instanceof ServerBusyError
   ) {
-    return error.message;
+    return httpError.message;
   }
 
   logger.error(error, `MCP tool call failed [tool=${toolName}] [actorId=${actorId}]`);
@@ -70,6 +77,18 @@ export const createMcpToolContext = (
     } catch (error) {
       logger.error(error, `Failed to send MCP analytics event [event=${event.event}] [actorId=${req.actor.id}]`);
     }
+  };
+
+  // Feeds Last Used on the organization's MCP connections list, so it runs only once the user is known to still be a
+  // member: a removed member's refused calls must not make the connection look active. Bookkeeping must never fail or
+  // slow a tool call.
+  const markConnectionUsed = () => {
+    if (req.auth.authMode !== AuthMode.OAUTH) return;
+    const { tokenVersionId, sessionLastUsed } = req.auth;
+    if (!sessionLastUsed) return;
+    void server.services.authToken.markSessionUsed(tokenVersionId, sessionLastUsed).catch((error) => {
+      logger.error(error, `Failed to record MCP connection use [actorId=${req.actor.id}]`);
+    });
   };
 
   const registerTool = <T extends z.ZodTypeAny>(
@@ -104,6 +123,7 @@ export const createMcpToolContext = (
           actor: req.actor,
           scope: OrganizationActionScope.ParentOrganization
         });
+        markConnectionUsed();
 
         return { content: [{ type: "text" as const, text: JSON.stringify(await run(args)) }] };
       } catch (error) {

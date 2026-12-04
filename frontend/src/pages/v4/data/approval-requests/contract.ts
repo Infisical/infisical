@@ -4,7 +4,7 @@ import type {
   TListApprovalPoliciesDTO,
   TUpdateApprovalPolicyDTO
 } from "@app/hooks/api/approvalPolicies/types";
-import type { TPendingRevocation } from "@app/hooks/api/approvalRequests/pending-revocations";
+import type { TPendingCertificateAction } from "@app/hooks/api/approvalRequests/pending-certificate-actions";
 import type {
   TApprovalRequest,
   TApproveApprovalRequestDTO,
@@ -44,7 +44,7 @@ export type ApprovalRequestsAdapter = {
   useProfile: (profileId: string) => V4QueryResult<TCertificateProfileWithDetails>;
   useCertificateRequest: (requestId: string) => V4QueryResult<TCertificateRequestDetails>;
   usePendingRevocations: (applicationId?: string | null) => {
-    data: Map<string, TPendingRevocation> | undefined;
+    data: Map<string, TPendingCertificateAction> | undefined;
   };
   useRevocationPolicyProfileNames: (applicationId?: string | null) => V4QueryResult<Set<string>>;
   useApprove: V4Mutation<TApproveApprovalRequestDTO, TApprovalRequest>;

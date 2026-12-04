@@ -13,7 +13,8 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue
+  SelectValue,
+  Toggle
 } from "@app/components/v3";
 import { InternalCaType } from "@app/hooks/api/ca/enums";
 
@@ -84,6 +85,27 @@ export const BasicsStep = ({ form }: Props) => {
                   : "Created pending a certificate; generate its CSR and have a parent CA sign it."}
               </FieldDescription>
             </FieldContent>
+          </Field>
+        )}
+      />
+
+      <Controller
+        name="hasDeleteProtection"
+        control={form.control}
+        render={({ field: { value, onChange } }) => (
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="ca-delete-protection">Delete Protection</FieldLabel>
+              <FieldDescription>
+                Prevents this certificate authority from being deleted until turned off.
+              </FieldDescription>
+            </FieldContent>
+            <Toggle
+              id="ca-delete-protection"
+              variant="project"
+              checked={value}
+              onCheckedChange={onChange}
+            />
           </Field>
         )}
       />

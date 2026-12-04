@@ -26,11 +26,17 @@ import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
+import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
+import { assertNoOtherActiveSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError, OidcAuthError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { executeIfDefined, isPatchValueChanged } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -42,9 +48,9 @@ import {
   authAttemptCounter,
   recordAuthAttemptMetric,
   recordSsoConfigChangeMetric,
-  SsoConfigAction,
-  SsoProvider
+  SsoConfigAction
 } from "@app/lib/telemetry/metrics";
+import { SsoProvider } from "@app/lib/types";
 import {
   blockLocalAndPrivateIpAddresses,
   matchesAllowedEmailDomain,
@@ -133,6 +139,8 @@ type TOidcConfigServiceFactoryDep = {
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne" | "update" | "create" | "deleteById" | "transaction">;
+  samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   groupDAL: Pick<TGroupDALFactory, "findByOrgId" | "findGroupOrgIds">;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
@@ -164,6 +172,8 @@ export type TOidcConfigServiceFactory = ReturnType<typeof oidcConfigServiceFacto
 
 export const oidcConfigServiceFactory = ({
   instanceConfigService,
+  samlConfigDAL,
+  ldapConfigDAL,
   orgDAL,
   userDAL,
   userAliasDAL,
@@ -196,8 +206,9 @@ export const oidcConfigServiceFactory = ({
   agentVaultPersonalValueDAL
 }: TOidcConfigServiceFactoryDep) => {
   const getOidc = async (dto: TGetOidcCfgDTO) => {
+    const organizationId = dto.type === "external" ? dto.actor.org.id : dto.organizationId;
     const oidcCfg = await oidcConfigDAL.findOne({
-      orgId: dto.organizationId
+      orgId: organizationId
     });
     if (!oidcCfg) {
       throw new NotFoundError({
@@ -208,7 +219,7 @@ export const oidcConfigServiceFactory = ({
     if (dto.type === "external") {
       const permission = await orgPermissionService.getOrgPermission({
         actor: dto.actor,
-        orgId: dto.organizationId,
+        orgId: organizationId,
         scope: OrganizationActionScope.ParentOrganization
       });
       permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
@@ -644,7 +655,6 @@ export const oidcConfigServiceFactory = ({
   };
 
   const updateOidcCfg = async ({
-    organizationId,
     allowedEmailDomains,
     configurationType,
     discoveryURL,
@@ -662,6 +672,7 @@ export const oidcConfigServiceFactory = ({
     mfaClaimName,
     mfaAmrValues
   }: TUpdateOidcCfgDTO) => {
+    const organizationId = actor.org.id;
     const org = await orgDAL.findOne({ id: organizationId });
 
     if (!org) {
@@ -698,6 +709,14 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId: org.id,
+        method: SsoProvider.Oidc,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
+      });
+    }
+
     const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: org.id
@@ -726,7 +745,6 @@ export const oidcConfigServiceFactory = ({
       await blockLocalAndPrivateIpAddresses(userinfoEndpoint);
     }
 
-    const hasChanged = (next: unknown, current: unknown) => next !== undefined && next !== (current ?? null);
     const normalizeDomains = (domains?: string | null) =>
       normalizeAllowedEmailDomains(domains ?? "")
         .split(", ")
@@ -736,22 +754,24 @@ export const oidcConfigServiceFactory = ({
       cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
 
     // Any change to OIDC config should not lock users out, if auth/scim is enforced prior to it
-    const isConnectionChanged =
-      hasChanged(configurationType, existingCfg.configurationType) ||
-      hasChanged(discoveryURL, existingCfg.discoveryURL) ||
-      hasChanged(issuer, existingCfg.issuer) ||
-      hasChanged(authorizationEndpoint, existingCfg.authorizationEndpoint) ||
-      hasChanged(tokenEndpoint, existingCfg.tokenEndpoint) ||
-      hasChanged(userinfoEndpoint, existingCfg.userinfoEndpoint) ||
-      hasChanged(jwksUri, existingCfg.jwksUri) ||
-      hasChanged(jwtSignatureAlgorithm, existingCfg.jwtSignatureAlgorithm) ||
-      (allowedEmailDomains !== undefined &&
-        normalizeDomains(allowedEmailDomains) !== normalizeDomains(existingCfg.allowedEmailDomains)) ||
-      (clientId !== undefined && clientId !== decrypt(existingCfg.encryptedOidcClientId)) ||
-      (clientSecret !== undefined && clientSecret !== decrypt(existingCfg.encryptedOidcClientSecret)) ||
-      hasChanged(isActive, existingCfg.isActive);
+    const oidcConnectionConfigs: [unknown, unknown][] = [
+      [configurationType, existingCfg.configurationType],
+      [discoveryURL, existingCfg.discoveryURL],
+      [issuer, existingCfg.issuer],
+      [authorizationEndpoint, existingCfg.authorizationEndpoint],
+      [tokenEndpoint, existingCfg.tokenEndpoint],
+      [userinfoEndpoint, existingCfg.userinfoEndpoint],
+      [jwksUri, existingCfg.jwksUri],
+      [jwtSignatureAlgorithm, existingCfg.jwtSignatureAlgorithm],
+      [isActive, existingCfg.isActive],
+      [executeIfDefined(normalizeDomains, allowedEmailDomains), normalizeDomains(existingCfg.allowedEmailDomains)],
+      [clientId, decrypt(existingCfg.encryptedOidcClientId)],
+      [clientSecret, decrypt(existingCfg.encryptedOidcClientSecret)]
+    ];
+    const isConnectionChanged = oidcConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
 
-    const shouldDisableEnforcement = isConnectionChanged && Boolean(org.authEnforced || org.scimEnabled);
+    const shouldDisableEnforcement =
+      isConnectionChanged && existingCfg.isActive && Boolean(org.authEnforced || org.scimEnabled);
 
     const updateQuery: TOidcConfigsUpdate = {
       allowedEmailDomains,
@@ -790,7 +810,6 @@ export const oidcConfigServiceFactory = ({
   };
 
   const createOidcCfg = async ({
-    organizationId,
     allowedEmailDomains,
     configurationType,
     discoveryURL,
@@ -808,6 +827,7 @@ export const oidcConfigServiceFactory = ({
     mfaClaimName,
     mfaAmrValues
   }: TCreateOidcCfgDTO) => {
+    const organizationId = actor.org.id;
     const org = await orgDAL.findOne({ id: organizationId });
     if (!org) {
       throw new NotFoundError({
@@ -829,19 +849,20 @@ export const oidcConfigServiceFactory = ({
     });
     permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
 
-    const existingCfg = await oidcConfigDAL.findOne({ orgId: org.id });
-    if (existingCfg) {
-      throw new ConflictError({
-        message: `An OIDC configuration already exists for organization with ID '${org.id}'.`
-      });
-    }
-
     await assertOrgHasVerifiedEmailDomain({ orgId: org.id, emailDomainDAL });
 
     if (org.googleSsoAuthEnforced && isActive) {
       throw new BadRequestError({
         message:
           "You cannot enable OIDC SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable OIDC SSO."
+      });
+    }
+
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId: org.id,
+        method: SsoProvider.Oidc,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
       });
     }
 
@@ -863,31 +884,41 @@ export const oidcConfigServiceFactory = ({
       orgId: org.id
     });
 
-    const oidcCfg = await oidcConfigDAL.create({
-      issuer,
-      isActive,
-      configurationType,
-      discoveryURL,
-      authorizationEndpoint,
-      allowedEmailDomains,
-      jwksUri,
-      tokenEndpoint,
-      userinfoEndpoint,
-      orgId: org.id,
-      manageGroupMemberships,
-      jwtSignatureAlgorithm,
-      mfaClaimName,
-      mfaAmrValues,
-      encryptedOidcClientId: encryptor({ plainText: Buffer.from(clientId) }).cipherTextBlob,
-      encryptedOidcClientSecret: encryptor({ plainText: Buffer.from(clientSecret) }).cipherTextBlob
-    });
+    const oidcCfg = await oidcConfigDAL
+      .create({
+        issuer,
+        isActive,
+        configurationType,
+        discoveryURL,
+        authorizationEndpoint,
+        allowedEmailDomains,
+        jwksUri,
+        tokenEndpoint,
+        userinfoEndpoint,
+        orgId: org.id,
+        manageGroupMemberships,
+        jwtSignatureAlgorithm,
+        mfaClaimName,
+        mfaAmrValues,
+        encryptedOidcClientId: encryptor({ plainText: Buffer.from(clientId) }).cipherTextBlob,
+        encryptedOidcClientSecret: encryptor({ plainText: Buffer.from(clientSecret) }).cipherTextBlob
+      })
+      .catch((err: unknown) => {
+        if (hasPostgresErrorCode(err, DatabaseErrorCode.UniqueViolation)) {
+          throw new ConflictError({
+            message: `An OIDC configuration already exists for organization with ID '${org.id}'.`
+          });
+        }
+        throw err;
+      });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Oidc, action: SsoConfigAction.Create, orgId: org.id });
 
     return { ...oidcCfg, organizationName: org.name };
   };
 
-  const deleteOidcCfg = async ({ organizationId, actor }: TDeleteOidcCfgDTO) => {
+  const deleteOidcCfg = async ({ actor }: TDeleteOidcCfgDTO) => {
+    const organizationId = actor.org.id;
     const permission = await orgPermissionService.getOrgPermission({
       actor,
       orgId: organizationId,
@@ -902,10 +933,15 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
+    const org = await orgDAL.findOne({ id: organizationId });
+
     const deletedCfg = await oidcConfigDAL.transaction(async (tx) => {
       const deleted = await oidcConfigDAL.deleteById(oidcCfg.id, tx);
-      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out
-      const org = await orgDAL.updateById(organizationId, { authEnforced: false, scimEnabled: false }, tx);
+      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out.
+      // An inactive config may sit beside another method's active one, whose enforcement must stay.
+      if (oidcCfg.isActive) {
+        await orgDAL.updateById(organizationId, { authEnforced: false, scimEnabled: false }, tx);
+      }
       return { ...deleted, organizationName: org.name };
     });
 

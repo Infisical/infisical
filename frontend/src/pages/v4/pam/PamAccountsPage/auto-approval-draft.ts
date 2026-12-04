@@ -3,6 +3,7 @@ import {
   ApprovalPolicyType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
+  AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   type TAutoApprovalCatalogConnection,
@@ -24,11 +25,19 @@ export type TDraftAiCondition = {
   contextConnectionIds: string[];
 };
 
+export type TBuiltInCondition = {
+  key: string;
+  subject: string;
+  constraint: string;
+  values: string[];
+};
+
 export type TDraftRule = {
   key: string;
   name: string;
   conditions: TDraftCondition[];
   aiConditions?: TDraftAiCondition[];
+  builtInConditions?: TBuiltInCondition[];
 };
 
 export type TAutoApprovalDraft = {
@@ -76,12 +85,17 @@ export const toAutoApprovalDraft = (config?: TAutoApprovalConfigResponse): TAuto
         : []
     ),
     aiConditions: rule.conditions
-      .filter((condition) => !condition.connectionId)
+      .filter((condition) => condition.subject === AUTO_APPROVAL_AI_SUBJECT)
       .map(({ id, prompt, contextConnectionIds }) => ({
         key: id,
         prompt: prompt ?? "",
         contextConnectionIds
-      }))
+      })),
+    builtInConditions: rule.conditions
+      .filter(
+        (condition) => !condition.connectionId && condition.subject !== AUTO_APPROVAL_AI_SUBJECT
+      )
+      .map(({ id, subject, constraint, values }) => ({ key: id, subject, constraint, values }))
   }))
 });
 
@@ -103,6 +117,12 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
         values: [],
         prompt: prompt.trim(),
         contextConnectionIds
+      })),
+      ...(rule.builtInConditions ?? []).map(({ subject, constraint, values }) => ({
+        connectionId: null,
+        subject,
+        constraint,
+        values
       }))
     ]
   }))
@@ -138,6 +158,14 @@ export const subjectDisplayLabel = (
       findSubject(catalog, input.connectionId, input.subject).subject?.label === subject.label
   );
   return isShared && connection ? `${subject.label} from ${connection.name}` : subject.label;
+};
+
+export const builtInConditionLabel = ({ subject, values }: TBuiltInCondition) => {
+  if (subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT)
+    return "Requesting device passes the device posture policy";
+  if (subject === AUTO_APPROVAL_REQUESTER_SUBJECT)
+    return `Requester is one of ${values.length} allowed ${values.length === 1 ? "user or group" : "users or groups"}`;
+  return subject;
 };
 
 export const isRequesterSubject = (subjectId: string) =>
@@ -177,12 +205,38 @@ export const aiConditionError = (condition: TDraftAiCondition): string | null =>
 
 export const ruleError = (rule: TDraftRule): string | null => {
   if (!rule.name.trim()) return "Name this rule";
-  const count = rule.conditions.length + (rule.aiConditions?.length ?? 0);
+  const count =
+    rule.conditions.length +
+    (rule.aiConditions?.length ?? 0) +
+    (rule.builtInConditions?.length ?? 0);
   if (count === 0) return "Add at least one condition";
   if (count > AUTO_APPROVAL_LIMITS.conditions)
     return `A rule can have at most ${AUTO_APPROVAL_LIMITS.conditions} conditions`;
   return null;
 };
+
+// Some checks only mean something beside another check on the same record, like who set a status
+// without which status
+export const missingRequiredChecks = (
+  rule: TDraftRule,
+  catalog: TAutoApprovalCatalogConnection[] | undefined
+) =>
+  rule.conditions.flatMap((condition) => {
+    if (!condition.subject || isRequesterSubject(condition.subject)) return [];
+    const { subject } = findSubject(catalog, condition.connectionId, condition.subject);
+    const constraint = subject?.constraints.find(({ id }) => id === condition.constraint);
+    return (constraint?.requires ?? [])
+      .filter(
+        (required) =>
+          !rule.conditions.some(
+            (other) =>
+              other.connectionId === condition.connectionId &&
+              other.subject === condition.subject &&
+              other.constraint === required.constraint
+          )
+      )
+      .map((required) => ({ condition, required }));
+  });
 
 export const isRuleComplete = (
   rule: TDraftRule,
@@ -190,7 +244,8 @@ export const isRuleComplete = (
 ) =>
   !ruleError(rule) &&
   !rule.conditions.some((condition) => conditionError(condition, catalog)) &&
-  !rule.aiConditions?.some((condition) => aiConditionError(condition));
+  !rule.aiConditions?.some((condition) => aiConditionError(condition)) &&
+  missingRequiredChecks(rule, catalog).length === 0;
 
 export const subjectsMissingCheck = (
   rule: TDraftRule,

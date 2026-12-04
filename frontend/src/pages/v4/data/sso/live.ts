@@ -19,6 +19,7 @@ import { githubOrgSyncConfigQueryKeys } from "@app/hooks/api/githubOrgSyncConfig
 import {
   useCreateLDAPConfig,
   useCreateLDAPGroupMapping,
+  useDeleteLDAPConfig,
   useDeleteLDAPGroupMapping,
   useTestLDAPConnection,
   useUpdateLDAPConfig
@@ -43,6 +44,7 @@ import { useCreateScimToken, useDeleteScimToken } from "@app/hooks/api/scim/muta
 import { useGetScimEvents, useGetScimTokens } from "@app/hooks/api/scim/queries";
 import {
   useCreateSSOConfig,
+  useDeleteSSOConfig,
   useGetSSOConfig,
   useUpdateSSOConfig
 } from "@app/hooks/api/ssoConfig/queries";
@@ -56,6 +58,7 @@ export const ssoLive: SsoAdapter = {
   useSamlConfig: useGetSSOConfig,
   useCreateSamlConfig: useCreateSSOConfig,
   useUpdateSamlConfig: useUpdateSSOConfig,
+  useDeleteSamlConfig: useDeleteSSOConfig,
   useOidcConfig: useGetOIDCConfig,
   useCreateOidcConfig: useCreateOIDCConfig,
   useUpdateOidcConfig: useUpdateOIDCConfig,
@@ -63,6 +66,7 @@ export const ssoLive: SsoAdapter = {
   useLdapConfig: useGetLDAPConfig,
   useCreateLdapConfig: useCreateLDAPConfig,
   useUpdateLdapConfig: useUpdateLDAPConfig,
+  useDeleteLdapConfig: useDeleteLDAPConfig,
   useTestLdapConnection: useTestLDAPConnection,
   useLdapGroupMaps: useGetLDAPGroupMaps,
   useCreateLdapGroupMap: useCreateLDAPGroupMapping,

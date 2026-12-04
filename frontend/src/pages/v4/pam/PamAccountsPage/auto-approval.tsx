@@ -42,10 +42,12 @@ import {
   aiConditionError,
   ASSIGNED_TO_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_LIMITS,
+  builtInConditionLabel,
   conditionError,
   defaultRuleConditions,
   findSubject,
   type folderAutoApprovalScope,
+  missingRequiredChecks,
   newKey,
   recordKind,
   ruleError,
@@ -336,7 +338,7 @@ const AiConditionRow = ({
             rows={3}
             maxLength={AUTO_APPROVAL_LIMITS.aiPromptLength}
             aria-invalid={Boolean(error)}
-            placeholder="Approve if the linked Jira ticket is an open incident assigned to the requester."
+            placeholder="Approve if the linked ticket is an open incident assigned to the requester."
             value={condition.prompt}
             onChange={(event) => onChange({ ...condition, prompt: event.target.value })}
           />
@@ -412,8 +414,18 @@ const RuleCard = ({
         }))
     )
   ];
-  const error = showErrors ? ruleError(rule) : null;
+  const requiredChecks = missingRequiredChecks(rule, catalog);
+  const error = showErrors
+    ? (ruleError(rule) ??
+      (requiredChecks.length ? `Add a ${requiredChecks[0].required.name} check` : null))
+    : null;
   const missingChecks = [
+    ...requiredChecks.map(({ condition, required }) => ({
+      condition,
+      constraint: required.constraint,
+      message: () => `Without a ${required.name} check, this rule ${required.reason}.`,
+      action: `Add ${required.name} check`
+    })),
     ...subjectsMissingCheck(rule, catalog, ASSIGNED_TO_REQUESTER_CONSTRAINT).map((condition) => ({
       condition,
       constraint: ASSIGNED_TO_REQUESTER_CONSTRAINT,
@@ -454,7 +466,8 @@ const RuleCard = ({
     .filter(({ constraints }) => constraints.length > 0);
 
   const aiConditions = rule.aiConditions ?? [];
-  const conditionCount = rule.conditions.length + aiConditions.length;
+  const conditionCount =
+    rule.conditions.length + aiConditions.length + (rule.builtInConditions?.length ?? 0);
   const canAddAi = aiConditions.length === 0;
 
   let addBlocker: string | undefined;
@@ -559,6 +572,14 @@ const RuleCard = ({
                           })
                         }
                       />
+                    </Fragment>
+                  ))}
+                  {(rule.builtInConditions ?? []).map((condition, index) => (
+                    <Fragment key={condition.key}>
+                      {index + rule.conditions.length + aiConditions.length > 0 && (
+                        <Meta mono={false}>and</Meta>
+                      )}
+                      <Meta mono={false}>{builtInConditionLabel(condition)}</Meta>
                     </Fragment>
                   ))}
                 </Stack>

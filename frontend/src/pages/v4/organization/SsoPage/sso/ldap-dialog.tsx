@@ -104,6 +104,7 @@ export const LdapConfigDialog = ({
   const { data } = sso.useLdapConfig(orgId);
   const create = sso.useCreateLdapConfig();
   const update = sso.useUpdateLdapConfig();
+  const remove = sso.useDeleteLdapConfig();
   const test = sso.useTestLdapConnection();
   const formId = useId();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -130,21 +131,7 @@ export const LdapConfigDialog = ({
   const handleLdapSoftDelete = async () => {
     setDeleting(true);
     try {
-      await update.mutateAsync({
-        organizationId: orgId,
-        isActive: false,
-        url: "",
-        bindDN: "",
-        bindPass: "",
-        searchBase: "",
-        searchFilter: "",
-        uniqueUserAttribute: "",
-        groupSearchBase: "",
-        groupSearchFilter: "",
-        caCert: "",
-        clientCertificate: "",
-        clientKeyCertificate: ""
-      });
+      await remove.mutateAsync({ organizationId: orgId });
       saved("Successfully deleted LDAP configuration");
       setIsDeleteOpen(false);
     } catch (error) {
@@ -450,8 +437,9 @@ export const LdapConfigDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete LDAP configuration?</AlertDialogTitle>
             <AlertDialogDescription>
-              This clears the LDAP connection. Members will no longer be able to sign in via LDAP
-              until it&apos;s reconfigured.
+              This deletes the LDAP configuration and its group mappings, and turns off SSO
+              enforcement for the organization. Members will no longer be able to sign in via LDAP
+              until it&apos;s configured again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
