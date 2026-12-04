@@ -6,6 +6,8 @@ import { PamResourcePermissionActions, TPamPermissionService } from "@app/domain
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -18,7 +20,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
-import { sendPamSessionCancellationSignal } from "../pam-session/pam-session-fns";
+import { publishPamSessionTerminated, sendPamSessionCancellationSignal } from "../pam-session/pam-session-fns";
 import { PamProductRole, PamSessionStatus } from "../pam/pam-enums";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import { isExternalRecordingBackend, PAM_RECORDING_BACKEND_DETAILS } from "./pam-recording-backends";
@@ -45,6 +47,8 @@ type TPamSessionChunkServiceFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiryNX" | "incrementByWithExpiry" | "deleteItem">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TPamSessionChunkServiceFactory = ReturnType<typeof pamSessionChunkServiceFactory>;
@@ -65,7 +69,9 @@ export const pamSessionChunkServiceFactory = ({
   instanceConfigService,
   appConnectionDAL,
   keyStore,
-  gatewayV2Service
+  gatewayV2Service,
+  auditLogService,
+  eventBusService
 }: TPamSessionChunkServiceFactoryDep) => {
   // A running byte total per session, so the backstop never re-sums every chunk row on each upload.
   const getSessionPostgresBytes = async (sessionId: string) => {
@@ -297,16 +303,34 @@ export const pamSessionChunkServiceFactory = ({
       if ((await getSessionPostgresBytes(sessionId)) + ciphertextBytes > PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION) {
         // A session must not keep running unrecorded, so reaching the limit ends it.
         const sessionActorId = session.identityId ?? session.userId;
-        if ((await pamSessionDAL.terminateSessionById(sessionId)) && session.gatewayId && sessionActorId) {
-          sendPamSessionCancellationSignal({
-            sessionId,
-            gatewayId: session.gatewayId,
-            accountType: session.accountType,
-            actorId: sessionActorId,
-            actorType: session.identityId ? ActorType.IDENTITY : ActorType.USER,
-            actorEmail: session.actorEmail,
-            gatewayV2Service
-          });
+        if (await pamSessionDAL.terminateSessionById(sessionId)) {
+          publishPamSessionTerminated(eventBusService, sessionId);
+          if (session.gatewayId && sessionActorId) {
+            sendPamSessionCancellationSignal({
+              sessionId,
+              gatewayId: session.gatewayId,
+              accountType: session.accountType,
+              actorId: sessionActorId,
+              actorType: session.identityId ? ActorType.IDENTITY : ActorType.USER,
+              actorEmail: session.actorEmail,
+              gatewayV2Service
+            });
+          }
+          await auditLogService
+            .createAuditLog({
+              projectId: session.projectId,
+              actor: { type: ActorType.PLATFORM, metadata: {} },
+              event: {
+                type: EventType.PAM_SESSION_TERMINATE,
+                metadata: {
+                  sessionId,
+                  accountId: session.accountId ?? undefined,
+                  accountName: session.accountName,
+                  reason: "Session recording reached the limit for recordings stored in Infisical"
+                }
+              }
+            })
+            .catch((err) => logger.error(err, `PAM recording limit audit log write failed [sessionId=${sessionId}]`));
         }
         throw new BadRequestError({
           name: "PAM_RECORDING_SESSION_STORAGE_EXCEEDED",

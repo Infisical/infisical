@@ -4,7 +4,7 @@ import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { ormify } from "@app/lib/knex";
 
-import { pamProjectIdsInOrgTree } from "../pam/pam-resource-limit-fns";
+import { countPamRowsInOrgTree } from "../pam/pam-resource-limit-fns";
 import { PamDiscoverySchedule } from "./pam-discovery-enums";
 
 export type TPamDiscoverySourceDALFactory = ReturnType<typeof pamDiscoverySourceDALFactory>;
@@ -17,13 +17,8 @@ export const pamDiscoverySourceDALFactory = (db: TDbClient) => {
       .replicaNode()(TableName.PamDiscoverySource)
       .whereIn("schedule", [PamDiscoverySchedule.Daily, PamDiscoverySchedule.Weekly]);
 
-  const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
-    const conn = tx || db;
-    const [result] = (await conn(TableName.PamDiscoverySource)
-      .whereIn("projectId", pamProjectIdsInOrgTree(conn, rootOrgId))
-      .count("id as count")) as unknown as [{ count: string }];
-    return Number(result.count);
-  };
+  const countInOrgTree = (rootOrgId: string, tx?: Knex) =>
+    countPamRowsInOrgTree(tx || db, TableName.PamDiscoverySource, rootOrgId);
 
   return { ...orm, findScheduled, countInOrgTree };
 };

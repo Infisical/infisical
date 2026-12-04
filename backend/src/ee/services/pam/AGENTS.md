@@ -257,7 +257,7 @@ staleness check to a code path; if the target is really gone, the operation's ow
 
 **Scan caps.** On Cloud a scan stores new discovered accounts only up to `pamDiscoveredAccountsPerSourceLimit` and
 keeps at most `pamDependenciesPerAccountLimit` dependencies per run-as account. Rows already stored always refresh. A
-scan over a cap still completes and records what it skipped as a `Discovery limit` entry in the run's machine errors.
+scan over a cap still completes and records what it skipped in the run's `skippedAccountCount` and `skippedDependencyCount`, apart from its machine errors.
 
 ## Credential Rotation
 

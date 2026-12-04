@@ -47,7 +47,7 @@ export const pamSessionEventChunkDALFactory = (db: TDbClient) => {
   };
 
   const sumPostgresBytesInOrgTree = async (rootOrgId: string, tx?: Knex) => {
-    const conn = tx || db;
+    const conn = tx || db.replicaNode();
     const doc = (await conn(TableName.PamSessionEventChunk)
       .join(TableName.PamSession, `${TableName.PamSession}.id`, `${TableName.PamSessionEventChunk}.sessionId`)
       .whereIn(`${TableName.PamSession}.projectId`, pamProjectIdsInOrgTree(conn, rootOrgId))

@@ -4584,7 +4584,9 @@ export const registerRoutes = async (
     kmsDataKeyService,
     appConnectionDAL,
     keyStore,
-    gatewayV2Service
+    gatewayV2Service,
+    auditLogService,
+    eventBusService
   });
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({

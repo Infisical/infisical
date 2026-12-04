@@ -1,5 +1,5 @@
 category: breaking
 impactLevel: low
 title: PAM request input limits
-description: "PAM routes now reject: account ports outside 1-65535, usernames or passwords over 256 characters, CA certificates over 256 KB (accounts and Active Directory discovery WinRM), more than 50 Windows hosts, S3 recording buckets over 255 characters or key prefixes over 512, access paths over 1024 characters, session or membership durations over 32 characters, more than 100 users or emails per bulk member add, and more than 100 approvers per policy step."
+description: "PAM routes now reject: account ports outside 1-65535, usernames or passwords over 256 characters, CA certificates over 256 KB (accounts and Active Directory discovery WinRM), more than 50 Windows hosts, S3 recording buckets over 63 characters or key prefixes over 512, access paths over 1024 characters, session or membership durations over 32 characters, more than 100 users or emails per bulk member add, and more than 100 approvers per policy step."
 action: Before upgrading, update scripts or Terraform that send PAM values over these limits.

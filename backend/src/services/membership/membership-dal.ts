@@ -305,9 +305,18 @@ export const membershipDALFactory = (db: TDbClient) => {
 
   const countResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
     try {
-      const doc = await (tx || db)(TableName.Membership)
+      const conn = tx || db;
+      const doc = await conn(TableName.Membership)
         .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
-        .count({ count: "id" })
+        .whereIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .count({ count: `${TableName.Membership}.id` })
         .first();
       return Number(doc?.count ?? 0);
     } catch (error) {

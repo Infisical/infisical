@@ -113,10 +113,13 @@ const setup = ({
   };
 };
 
-const storedMachineErrors = (runDAL: { updateById: ReturnType<typeof vi.fn> }) => {
-  const update = runDAL.updateById.mock.calls[0][1] as { machineErrors: string | null };
-  return JSON.parse(update.machineErrors ?? "[]") as { machine: string; error: string }[];
-};
+const runUpdate = (runDAL: { updateById: ReturnType<typeof vi.fn> }) =>
+  runDAL.updateById.mock.calls[0][1] as {
+    discoveredCount: number;
+    machineErrors: string | null;
+    skippedAccountCount: number | null;
+    skippedDependencyCount: number | null;
+  };
 
 describe("PAM discovery scan caps", () => {
   beforeEach(() => {
@@ -132,19 +135,22 @@ describe("PAM discovery scan caps", () => {
     await run();
     const upserted = pamDiscoveredAccountDAL.upsertByFingerprint.mock.calls.map((call) => call[1]);
     expect(upserted).toEqual(["a", "b", "c"]);
-    const errors = storedMachineErrors(pamDiscoverySourceRunDAL);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].error).toContain("2 newly found accounts were not stored");
+    expect(runUpdate(pamDiscoverySourceRunDAL)).toMatchObject({
+      discoveredCount: 3,
+      skippedAccountCount: 2,
+      machineErrors: null
+    });
   });
 
   test("stores every account when the plan sets no cap", async () => {
-    const { run, pamDiscoveredAccountDAL } = setup({
+    const { run, pamDiscoveredAccountDAL, pamDiscoverySourceRunDAL } = setup({
       plan: {},
       stored: [],
       accounts: ["a", "b", "c"].map(discovered)
     });
     await run();
     expect(pamDiscoveredAccountDAL.upsertByFingerprint).toHaveBeenCalledTimes(3);
+    expect(runUpdate(pamDiscoverySourceRunDAL).skippedAccountCount).toBeNull();
   });
 
   test("keeps at most the cap of dependencies per account", async () => {
@@ -156,9 +162,7 @@ describe("PAM discovery scan caps", () => {
     });
     await run();
     expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledTimes(2);
-    const errors = storedMachineErrors(pamDiscoverySourceRunDAL);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].error).toContain("1 dependencies were not stored");
+    expect(runUpdate(pamDiscoverySourceRunDAL)).toMatchObject({ skippedDependencyCount: 1, machineErrors: null });
   });
 
   test("never caps self-hosted scans", async () => {
@@ -183,7 +187,7 @@ describe("PAM discovery scan caps", () => {
     await run();
     expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledTimes(2);
     expect(pamAccountDependencyDAL.deleteStaleForSource).toHaveBeenCalled();
-    expect(storedMachineErrors(pamDiscoverySourceRunDAL)[0].error).toContain("1 dependencies were not stored");
+    expect(runUpdate(pamDiscoverySourceRunDAL).skippedDependencyCount).toBe(1);
   });
 
   test("replaces a dependency the scan prunes when the account is at its cap", async () => {
@@ -196,19 +200,19 @@ describe("PAM discovery scan caps", () => {
     });
     await run();
     expect(pamAccountDependencyDAL.upsertByIdentity).toHaveBeenCalledWith(expect.objectContaining({ name: "svc-new" }));
-    expect(storedMachineErrors(pamDiscoverySourceRunDAL)).toHaveLength(0);
+    expect(runUpdate(pamDiscoverySourceRunDAL).skippedDependencyCount).toBe(0);
   });
 
-  test("keeps the limit notice when the scan also has hundreds of machine errors", async () => {
+  test("keeps machine errors separate from the skipped count", async () => {
     const { run, pamDiscoverySourceRunDAL } = setup({
       plan: { pamDiscoveredAccountsPerSourceLimit: 1 },
       stored: [],
       accounts: ["a", "b"].map(discovered),
-      machineErrors: Array.from({ length: 600 }, (_, i) => ({ machine: `host-${i}`, error: "unreachable" }))
+      machineErrors: [{ machine: "host-9", error: "unreachable" }]
     });
     await run();
-    const errors = storedMachineErrors(pamDiscoverySourceRunDAL);
-    expect(errors[0].machine).toBe("Discovery limit");
-    expect(errors[0].error).toContain("1 newly found accounts were not stored");
+    const update = runUpdate(pamDiscoverySourceRunDAL);
+    expect(update.skippedAccountCount).toBe(1);
+    expect(JSON.parse(update.machineErrors ?? "[]")).toEqual([{ machine: "host-9", error: "unreachable" }]);
   });
 });

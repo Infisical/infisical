@@ -9,3 +9,14 @@ export const pamProjectIdsInOrgTree = (conn: Knex, rootOrgId: string) =>
     .whereNull("deleteAfter")
     .whereIn("orgId", conn(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id"))
     .select("id");
+
+export const countPamRowsInOrgTree = async (
+  conn: Knex,
+  table: TableName.PamFolder | TableName.PamAccountTemplate | TableName.PamDiscoverySource,
+  rootOrgId: string
+) => {
+  const [result] = (await conn(table)
+    .whereIn("projectId", pamProjectIdsInOrgTree(conn, rootOrgId))
+    .count("id as count")) as unknown as [{ count: string }];
+  return Number(result.count);
+};

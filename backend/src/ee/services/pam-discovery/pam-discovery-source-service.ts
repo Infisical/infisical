@@ -557,6 +557,8 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       // Rows already stored always refresh; only new rows stop at the plan's cap, and the run says what it skipped.
       const project = await projectDAL.findById(source.projectId);
       const resourceLimits = project ? await getResourceLimits(licenseService, project.orgId) : NO_RESOURCE_LIMITS;
+      let skippedAccountCount: number | null = null;
+      let skippedDependencyCount: number | null = null;
       const accountsCap = resourceLimits.max(ResourceLimit.PamDiscoveredAccountsPerSource);
       let accounts = scannedAccounts;
       if (accountsCap !== null) {
@@ -574,13 +576,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           room -= 1;
           return true;
         });
-        const skipped = scannedAccounts.length - accounts.length;
-        if (skipped > 0) {
-          machineErrors.unshift({
-            machine: "Discovery limit",
-            error: `${skipped} newly found accounts were not stored: this discovery source has reached its maximum of ${accountsCap} discovered accounts.`
-          });
-        }
+        skippedAccountCount = scannedAccounts.length - accounts.length;
       }
       const dependenciesCap = resourceLimits.max(ResourceLimit.PamDependenciesPerAccount);
       let dependencies = scannedDependencies;
@@ -622,13 +618,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           perAccount.set(dep.fingerprint, used + 1);
           return true;
         });
-        const skipped = scannedDependencies.length - dependencies.length;
-        if (skipped > 0) {
-          machineErrors.unshift({
-            machine: "Discovery limit",
-            error: `${skipped} dependencies were not stored: an account can have at most ${dependenciesCap} dependencies.`
-          });
-        }
+        skippedDependencyCount = scannedDependencies.length - dependencies.length;
       }
 
       const upsertLimit = pLimit(DISCOVERED_UPSERT_CONCURRENCY);
@@ -719,10 +709,12 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       const newCount = results.filter((r) => r.isNew).length;
       await pamDiscoverySourceRunDAL.updateById(run.id, {
         status: PamDiscoveryRunStatus.Completed,
-        discoveredCount: scannedAccounts.length,
+        discoveredCount: accounts.length,
         newCount,
         dependencyCount,
         newDependencyCount,
+        skippedAccountCount,
+        skippedDependencyCount,
         machineErrors: machineErrors.length ? JSON.stringify(boundMachineErrors(machineErrors)) : null,
         completedAt: new Date()
       });
@@ -738,7 +730,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
             runId: run.id,
             status: PamDiscoveryRunStatus.Completed,
             triggeredBy,
-            discoveredCount: scannedAccounts.length,
+            discoveredCount: accounts.length,
             newCount
           }
         }

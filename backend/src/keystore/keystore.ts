@@ -315,7 +315,7 @@ export const KeyStorePrefixes = {
 };
 
 export const KeyStoreTtls = {
-  PamPostgresRecordingOrgBytesInSeconds: 60,
+  PamPostgresRecordingOrgBytesInSeconds: 600,
   PamPostgresRecordingSessionBytesInSeconds: 172_800,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,

@@ -6,7 +6,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
 
 import { accountAccessibilitySql } from "../pam-account/pam-account-dal";
-import { pamProjectIdsInOrgTree } from "../pam/pam-resource-limit-fns";
+import { countPamRowsInOrgTree } from "../pam/pam-resource-limit-fns";
 
 export type TPamFolderWithCount = TPamFolders & { accountCount: number };
 
@@ -62,13 +62,8 @@ export const pamFolderDALFactory = (db: TDbClient) => {
     return Number(result.count);
   };
 
-  const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
-    const conn = tx || db;
-    const [result] = (await conn(TableName.PamFolder)
-      .whereIn("projectId", pamProjectIdsInOrgTree(conn, rootOrgId))
-      .count("id as count")) as unknown as [{ count: string }];
-    return Number(result.count);
-  };
+  const countInOrgTree = (rootOrgId: string, tx?: Knex) =>
+    countPamRowsInOrgTree(tx || db, TableName.PamFolder, rootOrgId);
 
   return { ...orm, findByProjectIdFiltered, countAccountsByFolderId, countInOrgTree };
 };
