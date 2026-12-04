@@ -98,6 +98,44 @@ jobs:
           path: tests/clients/api/api.gen.go
           retention-days: 3
 
+  # Every shard tests the same image, so it is built once here and handed to them. A shard
+  # building its own would build it from scratch on a PR's first run: this workflow runs
+  # only on pull requests, so main never saves a build cache for a new PR to start from.
+  backend-image:
+    name: Build backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: ☁️ Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: backend
+
+      - name: Read pinned versions
+        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build backend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: backend
+          file: backend/Dockerfile
+          tags: infisical-test:ci
+          outputs: type=docker,dest=${{ runner.temp }}/infisical-test.tar
+          build-args: |
+            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
+          cache-from: type=gha,scope=infisical-blackbox-backend
+          cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
+
+      - name: Upload backend image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}/infisical-test.tar
+          retention-days: 1
+
   # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
   # added its whole run to every PR's wait.
   #
@@ -108,6 +146,7 @@ jobs:
   suites:
     name: Suites (${{ matrix.kind }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
+    needs: backend-image
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -122,8 +161,8 @@ jobs:
           - { kind: isolated, shard: 3/3 }
     steps:
       # A shard runs a slice of the packages, so it fits on the runner's disk without the
-      # cleanup step one job running every package needed. The suites read only tests/,
-      # backend/ and the files at the root (infra.RepoRoot, build-versions.env).
+      # cleanup step one job running every package needed. The suites read only tests/ and
+      # the files at the root; infra.RepoRoot finds the root by backend/Dockerfile.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -137,23 +176,14 @@ jobs:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
 
-      - name: Read pinned versions
-        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build backend image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Download backend image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: backend
-          file: backend/Dockerfile
-          load: true
-          tags: infisical-test:ci
-          build-args: |
-            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
-          cache-from: type=gha,scope=infisical-blackbox-backend
-          cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
+          name: backend-image
+          path: ${{ runner.temp }}
+
+      - name: Load backend image
+        run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
       - name: Run suites
         if: matrix.kind == 'shared'
@@ -190,6 +220,7 @@ jobs:
   pam-suites:
     name: PAM suites (${{ matrix.kind }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
+    needs: backend-image
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -200,8 +231,8 @@ jobs:
           - { kind: isolated, shard: 2/2 }
     steps:
       # A shard runs a slice of the packages, so it fits on the runner's disk without the
-      # cleanup step one job running every package needed. The suites read only tests/,
-      # backend/ and the files at the root (infra.RepoRoot, build-versions.env).
+      # cleanup step one job running every package needed. The suites read only tests/ and
+      # the files at the root; infra.RepoRoot finds the root by backend/Dockerfile.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -215,23 +246,14 @@ jobs:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
 
-      - name: Read pinned versions
-        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build backend image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Download backend image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: backend
-          file: backend/Dockerfile
-          load: true
-          tags: infisical-test:ci
-          build-args: |
-            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
-          cache-from: type=gha,scope=infisical-blackbox-backend
-          cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
+          name: backend-image
+          path: ${{ runner.temp }}
+
+      - name: Load backend image
+        run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
       - name: Run PAM suites
         if: matrix.kind == 'shared'
