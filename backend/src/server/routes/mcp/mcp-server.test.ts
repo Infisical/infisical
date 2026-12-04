@@ -420,3 +420,113 @@ describe("list-stale-secrets", () => {
     expect(result).toEqual({ content: [{ type: "text", text: planMessage }], isError: true });
   });
 });
+
+describe("insight tools", () => {
+  const project = { projectId: "project-id" };
+  const actorId = "7c1d8a2e-3f4b-4c5d-8e6f-9a0b1c2d3e4f";
+
+  test.each([
+    {
+      name: "list-rotations-and-reminders",
+      args: project,
+      service: "insights.getSummary",
+      resolved: { upcomingRotations: [], failedRotations: [], upcomingReminders: [], overdueReminders: [] },
+      calledWith: project,
+      event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: project }
+    },
+    {
+      name: "get-secrets-calendar",
+      args: { ...project, month: 12, year: 2026 },
+      service: "insights.getCalendar",
+      resolved: { rotations: [], reminders: [] },
+      calledWith: { ...project, month: 12, year: 2026 },
+      event: {
+        type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_CALENDAR,
+        metadata: { ...project, month: 12, year: 2026 }
+      }
+    },
+    {
+      name: "get-secret-access-volume",
+      args: project,
+      service: "insights.getAccessVolume",
+      resolved: { days: [] },
+      calledWith: project,
+      event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: project }
+    },
+    {
+      name: "get-auth-method-usage",
+      args: project,
+      service: "insights.getAuthMethodDistribution",
+      resolved: { methods: [] },
+      calledWith: { ...project, days: 30 },
+      event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { ...project, days: 30 } }
+    },
+    {
+      name: "list-duplicate-secrets",
+      args: project,
+      service: "insights.getSecretsDuplication",
+      resolved: { result: { secretBlindIndexEnabled: true, groups: [] }, remainingTTL: 10 },
+      returned: { secretBlindIndexEnabled: true, groups: [] },
+      calledWith: project,
+      event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: project }
+    },
+    {
+      name: "list-unused-access",
+      args: project,
+      service: "secretReadActivity.listUnusedAccess",
+      resolved: { result: { totalCount: 0, actors: [] }, remainingTTL: 10 },
+      returned: { totalCount: 0, actors: [] },
+      calledWith: { ...project, offset: 0, limit: 20, search: undefined },
+      event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: project }
+    },
+    {
+      name: "list-unused-access-secrets",
+      args: { ...project, actorType: "identity", actorId },
+      service: "secretReadActivity.getUnusedAccessActor",
+      resolved: { result: { actor: { name: "ci" }, secrets: [] }, remainingTTL: 10 },
+      returned: { actor: { name: "ci" }, secrets: [] },
+      calledWith: { ...project, actorType: "identity", actorId },
+      event: {
+        type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS,
+        metadata: { ...project, principalType: "identity", principalId: actorId, principalName: "ci" }
+      }
+    },
+    {
+      name: "get-secret-read-activity",
+      args: { ...project, environmentSlug: "prod", secretName: "DB_PASSWORD" },
+      service: "secretReadActivity.getSecretReadActivity",
+      resolved: { actors: [] },
+      calledWith: { ...project, environment: "prod", secretPath: "/", secretName: "DB_PASSWORD" }
+    },
+    {
+      name: "get-project-counts",
+      args: project,
+      service: "insights.getCounts",
+      resolved: { secretCount: 3 },
+      calledWith: project,
+      event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_COUNTS, metadata: project }
+    }
+  ])(
+    "$name returns the insight and records the view its REST route records",
+    async ({ name, args, service, resolved, returned, calledWith, event }) => {
+      const [serviceName, method] = service.split(".");
+      const run = vi.fn().mockResolvedValue(resolved);
+      const createAuditLog = vi.fn();
+
+      const result = await callMcp<TToolResult>(
+        [OauthScope.SecretsDescribe],
+        "tools/call",
+        { name, arguments: args },
+        { [serviceName]: { [method]: run }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
+      );
+
+      expect(run).toHaveBeenCalledWith(calledWith, expect.objectContaining({ id: "user-id" }));
+      expect(JSON.parse(result.content[0].text)).toEqual(returned ?? resolved);
+      if (event) {
+        expect(createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ projectId: "project-id", event }));
+      } else {
+        expect(createAuditLog).not.toHaveBeenCalled();
+      }
+    }
+  );
+});
