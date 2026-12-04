@@ -578,9 +578,7 @@ const RuleCard = ({
                       {rule.conditions.length + aiConditions.length > 0 && (
                         <Meta mono={false}>and</Meta>
                       )}
-                      <Meta mono={false}>
-                        {"The requester's device passes the device posture policy"}
-                      </Meta>
+                      <Meta mono={false}>Requesting device passes the device posture policy</Meta>
                     </>
                   )}
                 </Stack>
