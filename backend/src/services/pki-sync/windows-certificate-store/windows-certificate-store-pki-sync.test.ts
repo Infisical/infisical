@@ -37,7 +37,7 @@ const binding = { siteName: "Default Web Site", ipAddress: "*", port: 443, sni: 
 
 const installInput = {
   pfxBase64: "A".repeat(3600),
-  syncId: "sync",
+  secretFolder: "Infisical-pki-sync-sync-0123",
   thumbprint: "7DC4FCD18CA76BAECC8C65B21DC597BEFE426941",
   store: "My",
   friendlyName: "o'neil.example.com",
@@ -187,23 +187,22 @@ describe("Windows Certificate Store scripts", () => {
   });
 
   test("the .pfx password travels in its own command, which names no certificate class", () => {
-    const secret = buildStoreSecretScript({ syncId: "sync", secret: "p@ss'word" });
+    const secret = buildStoreSecretScript({ secretFolder: "Infisical-pki-sync-sync-0123", secret: "p@ss'word" });
     expect(secret).toContain("p@ss''word");
     expect(secret).not.toContain("Cryptography");
     const install = buildStoreInstallScript(installInput);
     expect(install).not.toContain("pfxPassword");
     expect(install).toContain("Get-Content -LiteralPath $SecretPath -Raw");
-    expect(install).toContain("[IO.Directory]::Delete($SecretDir, $true)");
-    const path = "$SecretDir = Join-Path $env:ProgramData ('Infisical-pki-sync-' + $In.syncId)";
+    const path = "$SecretDir = Join-Path $env:ProgramData $In.secretFolder";
     expect(secret).toContain(path);
     expect(install).toContain(path);
   });
 
   test("the .pfx password is written only into a folder the staging command made and locked to SYSTEM and administrators", () => {
-    const secret = buildStoreSecretScript({ syncId: "sync", secret: "pw" });
+    const secret = buildStoreSecretScript({ secretFolder: "Infisical-pki-sync-sync-0123", secret: "pw" });
+    expect(secret).not.toContain("Delete");
     const order = [
-      "if (Test-Path -LiteralPath $SecretDir) { [IO.Directory]::Delete($SecretDir, $true) }",
-      "New-Item -ItemType Directory -Path $SecretDir | Out-Null",
+      "try { New-Item -ItemType Directory -Path $SecretDir | Out-Null }",
       "icacls $SecretDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' *>$null",
       "if ($LASTEXITCODE -ne 0) {",
       "if (Get-ChildItem -LiteralPath $SecretDir -Force) {",
@@ -213,6 +212,12 @@ describe("Windows Certificate Store scripts", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(secret.match(/Set-Content/g)).toHaveLength(1);
     expect(secret).not.toContain("-Force -Path");
+  });
+
+  test("the install deletes only the password file and the folder it staged, never recursing into it", () => {
+    const install = buildStoreInstallScript(installInput);
+    expect(install).toContain("try { [IO.File]::Delete($SecretPath); [IO.Directory]::Delete($SecretDir) } catch { }");
+    expect(install).not.toContain("[IO.Directory]::Delete($SecretDir, $true)");
   });
 
   test("the preflight refuses a binding whose SNI mode in IIS differs from the sync's", () => {

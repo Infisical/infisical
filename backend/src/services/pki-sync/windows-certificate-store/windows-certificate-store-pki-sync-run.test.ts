@@ -58,6 +58,7 @@ type TRow = { id: string; certificateId: string; externalIdentifier?: string | n
 type TScriptInput = {
   pfx?: string;
   secret?: string;
+  secretFolder?: string;
   revoke?: string[];
   retire?: { thumbprint: string }[];
   release?: { siteName: string }[];
@@ -320,6 +321,20 @@ describe("Windows Certificate Store sync run", () => {
     expect(install).toBeGreaterThan(stage);
     expect(run.scripts[stage].pfx).toBeUndefined();
     expect(JSON.stringify(run.scripts[install])).not.toContain(run.scripts[stage].secret);
+  });
+
+  test("each install stages its password in a folder named afresh, which the install reads from", async () => {
+    const stagedFolder = async () => {
+      const run = harness({ bindings: [shop], rows: [], record: { installed: [], bindings: [] } });
+      await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }));
+      const stage = run.scripts.find((script) => script.secret);
+      const install = run.scripts.find((script) => script.pfx);
+      expect(stage?.secretFolder).toMatch(/^Infisical-pki-sync-sync-[0-9a-f]{32}$/);
+      expect(install?.secretFolder).toBe(stage?.secretFolder);
+      return stage?.secretFolder;
+    };
+    const first = await stagedFolder();
+    expect(await stagedFolder()).not.toBe(first);
   });
 
   test("an install too large to send stages nothing on the server", async () => {

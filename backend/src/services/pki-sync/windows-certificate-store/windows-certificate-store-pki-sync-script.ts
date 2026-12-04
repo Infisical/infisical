@@ -10,8 +10,8 @@ export type TStoreCertificateRef = { thumbprint: string; store: string };
 
 export type TStoreInstallInput = {
   pfxBase64: string;
-  // Names the folder the .pfx password was staged in, see buildStoreSecretScript.
-  syncId: string;
+  // The folder in ProgramData the .pfx password was staged in, see buildStoreSecretScript.
+  secretFolder: string;
   thumbprint: string;
   store: string;
   friendlyName: string;
@@ -173,7 +173,7 @@ $StoreName = $In.store
 $Bindings = @($In.bindings | Where-Object { $_ })
 $Managed = @($In.managed | Where-Object { $_ })
 $PfxPassword = Get-Content -LiteralPath $SecretPath -Raw -ErrorAction SilentlyContinue
-try { [IO.Directory]::Delete($SecretDir, $true) } catch { }
+try { [IO.File]::Delete($SecretPath); [IO.Directory]::Delete($SecretDir) } catch { }
 if (-not $PfxPassword) { throw 'The password for the certificate file did not reach the server. Sync again.' }
 
 function Get-ServedThumbprint($b) {
@@ -366,24 +366,20 @@ try {
 `;
 
 // Where the .pfx password waits between the two commands of an install. Any user can create a folder in
-// ProgramData, so the staging command never reuses one: it deletes what is at this path and makes the folder itself,
-// and its owner or anyone holding it open from before can't get back in. Users can't rename or delete a folder an
-// administrator made directly in ProgramData, which a folder nested in one a user made would not guarantee.
-// [IO.Directory]::Delete removes a junction or link without following it.
+// ProgramData, so each install names a new one with a random suffix, the staging command fails rather than use one
+// that already exists, and neither command deletes anything but the password file and the folder it staged, which
+// is never emptied recursively. Users can't rename or delete a folder an administrator made directly in
+// ProgramData, which a folder nested in one a user made would not guarantee.
 const SECRET_PATH = String.raw`
-$SecretDir = Join-Path $env:ProgramData ('Infisical-pki-sync-' + $In.syncId)
+$SecretDir = Join-Path $env:ProgramData $In.secretFolder
 $SecretPath = Join-Path $SecretDir 'pfx-password'
 `;
 
 const STAGE_SECRET_STEPS = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-try {
-  if (Test-Path -LiteralPath $SecretDir) { [IO.Directory]::Delete($SecretDir, $true) }
-  New-Item -ItemType Directory -Path $SecretDir | Out-Null
-} catch {
-  throw ('The server could not make a new ' + $SecretDir + ' folder for the certificate file''s password. Delete the folder and sync again.')
-}
+try { New-Item -ItemType Directory -Path $SecretDir | Out-Null }
+catch { throw ('The server could not make a new ' + $SecretDir + ' folder for the certificate file''s password. Sync again.') }
 icacls $SecretDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' *>$null
 if ($LASTEXITCODE -ne 0) { throw 'The server could not restrict the folder that holds the certificate file''s password.' }
 if (Get-ChildItem -LiteralPath $SecretDir -Force) { throw ('Another account added files to ' + $SecretDir + ' while the sync was preparing it. Sync again.') }
@@ -397,7 +393,7 @@ export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
   [
     asInput({
       pfx: input.pfxBase64,
-      syncId: input.syncId,
+      secretFolder: input.secretFolder,
       thumbprint: input.thumbprint,
       store: input.store,
       friendlyName: input.friendlyName,
@@ -424,7 +420,7 @@ export const buildStoreInstallScript = (input: TStoreInstallInput): string =>
 // install needs, and that log is readable beyond administrators. So the .pfx password never travels in the install
 // script: this command, which names none of them, leaves it in a file only SYSTEM and administrators can read, and
 // the install script reads and deletes it. Keep certificate code out of this script.
-export const buildStoreSecretScript = (input: { syncId: string; secret: string }): string =>
+export const buildStoreSecretScript = (input: { secretFolder: string; secret: string }): string =>
   [asInput(input), SECRET_PATH, STAGE_SECRET_STEPS, REPORT].join("\n");
 
 export const buildStoreRemoveScript = (input: TStoreRemoveInput): string =>
