@@ -70,7 +70,7 @@ const CODE_LANGUAGES: Record<string, CodeEditorLanguage> = {
 const codeLanguageOf = (path: string): CodeEditorLanguage => {
   const name = getSkillBaseName(path);
   const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-  return CODE_LANGUAGES[extension] ?? "markdown";
+  return Object.hasOwn(CODE_LANGUAGES, extension) ? CODE_LANGUAGES[extension] : "markdown";
 };
 
 type TEntryType = "file" | "folder";
