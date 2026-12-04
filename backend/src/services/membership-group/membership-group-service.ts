@@ -8,6 +8,7 @@ import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/m
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { reapOrphanedFolderGrants } from "@app/ee/services/group/group-folder-grant-fns";
@@ -72,6 +73,7 @@ type TMembershipGroupServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TMembershipGroupServiceFactory = ReturnType<typeof membershipGroupServiceFactory>;
@@ -97,7 +99,8 @@ export const membershipGroupServiceFactory = ({
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
-  gatewayV2Service
+  gatewayV2Service,
+  eventBusService
 }: TMembershipGroupServiceFactoryDep) => {
   const projectFactory = newProjectMembershipGroupFactory({ secretsPermissionService });
 
@@ -253,6 +256,7 @@ export const membershipGroupServiceFactory = ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
 

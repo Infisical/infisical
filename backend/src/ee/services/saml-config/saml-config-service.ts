@@ -28,6 +28,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
@@ -145,6 +146,7 @@ type TSamlConfigServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
 };
@@ -183,6 +185,7 @@ export const samlConfigServiceFactory = ({
   pamAccountDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   identityGroupMembershipDAL,
   agentVaultPersonalValueDAL
 }: TSamlConfigServiceFactoryDep): TSamlConfigServiceFactory => {
@@ -327,6 +330,7 @@ export const samlConfigServiceFactory = ({
               pamAccountDAL,
               pamSessionDAL,
               gatewayV2Service,
+              eventBusService,
               shouldFailOnMissingMembers: false,
               deferPersonalValueClear: true,
               tx: transaction

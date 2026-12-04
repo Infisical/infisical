@@ -94,6 +94,8 @@ import { azureEntraIdConnectionService } from "./azure-entra-id/azure-entra-id-c
 import { ValidateAzureKeyVaultConnectionCredentialsSchema } from "./azure-key-vault";
 import { ValidateBitbucketConnectionCredentialsSchema } from "./bitbucket";
 import { bitbucketConnectionService } from "./bitbucket/bitbucket-connection-service";
+import { ValidateBuildkiteConnectionCredentialsSchema } from "./buildkite";
+import { buildkiteConnectionService } from "./buildkite/buildkite-connection-service";
 import { ValidateCamundaConnectionCredentialsSchema } from "./camunda";
 import { camundaConnectionService } from "./camunda/camunda-connection-service";
 import { ValidateChecklyConnectionCredentialsSchema } from "./checkly";
@@ -361,6 +363,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Portainer]: ValidatePortainerConnectionCredentialsSchema,
   [AppConnection.Jenkins]: ValidateJenkinsConnectionCredentialsSchema,
   [AppConnection.Coolify]: ValidateCoolifyConnectionCredentialsSchema,
+  [AppConnection.Buildkite]: ValidateBuildkiteConnectionCredentialsSchema,
   [AppConnection.Qovery]: ValidateQoveryConnectionCredentialsSchema,
   [AppConnection.LiteLLM]: ValidateLiteLLMConnectionCredentialsSchema,
   [AppConnection.Fireworks]: ValidateFireworksConnectionCredentialsSchema,
@@ -1617,6 +1620,7 @@ export const appConnectionServiceFactory = ({
     portainer: portainerConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     jenkins: jenkinsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     coolify: coolifyConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    buildkite: buildkiteConnectionService(connectAppConnectionById),
     digitalOcean: digitalOceanAppPlatformConnectionService(connectAppConnectionById),
     netlify: netlifyConnectionService(connectAppConnectionById),
     northflank: northflankConnectionService(connectAppConnectionById),

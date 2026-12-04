@@ -32,6 +32,7 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
@@ -131,6 +132,7 @@ type TOrgServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit">;
   instanceConfigService: TInstanceConfigService;
@@ -170,6 +172,7 @@ export const orgServiceFactory = ({
   certificatePolicyDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   orgInviteQuota,
   instanceConfigService
 }: TOrgServiceFactoryDep) => {
@@ -811,6 +814,7 @@ export const orgServiceFactory = ({
           userIds: [updatedOrgMembership.actorUserId],
           pamSessionDAL,
           gatewayV2Service,
+          eventBusService,
           tx
         });
       }

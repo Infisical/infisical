@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -22,6 +23,7 @@ type TProjectAccessRevokeServiceFactoryDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TProjectAccessRevokeServiceFactory = ReturnType<typeof projectAccessRevokeServiceFactory>;
@@ -66,7 +68,8 @@ export const projectAccessRevokeServiceFactory = ({
   applicationMembershipCleanupService,
   alertChannelRecipientDAL,
   pamSessionDAL,
-  gatewayV2Service
+  gatewayV2Service,
+  eventBusService
 }: TProjectAccessRevokeServiceFactoryDep) => {
   // Runs in the caller's tx; call the returned PAM cancellation sender after commit.
   const revokeActorsInOrgs = async (
@@ -101,6 +104,7 @@ export const projectAccessRevokeServiceFactory = ({
       userIds,
       pamSessionDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
 
