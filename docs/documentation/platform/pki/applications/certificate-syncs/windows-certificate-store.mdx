@@ -37,7 +37,7 @@ To write certificate files to a folder instead, for example for the IIS Centrali
         5. Configure the **Sync Options**:
             - **Remove certificates from destination**: Delete a certificate from the store when it's revoked, expires, or is [removed from the sync](#removing-certificates)
             - **Allow private key export**: Import the private key as exportable (leave it off so the key can't be copied off the server). A change applies to certificates installed after it, such as the next renewal.
-            - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as
+            - **Private key access**: Select **Add Account** for each Windows user or group that needs to read the private key, such as the account an application pool runs as. An account you remove loses that access on the next sync, for the certificates the sync still installs.
             - **Certificate name schema**: The friendly name each certificate gets in the store, using placeholders such as `{{commonName}}`
             - **Auto-sync on change**: Sync automatically when the certificates in the sync change
 
@@ -118,7 +118,7 @@ If you point the sync at a different server, Infisical doesn't delete what it in
 
 If Windows refuses to delete a certificate, the sync fails with Windows' reason and tries again on the next sync.
 
-When you remove a binding from the sync, the next sync clears its SSL certificate in IIS. If the sync added the binding to the site, it removes the binding too. A certificate this sync doesn't manage is left in place.
+When you remove a binding from the sync, the next sync clears its SSL certificate in IIS, and removes the binding from the site if the sync added it. A binding is left as it is when it now has a certificate this sync doesn't manage, or when it shares its IP address and port, without SNI, with a binding still in the sync.
 
 On renewal, Infisical switches only IIS bindings. If another program serves the old certificate through HTTP.sys, Infisical keeps the old certificate and the sync reports it until you point that program at the new one.
 

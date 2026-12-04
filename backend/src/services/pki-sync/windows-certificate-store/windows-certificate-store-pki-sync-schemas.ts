@@ -142,7 +142,7 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
     .max(WINDOWS_CERTIFICATE_STORE_MAX_KEY_ACCOUNTS)
     .optional()
     .describe(
-      "Accounts given Read access to the private key on every sync, for services that run as an account other than the one IIS uses."
+      "Accounts given Read access to the private key on every sync, for services that run as an account other than the one IIS uses. An account removed from this list loses that access on the next sync, on the certificates the sync still installs."
     ),
   iisBindings: z
     .array(WindowsIisBindingSchema)
@@ -163,7 +163,7 @@ export const WindowsCertificateStorePkiSyncOptionsSchema = z.object({
       });
     })
     .describe(
-      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding removed from this list is released on the next sync: its SSL certificate is cleared, and the binding is removed from the site if this sync added it. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
+      "IIS HTTPS bindings to serve the certificate on. A sync with bindings holds exactly one certificate. A binding removed from this list is released on the next sync: its SSL certificate is cleared, and the binding is removed from the site if this sync added it. A binding is left as it is when it now has a certificate this sync doesn't manage, or shares its IP address and port, without SNI, with a binding still listed. Leave empty to import into the store without listing bindings; on renewal, IIS bindings that served the old certificate still switch."
     ),
   healthCheckCommand: StoreHostCommandSchema,
   postSyncCommand: StoreHostCommandSchema,
