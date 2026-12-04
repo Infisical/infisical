@@ -37,9 +37,11 @@ type Cluster struct {
 // Secret is one Buildkite secret. Buildkite never returns Value; the admin API carries it
 // so a test can assert on what was delivered.
 type Secret struct {
-	ID    string `json:"id"`
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	ID          string `json:"id"`
+	Key         string `json:"key"`
+	Value       string `json:"value"`
+	Description string `json:"description,omitempty"`
+	Policy      string `json:"policy,omitempty"`
 }
 
 // seedState is the shape Seed reads, without the lock Account carries.

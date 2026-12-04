@@ -48,22 +48,39 @@ const payloadOf = (secrets: Record<string, string>) =>
 const axiosErrorWithStatus = (status: number, data?: unknown) =>
   new AxiosError("Request failed", undefined, undefined, undefined, { status, data, headers: {} } as AxiosResponse);
 
+type TFakeSecret = { key: string; value: string; description?: string; policy?: string };
+
 // Answers like Buildkite does: keys are unique regardless of case, values are never returned, and a blank value is a 500
-const fakeBuildkite = (initial: Record<string, string>) => {
-  const secrets = new Map(Object.entries(initial).map(([key, value]) => [`id-${key}`, { key, value }]));
+const fakeBuildkite = (initial: Record<string, string>, details: Record<string, Partial<TFakeSecret>> = {}) => {
+  const secrets = new Map<string, TFakeSecret>(
+    Object.entries(initial).map(([key, value]) => [`id-${key}`, { key, value, ...details[key] }])
+  );
 
   requestMock.mockImplementation(async ({ method, url, data }: { method: string; url: string; data?: any }) => {
     const id = url.slice(SECRETS_PATH.length + 1).replace(/\/value$/, "");
 
     if (method === "GET") {
-      return { data: [...secrets].map(([secretId, { key }]) => ({ id: secretId, key })), headers: {} };
+      return {
+        data: [...secrets].map(([secretId, { key, description, policy }]) => ({
+          id: secretId,
+          key,
+          description: description ?? null,
+          policy: policy ?? null
+        })),
+        headers: {}
+      };
     }
     if (method === "POST") {
       if (!data.value) throw axiosErrorWithStatus(500, { message: "Internal Server Error" });
       if ([...secrets.values()].some(({ key }) => key.toLowerCase() === data.key.toLowerCase())) {
         throw axiosErrorWithStatus(422, { message: "Validation failed: Key already_exists" });
       }
-      secrets.set(`id-${data.key}`, { key: data.key, value: data.value });
+      secrets.set(`id-${data.key}`, {
+        key: data.key,
+        value: data.value,
+        description: data.description,
+        policy: data.policy
+      });
       return { data: {}, headers: {} };
     }
     if (!secrets.has(id)) throw axiosErrorWithStatus(404, { message: "No secret found" });
@@ -73,7 +90,9 @@ const fakeBuildkite = (initial: Record<string, string>) => {
     return { data: {}, headers: {} };
   });
 
-  return () => Object.fromEntries([...secrets.values()].map(({ key, value }) => [key, value]));
+  const destination = () => Object.fromEntries([...secrets.values()].map(({ key, value }) => [key, value]));
+  destination.secret = (key: string) => [...secrets.values()].find((secret) => secret.key === key);
+  return destination;
 };
 
 describe("BuildkiteSyncFns.syncSecrets", () => {
@@ -116,6 +135,23 @@ describe("BuildkiteSyncFns.syncSecrets", () => {
     await BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "new" }));
 
     expect(destination()).toEqual({ API_KEY: "new" });
+  });
+
+  it("keeps the access policy and description of a secret renamed only in case", async () => {
+    const policy = "- pipeline_slug: deploy\n  build_branch: main";
+    const destination = fakeBuildkite({ api_key: "old" }, { api_key: { policy, description: "Deploy key" } });
+
+    await BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "new" }));
+
+    expect(destination.secret("API_KEY")).toEqual({ key: "API_KEY", value: "new", policy, description: "Deploy key" });
+  });
+
+  it("deletes a secret renamed only in case to an empty value, which Buildkite can't hold", async () => {
+    const destination = fakeBuildkite({ api_key: "old" });
+
+    await BuildkiteSyncFns.syncSecrets(syncWith(), payloadOf({ API_KEY: "" }));
+
+    expect(destination()).toEqual({});
   });
 
   it("refuses to write when a key differs only in case from a secret the sync doesn't own", async () => {

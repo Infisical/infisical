@@ -63,7 +63,8 @@ const writeBuildkiteSecret = async (
   secretSync: TBuildkiteSyncWithCredentials,
   key: string,
   value: string,
-  existing?: TBuildkiteSecret
+  existing?: TBuildkiteSecret,
+  replaced?: TBuildkiteSecret
 ) => {
   const secretsPath = getSecretsPath(secretSync);
 
@@ -72,7 +73,18 @@ const writeBuildkiteSecret = async (
       secretSync.connection.credentials.apiToken,
       existing
         ? { method: "PUT", path: `${secretsPath}/${encodeURIComponent(existing.id)}/value`, data: { value } }
-        : { method: "POST", path: secretsPath, data: { key, value } },
+        : {
+            method: "POST",
+            path: secretsPath,
+            // A secret without a policy can be read by every build in the cluster, so a replacement keeps the policy
+            // of the secret it replaces
+            data: {
+              key,
+              value,
+              ...(replaced?.description && { description: replaced.description }),
+              ...(replaced?.policy && { policy: replaced.policy })
+            }
+          },
       WAIT_ON_RATE_LIMIT
     );
   } catch (error) {
@@ -150,7 +162,8 @@ export const BuildkiteSyncFns = {
     const conflicts: { key: string; existingKey: string }[] = [];
     Object.keys(secretMap).forEach((key) => {
       const sameKeySecret = secretsByLowerCaseKey.get(key.toLowerCase());
-      if (!sameKeySecret || sameKeySecret.key === key) return;
+      // An empty value is never written, so the old secret is left to the stale secret deletion below
+      if (!sameKeySecret || sameKeySecret.key === key || !secretMap[key].value) return;
 
       if (isStale(sameKeySecret)) renamedSecrets.push(sameKeySecret);
       else conflicts.push({ key, existingKey: sameKeySecret.key });
@@ -169,6 +182,7 @@ export const BuildkiteSyncFns = {
     for (const secret of renamedSecrets) {
       await deleteBuildkiteSecret(secretSync, secret);
     }
+    const renamedByLowerCaseKey = new Map(renamedSecrets.map((secret) => [secret.key.toLowerCase(), secret]));
 
     for (const [key, { value }] of Object.entries(secretMap)) {
       if (!value) {
@@ -178,7 +192,13 @@ export const BuildkiteSyncFns = {
         continue;
       }
 
-      await writeBuildkiteSecret(secretSync, key, value, secretsByKey.get(key));
+      await writeBuildkiteSecret(
+        secretSync,
+        key,
+        value,
+        secretsByKey.get(key),
+        renamedByLowerCaseKey.get(key.toLowerCase())
+      );
     }
 
     const renamedIds = new Set(renamedSecrets.map(({ id }) => id));

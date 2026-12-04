@@ -20,6 +20,21 @@ func Open(tt *testing.T, adminURL, credential string) *ControlPlane {
 	return &ControlPlane{fakenet.Open[Account](tt, adminURL, Service.Host(), credential)}
 }
 
+// Secret is one of a cluster's secrets by key, with the details Secrets leaves out.
+func (cp *ControlPlane) Secret(tt *testing.T, orgSlug, clusterID, key string) (Secret, bool) {
+	tt.Helper()
+	org := cp.State(tt).Organizations[orgSlug]
+	if org == nil || org.Clusters[clusterID] == nil {
+		return Secret{}, false
+	}
+	for _, s := range org.Clusters[clusterID].Secrets {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return Secret{}, false
+}
+
 // Secrets is a cluster's secrets by key. Empty when the cluster was never seeded or
 // written to, which is itself the assertion in a test about a write that should not
 // happen.

@@ -57,7 +57,7 @@ Infisical needs a Buildkite API access token that can read organizations and clu
 
             If a secret breaks one of these rules, the sync fails before it writes anything, with an error that names the secret. Secrets with an empty value aren't synced, because Buildkite doesn't accept an empty value.
 
-            If you rename a secret by changing only its case, the sync replaces the old Buildkite secret. If the cluster has a secret the sync doesn't manage with the same key in a different case, the sync fails instead.
+            If you rename a secret by changing only its case, the sync replaces the old Buildkite secret with one that keeps its access policy and description. If the cluster has a secret the sync doesn't manage with the same key in a different case, the sync fails instead.
         </Note>
 
         <Tip>
@@ -155,7 +155,7 @@ Infisical needs a Buildkite API access token that can read organizations and clu
 
 <AccordionGroup>
     <Accordion title="Which builds can read the synced secrets?">
-        Every build in the cluster, until you add an [access policy](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets/access-policies) to the secret in Buildkite. The sync creates secrets without a policy and, when it updates a secret, changes only its value, so a policy you add in Buildkite stays in place.
+        Every build in the cluster, until you add an [access policy](https://buildkite.com/docs/pipelines/security/secrets/buildkite-secrets/access-policies) to the secret in Buildkite. The sync creates secrets without a policy. When it updates a secret, it changes only the value, and when it replaces a secret renamed only in case, it copies the old secret's policy, so a policy you add in Buildkite stays in place.
     </Accordion>
     <Accordion title="Why does a sync of many secrets take several minutes?">
         Buildkite limits how many API requests each user can make per minute, 50 by default, and the sync makes at least one request for every secret. When the sync reaches the limit, it waits for Buildkite to reset the limit and then continues. The sync can't tell which values changed, because Buildkite doesn't return them, so it writes every value on every sync.

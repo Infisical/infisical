@@ -141,13 +141,16 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 			fake.Secrets(t, buildkiteOrg, buildkiteCluster))
 	})
 
-	t.Run("should replace a secret whose key changed only in case", func(t *testing.T) {
+	t.Run("should replace a secret whose key changed only in case, keeping its access policy", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Buildkite treats keys that differ only in case as the same key, so the new key
-			can only be created once the old one is gone.`)
+			can only be created once the old one is gone. A secret without a policy can be read
+			by every build in the cluster, so the replacement keeps the old one's policy.`)
 
 		// Setup
-		proj, syncID, fake := setupBuildkite(t, buildkite.Secret{Key: "api_key", Value: "old"})
+		policy := "- pipeline_slug: deploy\n  build_branch: main"
+		proj, syncID, fake := setupBuildkite(t,
+			buildkite.Secret{Key: "api_key", Value: "old", Description: "Deploy key", Policy: policy})
 		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "new")
 
 		// Action
@@ -156,6 +159,10 @@ func TestBuildkiteSecretSync_Writes(t *testing.T) {
 		// Assert
 		require.Equalf(t, "succeeded", got.status, "the sync failed: %s", got.message)
 		require.Equal(t, map[string]string{"API_KEY": "new"}, fake.Secrets(t, buildkiteOrg, buildkiteCluster))
+		replaced, ok := fake.Secret(t, buildkiteOrg, buildkiteCluster, "API_KEY")
+		require.True(t, ok)
+		require.Equal(t, policy, replaced.Policy)
+		require.Equal(t, "Deploy key", replaced.Description)
 	})
 
 	t.Run("should wait out Buildkite's rate limit instead of failing", func(t *testing.T) {

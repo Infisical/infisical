@@ -120,8 +120,10 @@ func (a *Account) createSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Key   string `json:"key"`
-		Value string `json:"value"`
+		Key         string `json:"key"`
+		Value       string `json:"value"`
+		Description string `json:"description"`
+		Policy      string `json:"policy"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "Invalid request body")
@@ -144,7 +146,7 @@ func (a *Account) createSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.nextID++
-	s := Secret{ID: fmt.Sprintf("secret-%d", a.nextID), Key: body.Key, Value: body.Value}
+	s := Secret{ID: fmt.Sprintf("secret-%d", a.nextID), Key: body.Key, Value: body.Value, Description: body.Description, Policy: body.Policy}
 	c.Secrets = append(c.Secrets, s)
 	a.events.Publish(SecretCreated{a.detail(r, s)})
 	writeJSON(w, http.StatusCreated, secretJSON(s))
@@ -262,9 +264,17 @@ func (a *Account) detail(r *http.Request, s Secret) SecretDetail {
 	return SecretDetail{OrgSlug: r.PathValue("org"), ClusterID: r.PathValue("cluster"), SecretID: s.ID, Key: s.Key}
 }
 
-// secretJSON leaves the value out, as Buildkite does.
+// secretJSON leaves the value out, as Buildkite does, and answers null for an unset
+// description or policy.
 func secretJSON(s Secret) map[string]any {
-	return map[string]any{"id": s.ID, "key": s.Key, "description": nil, "policy": nil}
+	return map[string]any{"id": s.ID, "key": s.Key, "description": nullable(s.Description), "policy": nullable(s.Policy)}
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // writePage answers one page the way Buildkite does: page and per_page in the query,
