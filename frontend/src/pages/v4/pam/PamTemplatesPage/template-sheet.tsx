@@ -33,7 +33,6 @@ import {
   maxGeneratedPasswordLength,
   pamAccountTypeSupportsSessionLogMasking,
   PamPolicyType,
-  type TPamAccountTemplate,
   type TPamAccountTemplateDetail,
   type TPamAccountTypeMetadata,
   type TUpdatePamAccountTemplateDTO
@@ -115,15 +114,9 @@ const cleanPolicies = (policies: Policies) => {
 
 const useTemplateSave = (template: TPamAccountTemplateDetail) => {
   const update = useV4Adapter("pam").useUpdateTemplate();
-  const [savedCopy, setSavedCopy] = useState<TPamAccountTemplate | null>(null);
-  const latest: TPamAccountTemplateDetail =
-    savedCopy && savedCopy.updatedAt > template.updatedAt
-      ? { ...template, ...savedCopy }
-      : template;
   const save = async (patch: Omit<TUpdatePamAccountTemplateDTO, "templateId">) => {
     try {
       const result = await update.mutateAsync({ templateId: template.id, ...patch });
-      setSavedCopy(result);
       saved("Template updated");
       return result;
     } catch (error) {
@@ -131,7 +124,7 @@ const useTemplateSave = (template: TPamAccountTemplateDetail) => {
       return undefined;
     }
   };
-  return { save, latest, pending: update.isPending };
+  return { save, pending: update.isPending };
 };
 
 const intervalOptions = (current?: number | null) =>
@@ -672,8 +665,8 @@ const GeneralTab = ({
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = useV4Adapter("pam").useRecordingConnections(projectId);
-  const { save, latest, pending } = useTemplateSave(template);
-  const stored = generalOf(latest);
+  const { save, pending } = useTemplateSave(template);
+  const stored = generalOf(template);
   const [draft, setDraftState] = useState<GeneralDraft | null>(null);
   const draftRef = useRef(draft);
   const values = draft ?? stored;
@@ -711,7 +704,7 @@ const GeneralTab = ({
     const result = await save({
       ...(changed.policies ? { policies: cleanPolicies(values.policies) } : {}),
       ...(settingsChanged
-        ? { settings: generalSettings(latest, values, changed, connectionApp) }
+        ? { settings: generalSettings(template, values, changed, connectionApp) }
         : {}),
       ...(changed.gateway ? values.gateway : {}),
       ...(changed.recording
@@ -732,7 +725,7 @@ const GeneralTab = ({
       <SheetBody {...panel}>
         <Stack gap={16}>
           <PoliciesCard
-            template={latest}
+            template={template}
             meta={meta}
             policies={values.policies}
             onChange={(policies) => edit({ policies })}
@@ -754,7 +747,7 @@ const GeneralTab = ({
                 intervalLabel="Rotate every"
                 onChange={(rotation) => edit({ rotation })}
               >
-                <RotationImpact template={latest} />
+                <RotationImpact template={template} />
               </ScheduleCard>
             </>
           )}
@@ -771,7 +764,7 @@ const GeneralTab = ({
             <>
               <GatewayCard value={values.gateway} onChange={(gateway) => edit({ gateway })} />
               <RecordingCard
-                template={latest}
+                template={template}
                 typeName={typeName}
                 values={values.recording}
                 showErrors={changed.recording}
@@ -798,8 +791,8 @@ const GeneralTab = ({
 type Details = { name: string; description: string };
 
 const DetailsTab = ({ template, panel, onDirtyChange }: TabProps) => {
-  const { save, latest, pending } = useTemplateSave(template);
-  const stored: Details = { name: latest.name, description: latest.description ?? "" };
+  const { save, pending } = useTemplateSave(template);
+  const stored: Details = { name: template.name, description: template.description ?? "" };
   const [draft, setDraftState] = useState<Details | null>(null);
   const draftRef = useRef(draft);
   const values = draft ?? stored;
