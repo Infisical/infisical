@@ -525,21 +525,24 @@ function BuildkiteDestination() {
     name: ["connection.id", "destinationConfig.organizationSlug", "destinationConfig.clusterId"]
   }) as [string | undefined, string | undefined, string | undefined];
   const adapter = useV4Adapter("secrets");
-  const organizations = useConnectionOptions(adapter.useBuildkiteOrganizations);
-  const clusters =
-    adapter.useBuildkiteClusters(
-      { connectionId: connectionId ?? "", organizationSlug: organizationSlug ?? "" },
-      { enabled: Boolean(connectionId && organizationSlug) }
-    ).data ?? [];
-  const pipelines =
-    adapter.useBuildkitePipelines(
-      {
-        connectionId: connectionId ?? "",
-        organizationSlug: organizationSlug ?? "",
-        clusterId: clusterId ?? ""
-      },
-      { enabled: Boolean(connectionId && organizationSlug && clusterId) }
-    ).data ?? [];
+  const organizationsQuery = adapter.useBuildkiteOrganizations(connectionId ?? "", {
+    enabled: Boolean(connectionId)
+  });
+  const clustersQuery = adapter.useBuildkiteClusters(
+    { connectionId: connectionId ?? "", organizationSlug: organizationSlug ?? "" },
+    { enabled: Boolean(connectionId && organizationSlug) }
+  );
+  const pipelinesQuery = adapter.useBuildkitePipelines(
+    {
+      connectionId: connectionId ?? "",
+      organizationSlug: organizationSlug ?? "",
+      clusterId: clusterId ?? ""
+    },
+    { enabled: Boolean(connectionId && organizationSlug && clusterId) }
+  );
+  const organizations = organizationsQuery.data ?? [];
+  const clusters = clustersQuery.data ?? [];
+  const pipelines = pipelinesQuery.data ?? [];
   const resetCluster = () => {
     setValue("destinationConfig.clusterId", "");
     setValue("destinationConfig.clusterName", "");
@@ -562,6 +565,12 @@ function BuildkiteDestination() {
           meta: organization.slug
         }))}
         placeholder="Select an organization..."
+        loading={organizationsQuery.isPending && Boolean(connectionId)}
+        emptyText={
+          organizationsQuery.error
+            ? "Unable to load Buildkite organizations. Check the connection's API access token."
+            : undefined
+        }
         onSelect={resetCluster}
       />
       <ComboField
@@ -570,6 +579,12 @@ function BuildkiteDestination() {
         options={clusters.map((cluster) => ({ value: cluster.id, label: cluster.name }))}
         placeholder="Select a cluster..."
         disabled={!organizationSlug}
+        loading={clustersQuery.isPending && Boolean(connectionId && organizationSlug)}
+        emptyText={
+          clustersQuery.error
+            ? "Unable to load Buildkite clusters. Check that the connection's API access token can read this organization's clusters."
+            : undefined
+        }
         onSelect={(id) => {
           setValue(
             "destinationConfig.clusterName",
@@ -602,6 +617,12 @@ function BuildkiteDestination() {
               }
               options={pipelines.map((pipeline) => ({ value: pipeline.id, label: pipeline.name }))}
               placeholder="Select pipelines..."
+              loading={pipelinesQuery.isPending && Boolean(connectionId && clusterId)}
+              emptyText={
+                pipelinesQuery.error
+                  ? "Unable to load Buildkite pipelines. Check that the connection's API access token can read pipelines."
+                  : undefined
+              }
               disabled={!connectionId || !clusterId}
               invalid={Boolean(error)}
             />
