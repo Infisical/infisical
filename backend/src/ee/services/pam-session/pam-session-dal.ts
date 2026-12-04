@@ -83,8 +83,8 @@ export const pamSessionDALFactory = (db: TDbClient) => {
     return updated;
   };
 
-  const isSessionTerminated = async (sessionId: string, tx?: Knex) => {
-    const session = await (tx || db.replicaNode())(TableName.PamSession)
+  const isSessionTerminated = async (sessionId: string, { fromPrimary = false }: { fromPrimary?: boolean } = {}) => {
+    const session = await (fromPrimary ? db.primaryNode() : db.replicaNode())(TableName.PamSession)
       .where("id", sessionId)
       .select("status")
       .first();

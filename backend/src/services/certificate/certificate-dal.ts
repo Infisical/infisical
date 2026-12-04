@@ -18,6 +18,7 @@ import {
   ApprovalRequestStatus,
   CertRequestPolicyOperation
 } from "@app/services/approval-policy/approval-policy-enums";
+import { TCertificateActionPolicyType } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { caIssuesFromCsr } from "@app/services/certificate-authority/certificate-authority-maps";
 import {
@@ -54,6 +55,31 @@ export const NON_PQC_KEY_ALGORITHMS: string[] = [
 export type TCertificateDALFactory = ReturnType<typeof certificateDALFactory>;
 
 const CA_TYPES_WITHOUT_CSR_ISSUANCE = Object.values(CaType).filter((caType) => !caIssuesFromCsr(caType));
+
+// Any status other than active, renewed and expired matches the stored column, as revoked does.
+export const applyCertificateStatusFilter = (qb: Knex.QueryBuilder, status: string, now: Date) => {
+  switch (status) {
+    case CertStatus.ACTIVE:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, ">", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
+        .whereNull(`${TableName.Certificate}.renewedByCertificateId`);
+      break;
+    case CertStatus.RENEWED:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, ">", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
+        .whereNotNull(`${TableName.Certificate}.renewedByCertificateId`);
+      break;
+    case CertStatus.EXPIRED:
+      void qb
+        .where(`${TableName.Certificate}.notAfter`, "<=", now)
+        .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED);
+      break;
+    default:
+      void qb.where(`${TableName.Certificate}.status`, status);
+  }
+};
 
 const ORIGINATING_REQUEST_SUBQUERY = (column: string) => `(
   SELECT originating."${column}" FROM certificate_requests originating
@@ -311,7 +337,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     profileName?: string | null;
   };
 
-  // Must give each row the same status the filter branches in applyInventoryFilters match it under.
+  // Must give each row the same status applyCertificateStatusFilter and applyInventoryFilters match it under.
   const CURRENT_STATUS_SQL = `CASE
     WHEN "${TableName.Certificate}"."deletedAt" IS NOT NULL THEN '${CertStatus.DELETED}'
     WHEN "${TableName.Certificate}"."status" = '${CertStatus.REVOKED}' THEN '${CertStatus.REVOKED}'
@@ -372,34 +398,10 @@ export const certificateDALFactory = (db: TDbClient) => {
             void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
               void innerQb.whereNotNull(`${TableName.Certificate}.deletedAt`);
             });
-          } else if (statusValue === CertStatus.ACTIVE) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, ">", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNull(`${TableName.Certificate}.renewedByCertificateId`)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
-          } else if (statusValue === CertStatus.RENEWED) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, ">", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNotNull(`${TableName.Certificate}.renewedByCertificateId`)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
-          } else if (statusValue === CertStatus.EXPIRED) {
-            void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.notAfter`, "<=", now)
-                .andWhere(`${TableName.Certificate}.status`, "!=", CertStatus.REVOKED)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
-            });
           } else {
             void qb[whereMethod]((innerQb: Knex.QueryBuilder) => {
-              void innerQb
-                .where(`${TableName.Certificate}.status`, statusValue)
-                .whereNull(`${TableName.Certificate}.deletedAt`);
+              applyCertificateStatusFilter(innerQb, statusValue, now);
+              void innerQb.whereNull(`${TableName.Certificate}.deletedAt`);
             });
           }
         });
@@ -1087,20 +1089,27 @@ export const certificateDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findPendingRevocationApprovalRequest = async (
+  const $findPendingCertificateActionRequest = async (
+    type: TCertificateActionPolicyType,
     { certificateId, projectId }: { certificateId: string; projectId: string },
     tx?: Knex
   ) => {
     try {
       const row = await (tx || db)(TableName.ApprovalRequests)
-        .where({ projectId, type: ApprovalPolicyType.CertRevocation, status: ApprovalRequestStatus.Pending })
+        .where({ projectId, type, status: ApprovalRequestStatus.Pending })
         .whereRaw(`"${TableName.ApprovalRequests}"."requestData"->'requestData'->>'certificateId' = ?`, [certificateId])
         .first("id", "expiresAt");
       return row as { id: string; expiresAt: Date | null } | undefined;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find pending revocation approval request" });
+      throw new DatabaseError({ error, name: `Find pending ${type} approval request` });
     }
   };
+
+  const findPendingRevocationApprovalRequest = (filter: { certificateId: string; projectId: string }, tx?: Knex) =>
+    $findPendingCertificateActionRequest(ApprovalPolicyType.CertRevocation, filter, tx);
+
+  const findPendingDeletionApprovalRequest = (filter: { certificateId: string; projectId: string }, tx?: Knex) =>
+    $findPendingCertificateActionRequest(ApprovalPolicyType.CertDeletion, filter, tx);
 
   const getOriginatingRequestByCertId = async (certId: string, tx?: Knex): Promise<TOriginatingCertificateRequest> => {
     try {
@@ -1837,6 +1846,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     hasRenewalAwaitingApproval,
     findCertificateRequestIdsOfRenewalsAwaitingApproval,
     findPendingRevocationApprovalRequest,
+    findPendingDeletionApprovalRequest,
     getRequestEnrollmentTypeByCertId,
     getOriginatingRequestByCertId,
     canRenewFromCsr,

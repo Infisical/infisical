@@ -69,10 +69,10 @@ export class KnexGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async group({ orgId }: { orgId: string }) {
+  async group({ orgId, name, slug }: Parameters<TGrantSeeder["group"]>[0]) {
     const id = randomUUID();
     const [row] = await this.db(TableName.Groups)
-      .insert({ orgId, name: `group-${id}`, slug: `group-${id}` })
+      .insert({ orgId, name: name ?? `group-${id}`, slug: slug ?? `group-${id}` })
       .returning("*");
     return row;
   }

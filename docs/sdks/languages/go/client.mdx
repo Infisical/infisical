@@ -1,0 +1,370 @@
+---
+title: "Client and authentication"
+description: "Configure the Go SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through a client from `infisical.NewInfisicalClient`. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Create the client with the URL of your Infisical instance in `SiteUrl`. If you use the US region of Infisical Cloud, you can leave `SiteUrl` out.
+
+<CodeGroup>
+```go US Cloud
+import (
+	"context"
+
+	infisical "github.com/infisical/go-sdk"
+)
+
+client := infisical.NewInfisicalClient(context.Background(), infisical.Config{})
+```
+
+```go EU Cloud
+import (
+	"context"
+
+	infisical "github.com/infisical/go-sdk"
+)
+
+client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
+	SiteUrl: "https://eu.infisical.com",
+})
+```
+
+```go Self-hosted
+import (
+	"context"
+
+	infisical "github.com/infisical/go-sdk"
+)
+
+client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
+	SiteUrl: "<your-instance-url>",
+})
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="ctx" type="context.Context" required>
+  The context that the client's [token renewal](#token-renewal) runs in. Cancel it to stop the renewal.
+</ResponseField>
+
+<ResponseField name="config" type="infisical.Config" required>
+  <Expandable title="properties">
+    <ResponseField name="SiteUrl" type="string" default="https://app.infisical.com">
+      The URL of your Infisical instance.
+    </ResponseField>
+    <ResponseField name="CaCertificate" type="string">
+      A CA certificate in PEM format to trust as well as the system's, if your instance uses a certificate from a private CA.
+    </ResponseField>
+    <ResponseField name="AutoTokenRefresh" type="*bool" default="true">
+      Whether the client [renews its access token](#token-renewal) on its own. To turn it off, pass `infisical.BoolPtr(false)`.
+    </ResponseField>
+    <ResponseField name="CacheExpiryInSeconds" type="int" default="0">
+      The number of seconds to cache secrets for, or `0` to turn off the cache.
+    </ResponseField>
+    <ResponseField name="RetryRequestsConfig" type="*infisical.RetryRequestsConfig">
+      How the client [retries failed requests](/sdks/languages/go/errors-and-retries#retries).
+    </ResponseField>
+    <ResponseField name="CustomHeaders" type="map[string]string">
+      Headers to send with every request.
+    </ResponseField>
+    <ResponseField name="SilentMode" type="bool" default="false">
+      `true` to stop the client from logging warnings.
+    </ResponseField>
+    <ResponseField name="LogLevel" type="infisical.LogLevel">
+      `infisical.LogLevelDebug` to log every step the client takes, such as each token renewal.
+    </ResponseField>
+    <ResponseField name="LogWriter" type="io.Writer" default="os.Stderr">
+      Where the client writes its logs.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+The client caches the secrets that `Secrets().ListSecrets` and `Secrets().Retrieve` return. The cache doesn't see changes made anywhere else, including through the client, so a secret can be up to `CacheExpiryInSeconds` old.
+
+## Log in
+
+The client logs in with one of the machine identity's [authentication methods](/documentation/platform/identities/machine-identities#authentication-methods). After the client logs in, it sends the access token it got with every request.
+
+Each `Login` method returns a `MachineIdentityCredential` with the access token in `AccessToken`, and its lifetime in seconds in `ExpiresIn`.
+
+If a method's identity ID or other argument is an empty string, the SDK reads it from the environment variable listed for it.
+
+### Universal Auth
+
+```go
+_, err := client.Auth().UniversalAuthLogin("<client-id>", "<client-secret>")
+```
+
+**Parameters:**
+
+<ResponseField name="clientID" type="string" required>
+  The client ID of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) configuration. Defaults to the value of `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string" required>
+  A client secret of the machine identity's Universal Auth configuration. Defaults to the value of `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+</ResponseField>
+
+### AWS auth
+
+If your application runs on AWS, it can log in through [AWS Auth](/documentation/platform/identities/aws-auth) with the AWS credentials it already has:
+
+```go
+_, err := client.Auth().AwsIamAuthLogin("<machine-identity-id>")
+```
+
+The SDK gets the details it needs from the AWS environment:
+
+- **AWS credentials:** the same way the AWS SDK for Go does, such as from environment variables or the IAM role of an EC2 instance or Lambda function
+- **AWS region:** from the AWS configuration, or from the EC2 instance metadata if the configuration has no region
+
+**Parameters:**
+
+<ResponseField name="identityId" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_AWS_IAM_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+### Azure auth
+
+If your application runs on Azure, it can log in through [Azure Auth](/documentation/platform/identities/azure-auth) with the managed identity of its virtual machine or service:
+
+```go
+_, err := client.Auth().AzureAuthLogin("<machine-identity-id>", "")
+```
+
+To use a user-assigned managed identity, pass its client ID first:
+
+```go
+_, err := client.Auth().WithAzureClientID("<managed-identity-client-id>").AzureAuthLogin("<machine-identity-id>", "")
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_AZURE_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="resource" type="string" required>
+  The resource to request the Azure token for, which must match the resource in the machine identity's Azure Auth configuration. Pass an empty string for `https://management.azure.com/`.
+</ResponseField>
+
+`WithAzureClientID` defaults to the value of `INFISICAL_AZURE_AUTH_CLIENT_ID`. Without either, the SDK uses the system-assigned managed identity.
+
+### GCP ID token auth
+
+If your application runs on Google Cloud, it can log in through [GCP Auth](/documentation/platform/identities/gcp-auth) with an ID token from the GCP metadata server:
+
+```go
+_, err := client.Auth().GcpIdTokenAuthLogin("<machine-identity-id>")
+```
+
+To get the ID token some other way, pass a function that returns it:
+
+```go
+_, err := client.Auth().GcpIdTokenAuthLogin(
+	"<machine-identity-id>",
+	infisical.WithGcpIdTokenFunc(func(ctx context.Context, audience string) (string, error) {
+		return getIdToken(ctx, audience) // Your code that returns an ID token for the audience
+	}),
+)
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_GCP_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="opts" type="...infisical.GcpIdTokenAuthOption">
+  `infisical.WithGcpIdTokenFunc(fn)` to get the ID token from `fn` instead of the metadata server. The client also calls `fn` when it logs in again.
+</ResponseField>
+
+### GCP IAM auth
+
+To log in through [GCP Auth](/documentation/platform/identities/gcp-auth) with a service account key file:
+
+```go
+_, err := client.Auth().GcpIamAuthLogin("<machine-identity-id>", "<service-account-key-file-path>")
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_GCP_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="serviceAccountKeyFilePath" type="string" required>
+  The path to the service account's JSON key file. Defaults to the value of `INFISICAL_GCP_IAM_SERVICE_ACCOUNT_KEY_FILE_PATH`.
+</ResponseField>
+
+### Kubernetes auth
+
+If your application runs in a Kubernetes pod, it can log in through [Kubernetes Auth](/documentation/platform/identities/kubernetes-auth) with the pod's service account token:
+
+```go
+_, err := client.Auth().KubernetesAuthLogin("<machine-identity-id>", "")
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_KUBERNETES_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="serviceAccountTokenPath" type="string" required>
+  The path to the service account token. Defaults to the value of `INFISICAL_KUBERNETES_SERVICE_ACCOUNT_TOKEN_PATH`, or to `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+</ResponseField>
+
+If your code already holds the service account token, pass the token itself:
+
+```go
+_, err := client.Auth().KubernetesRawServiceAccountTokenLogin("<machine-identity-id>", "<service-account-token>")
+```
+
+### OIDC auth
+
+If your identity provider issues OIDC tokens to your application, such as Okta or Auth0, the application can log in through [OIDC Auth](/documentation/platform/identities/oidc-auth/general):
+
+```go
+_, err := client.Auth().OidcAuthLogin("<machine-identity-id>", "<oidc-token>")
+```
+
+**Parameters:**
+
+<ResponseField name="identityId" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_OIDC_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="jwt" type="string" required>
+  The OIDC token from your identity provider.
+</ResponseField>
+
+### JWT auth
+
+To log in through [JWT Auth](/documentation/platform/identities/jwt-auth) with a JWT that your own issuer signed:
+
+```go
+_, err := client.Auth().JwtAuthLogin("<machine-identity-id>", "<jwt>")
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="jwt" type="string" required>
+  The JWT.
+</ResponseField>
+
+### LDAP auth
+
+To log in with an LDAP username and password through [LDAP Auth](/documentation/platform/identities/ldap-auth/general):
+
+```go
+_, err := client.Auth().LdapAuthLogin("<machine-identity-id>", "<ldap-username>", os.Getenv("LDAP_PASSWORD"))
+```
+
+**Parameters:**
+
+<ResponseField name="identityID" type="string" required>
+  The ID of the machine identity. Defaults to the value of `INFISICAL_LDAP_AUTH_IDENTITY_ID`.
+</ResponseField>
+
+<ResponseField name="username" type="string" required>
+  The LDAP username.
+</ResponseField>
+
+<ResponseField name="password" type="string" required>
+  The LDAP password.
+</ResponseField>
+
+### OCI auth
+
+If your application runs on Oracle Cloud Infrastructure, it can log in through [OCI Auth](/documentation/platform/identities/oci-auth) with an OCI API key:
+
+```go
+_, err := client.Auth().OciAuthLogin(infisical.OciAuthLoginOptions{
+	IdentityID:  "<machine-identity-id>",
+	UserID:      "<user-ocid>",
+	TenancyID:   "<tenancy-ocid>",
+	Fingerprint: "<api-key-fingerprint>",
+	PrivateKey:  os.Getenv("OCI_PRIVATE_KEY"),
+	Region:      "us-ashburn-1",
+})
+```
+
+**Parameters:**
+
+<ResponseField name="options" type="infisical.OciAuthLoginOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="IdentityID" type="string" required>
+      The ID of the machine identity. Defaults to the value of `INFISICAL_OCI_AUTH_IDENTITY_ID`.
+    </ResponseField>
+    <ResponseField name="UserID" type="string" required>
+      The OCID of the OCI user that the API key belongs to.
+    </ResponseField>
+    <ResponseField name="TenancyID" type="string" required>
+      The OCID of the tenancy.
+    </ResponseField>
+    <ResponseField name="Fingerprint" type="string" required>
+      The fingerprint of the API key.
+    </ResponseField>
+    <ResponseField name="PrivateKey" type="string" required>
+      The API key's private key, in PEM format.
+    </ResponseField>
+    <ResponseField name="Region" type="string" required>
+      The OCI region, such as `us-ashburn-1`.
+    </ResponseField>
+    <ResponseField name="Passphrase" type="*string">
+      The passphrase of the private key, if it has one.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Access token
+
+If your application gets an access token some other way, such as from the [Infisical Agent](/integrations/platforms/infisical-agent), give the token to the client:
+
+```go
+client.Auth().SetAccessToken("<access-token>")
+```
+
+**Parameters:**
+
+<ResponseField name="accessToken" type="string" required>
+  The access token, without the `Bearer` prefix.
+</ResponseField>
+
+To read the token that the client uses, call `client.Auth().GetAccessToken()`.
+
+### Log in to a sub-organization
+
+If the machine identity belongs to the root organization, it can log in to one of its [sub-organizations](/documentation/platform/sub-organizations) that it has access to. Pass the sub-organization's slug before you call a `Login` method:
+
+```go
+_, err := client.Auth().WithOrganizationSlug("<sub-organization-slug>").UniversalAuthLogin("<client-id>", "<client-secret>")
+```
+
+The slug defaults to the value of `INFISICAL_AUTH_ORGANIZATION_SLUG`. Without either, the client logs in to the organization that the machine identity was created in.
+
+## Token renewal
+
+After a `Login` method succeeds, the client keeps its access token valid on its own. Before the token expires, the client renews it. When the token nears its **Access Token Max TTL**, the client logs in again with the same method and credentials.
+
+The renewal runs in the background until the context you passed to `NewInfisicalClient` is canceled. If your application creates clients often, cancel each client's context when you're done with it:
+
+```go
+ctx, cancel := context.WithCancel(context.Background())
+defer cancel()
+
+client := infisical.NewInfisicalClient(ctx, infisical.Config{})
+```
+
+The client doesn't renew a token that you pass to `SetAccessToken`.
+
+To revoke the client's access token, for example when your application shuts down, call `client.Auth().RevokeAccessToken()`.

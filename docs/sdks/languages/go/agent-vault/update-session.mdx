@@ -1,0 +1,74 @@
+---
+title: "Update session label and metadata"
+sidebarTitle: "Update a session"
+description: "Change an Agent Vault session's label and metadata with the Go SDK."
+---
+
+`client.AgentVault().Sessions().Update()` adds, changes, or removes a session's label or metadata, for example to record what the agent is working on. You can change them after the session expires or is revoked, unless someone deleted the session's owner or the user that the session was created on behalf of.
+
+## Parameters
+
+<ResponseField name="sessionID" type="string" required>
+  The ID of the session.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultUpdateSessionOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Label" type="*string">
+      The new label, or a pointer to an empty string to remove the label. Up to 128 characters, without line breaks, tabs, or invisible characters. Leave it `nil` to keep the current label.
+    </ResponseField>
+    <ResponseField name="Metadata" type="map[string]string">
+      The new [metadata](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata), which replaces all of the current metadata, or an empty, non-nil map to remove it. Up to 20 keys, each key up to 255 characters and each value 1 to 1020, without line breaks, tabs, or invisible characters, and no `=` in a key. Leave it `nil` to keep the current metadata.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="session" type="infisical.AgentVaultSession">
+  The updated session.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+session, err := client.AgentVault().Sessions().Update("<session-id>", infisical.AgentVaultUpdateSessionOptions{
+	Label:    infisical.StringPtr("support ticket triage"), // Optional
+	Metadata: map[string]string{"ticket": "OPS-142"},       // Optional
+})
+```
+
+```go Remove the label
+session, err := client.AgentVault().Sessions().Update("<session-id>", infisical.AgentVaultUpdateSessionOptions{
+	Label: infisical.StringPtr(""),
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "label": "support ticket triage",
+  "actor": {
+    "type": "machineIdentity",
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "onBehalfOf": null,
+  "status": "active",
+  "expiresAt": "2026-12-02T13:00:00Z",
+  "revokedAt": null,
+  "createdAt": "2026-12-02T12:00:00Z",
+  "accessBundle": {
+    "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+    "name": "release"
+  },
+  "services": [],
+  "metadata": { "ticket": "OPS-142" }
+}
+```
+
+</ResponseExample>

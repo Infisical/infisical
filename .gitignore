@@ -74,7 +74,6 @@ frontend-build
 cli/infisical-merge
 cli/test/infisical-merge
 /backend/binary
-upgrade-impact/.local-output/
 
 /npm/bin
 __pycache__

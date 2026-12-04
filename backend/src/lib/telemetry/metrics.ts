@@ -1278,7 +1278,6 @@ export type LegacyRootKeySurface =
   | "user_private_key"
   | "blind_index"
   | "external_migration"
-  | "org_bot"
   | "project_ghost_user";
 
 export const recordLegacyRootKeyUsageMetric = (params: {

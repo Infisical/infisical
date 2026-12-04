@@ -135,6 +135,10 @@ export interface DeleteCert {
     statusAtDeletion: TAuditLogCertStatus;
     applicationId?: string | null;
     applicationName?: string | null;
+    approvalRequestId?: string;
+    approvalPolicyName?: string;
+    requesterName?: string;
+    requesterEmail?: string;
   };
 }
 
@@ -186,6 +190,40 @@ export interface CertRevocationFailed {
     approvalRequestId: string;
     requesterName: string;
     requesterEmail: string;
+    error: string;
+  };
+}
+
+export interface RequestCertDeletion {
+  type: EventType.REQUEST_CERT_DELETION;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId?: string | null;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    requesterName: string;
+    requesterEmail: string;
+    approvalPolicyId: string;
+    approvalPolicyName: string;
+  };
+}
+
+export interface CertDeletionFailed {
+  type: EventType.CERT_DELETION_FAILED;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId: string;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    approvalPolicyName?: string;
+    requesterName: string;
+    requesterEmail?: string;
     error: string;
   };
 }
@@ -1146,6 +1184,8 @@ export type TPkiAuditLogEvent =
   | RevokeCert
   | RequestCertRevocation
   | CertRevocationFailed
+  | RequestCertDeletion
+  | CertDeletionFailed
   | AssignCertToApplication
   | GetCertBody
   | GetCertPrivateKey
