@@ -64,8 +64,4 @@ export class GatewayReadService implements TGatewayReadService {
     const gateways = await this.gatewayStore.listByIds({ orgId, ids: gatewayIds }, { readFrom: ReadFrom.Primary });
     return gateways.map((gateway) => ({ id: gateway.id, name: gateway.name }));
   }
-
-  countReachableGateways(): Promise<number> {
-    return this.gatewayStore.countReachable({ readFrom: ReadFrom.Primary });
-  }
 }

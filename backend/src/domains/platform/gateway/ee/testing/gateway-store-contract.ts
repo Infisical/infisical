@@ -206,21 +206,6 @@ export const describeGatewayStoreContract = (name: string, setup: () => Promise<
       });
     });
 
-    describe("GatewayStore.countReachable", () => {
-      test("should count a gateway with a fresh probe and not one whose probe went stale", async () => {
-        // Setup
-        const fixture = await setup();
-        const before = await fixture.gatewayStore.countReachable();
-
-        // Action
-        await directGateway(fixture, new Date());
-        await directGateway(fixture, hoursAgo(2));
-
-        // Assert
-        expect(await fixture.gatewayStore.countReachable()).toBe(before + 1);
-      });
-    });
-
     describe("GatewayStore.upsertForIdentity", () => {
       test("should keep the row's id and token version when an identity registers again", async () => {
         // Setup
