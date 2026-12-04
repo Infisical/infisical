@@ -1,3 +1,4 @@
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { BadRequestError, DatabaseError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { asSentence } from "@app/lib/fn/string";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -37,7 +38,12 @@ export const describeCaOperationFailure = ({
   }
 
   const requestErrorMessage =
-    error instanceof BadRequestError || error instanceof NotFoundError ? error.message : undefined;
+    error instanceof BadRequestError ||
+    error instanceof NotFoundError ||
+    error instanceof RuleViolationError ||
+    error instanceof EntityNotFoundError
+      ? error.message
+      : undefined;
   if (
     stage === CaOperationFailureStage.Infisical ||
     error instanceof DatabaseError ||

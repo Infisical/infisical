@@ -2,6 +2,7 @@ import { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import https from "https";
 import RE2 from "re2";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -854,7 +855,7 @@ export const validateGitHubConnectionCredentials = async (
   } catch (e: unknown) {
     logger.error(sanitizeGitHubAxiosError(e), "Unable to verify GitHub connection");
 
-    if (e instanceof BadRequestError) {
+    if (e instanceof BadRequestError || e instanceof RuleViolationError) {
       throw e;
     }
 
