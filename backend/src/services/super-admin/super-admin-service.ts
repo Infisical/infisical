@@ -1,5 +1,7 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
+import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -15,21 +17,19 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TIp } from "@app/lib/ip";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
@@ -45,7 +45,6 @@ import { AlertPrincipalType } from "../alert/alert-types";
 import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
@@ -81,18 +80,20 @@ type TSuperAdminServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "deleteByUserIdsInGroupsOwnedByOrgs">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  eventEmitter: TEventEmitter;
-  emailDomainDAL: TEmailDomainDALFactory;
+  emailDomainDAL: Pick<TEmailDomainDALFactory, "findByFilter">;
+  emailDomainService: Pick<
+    TEmailDomainService,
+    "assignEmailDomainAsInstanceAdmin" | "deleteEmailDomainAsInstanceAdmin"
+  >;
   authService: Pick<TAuthLoginFactory, "generateUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
@@ -114,6 +115,7 @@ export const superAdminServiceFactory = ({
   orgDAL,
   userAliasDAL,
   emailDomainDAL,
+  emailDomainService,
   authService,
   orgService,
   keyStore,
@@ -126,17 +128,15 @@ export const superAdminServiceFactory = ({
   invalidateCacheQueue,
   smtpService,
   tokenService,
-  membershipIdentityDAL,
   membershipUserDAL,
   membershipRoleDAL,
   alertChannelRecipientDAL,
   pamSessionDAL,
   gatewayV2Service,
   eventBusService,
-  userGroupMembershipDAL,
   projectAccessRevokeService,
-  auditLogService,
-  eventEmitter
+  orgMembershipService,
+  auditLogService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -331,21 +331,12 @@ export const superAdminServiceFactory = ({
       );
 
       const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
-      const membership = await membershipIdentityDAL.create(
-        {
-          actorIdentityId: newIdentity.id,
-          scopeOrgId: newOrganization.id,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
+      await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+        orgId: newOrganization.id,
+        actor: Actor.identity(newIdentity.id),
+        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map()
+      });
 
       const tokenAuth = await identityTokenAuthDAL.create(
         {
@@ -576,7 +567,7 @@ export const superAdminServiceFactory = ({
   ) => {
     const appCfg = getConfig();
 
-    const inviteAdminEmails = [...new Set(emails)].map((el) => sanitizeEmail(el));
+    const inviteAdminEmails = [...new Set(emails.map((el) => sanitizeEmail(el)))];
 
     if (!appCfg.isDevelopmentMode && appCfg.isCloud)
       throw new BadRequestError({ message: "This endpoint is not supported for cloud instances" });
@@ -655,25 +646,14 @@ export const superAdminServiceFactory = ({
           );
         }
 
-        const membership = await orgDAL.createMembership(
-          {
-            actorUserId: inviteeUser.id,
-            scope: AccessScope.Organization,
-            inviteEmail: inviteeEmail,
-            scopeOrgId: org.id,
-            status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
-            isActive: true
-          },
-          tx
-        );
-
-        await membershipRoleDAL.create(
-          {
-            membershipId: membership.id,
-            role: OrgMembershipRole.Admin
-          },
-          tx
-        );
+        await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+          orgId: org.id,
+          actor: Actor.user(inviteeUser.id),
+          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
+          inviteEmail: inviteeEmail
+        });
 
         users.push(inviteeUser);
       }
@@ -762,14 +742,12 @@ export const superAdminServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
       orgDAL,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actorType === ActorType.USER ? actorId : undefined,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     usageMeteringService.emit(organizationId, Meter.SecretIdentities);
@@ -801,24 +779,14 @@ export const superAdminServiceFactory = ({
     }
 
     const orgMembership = await orgDAL.transaction(async (tx) => {
-      const membership = await orgDAL.createMembership(
-        {
-          actorUserId: serverAdmin.id,
-          scopeOrgId: org.id,
-          status: OrgMembershipStatus.Accepted,
-          isActive: true,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      const membershipRole = await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
-      return { ...membership, role: membershipRole.role, orgId: org.id };
+      const { roles: _roles, ...membership } = await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+        orgId: org.id,
+        actor: Actor.user(serverAdmin.id),
+        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map(),
+        status: OrgMembershipStatus.Accepted
+      });
+      return { ...membership, role: OrgMembershipRole.Admin, orgId: org.id };
     });
 
     return orgMembership;
@@ -958,49 +926,11 @@ export const superAdminServiceFactory = ({
       }
     }
 
-    const emailDomain = await emailDomainDAL.transaction(async (tx) => {
-      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.EmailDomainCreationLock()]);
-
-      // Check if any org (including this one) already has this domain verified
-      const platformExisting = await emailDomainDAL.findOne(
-        { domain: domain.toLowerCase(), status: EmailDomainStatus.Verified },
-        tx
-      );
-      if (platformExisting) {
-        return { error: "This domain is already verified by an organization.", data: null } as const;
-      }
-
-      const data = await emailDomainDAL.create(
-        {
-          orgId,
-          domain: domain.toLowerCase(),
-          verificationMethod: "admin",
-          verificationCode: crypto.randomBytes(16).toString("hex"),
-          verificationRecordName: `_infisical-verification.${domain.toLowerCase()}`,
-          status: "verified",
-          verifiedAt: new Date(),
-          codeExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        },
-        tx
-      );
-
-      return { error: undefined, data } as const;
-    });
-
-    if (emailDomain.error) {
-      throw new BadRequestError({ message: emailDomain.error });
-    }
-
-    return emailDomain.data;
+    return emailDomainService.assignEmailDomainAsInstanceAdmin({ orgId, domain });
   };
 
-  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) => {
-    const emailDomain = await emailDomainDAL.findById(emailDomainId);
-    if (!emailDomain) throw new NotFoundError({ message: `Email domain with ID '${emailDomainId}' not found` });
-
-    await emailDomainDAL.deleteById(emailDomainId);
-    return emailDomain;
-  };
+  const deleteEmailDomain = async ({ emailDomainId }: TAdminDeleteEmailDomainDTO) =>
+    emailDomainService.deleteEmailDomainAsInstanceAdmin(emailDomainId);
 
   return {
     updateServerCfg,

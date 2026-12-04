@@ -3,7 +3,7 @@ import net from "node:net";
 import type WebSocket from "ws";
 
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -258,7 +258,7 @@ export const pamWebAccessServiceFactory = ({
     }
 
     const launchAccessRemainingMs = await pamPermissionService.getLaunchAccessRemainingMs({
-      actor: { type: actor.principal.type, id: actor.principal.id } as TGrantActor,
+      actor: Actor.fromPrincipal(actor.principal),
       projectId,
       account
     });
@@ -563,7 +563,7 @@ export const pamWebAccessServiceFactory = ({
       }
 
       const launchAccessRemainingMs = await pamPermissionService.getLaunchAccessRemainingMs({
-        actor: { type: ActorType.USER, id: userId } as TGrantActor,
+        actor: Actor.user(userId),
         projectId,
         account
       });

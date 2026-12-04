@@ -158,6 +158,90 @@ const (
 	VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersionN2 VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion = 2
 )
 
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionCreate CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "create"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionDelete CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "delete"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionEdit   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "edit"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsActionRead   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction = "read"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultAccessBundles     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-access-bundles"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultHooks             CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-hooks"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultProxies           CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-proxies"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultSessions          CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-sessions"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultSkills            CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-skills"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAgentVaultVariables         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "agent-vault-variables"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAppConnections              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "app-connections"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectApprovalRequestGrants       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "approval-request-grants"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectApprovalRequests            CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "approval-requests"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectAuditLogs                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "audit-logs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateApplication      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-application"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateAuthorities      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-authorities"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateInventoryViews   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-inventory-views"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificatePolicies         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-policies"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateProfiles         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-profiles"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificateTemplates        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificate-templates"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCertificates                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "certificates"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCmek                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "cmek"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCodeSigners                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "code-signers"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectCommits                     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "commits"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectDynamicSecrets              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "dynamic-secrets"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectEnvironments                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "environments"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectGroups                      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "groups"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHoneyTokens                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "honey-tokens"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHsmConnectors               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "hsm-connectors"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIdentity                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "identity"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectInsights                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "insights"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIntegrations                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "integrations"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIpAllowlist                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "ip-allowlist"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectKmip                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "kmip"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectKms                         CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "kms"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectMember                      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "member"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiAlerts                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-alerts"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiCertificateInstallations CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-certificate-installations"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiCollections              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-collections"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiDiscovery                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-discovery"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiSubscribers              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-subscribers"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectPkiSyncs                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "pki-syncs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectProjectFolderGrant          CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "project-folder-grant"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectProxiedServices             CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "proxied-services"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectRole                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "role"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretApproval              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-approval"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretApprovalRequest       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-approval-request"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretEventSubscriptions    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-event-subscriptions"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretFolders               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-folders"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretImports               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-imports"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretRollback              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-rollback"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretRotation              CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-rotation"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningConfigs       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-configs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningDataSources   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-data-sources"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretScanningFindings      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-scanning-findings"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretSyncs                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-syncs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecretValidationRules       CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secret-validation-rules"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSecrets                     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "secrets"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectServiceTokens               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "service-tokens"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectSettings                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "settings"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectTags                        CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "tags"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectWebhooks                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "webhooks"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectWorkspace                   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "workspace"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsCreate CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "create"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsDelete CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "delete"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsEdit   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "edit"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActionsRead   CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions = "read"
+)
+
+// Defines values for CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject.
+const (
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubjectSecrets CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject = "secrets"
+)
+
 // Defines values for UpdateAdminConfigJSONBodyEnabledLoginMethods.
 const (
 	UpdateAdminConfigJSONBodyEnabledLoginMethodsEmail  UpdateAdminConfigJSONBodyEnabledLoginMethods = "email"
@@ -13852,6 +13936,21 @@ const (
 	UpdateOrganizationJSONBodySecretShareBrandConfigSecondaryColor1Empty UpdateOrganizationJSONBodySecretShareBrandConfigSecondaryColor1 = ""
 )
 
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporaryFalse UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary = false
+)
+
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporaryTrue UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary = true
+)
+
+// Defines values for UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode.
+const (
+	UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryModeRelative UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode = "relative"
+)
+
 // Defines values for CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporary.
 const (
 	CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporaryFalse CreateOrganizationGroupMembershipJSONBodyRoles0IsTemporary = false
@@ -19522,6 +19621,21 @@ const (
 	ListSubOrganizationsParamsIsAccessibleTrue  ListSubOrganizationsParamsIsAccessible = "true"
 )
 
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
+)
+
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporaryTrue CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary = true
+)
+
+// Defines values for CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode.
+const (
+	CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryModeRelative CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode = "relative"
+)
+
 // Defines values for UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
 const (
 	UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse UpdateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
@@ -19627,6 +19741,21 @@ const (
 	VerifyMfaJSONBodyMfaMethodEmail    VerifyMfaJSONBodyMfaMethod = "email"
 	VerifyMfaJSONBodyMfaMethodTotp     VerifyMfaJSONBodyMfaMethod = "totp"
 	VerifyMfaJSONBodyMfaMethodWebauthn VerifyMfaJSONBodyMfaMethod = "webauthn"
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporaryTrue CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary = true
+)
+
+// Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode.
+const (
+	CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryModeRelative CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode = "relative"
 )
 
 // Defines values for GetMfaSessionStatus200JSONResponseBodyMfaMethod.
@@ -20720,6 +20849,102 @@ type VerifyAccountRecoveryEmailJSONBody struct {
 
 // VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion defines parameters for VerifyAccountRecoveryEmail.
 type VerifyAccountRecoveryEmail200JSONResponseBodyUserEncryptionVersion float32
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBody defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBody struct {
+	// IdentityId The ID of the machine identity to create.
+	IdentityId string `json:"identityId"`
+
+	// Permissions @deprecated - use privilegePermission
+	// The permission object for the privilege.
+	// - Read secrets
+	// ```
+	// { "permissions": [{"action": "read", "subject": "secrets"]}
+	// ```
+	// - Read and Write secrets
+	// ```
+	// { "permissions": [{"action": "read", "subject": "secrets"], {"action": "write", "subject": "secrets"]}
+	// ```
+	// - Read secrets scoped to an environment and secret path
+	// ```
+	// - { "permissions": [{"action": "read", "subject": "secrets", "conditions": { "environment": "dev", "secretPath": { "$glob": "/" } }}] }
+	// ```
+	Permissions *[]struct {
+		// Action Describe what action an entity can take. Possible actions: create, edit, delete, and read
+		Action CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction `json:"action"`
+
+		// Conditions When specified, only matching conditions will be allowed to access given resource.
+		Conditions *struct {
+			// Environment The environment slug this permission should allow.
+			Environment *string `json:"environment,omitempty"`
+			SecretPath  *struct {
+				// Glob The secret path this permission should allow. Can be a glob pattern such as /folder-name/*/**
+				Glob string `json:"$glob"`
+			} `json:"secretPath,omitempty"`
+		} `json:"conditions,omitempty"`
+
+		// Subject The entity this permission pertains to. Possible options: secrets, environments
+		Subject CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject `json:"subject"`
+	} `json:"permissions,omitempty"`
+
+	// PrivilegePermission The permission object for the privilege.
+	PrivilegePermission *struct {
+		Actions []CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions `json:"actions"`
+
+		// Conditions When specified, only matching conditions will be allowed to access given resource.
+		Conditions struct {
+			// Environment The environment slug this permission should allow.
+			Environment string `json:"environment"`
+			SecretPath  *struct {
+				// Glob The secret path this permission should allow. Can be a glob pattern such as /folder-name/*/**
+				Glob string `json:"$glob"`
+			} `json:"secretPath,omitempty"`
+		} `json:"conditions"`
+
+		// Subject The entity this permission pertains to. Possible options: secrets, environments
+		Subject CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject `json:"subject"`
+	} `json:"privilegePermission,omitempty"`
+
+	// ProjectSlug The slug of the project of the identity in.
+	ProjectSlug string `json:"projectSlug"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string `json:"slug,omitempty"`
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsAction string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionActions string
+
+// CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1JSONBodyPrivilegePermissionSubject string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
 
 // AdminBootstrapJSONBody defines parameters for AdminBootstrap.
 type AdminBootstrapJSONBody struct {
@@ -50349,6 +50574,40 @@ type CreateOrganizationIncidentContactJSONBody struct {
 	Email openapi_types.Email `json:"email"`
 }
 
+// UpdateOrganizationGroupMembershipJSONBody defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBody struct {
+	Roles []UpdateOrganizationGroupMembershipJSONBody_Roles_Item `json:"roles"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles0 defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles0 struct {
+	IsTemporary *UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary `json:"isTemporary,omitempty"`
+	Role        string                                                      `json:"role"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles0IsTemporary bool
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1 defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1 struct {
+	IsTemporary              UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary   `json:"isTemporary"`
+	Role                     string                                                       `json:"role"`
+	TemporaryAccessStartTime time.Time                                                    `json:"temporaryAccessStartTime"`
+	TemporaryMode            UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode `json:"temporaryMode"`
+	TemporaryRange           string                                                       `json:"temporaryRange"`
+}
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1IsTemporary bool
+
+// UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBodyRoles1TemporaryMode string
+
+// UpdateOrganizationGroupMembershipJSONBody_Roles_Item defines parameters for UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipJSONBody_Roles_Item struct {
+	union json.RawMessage
+}
+
 // CreateOrganizationGroupMembershipJSONBody defines parameters for CreateOrganizationGroupMembership.
 type CreateOrganizationGroupMembershipJSONBody struct {
 	Roles []CreateOrganizationGroupMembershipJSONBody_Roles_Item `json:"roles"`
@@ -56323,6 +56582,28 @@ type CreateProject200JSONResponseBody_Project_DeletedEnvironments_DeletedBy stru
 	union json.RawMessage
 }
 
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject defines parameters for GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // DeleteProjectParams defines parameters for DeleteProject.
 type DeleteProjectParams struct {
 	// HardDelete When true, the project is permanently deleted shortly after the request. When false or omitted, a secret manager project is soft-deleted (preserved and scheduled for permanent deletion after a grace period) and hidden from subsequent reads.
@@ -57061,6 +57342,124 @@ type GetProjectMembershipPermissionAuditParams struct {
 
 // GetProjectMembershipPermissionAudit200JSONResponseBodySourcesType defines parameters for GetProjectMembershipPermissionAudit.
 type GetProjectMembershipPermissionAudit200JSONResponseBodySourcesType string
+
+// CreateProjectRoleV1JSONBody defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1JSONBody struct {
+	// Description The description for the role.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the role.
+	Name string `json:"name"`
+
+	// Permissions The permissions assigned to the role.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// Slug The slug of the role.
+	Slug string `json:"slug"`
+}
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for CreateProjectRoleV1.
+type CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject defines parameters for GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for DeleteProjectRoleV1.
+type DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// UpdateProjectRoleV1JSONBody defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1JSONBody struct {
+	// Description The description for the role.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the role.
+	Name *string `json:"name,omitempty"`
+
+	// Permissions The permissions assigned to the role.
+	Permissions *[]map[string]interface{} `json:"permissions,omitempty"`
+
+	// Slug The slug of the role.
+	Slug *string `json:"slug,omitempty"`
+}
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 = string
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 = []string
+
+// UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 = string
+
+// UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 = []string
+
+// UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject defines parameters for UpdateProjectRoleV1.
+type UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject struct {
+	union json.RawMessage
+}
 
 // GetProjectSecretBlindIndexStatus200JSONResponseBodyStatus defines parameters for GetProjectSecretBlindIndexStatus.
 type GetProjectSecretBlindIndexStatus200JSONResponseBodyStatus string
@@ -60379,6 +60778,74 @@ type ListUserProjectAdditionalPrivilegesParams struct {
 	ProjectMembershipId string `form:"projectMembershipId" json:"projectMembershipId"`
 }
 
+// CreateUserProjectAdditionalPrivilegeJSONBody defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBody struct {
+	// Permissions The permission object for the privilege. Refer https://casl.js.org/v6/en/guide/define-rules#the-shape-of-raw-rule to understand the shape.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// ProjectMembershipId Project membership ID of user.
+	ProjectMembershipId string `json:"projectMembershipId"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string                                           `json:"slug,omitempty"`
+	Type CreateUserProjectAdditionalPrivilegeJSONBody_Type `json:"type"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType0 struct {
+	IsTemporary CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary `json:"isTemporary"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType0IsTemporary bool
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1 struct {
+	IsTemporary CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary `json:"isTemporary"`
+
+	// TemporaryAccessStartTime ISO time for which temporary access should begin.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary access given. Types: relative.
+	TemporaryMode CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange TTL for the temporary time. Eg: 1m, 1h, 1d.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1IsTemporary bool
+
+// CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBodyType1TemporaryMode string
+
+// CreateUserProjectAdditionalPrivilegeJSONBody_Type defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeJSONBody_Type struct {
+	union json.RawMessage
+}
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
+
 // GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for GetUserProjectAdditionalPrivilege.
 type GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
 
@@ -60685,6 +61152,108 @@ type GatewayHeartbeatJSONBody1 struct {
 		SupportedAccountTypes             *[]string `json:"supported_account_types,omitempty"`
 		WindowsCertificateScan            *bool     `json:"windowsCertificateScan,omitempty"`
 	} `json:"capabilities,omitempty"`
+}
+
+// ListIdentityProjectAdditionalPrivilegesParams defines parameters for ListIdentityProjectAdditionalPrivileges.
+type ListIdentityProjectAdditionalPrivilegesParams struct {
+	// IdentityId The ID of the machine identity to list.
+	IdentityId string `form:"identityId" json:"identityId"`
+
+	// ProjectId The ID of the project that the identity is in.
+	ProjectId string `form:"projectId" json:"projectId"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBody defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBody struct {
+	// IdentityId The ID of the machine identity to create the privilege for.
+	IdentityId string `json:"identityId"`
+
+	// Permissions The permission for the privilege.
+	Permissions []map[string]interface{} `json:"permissions"`
+
+	// ProjectId The ID of the project of the identity in.
+	ProjectId string `json:"projectId"`
+
+	// Slug The slug of the privilege to create.
+	Slug *string                                               `json:"slug,omitempty"`
+	Type CreateIdentityProjectAdditionalPrivilegeJSONBody_Type `json:"type"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType0 struct {
+	IsTemporary CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary `json:"isTemporary"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary bool
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1 struct {
+	IsTemporary CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary `json:"isTemporary"`
+
+	// TemporaryAccessStartTime The start time in ISO format when the temporary access should begin.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary access given. Types: relative.
+	TemporaryMode CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange The TTL for the temporary access given. Eg: 1m, 1h, 1d.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1IsTemporary bool
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBodyType1TemporaryMode string
+
+// CreateIdentityProjectAdditionalPrivilegeJSONBody_Type defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeJSONBody_Type struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
+}
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 = string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 = []string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action struct {
+	union json.RawMessage
+}
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 = string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 = []string
+
+// GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject defines parameters for GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject struct {
+	union json.RawMessage
 }
 
 // GetMfaSessionStatus200JSONResponseBodyMfaMethod defines parameters for GetMfaSessionStatus.
@@ -63095,6 +63664,9 @@ type SendAccountRecoveryEmailJSONRequestBody SendAccountRecoveryEmailJSONBody
 // VerifyAccountRecoveryEmailJSONRequestBody defines body for VerifyAccountRecoveryEmail for application/json ContentType.
 type VerifyAccountRecoveryEmailJSONRequestBody VerifyAccountRecoveryEmailJSONBody
 
+// CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody defines body for CreateIdentityProjectPermanentPrivilegeV1 for application/json ContentType.
+type CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody CreateIdentityProjectPermanentPrivilegeV1JSONBody
+
 // AdminBootstrapJSONRequestBody defines body for AdminBootstrap for application/json ContentType.
 type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
 
@@ -63848,6 +64420,9 @@ type UpdateOrganizationJSONRequestBody UpdateOrganizationJSONBody
 // CreateOrganizationIncidentContactJSONRequestBody defines body for CreateOrganizationIncidentContact for application/json ContentType.
 type CreateOrganizationIncidentContactJSONRequestBody CreateOrganizationIncidentContactJSONBody
 
+// UpdateOrganizationGroupMembershipJSONRequestBody defines body for UpdateOrganizationGroupMembership for application/json ContentType.
+type UpdateOrganizationGroupMembershipJSONRequestBody UpdateOrganizationGroupMembershipJSONBody
+
 // CreateOrganizationGroupMembershipJSONRequestBody defines body for CreateOrganizationGroupMembership for application/json ContentType.
 type CreateOrganizationGroupMembershipJSONRequestBody CreateOrganizationGroupMembershipJSONBody
 
@@ -64173,6 +64748,12 @@ type CreateIdentityFolderAccessJSONRequestBody CreateIdentityFolderAccessJSONBod
 // UpdateProjectMembershipJSONRequestBody defines body for UpdateProjectMembership for application/json ContentType.
 type UpdateProjectMembershipJSONRequestBody UpdateProjectMembershipJSONBody
 
+// CreateProjectRoleV1JSONRequestBody defines body for CreateProjectRoleV1 for application/json ContentType.
+type CreateProjectRoleV1JSONRequestBody CreateProjectRoleV1JSONBody
+
+// UpdateProjectRoleV1JSONRequestBody defines body for UpdateProjectRoleV1 for application/json ContentType.
+type UpdateProjectRoleV1JSONRequestBody UpdateProjectRoleV1JSONBody
+
 // CreateSecretTagJSONRequestBody defines body for CreateSecretTag for application/json ContentType.
 type CreateSecretTagJSONRequestBody CreateSecretTagJSONBody
 
@@ -64329,6 +64910,9 @@ type CreateSubOrganizationJSONRequestBody CreateSubOrganizationJSONBody
 // UpdateSubOrganizationJSONRequestBody defines body for UpdateSubOrganization for application/json ContentType.
 type UpdateSubOrganizationJSONRequestBody UpdateSubOrganizationJSONBody
 
+// CreateUserProjectAdditionalPrivilegeJSONRequestBody defines body for CreateUserProjectAdditionalPrivilege for application/json ContentType.
+type CreateUserProjectAdditionalPrivilegeJSONRequestBody CreateUserProjectAdditionalPrivilegeJSONBody
+
 // UpdateUserProjectAdditionalPrivilegeJSONRequestBody defines body for UpdateUserProjectAdditionalPrivilege for application/json ContentType.
 type UpdateUserProjectAdditionalPrivilegeJSONRequestBody UpdateUserProjectAdditionalPrivilegeJSONBody
 
@@ -64367,6 +64951,9 @@ type RegisterGatewayJSONRequestBody RegisterGatewayJSONBody
 
 // GatewayHeartbeatJSONRequestBody defines body for GatewayHeartbeat for application/json ContentType.
 type GatewayHeartbeatJSONRequestBody GatewayHeartbeatJSONBody
+
+// CreateIdentityProjectAdditionalPrivilegeJSONRequestBody defines body for CreateIdentityProjectAdditionalPrivilege for application/json ContentType.
+type CreateIdentityProjectAdditionalPrivilegeJSONRequestBody CreateIdentityProjectAdditionalPrivilegeJSONBody
 
 // VerifyMfaSessionJSONRequestBody defines body for VerifyMfaSession for application/json ContentType.
 type VerifyMfaSessionJSONRequestBody VerifyMfaSessionJSONBody
@@ -64863,6 +65450,130 @@ func (t ListAccessApprovalRequests200JSONResponseBody_Requests_DelegatedApproval
 }
 
 func (t *ListAccessApprovalRequests200JSONResponseBody_Requests_DelegatedApproval_Provider) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1() (CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -89877,6 +90588,68 @@ func (t *UpdateOrganizationJSONBody_SecretShareBrandConfig_SecondaryColor) Unmar
 	return err
 }
 
+// AsUpdateOrganizationGroupMembershipJSONBodyRoles0 returns the union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as a UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) AsUpdateOrganizationGroupMembershipJSONBodyRoles0() (UpdateOrganizationGroupMembershipJSONBodyRoles0, error) {
+	var body UpdateOrganizationGroupMembershipJSONBodyRoles0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationGroupMembershipJSONBodyRoles0 overwrites any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as the provided UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) FromUpdateOrganizationGroupMembershipJSONBodyRoles0(v UpdateOrganizationGroupMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationGroupMembershipJSONBodyRoles0 performs a merge with any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationGroupMembershipJSONBodyRoles0
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MergeUpdateOrganizationGroupMembershipJSONBodyRoles0(v UpdateOrganizationGroupMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateOrganizationGroupMembershipJSONBodyRoles1 returns the union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as a UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) AsUpdateOrganizationGroupMembershipJSONBodyRoles1() (UpdateOrganizationGroupMembershipJSONBodyRoles1, error) {
+	var body UpdateOrganizationGroupMembershipJSONBodyRoles1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationGroupMembershipJSONBodyRoles1 overwrites any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item as the provided UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) FromUpdateOrganizationGroupMembershipJSONBodyRoles1(v UpdateOrganizationGroupMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationGroupMembershipJSONBodyRoles1 performs a merge with any union data inside the UpdateOrganizationGroupMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationGroupMembershipJSONBodyRoles1
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MergeUpdateOrganizationGroupMembershipJSONBodyRoles1(v UpdateOrganizationGroupMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateOrganizationGroupMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateOrganizationGroupMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsCreateOrganizationGroupMembershipJSONBodyRoles0 returns the union data inside the CreateOrganizationGroupMembershipJSONBody_Roles_Item as a CreateOrganizationGroupMembershipJSONBodyRoles0
 func (t CreateOrganizationGroupMembershipJSONBody_Roles_Item) AsCreateOrganizationGroupMembershipJSONBodyRoles0() (CreateOrganizationGroupMembershipJSONBodyRoles0, error) {
 	var body CreateOrganizationGroupMembershipJSONBodyRoles0
@@ -94611,6 +95384,130 @@ func (t *CreateProject200JSONResponseBody_Project_DeletedEnvironments_DeletedBy)
 	return err
 }
 
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1() (GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleByIdV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0 returns the union data inside the GetProjectById200JSONResponseBody_Project_DeletedEnvironments_DeletedBy as a GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0
 func (t GetProjectById200JSONResponseBody_Project_DeletedEnvironments_DeletedBy) AsGetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0() (GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0, error) {
 	var body GetProjectById200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0
@@ -95289,6 +96186,502 @@ func (t UpdateProjectMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error
 }
 
 func (t *UpdateProjectMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeCreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v CreateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as a GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) AsGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1() (GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject as the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) FromGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject, using the provided GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MergeGetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1(v GetProjectRoleBySlugV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeDeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v DeleteProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 returns the union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as a UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) AsUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1() (UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1, error) {
+	var body UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 overwrites any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject as the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) FromUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1 performs a merge with any union data inside the UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject, using the provided UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MergeUpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1(v UpdateProjectRoleV1200JSONResponseBodyRolePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -98372,6 +99765,192 @@ func (t *SyncVercelSecretSync200JSONResponseBody_SecretSync_DestinationConfig) U
 	return err
 }
 
+// AsCreateUserProjectAdditionalPrivilegeJSONBodyType0 returns the union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as a CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) AsCreateUserProjectAdditionalPrivilegeJSONBodyType0() (CreateUserProjectAdditionalPrivilegeJSONBodyType0, error) {
+	var body CreateUserProjectAdditionalPrivilegeJSONBodyType0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilegeJSONBodyType0 overwrites any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as the provided CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) FromCreateUserProjectAdditionalPrivilegeJSONBodyType0(v CreateUserProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilegeJSONBodyType0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateUserProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) MergeCreateUserProjectAdditionalPrivilegeJSONBodyType0(v CreateUserProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilegeJSONBodyType1 returns the union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as a CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) AsCreateUserProjectAdditionalPrivilegeJSONBodyType1() (CreateUserProjectAdditionalPrivilegeJSONBodyType1, error) {
+	var body CreateUserProjectAdditionalPrivilegeJSONBodyType1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilegeJSONBodyType1 overwrites any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type as the provided CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) FromCreateUserProjectAdditionalPrivilegeJSONBodyType1(v CreateUserProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilegeJSONBodyType1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateUserProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) MergeCreateUserProjectAdditionalPrivilegeJSONBodyType1(v CreateUserProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilegeJSONBody_Type) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilegeJSONBody_Type) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the GetUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
 func (t GetUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
 	var body GetUserProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
@@ -98740,6 +100319,316 @@ func (t GatewayHeartbeatJSONBody) MarshalJSON() ([]byte, error) {
 }
 
 func (t *GatewayHeartbeatJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 returns the union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as a CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType0() (CreateIdentityProjectAdditionalPrivilegeJSONBodyType0, error) {
+	var body CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType0(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType0
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType0(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 returns the union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as a CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) AsCreateIdentityProjectAdditionalPrivilegeJSONBodyType1() (CreateIdentityProjectAdditionalPrivilegeJSONBodyType1, error) {
+	var body CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type as the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) FromCreateIdentityProjectAdditionalPrivilegeJSONBodyType1(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilegeJSONBody_Type, using the provided CreateIdentityProjectAdditionalPrivilegeJSONBodyType1
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MergeCreateIdentityProjectAdditionalPrivilegeJSONBodyType1(v CreateIdentityProjectAdditionalPrivilegeJSONBodyType1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilegeJSONBody_Type) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeCreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v CreateIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsAction1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 returns the union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as a GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) AsGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1() (GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1, error) {
+	var body GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 overwrites any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject as the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) FromGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1 performs a merge with any union data inside the GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject, using the provided GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MergeGetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1(v GetIdentityProjectAdditionalPrivilege200JSONResponseBodyPrivilegePermissionsSubject1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -101897,6 +103786,44 @@ func (c *ClientWithResponses) VerifyAccountRecoveryEmailWithBodyWithResponse(ctx
 	req := c.newRequest(http.MethodPost, "/api/v1/account-recovery/verify-email")
 	req.setBody(contentType, body)
 	res := new(VerifyAccountRecoveryEmailResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1Response is the answer to CreateIdentityProjectPermanentPrivilegeV1.
+type CreateIdentityProjectPermanentPrivilegeV1Response struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                                 `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                       `json:"inverted,omitempty"`
+				Subject    *CreateIdentityProjectPermanentPrivilegeV1200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectMembershipId      openapi_types.UUID `json:"projectMembershipId"`
+			Slug                     string             `json:"slug"`
+			TemporaryAccessEndTime   *time.Time         `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time         `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string            `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string            `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time          `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1WithResponse calls POST /api/v1/additional-privilege/identity/permanent with a typed body.
+func (c *ClientWithResponses) CreateIdentityProjectPermanentPrivilegeV1WithResponse(ctx context.Context, body CreateIdentityProjectPermanentPrivilegeV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIdentityProjectPermanentPrivilegeV1Response, error) {
+	return c.CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse calls POST /api/v1/additional-privilege/identity/permanent.
+func (c *ClientWithResponses) CreateIdentityProjectPermanentPrivilegeV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIdentityProjectPermanentPrivilegeV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/additional-privilege/identity/permanent")
+	req.setBody(contentType, body)
+	res := new(CreateIdentityProjectPermanentPrivilegeV1Response)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -121516,6 +123443,64 @@ func (c *ClientWithResponses) GrantOrganizationAdminProjectAccessWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ListAccessibleOrganizationsWithSubOrgsResponse is the answer to ListAccessibleOrganizationsWithSubOrgs.
+type ListAccessibleOrganizationsWithSubOrgsResponse struct {
+	Response
+	JSON200 *struct {
+		Organizations []struct {
+			AllowCrossProjectSecretSharing        *bool               `json:"allowCrossProjectSecretSharing,omitempty"`
+			AllowSecretSharingOutsideOrganization *bool               `json:"allowSecretSharingOutsideOrganization,omitempty"`
+			AllowedMfaMethods                     *[]string           `json:"allowedMfaMethods,omitempty"`
+			AuthEnforced                          *bool               `json:"authEnforced,omitempty"`
+			BlockDuplicateSecretSyncDestinations  *bool               `json:"blockDuplicateSecretSyncDestinations,omitempty"`
+			BypassOrgAuthEnabled                  *bool               `json:"bypassOrgAuthEnabled,omitempty"`
+			CreatedAt                             time.Time           `json:"createdAt"`
+			CustomerId                            *string             `json:"customerId,omitempty"`
+			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
+			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
+			Id                                    openapi_types.UUID  `json:"id"`
+			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
+			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
+			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
+			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
+			Name                                  string              `json:"name"`
+			OrgAuthMethod                         string              `json:"orgAuthMethod"`
+			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
+			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
+			PrivilegeUpgradeInitiatedAt           *time.Time          `json:"privilegeUpgradeInitiatedAt,omitempty"`
+			PrivilegeUpgradeInitiatedByUsername   *string             `json:"privilegeUpgradeInitiatedByUsername,omitempty"`
+			RequireGatewayPools                   *bool               `json:"requireGatewayPools,omitempty"`
+			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
+			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
+			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
+			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
+			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
+			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
+			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
+			Slug                                  string              `json:"slug"`
+			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			SubOrganizations                      []struct {
+				Id           openapi_types.UUID `json:"id"`
+				Name         string             `json:"name"`
+				Slug         string             `json:"slug"`
+				UserJoinedAt *time.Time         `json:"userJoinedAt,omitempty"`
+			} `json:"subOrganizations"`
+			UpdatedAt           time.Time  `json:"updatedAt"`
+			UserJoinedAt        *time.Time `json:"userJoinedAt,omitempty"`
+			UserTokenExpiration *string    `json:"userTokenExpiration,omitempty"`
+		} `json:"organizations"`
+	}
+}
+
+// ListAccessibleOrganizationsWithSubOrgsWithResponse calls GET /api/v1/organization/accessible-with-sub-orgs.
+func (c *ClientWithResponses) ListAccessibleOrganizationsWithSubOrgsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAccessibleOrganizationsWithSubOrgsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/accessible-with-sub-orgs")
+	res := new(ListAccessibleOrganizationsWithSubOrgsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetOrganizationAuditLogSettingsResponse is the answer to GetOrganizationAuditLogSettings.
 type GetOrganizationAuditLogSettingsResponse struct {
 	Response
@@ -122171,6 +124156,94 @@ func (c *ClientWithResponses) DeleteOrganizationGroupMembershipWithResponse(ctx 
 	req := c.newRequest(http.MethodDelete, "/api/v1/organizations/memberships/groups/{groupId}")
 	req.pathParam("groupId", groupId)
 	res := new(DeleteOrganizationGroupMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetOrganizationGroupMembershipResponse is the answer to GetOrganizationGroupMembership.
+type GetOrganizationGroupMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		GroupMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Group     struct {
+				Id    openapi_types.UUID  `json:"id"`
+				Name  string              `json:"name"`
+				OrgId *openapi_types.UUID `json:"orgId,omitempty"`
+				Slug  string              `json:"slug"`
+			} `json:"group"`
+			GroupId openapi_types.UUID `json:"groupId"`
+			Id      openapi_types.UUID `json:"id"`
+			Roles   []struct {
+				CreatedAt                *time.Time `json:"createdAt,omitempty"`
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+				UpdatedAt                *time.Time `json:"updatedAt,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"groupMembership"`
+	}
+}
+
+// GetOrganizationGroupMembershipWithResponse calls GET /api/v1/organizations/memberships/groups/{groupId}.
+func (c *ClientWithResponses) GetOrganizationGroupMembershipWithResponse(ctx context.Context, groupId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrganizationGroupMembershipResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organizations/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	res := new(GetOrganizationGroupMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateOrganizationGroupMembershipResponse is the answer to UpdateOrganizationGroupMembership.
+type UpdateOrganizationGroupMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		GroupMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Group     struct {
+				Id    openapi_types.UUID  `json:"id"`
+				Name  string              `json:"name"`
+				OrgId *openapi_types.UUID `json:"orgId,omitempty"`
+				Slug  string              `json:"slug"`
+			} `json:"group"`
+			GroupId openapi_types.UUID `json:"groupId"`
+			Id      openapi_types.UUID `json:"id"`
+			Roles   []struct {
+				CreatedAt                *time.Time `json:"createdAt,omitempty"`
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+				UpdatedAt                *time.Time `json:"updatedAt,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"groupMembership"`
+	}
+}
+
+// UpdateOrganizationGroupMembershipWithResponse calls PATCH /api/v1/organizations/memberships/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) UpdateOrganizationGroupMembershipWithResponse(ctx context.Context, groupId openapi_types.UUID, body UpdateOrganizationGroupMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationGroupMembershipResponse, error) {
+	return c.UpdateOrganizationGroupMembershipWithBodyWithResponse(ctx, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateOrganizationGroupMembershipWithBodyWithResponse calls PATCH /api/v1/organizations/memberships/groups/{groupId}.
+func (c *ClientWithResponses) UpdateOrganizationGroupMembershipWithBodyWithResponse(ctx context.Context, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationGroupMembershipResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/organizations/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(UpdateOrganizationGroupMembershipResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -128844,6 +130917,36 @@ func (c *ClientWithResponses) CreateProjectWithBodyWithResponse(ctx context.Cont
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// GetProjectRoleByIdV1Response is the answer to GetProjectRoleByIdV1.
+type GetProjectRoleByIdV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                       `json:"conditions,omitempty"`
+				Inverted   *bool                                                             `json:"inverted,omitempty"`
+				Subject    *GetProjectRoleByIdV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// GetProjectRoleByIdV1WithResponse calls GET /api/v1/projects/roles/{roleId}.
+func (c *ClientWithResponses) GetProjectRoleByIdV1WithResponse(ctx context.Context, roleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetProjectRoleByIdV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/roles/{roleId}")
+	req.pathParam("roleId", roleId)
+	res := new(GetProjectRoleByIdV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteProjectResponse is the answer to DeleteProject.
 type DeleteProjectResponse struct {
 	Response
@@ -130405,6 +132508,165 @@ func (c *ClientWithResponses) RestoreProjectWithResponse(ctx context.Context, pr
 	req := c.newRequest(http.MethodPost, "/api/v1/projects/{projectId}/restore")
 	req.pathParam("projectId", projectId)
 	res := new(RestoreProjectResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListProjectRolesV1Response is the answer to ListProjectRolesV1.
+type ListProjectRolesV1Response struct {
+	Response
+	JSON200 *struct {
+		Roles []struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			ProjectId   string             `json:"projectId"`
+			Slug        string             `json:"slug"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"roles"`
+	}
+}
+
+// ListProjectRolesV1WithResponse calls GET /api/v1/projects/{projectId}/roles.
+func (c *ClientWithResponses) ListProjectRolesV1WithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*ListProjectRolesV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/roles")
+	req.pathParam("projectId", projectId)
+	res := new(ListProjectRolesV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateProjectRoleV1Response is the answer to CreateProjectRoleV1.
+type CreateProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *CreateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// CreateProjectRoleV1WithResponse calls POST /api/v1/projects/{projectId}/roles with a typed body.
+func (c *ClientWithResponses) CreateProjectRoleV1WithResponse(ctx context.Context, projectId string, body CreateProjectRoleV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateProjectRoleV1Response, error) {
+	return c.CreateProjectRoleV1WithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateProjectRoleV1WithBodyWithResponse calls POST /api/v1/projects/{projectId}/roles.
+func (c *ClientWithResponses) CreateProjectRoleV1WithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/projects/{projectId}/roles")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateProjectRoleV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetProjectRoleBySlugV1Response is the answer to GetProjectRoleBySlugV1.
+type GetProjectRoleBySlugV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                         `json:"conditions,omitempty"`
+				Inverted   *bool                                                               `json:"inverted,omitempty"`
+				Subject    *GetProjectRoleBySlugV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// GetProjectRoleBySlugV1WithResponse calls GET /api/v1/projects/{projectId}/roles/slug/{roleSlug}.
+func (c *ClientWithResponses) GetProjectRoleBySlugV1WithResponse(ctx context.Context, projectId string, roleSlug string, reqEditors ...RequestEditorFn) (*GetProjectRoleBySlugV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/projects/{projectId}/roles/slug/{roleSlug}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleSlug", roleSlug)
+	res := new(GetProjectRoleBySlugV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteProjectRoleV1Response is the answer to DeleteProjectRoleV1.
+type DeleteProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *DeleteProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// DeleteProjectRoleV1WithResponse calls DELETE /api/v1/projects/{projectId}/roles/{roleId}.
+func (c *ClientWithResponses) DeleteProjectRoleV1WithResponse(ctx context.Context, projectId string, roleId string, reqEditors ...RequestEditorFn) (*DeleteProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/projects/{projectId}/roles/{roleId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleId", roleId)
+	res := new(DeleteProjectRoleV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateProjectRoleV1Response is the answer to UpdateProjectRoleV1.
+type UpdateProjectRoleV1Response struct {
+	Response
+	JSON200 *struct {
+		Role struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			Permissions []struct {
+				Action     UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                      `json:"conditions,omitempty"`
+				Inverted   *bool                                                            `json:"inverted,omitempty"`
+				Subject    *UpdateProjectRoleV1200JSONResponseBody_Role_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId string    `json:"projectId"`
+			Slug      string    `json:"slug"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"role"`
+	}
+}
+
+// UpdateProjectRoleV1WithResponse calls PATCH /api/v1/projects/{projectId}/roles/{roleId} with a typed body.
+func (c *ClientWithResponses) UpdateProjectRoleV1WithResponse(ctx context.Context, projectId string, roleId string, body UpdateProjectRoleV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectRoleV1Response, error) {
+	return c.UpdateProjectRoleV1WithBodyWithResponse(ctx, projectId, roleId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateProjectRoleV1WithBodyWithResponse calls PATCH /api/v1/projects/{projectId}/roles/{roleId}.
+func (c *ClientWithResponses) UpdateProjectRoleV1WithBodyWithResponse(ctx context.Context, projectId string, roleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProjectRoleV1Response, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/projects/{projectId}/roles/{roleId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("roleId", roleId)
+	req.setBody(contentType, body)
+	res := new(UpdateProjectRoleV1Response)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -136219,6 +138481,46 @@ func (c *ClientWithResponses) ListUserProjectAdditionalPrivilegesWithResponse(ct
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateUserProjectAdditionalPrivilegeResponse is the answer to CreateUserProjectAdditionalPrivilege.
+type CreateUserProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                            `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                  `json:"inverted,omitempty"`
+				Subject    *CreateUserProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			ProjectId                string              `json:"projectId"`
+			ProjectMembershipId      *openapi_types.UUID `json:"projectMembershipId,omitempty"`
+			Slug                     string              `json:"slug"`
+			TemporaryAccessEndTime   *time.Time          `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time          `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string             `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string             `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time           `json:"updatedAt"`
+			UserId                   openapi_types.UUID  `json:"userId"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateUserProjectAdditionalPrivilegeWithResponse calls POST /api/v1/user-project-additional-privilege with a typed body.
+func (c *ClientWithResponses) CreateUserProjectAdditionalPrivilegeWithResponse(ctx context.Context, body CreateUserProjectAdditionalPrivilegeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserProjectAdditionalPrivilegeResponse, error) {
+	return c.CreateUserProjectAdditionalPrivilegeWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateUserProjectAdditionalPrivilegeWithBodyWithResponse calls POST /api/v1/user-project-additional-privilege.
+func (c *ClientWithResponses) CreateUserProjectAdditionalPrivilegeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/user-project-additional-privilege")
+	req.setBody(contentType, body)
+	res := new(CreateUserProjectAdditionalPrivilegeResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetUserProjectAdditionalPrivilegeResponse is the answer to GetUserProjectAdditionalPrivilege.
 type GetUserProjectAdditionalPrivilegeResponse struct {
 	Response
@@ -137135,6 +139437,104 @@ func (c *ClientWithResponses) GetGatewayConnectedResourcesWithResponse(ctx conte
 	req := c.newRequest(http.MethodGet, "/api/v2/gateways/{id}/resources")
 	req.pathParam("id", id)
 	res := new(GetGatewayConnectedResourcesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIdentityProjectAdditionalPrivilegesResponse is the answer to ListIdentityProjectAdditionalPrivileges.
+type ListIdentityProjectAdditionalPrivilegesResponse struct {
+	Response
+	JSON200 *struct {
+		Privileges []struct {
+			CreatedAt                time.Time          `json:"createdAt"`
+			Id                       openapi_types.UUID `json:"id"`
+			IsTemporary              *bool              `json:"isTemporary,omitempty"`
+			Slug                     string             `json:"slug"`
+			TemporaryAccessEndTime   *time.Time         `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time         `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string            `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string            `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time          `json:"updatedAt"`
+		} `json:"privileges"`
+	}
+}
+
+// ListIdentityProjectAdditionalPrivilegesWithResponse calls GET /api/v2/identity-project-additional-privilege.
+func (c *ClientWithResponses) ListIdentityProjectAdditionalPrivilegesWithResponse(ctx context.Context, params *ListIdentityProjectAdditionalPrivilegesParams, reqEditors ...RequestEditorFn) (*ListIdentityProjectAdditionalPrivilegesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/identity-project-additional-privilege")
+	if params != nil {
+		req.queryParam("identityId", params.IdentityId)
+		req.queryParam("projectId", params.ProjectId)
+	}
+	res := new(ListIdentityProjectAdditionalPrivilegesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIdentityProjectAdditionalPrivilegeResponse is the answer to CreateIdentityProjectAdditionalPrivilege.
+type CreateIdentityProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                                `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                      `json:"inverted,omitempty"`
+				Subject    *CreateIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			Slug                     string     `json:"slug"`
+			TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time  `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// CreateIdentityProjectAdditionalPrivilegeWithResponse calls POST /api/v2/identity-project-additional-privilege with a typed body.
+func (c *ClientWithResponses) CreateIdentityProjectAdditionalPrivilegeWithResponse(ctx context.Context, body CreateIdentityProjectAdditionalPrivilegeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIdentityProjectAdditionalPrivilegeResponse, error) {
+	return c.CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse calls POST /api/v2/identity-project-additional-privilege.
+func (c *ClientWithResponses) CreateIdentityProjectAdditionalPrivilegeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIdentityProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v2/identity-project-additional-privilege")
+	req.setBody(contentType, body)
+	res := new(CreateIdentityProjectAdditionalPrivilegeResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIdentityProjectAdditionalPrivilegeResponse is the answer to GetIdentityProjectAdditionalPrivilege.
+type GetIdentityProjectAdditionalPrivilegeResponse struct {
+	Response
+	JSON200 *struct {
+		Privilege struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Id          openapi_types.UUID `json:"id"`
+			IsTemporary *bool              `json:"isTemporary,omitempty"`
+			Permissions []struct {
+				Action     GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Action   `json:"action"`
+				Conditions interface{}                                                                             `json:"conditions,omitempty"`
+				Inverted   *bool                                                                                   `json:"inverted,omitempty"`
+				Subject    *GetIdentityProjectAdditionalPrivilege200JSONResponseBody_Privilege_Permissions_Subject `json:"subject,omitempty"`
+			} `json:"permissions"`
+			Slug                     string     `json:"slug"`
+			TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+			TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+			TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+			TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			UpdatedAt                time.Time  `json:"updatedAt"`
+		} `json:"privilege"`
+	}
+}
+
+// GetIdentityProjectAdditionalPrivilegeWithResponse calls GET /api/v2/identity-project-additional-privilege/{id}.
+func (c *ClientWithResponses) GetIdentityProjectAdditionalPrivilegeWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetIdentityProjectAdditionalPrivilegeResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v2/identity-project-additional-privilege/{id}")
+	req.pathParam("id", id)
+	res := new(GetIdentityProjectAdditionalPrivilegeResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

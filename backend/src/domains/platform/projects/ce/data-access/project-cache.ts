@@ -1,8 +1,8 @@
+import { type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
-import type { TGrantActor } from "@app/domains/platform/access-control/ce/module";
 import { withCacheFingerprint } from "@app/lib/cache/with-cache";
 
-import { Project, TProjectRecord } from "../models/project";
+import { Project, TProjectRestoreInput } from "../models/project";
 import { TProjectCache } from "../services/dependencies";
 
 // Cached per actor for 10 min. Served without a DB read for 10s after the last check, then revalidated against the
@@ -12,8 +12,10 @@ const DATA_TTL_SECONDS = 600;
 
 // Bump the version when the cached shape changes so a deploy never reads the old shape.
 const ProjectKeys = {
-  data: (projectId: string, actor: TGrantActor) => `projects:project:v3:data:${projectId}:${actor.type}:${actor.id}`,
-  marker: (projectId: string, actor: TGrantActor) => `projects:project:v3:marker:${projectId}:${actor.type}:${actor.id}`
+  data: (projectId: string, actor: TPrincipalActor) =>
+    `projects:project:v4:data:${projectId}:${actor.type}:${actor.id}`,
+  marker: (projectId: string, actor: TPrincipalActor) =>
+    `projects:project:v4:marker:${projectId}:${actor.type}:${actor.id}`
 };
 
 export class ProjectCache implements TProjectCache {
@@ -30,18 +32,21 @@ export class ProjectCache implements TProjectCache {
     load
   }: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project> {
-    const record = await withCacheFingerprint<TProjectRecord>({
+    const record = await withCacheFingerprint<TProjectRestoreInput>({
       keyStore: this.keyStore,
       dataKey: ProjectKeys.data(projectId, actor),
       markerKey: ProjectKeys.marker(projectId, actor),
       markerTtlSeconds: this.markerTtlSeconds,
       dataTtlSeconds: DATA_TTL_SECONDS,
       fingerprintFetcher: fingerprint,
-      dataFetcher: async () => (await load()).toJSON()
+      dataFetcher: async () => {
+        const { kmsSecretManagerEncryptedDataKey, ...cached } = (await load()).toJSON();
+        return cached;
+      }
     });
     return Project.restore(record);
   }

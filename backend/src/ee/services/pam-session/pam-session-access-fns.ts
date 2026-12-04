@@ -1,7 +1,8 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { pamActorKey, PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { Actor, TPrincipalActor } from "@app/domains/platform/access-control/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -23,15 +24,15 @@ import {
 // Users and machine identities can both hold PAM sessions, and the two are tracked in separate columns
 // (`userId` / `identityId` on the session, `actorUserId` / `actorIdentityId` on the membership). Carrying
 // the kind alongside the id is what keeps a lookup from silently crossing the two.
-export type TPamSessionActor = { type: ActorType.USER | ActorType.IDENTITY; id: string };
+export type TPamSessionActor = TPrincipalActor;
 
 // Exactly one actor column is set per session row.
 export const resolveSessionActor = (session: {
   userId?: string | null;
   identityId?: string | null;
 }): TPamSessionActor | null => {
-  if (session.identityId) return { type: ActorType.IDENTITY, id: session.identityId };
-  if (session.userId) return { type: ActorType.USER, id: session.userId };
+  if (session.identityId) return Actor.identity(session.identityId);
+  if (session.userId) return Actor.user(session.userId);
   return null;
 };
 
@@ -137,7 +138,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
   const launchableByActor = await pamPermissionService
     .within(sealKnexTransaction(tx))
     .getResourceIdsWithActionsForActors({
-      actors: [...new Map(sessions.map((s) => [pamActorKey(s.sessionActor), s.sessionActor])).values()],
+      actors: [...new Map(sessions.map((s) => [s.sessionActor.key, s.sessionActor])).values()],
       projectId,
       actions: { allOf: [PamResourcePermissionActions.LaunchSessions] }
     });
@@ -146,7 +147,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
     const account = accountById.get(session.accountId);
     // The account is gone from under the session; its own delete path owns closing it.
     if (!account) return false;
-    return !hasLaunchAccessToAccount(launchableByActor.get(pamActorKey(session.sessionActor)), account);
+    return !hasLaunchAccessToAccount(launchableByActor.get(session.sessionActor.key), account);
   });
   if (revoked.length === 0) return noop;
 
@@ -191,7 +192,7 @@ export const terminatePamSessionsLosingGroupAccess = async ({
     const sessionActor = resolveSessionActor(session);
     if (sessionActor) {
       const projectActors = actorsByProject.get(session.projectId) ?? new Map<string, TPamSessionActor>();
-      projectActors.set(pamActorKey(sessionActor), sessionActor);
+      projectActors.set(sessionActor.key, sessionActor);
       actorsByProject.set(session.projectId, projectActors);
     }
   }

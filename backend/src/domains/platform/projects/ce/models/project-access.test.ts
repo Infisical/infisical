@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { Grant, Permission, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { PAST, TSeedRole } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
 import { userPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import {
   ProjectPermissionActions,
@@ -47,10 +47,7 @@ const accessWith = async (seededRoles: TSeedRole[], customRules?: TProjectRule[]
     actor: { userId },
     roles: role ? [...seededRoles, { role: ProjectMembershipRole.Custom, customRoleId: role.id }] : seededRoles
   });
-  const grants = await grantStore.findActorGrants(
-    { type: ActorType.USER, id: userId },
-    { scope: AccessScope.Project, orgId, projectId }
-  );
+  const grants = await grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Project, orgId, projectId });
   return ProjectAccess.create({
     project: Project.restore({ id: projectId, name: "p", slug: "p", orgId, type: ProjectType.SecretManager }),
     grants,
