@@ -9,6 +9,7 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,38 +27,63 @@ func heartbeatStatus(t *testing.T, tn *harness.Tenant, token string) int {
 	return res.StatusCode()
 }
 
+// newProxy creates an Agent Vault proxy in a fresh agent-vault project and returns its id
+// and the token it was issued.
+func newProxy(t *testing.T, tn *harness.Tenant) (uuid.UUID, string) {
+	t.Helper()
+	project := fixture.NewProject(t, tn, fixture.WithProjectType("agent-vault"))
+	created, err := tn.Admin.API.CreateAgentVaultProxyWithResponse(t.Context(), api.CreateAgentVaultProxyJSONRequestBody{
+		ProjectId: new(project.ID),
+		Name:      "proxy-" + id.Short(),
+	})
+	require.NoError(t, err)
+	requireStatus(t, http.StatusOK, created.StatusCode(), created.Body)
+	require.Equal(t, http.StatusOK, heartbeatStatus(t, tn, created.JSON200.ProxyToken))
+	return created.JSON200.Proxy.Id, created.JSON200.ProxyToken
+}
+
 func TestAgentVaultProxy_Revoke(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should refuse the proxy's token after its access is revoked, and honour a rotated one", func(t *testing.T) {
+	t.Run("should refuse the proxy's token after its access is revoked", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t)
-		project := fixture.NewProject(t, tn, fixture.WithProjectType("agent-vault"))
-		created, err := tn.Admin.API.CreateAgentVaultProxyWithResponse(t.Context(), api.CreateAgentVaultProxyJSONRequestBody{
-			ProjectId: new(project.ID),
-			Name:      "proxy-" + id.Short(),
-		})
-		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, created.StatusCode(), created.Body)
-		proxyID := created.JSON200.Proxy.Id
-		oldToken := created.JSON200.ProxyToken
-		require.Equal(t, http.StatusOK, heartbeatStatus(t, tn, oldToken))
+		proxyID, token := newProxy(t, tn)
 
 		// Action
-		revoked, err := tn.Admin.API.RevokeAgentVaultProxyAccessWithResponse(t.Context(), proxyID)
-		require.NoError(t, err)
+		res, err := tn.Admin.API.RevokeAgentVaultProxyAccessWithResponse(t.Context(), proxyID)
 
 		// Assert
-		requireStatus(t, http.StatusOK, revoked.StatusCode(), revoked.Body)
-		require.Equal(t, http.StatusUnauthorized, heartbeatStatus(t, tn, oldToken))
-
-		rotated, err := tn.Admin.API.RotateAgentVaultProxyTokenWithResponse(t.Context(), proxyID)
 		require.NoError(t, err)
-		requireStatus(t, http.StatusOK, rotated.StatusCode(), rotated.Body)
-		require.Equal(t, http.StatusOK, heartbeatStatus(t, tn, rotated.JSON200.ProxyToken))
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, http.StatusUnauthorized, heartbeatStatus(t, tn, token))
+	})
+}
+
+func TestAgentVaultProxy_RotateToken(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should honour the rotated token and keep refusing the revoked one when a revoked proxy is rotated", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proxyID, oldToken := newProxy(t, tn)
+		revoked, err := tn.Admin.API.RevokeAgentVaultProxyAccessWithResponse(t.Context(), proxyID)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, revoked.StatusCode(), revoked.Body)
+
+		// Action
+		res, err := tn.Admin.API.RotateAgentVaultProxyTokenWithResponse(t.Context(), proxyID)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, http.StatusOK, heartbeatStatus(t, tn, res.JSON200.ProxyToken))
 		require.Equal(t, http.StatusUnauthorized, heartbeatStatus(t, tn, oldToken))
 	})
 }
