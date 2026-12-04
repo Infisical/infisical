@@ -1,6 +1,8 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { XIcon } from "lucide-react";
 
+import { McpAppIcon } from "@app/components/agent-vault/McpApp";
 import {
   Button,
   Card,
@@ -12,6 +14,12 @@ import {
   CodeBlock,
   CopyButton,
   DocumentationLinkBadge,
+  IconButton,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Tabs,
   TabsContent,
   TabsList,
@@ -50,7 +58,7 @@ const SETUPS: TSetup[] = [
           +, then <span className="text-foreground">Add custom connector</span>.
         </li>
         <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste <Mono>{mcpUrl}</Mono> and keep the OAuth client
+          Name it <Mono>{SERVER_NAME}</Mono>, paste <span className="text-foreground">{mcpUrl}</span> and keep the OAuth client
           set to <span className="text-foreground">Use Claude&apos;s published identity</span>.
         </li>
         <li>Select Add, then Connect, then Allow on the Infisical page that opens.</li>
@@ -80,7 +88,7 @@ const SETUPS: TSetup[] = [
           <span className="text-foreground">Add custom MCP server</span>.
         </li>
         <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste <Mono>{mcpUrl}</Mono> as the Server URL and
+          Name it <Mono>{SERVER_NAME}</Mono>, paste <span className="text-foreground">{mcpUrl}</span> as the Server URL and
           choose OAuth.
         </li>
         <li>Select Create as a plugin, install it, then Allow on the Infisical page that opens.</li>
@@ -147,87 +155,145 @@ export const useAgentVaultMcpEndpoints = () => {
 
 type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 
-export const ConnectAiAppCard = ({ endpoints, isLoaded, canEditProxies }: TMcpEndpoints) => {
+// Claude and Claude Code share an icon, so the hint shows one of them.
+const HINT_APPS = SETUPS.filter((setup) => ["claude", "chatgpt", "vscode"].includes(setup.key)).map(
+  (setup) => ({ name: setup.label, iconKey: setup.key })
+);
+
+const AppIcons = () => (
+  <div className="flex shrink-0 -space-x-1">
+    {HINT_APPS.map((app) => (
+      <McpAppIcon key={app.iconKey} app={app} className="size-7 ring-2 ring-container" />
+    ))}
+  </div>
+);
+
+// Storage can be blocked, e.g. in a private window; the hint then just comes back on the next visit.
+const hintDismissedKey = (projectId: string) => `agent-vault-mcp-endpoint-hint-dismissed:${projectId}`;
+
+const readHintDismissed = (projectId: string) => {
+  try {
+    return localStorage.getItem(hintDismissedKey(projectId)) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const storeHintDismissed = (projectId: string) => {
+  try {
+    localStorage.setItem(hintDismissedKey(projectId), "true");
+  } catch {
+    // See readHintDismissed
+  }
+};
+
+export const ConnectAppCard = ({ endpoints, isLoaded, canEditProxies }: TMcpEndpoints) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isHintDismissed, setIsHintDismissed] = useState(() => readHintDismissed(projectId));
 
   if (!isLoaded) return null;
 
+  const proxiesLink = (
+    <Link
+      to="/organizations/$orgId/projects/agent-vault/$projectId/proxies"
+      params={{ orgId: currentOrg.id, projectId }}
+    >
+      {canEditProxies && !endpoints.length ? "Set Up" : "Manage Proxies"}
+    </Link>
+  );
+
   if (!endpoints.length) {
-    if (!canEditProxies) return null;
+    if (!canEditProxies || isHintDismissed) return null;
     return (
-      <p className="mb-6 text-sm text-label">
-        To let members use these services from AI apps such as Claude and ChatGPT, turn on a
-        proxy&apos;s MCP endpoint in{" "}
-        <Link
-          to="/organizations/$orgId/projects/agent-vault/$projectId/proxies"
-          params={{ orgId: currentOrg.id, projectId }}
-          className="text-foreground underline underline-offset-2 hover:text-accent"
-        >
-          Proxies
-        </Link>
-        .
-      </p>
+      <Card className="mb-6">
+        <CardContent className="flex items-center gap-4">
+          <AppIcons />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-medium">Use from Claude, ChatGPT and More</span>
+            <span className="text-sm text-label">
+              Turn on a proxy&apos;s MCP endpoint so members can sign in from their apps.
+            </span>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            {proxiesLink}
+          </Button>
+          <IconButton
+            variant="ghost"
+            size="xs"
+            aria-label="Dismiss"
+            onClick={() => {
+              storeHintDismissed(projectId);
+              setIsHintDismissed(true);
+            }}
+          >
+            <XIcon />
+          </IconButton>
+        </CardContent>
+      </Card>
     );
   }
 
-  // Every app's steps name one URL. With several proxies, each member picks theirs from the list above the steps.
-  const setupUrl = endpoints.length === 1 ? endpoints[0].url : "<MCP URL>";
+  const selected = endpoints.find((endpoint) => endpoint.id === selectedId) ?? endpoints[0];
 
   return (
     <Card className="mb-6">
       <CardHeader>
         <CardTitle>
-          Connect an AI App
-          <DocumentationLinkBadge href={AgentVaultDocsUrls.aiAppsGuide} />
+          Use from Claude, ChatGPT and More
+          <DocumentationLinkBadge href={AgentVaultDocsUrls.appsGuide} />
         </CardTitle>
         <CardDescription>
-          Add an MCP URL to Claude, ChatGPT or another AI app to use your MCP services from it. You
+          Add this MCP URL to Claude, ChatGPT or another app to use your MCP services from it. You
           sign in once; credentials stay on the proxy.
         </CardDescription>
         {canEditProxies && (
           <CardAction>
             <Button variant="outline" size="sm" asChild>
-              <Link
-                to="/organizations/$orgId/projects/agent-vault/$projectId/proxies"
-                params={{ orgId: currentOrg.id, projectId }}
-              >
-                Manage Proxies
-              </Link>
+              {proxiesLink}
             </Button>
           </CardAction>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ul className="divide-y divide-border rounded-md border border-border bg-container">
-          {endpoints.map((endpoint) => (
-            <li key={endpoint.id} className="flex min-h-10 items-center gap-3 px-3 py-1.5">
-              <span className="w-40 shrink-0 truncate text-sm" title={endpoint.name}>
-                {endpoint.name}
-              </span>
-              <code className="min-w-0 flex-1 truncate font-mono text-xs" title={endpoint.url}>
-                {endpoint.url}
-              </code>
-              <CopyButton
-                value={endpoint.url}
-                ariaLabel={`Copy the MCP URL of ${endpoint.name}`}
-                variant="ghost"
-                size="xs"
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="flex items-center gap-2">
+          {endpoints.length > 1 && (
+            <Select value={selected.id} onValueChange={setSelectedId}>
+              <SelectTrigger aria-label="Proxy" className="w-48 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {endpoints.map((endpoint) => (
+                  <SelectItem key={endpoint.id} value={endpoint.id}>
+                    {endpoint.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-container pr-1.5 pl-3">
+            <span className="min-w-0 flex-1 truncate text-sm" title={selected.url}>
+              {selected.url}
+            </span>
+            <CopyButton value={selected.url} ariaLabel="Copy the MCP URL" />
+          </div>
+        </div>
         <Tabs defaultValue={SETUPS[0].key}>
           <TabsList variant="av">
             {SETUPS.map((setup) => (
               <TabsTrigger key={setup.key} value={setup.key}>
+                <McpAppIcon
+                  app={{ name: setup.label, iconKey: setup.key }}
+                  className="size-4 rounded-sm text-[10px]"
+                />
                 {setup.label}
               </TabsTrigger>
             ))}
           </TabsList>
           {SETUPS.map((setup) => (
             <TabsContent key={setup.key} value={setup.key} className="pt-3">
-              {setup.render(setupUrl)}
+              {setup.render(selected.url)}
             </TabsContent>
           ))}
         </Tabs>

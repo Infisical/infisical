@@ -1204,7 +1204,7 @@ export const agentVaultSessionServiceFactory = ({
     if (!result.written.isEditable) {
       throw new BadRequestError({
         message:
-          "This session has ended: the user or machine identity that owned it or the user it was started on behalf of was deleted, or the AI app it was signed in from was disconnected. Its label and metadata can't be changed."
+          "This session has ended: the user or machine identity that owned it or the user it was started on behalf of was deleted, or the app it was signed in from was disconnected. Its label and metadata can't be changed."
       });
     }
 

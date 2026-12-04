@@ -135,7 +135,7 @@ type Props = {
   isPending?: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty project.
   onRetryLoad?: () => void;
-  // Set once a proxy serves an MCP endpoint, so the MCP services AI apps can't use through it say so.
+  // Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so.
   marksAiAppAvailability?: boolean;
 };
 
@@ -490,12 +490,12 @@ export const ServicesCard = ({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span>
-                              <Badge variant="neutral">Not for AI Apps</Badge>
+                              <Badge variant="neutral">Not for Apps</Badge>
                             </span>
                           </TooltipTrigger>
                           <TooltipContent className="max-w-xs">
-                            {mcpAppUnavailableReason(service)} AI apps connected through the MCP
-                            endpoint can&apos;t use it yet.
+                            {mcpAppUnavailableReason(service)} Apps connected through the MCP endpoint
+                            can&apos;t use it yet.
                           </TooltipContent>
                         </Tooltip>
                       )}

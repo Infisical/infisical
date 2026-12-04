@@ -10,7 +10,7 @@ import {
   XCircleIcon
 } from "lucide-react";
 
-import { McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
+import { mcpAppLabel, McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
 import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
@@ -56,7 +56,7 @@ import { toAuthorizationRequestParams } from "./authorizeSearch";
 // Long enough to pick an organization and pass its MFA or SSO before returning here.
 const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
 
-const PAGE_TITLE = "Connect an AI App";
+const PAGE_TITLE = "Connect an App";
 
 const errorMessageOf = (error: unknown) =>
   axios.isAxiosError<{ message?: unknown }>(error) &&
@@ -72,6 +72,13 @@ const DetailRow = ({ label, children }: { label: string; children: ReactNode }) 
     </dd>
   </div>
 );
+
+const VISIBLE_SERVICES = 5;
+
+const needsMemberSetup = (service: TAgentVaultMcpAuthorizationService) =>
+  service.mcpAvailability === AgentVaultMcpAvailability.Available &&
+  service.needsPersonalSetup &&
+  !service.personalValuesSet;
 
 const ServiceRow = ({
   service,
@@ -92,7 +99,7 @@ const ServiceRow = ({
     action = (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="shrink-0 text-xs text-muted">Not available to AI apps yet</span>
+          <span className="shrink-0 text-xs text-muted">Not available to apps yet</span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">
           {
@@ -146,6 +153,7 @@ export const AgentVaultMcpAuthorizePage = () => {
   const [redirectingTo, setRedirectingTo] = useState<"allow" | "deny" | null>(null);
 
   const [serviceIdToConnect, setServiceIdToConnect] = useState<string | null>(null);
+  const [showsAllServices, setShowsAllServices] = useState(false);
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
   const projectId = request?.project?.id ?? "";
   // The dialog reads its project from route context, which beforeLoad sets once the server names the project.
@@ -175,7 +183,7 @@ export const AgentVaultMcpAuthorizePage = () => {
     search.code_challenge.length < 43 ||
     search.code_challenge_method !== "S256";
   const refusal = request?.refusal ?? null;
-  const appName = request?.app.name ?? "This app";
+  const appName = request ? mcpAppLabel(request.app) : "This app";
 
   const handleAllow = async () => {
     if (!request?.organization || !params || !search.code_challenge) return;
@@ -342,7 +350,12 @@ export const AgentVaultMcpAuthorizePage = () => {
       );
     }
 
-    const services = request.services ?? [];
+    // Services the member has to connect first lead, so a long list never hides them.
+    const services = [...(request.services ?? [])].sort(
+      (a, b) =>
+        Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
+    );
+    const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
     const isSwitch =
       refusal?.code === AgentVaultMcpAuthorizationRefusal.SwitchOrg ||
       refusal?.code === AgentVaultMcpAuthorizationRefusal.SubOrg;
@@ -408,11 +421,11 @@ export const AgentVaultMcpAuthorizePage = () => {
         {!refusal && (
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-foreground">
-              {request.app.name} will be able to use:
+              {appName} will be able to use:
             </p>
             {services.length ? (
               <ul className="divide-y divide-border rounded-lg border border-border bg-container">
-                {services.map((service) => (
+                {visibleServices.map((service) => (
                   <ServiceRow
                     key={service.id}
                     service={service}
@@ -421,10 +434,20 @@ export const AgentVaultMcpAuthorizePage = () => {
                     onConnect={() => setServiceIdToConnect(service.id)}
                   />
                 ))}
+                {services.length > visibleServices.length && (
+                  <li className="flex min-h-10 items-center justify-between gap-3 px-3.5 py-1.5">
+                    <span className="text-sm text-label">
+                      + {services.length - visibleServices.length} more
+                    </span>
+                    <Button variant="ghost" size="xs" onClick={() => setShowsAllServices(true)}>
+                      Show All
+                    </Button>
+                  </li>
+                )}
               </ul>
             ) : (
               <p className="text-sm text-label">
-                No MCP services yet. Once your access bundles include one, {request.app.name} can
+                No MCP services yet. Once your access bundles include one, {appName} can
                 use it without connecting again.
               </p>
             )}
@@ -439,7 +462,7 @@ export const AgentVaultMcpAuthorizePage = () => {
         {!refusal && isPkceMissing && (
           <Alert variant="danger">
             <AlertDescription>
-              {request.app.name} didn&apos;t send a PKCE code challenge, which this sign-in needs.
+              {appName} didn&apos;t send a PKCE code challenge, which this sign-in needs.
               Start connecting again from the app.
             </AlertDescription>
           </Alert>
@@ -494,7 +517,7 @@ export const AgentVaultMcpAuthorizePage = () => {
                 !request || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending
               }
             >
-              <span className="truncate">{request ? `Allow ${request.app.name}` : "Allow"}</span>
+              <span className="truncate">{request ? `Allow ${appName}` : "Allow"}</span>
             </Button>
           )}
         </div>

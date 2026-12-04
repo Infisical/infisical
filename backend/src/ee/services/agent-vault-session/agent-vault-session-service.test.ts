@@ -1007,7 +1007,7 @@ describe("mintSession, skills", () => {
   });
 });
 
-describe("revokeSession, a session an AI app signed in to", () => {
+describe("revokeSession, a session an app signed in to", () => {
   const SESSION_ID = "session-mcp";
   const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
   const listed = {

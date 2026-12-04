@@ -34,7 +34,7 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { ConnectAiAppCard, useAgentVaultMcpEndpoints } from "./components/ConnectAiAppCard";
+import { ConnectAppCard, useAgentVaultMcpEndpoints } from "./components/ConnectAppCard";
 
 const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
   [ServiceSortColumn.Name]: "name",
@@ -131,7 +131,7 @@ export const AgentVaultServicesPage = () => {
         </Alert>
       )}
 
-      <ConnectAiAppCard {...mcpEndpoints} />
+      <ConnectAppCard {...mcpEndpoints} />
 
       <ServicesCard
         services={data?.services ?? []}

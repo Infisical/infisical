@@ -665,10 +665,10 @@ export interface AgentVaultSessionMintEvent {
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
     onBehalfOfUserEmail?: string;
-    // How the session was created: "token" when minted, "oauth" when an AI app signed in through a proxy's MCP endpoint.
-    // Absent on events recorded before AI app sessions existed, which were all minted.
+    // How the session was created: "token" when minted, "oauth" when an app signed in through a proxy's MCP endpoint.
+    // Absent on events recorded before app sessions existed, which were all minted.
     source?: string;
-    // The AI app an "oauth" session was signed in from. host is the client ID's host, null for an OAuth application
+    // The app an "oauth" session was signed in from. host is the client ID's host, null for an OAuth application
     // registered in the organization; verified says Infisical recognises the client ID.
     client?: TAgentVaultSessionClientAudit;
     // The proxy whose MCP endpoint the app signed in to, and that endpoint's public address.
@@ -703,9 +703,9 @@ export interface AgentVaultSessionRevokeEvent {
     accessBundleName: string | null;
     // Set when the session was ended with its own token rather than by a signed-in user or identity.
     revokedWithToken?: boolean;
-    // "token" or "oauth", as on the mint event. Absent on events recorded before AI app sessions existed.
+    // "token" or "oauth", as on the mint event. Absent on events recorded before app sessions existed.
     source?: string;
-    // The AI app an "oauth" session was signed in from, as on the mint event.
+    // The app an "oauth" session was signed in from, as on the mint event.
     client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;

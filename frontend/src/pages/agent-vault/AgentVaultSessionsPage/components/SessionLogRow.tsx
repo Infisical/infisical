@@ -298,9 +298,9 @@ const viaText = (record: TAgentVaultSessionLogRecord) => {
 };
 
 const clientText = ({ client }: TAgentVaultSessionLogRecord) =>
-  client ? `From ${mcpAppLabel(client)}${client.verified ? " (verified)" : ""}` : null;
+  client ? `From ${mcpAppLabel(client)}` : null;
 
-// Every row leads with one, so the requests line up whatever their type. A request an AI app made through a proxy's
+// Every row leads with one, so the requests line up whatever their type. A request an app made through a proxy's
 // MCP endpoint also says so, and which app, on hover: every row of such a session is the same, so it isn't repeated
 // in the row itself.
 const RequestTypeIcon = ({ record }: { record: TAgentVaultSessionLogRecord }) => {

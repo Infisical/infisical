@@ -64,7 +64,7 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
     "This proxy's MCP endpoint is turned off. Ask an Agent Vault admin to turn it on in the proxy's settings.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
-    "AI apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
+    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
 };
 
 type TOrgRef = { id: string; name: string };

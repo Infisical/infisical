@@ -2623,7 +2623,7 @@ export type TAgentVaultSessionCreatedEvent = {
     metadataCount: number;
     ttlSeconds: number | null;
     isOnBehalfOfUser: boolean;
-    // "token" when minted, "oauth" when an AI app signed in through a proxy's MCP endpoint.
+    // "token" when minted, "oauth" when an app signed in through a proxy's MCP endpoint.
     source: string;
     // For an "oauth" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
     clientKey: string | null;

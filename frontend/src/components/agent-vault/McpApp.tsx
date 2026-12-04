@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { BadgeCheckIcon } from "lucide-react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { Badge } from "@app/components/v3";
 import { ProviderIcon } from "@app/components/v3/platform/ProviderIcon";
 import { cn } from "@app/components/v3/utils";
 import { TAgentVaultMcpApp } from "@app/hooks/api/agentVault/types";
 
 // The server sets iconKey only for a client ID it recognizes, so a self-chosen name never gets a vendor's icon.
 const APP_ICONS: Record<string, string> = {
-  claude: "Anthropic.png",
-  "claude-code": "Anthropic.png",
+  claude: "Claude.svg",
+  "claude-code": "Claude.svg",
   chatgpt: "OpenAI.png",
-  codex: "OpenAI.png"
+  codex: "OpenAI.png",
+  vscode: "VSCode.svg"
 };
 
 type TApp = Pick<TAgentVaultMcpApp, "name"> & { iconKey?: string | null };
@@ -32,7 +32,7 @@ export const McpAppIcon = ({ app, className }: { app: TApp; className?: string }
         <ProviderIcon
           icon={image}
           alt=""
-          className="size-full object-contain p-1"
+          className="size-full object-contain p-[12%]"
           onError={() => setHasImageError(true)}
         />
       ) : (
@@ -42,25 +42,13 @@ export const McpAppIcon = ({ app, className }: { app: TApp; className?: string }
   );
 };
 
-export const VerifiedAppMark = ({ className }: { className?: string }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <BadgeCheckIcon
-        role="img"
-        aria-label="Verified app"
-        className={cn("size-3.5 shrink-0 text-success", className)}
-      />
-    </TooltipTrigger>
-    <TooltipContent>Infisical recognizes this app by its client ID.</TooltipContent>
-  </Tooltip>
-);
-
 /**
- * "Claude · claude.ai". The name is what the app calls itself, so the host of its client ID always goes with it. Only
- * an OAuth application registered in the organization, whose name an admin set, has no host.
+ * An app Infisical recognizes by its client ID goes by its name. Any other app names itself, so the host of its client
+ * ID goes with it: "My Agent (evil.example)". Only an OAuth application registered in the organization, whose name an
+ * admin set, has no host.
  */
-export const mcpAppLabel = (app: Pick<TAgentVaultMcpApp, "name" | "host">) =>
-  app.host ? `${app.name} · ${app.host}` : app.name;
+export const mcpAppLabel = (app: Pick<TAgentVaultMcpApp, "name" | "host" | "verified">) =>
+  !app.verified && app.host ? `${app.name} (${app.host})` : app.name;
 
 export const McpAppName = ({
   app,
@@ -69,11 +57,16 @@ export const McpAppName = ({
   app: Pick<TAgentVaultMcpApp, "name" | "host" | "verified">;
   className?: string;
 }) => (
-  <span className={cn("flex min-w-0 items-center gap-1.5", className)}>
-    <span className="truncate" title={mcpAppLabel(app)}>
-      {app.name}
-      {app.host && <span className="text-muted"> · {app.host}</span>}
-    </span>
-    {app.verified && <VerifiedAppMark />}
+  <span className={cn("flex min-w-0 items-center gap-1.5", className)} title={mcpAppLabel(app)}>
+    <span className="truncate">{app.name}</span>
+    {/* The host is what tells a lookalike apart, so a long self-chosen name never pushes it out of view. */}
+    {!app.verified && app.host && (
+      <>
+        <span className="flex-none text-muted">{app.host}</span>
+        <Badge variant="warning" className="flex-none">
+          Self-reported
+        </Badge>
+      </>
+    )}
   </span>
 );

@@ -476,8 +476,8 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
 >;
 
 /**
- * An AI app that signed in to a proxy's MCP endpoint. The name is what the app calls itself, so it is always shown with
- * the host of its client ID; `verified` and `iconKey` are set only for apps Infisical recognizes.
+ * An app that signed in to a proxy's MCP endpoint. The name is what the app calls itself, so unless Infisical recognizes
+ * the app (`verified`, which also sets `iconKey`) it is shown with the host of its client ID.
  */
 export type TAgentVaultMcpApp = {
   id: string;
@@ -495,7 +495,7 @@ export type TAgentVaultSession = {
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
   source: AgentVaultSessionSource;
-  /** The app an AI app session was signed in from. Null for a session created with a session token. */
+  /** The app an app session was signed in from. Null for a session created with a session token. */
   client: TAgentVaultMcpApp | null;
   status: AgentVaultSessionStatus;
   expiresAt: string | null;
@@ -984,7 +984,7 @@ export type TAgentVaultSessionLogRecord = {
   llm?: TAgentVaultSessionLogLlmDetail;
   /** How the request reached the proxy when not through the forward proxy, such as "mcp-endpoint". */
   via?: string;
-  /** The AI app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
+  /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
   client?: Pick<TAgentVaultMcpApp, "id" | "name" | "verified"> & { host: string | null };
 };
 

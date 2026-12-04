@@ -18,7 +18,7 @@ import {
 } from "@app/components/v3";
 import { TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
 
-// The port AI apps reach the MCP endpoint on, when it's on. Any free port works; the docs use this one.
+// The port apps reach the MCP endpoint on, when it's on. Any free port works; the docs use this one.
 const MCP_PORT = 8443;
 const mcpFlag = (mcp: boolean) => (mcp ? ` --mcp-port ${MCP_PORT}` : "");
 

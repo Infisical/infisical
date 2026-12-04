@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
+import { mcpAppLabel, McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
 import { memberDisplayName, memberSubtitle } from "@app/components/agent-vault/MemberName";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
@@ -38,7 +38,12 @@ import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/ag
 import { TAgentVaultSession, TAgentVaultSessionSkill } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
-import { AI_APP_SESSION_EXPIRY, aiAppOf, aiAppSessionAccess } from "./aiAppSession";
+import {
+  APP_SESSION_ACCESS,
+  appOf,
+  appSessionAccessHint,
+  appSessionNeverHint
+} from "./appSession";
 import {
   inlineServiceHookText,
   inlineServiceTarget,
@@ -199,8 +204,8 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
   const { user } = useUser();
 
   const isOwnerDeleted = session?.actor.id === null;
-  const app = session ? aiAppOf(session) : null;
-  // The API refuses edits once the owner, or the user it acts on behalf of, is deleted, and once an AI app session
+  const app = session ? appOf(session) : null;
+  // The API refuses edits once the owner, or the user it acts on behalf of, is deleted, and once an app session
   // has ended, since that means its app was disconnected.
   const canEdit =
     !isOwnerDeleted &&
@@ -297,7 +302,7 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                   )}
                 </div>
                 <SheetDescription>
-                  The session&apos;s details and every request {app ? app.name : "the agent"} made.
+                  The session&apos;s details and every request {app ? mcpAppLabel(app) : "the agent"} made.
                 </SheetDescription>
               </div>
               {session.status === AgentVaultSessionStatus.Active && canRevoke && (
@@ -357,7 +362,12 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                   <DetailSection label="Access" rowsPerColumn={rowsPerColumn}>
                     {app && (
                       <DetailRow label="Services">
-                        <span className="truncate">{aiAppSessionAccess(session)}</span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="truncate">{APP_SESSION_ACCESS}</span>
+                          </TooltipTrigger>
+                          <TooltipContent>{appSessionAccessHint(session)}</TooltipContent>
+                        </Tooltip>
                       </DetailRow>
                     )}
                     {session.accessBundle && (
@@ -469,11 +479,10 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                   )}
                   {session.status !== AgentVaultSessionStatus.Revoked && (
                     <DetailRow label={hasExpired && !app ? "Expired" : "Expires"}>
-                      {app ? (
-                        <span className="truncate">{AI_APP_SESSION_EXPIRY}</span>
-                      ) : (
-                        <SessionExpiry expiresAt={session.expiresAt} />
-                      )}
+                      <SessionExpiry
+                        expiresAt={app ? null : session.expiresAt}
+                        neverHint={appSessionNeverHint(session)}
+                      />
                     </DetailRow>
                   )}
                   {session.stats && (

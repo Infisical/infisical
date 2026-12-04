@@ -1,26 +1,26 @@
 ---
 title: "MCP endpoint on an Agent Vault proxy"
 sidebarTitle: "MCP endpoint"
-description: "Let AI apps that you don't run, such as Claude and ChatGPT, use your members' MCP services through the proxy."
+description: "Let apps that you don't run, such as Claude and ChatGPT, use your members' MCP services through the proxy."
 ---
 
-A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint: one MCP server URL that AI apps such as Claude, Claude Code, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The proxy attaches each service's credential, so the app never holds it.
+A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint: one MCP server URL that apps such as Claude, Claude Code, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The proxy attaches each service's credential, so the app never holds it.
 
-[Agents that you run yourself](/documentation/platform/agent-vault/how-it-works) send their requests through the proxy with a session token instead. To set up the MCP endpoint and connect an app step by step, follow the [AI apps guide](/documentation/platform/agent-vault/guides/ai-apps).
+[Agents that you run yourself](/documentation/platform/agent-vault/how-it-works) send their requests through the proxy with a session token instead. To set up the MCP endpoint and connect an app step by step, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
 
 ## Settings
 
 To change these settings, select **Edit Settings** on the proxy's menu on the **Proxies** page. You need the [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in the project.
 
 - **MCP Endpoint:** turns the endpoint on or off (off by default)
-- **Public URL:** the address that AI apps reach the proxy at, such as `https://mcp.acme.com` (`https://` and a host only, with no path), which has to be different for each proxy in the organization
+- **Public URL:** the address that apps reach the proxy at, such as `https://mcp.acme.com` (`https://` and a host only, with no path), which has to be different for each proxy in the organization
 
-The MCP URL that members add to their apps is the public URL followed by `/mcp`, such as `https://mcp.acme.com/mcp`. Members see it in the **Connect an AI App** card on the **Services** page.
+The MCP URL that members add to their apps is the public URL followed by `/mcp`, such as `https://mcp.acme.com/mcp`. Members can copy it from the **Use from Claude, ChatGPT and More** card on the **Services** page.
 
 Before you turn the endpoint on, check these requirements:
 
 - The proxy is in a project of the parent organization, not a sub-organization
-- If you self-host Infisical, `SITE_URL` is set to the `https://` address of your instance, which AI apps can reach (members sign in there from the app)
+- If you self-host Infisical, `SITE_URL` is set to the `https://` address of your instance, which apps can reach (members sign in there from the app)
 
 ### Changes to the settings
 
@@ -34,14 +34,14 @@ The endpoint answers only on a port that you open when you start the proxy with 
 
 | Flag | Environment variable | Description |
 |---|---|---|
-| `--mcp-port` | `INFISICAL_AGENT_VAULT_MCP_PORT` | The port that AI apps connect to, from `1` to `65535`, different from `--port` and `--socks5-port`. The other three flags need it |
+| `--mcp-port` | `INFISICAL_AGENT_VAULT_MCP_PORT` | The port that apps connect to, from `1` to `65535`, different from `--port` and `--socks5-port`. The other three flags need it |
 | `--mcp-listen-host` | `INFISICAL_AGENT_VAULT_MCP_LISTEN_HOST` | The host name or IP address the MCP port listens on, such as `127.0.0.1`. Defaults to all interfaces |
 | `--mcp-tls-cert` | `INFISICAL_AGENT_VAULT_MCP_TLS_CERT` | A certificate for the public URL's host, to serve TLS on the MCP port. Pass it with `--mcp-tls-key` |
 | `--mcp-tls-key` | `INFISICAL_AGENT_VAULT_MCP_TLS_KEY` | The private key for `--mcp-tls-cert`. Prefer the environment variable, which keeps the key off the command line |
 
 The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file.
 
-Without `--mcp-tls-cert`, the port serves plain HTTP, for a reverse proxy, load balancer, or [Cloudflare Tunnel](/documentation/platform/agent-vault/guides/ai-apps#step-3-make-the-public-url-reach-the-proxy) that serves TLS in front of it. If the port listens on an address other than loopback without TLS, the proxy logs this warning, because apps send members' sign-in tokens to it:
+Without `--mcp-tls-cert`, the port serves plain HTTP, for a reverse proxy, load balancer, or [Cloudflare Tunnel](/documentation/platform/agent-vault/guides/apps#step-3-make-the-public-url-reach-the-proxy) that serves TLS in front of it. If the port listens on an address other than loopback without TLS, the proxy logs this warning, because apps send members' sign-in tokens to it:
 
 ```text
 agent-vault: the MCP endpoint serves plain HTTP on a non-loopback address. Put TLS in front of it, such as a reverse proxy or a tunnel, or pass --mcp-tls-cert and --mcp-tls-key: AI apps send sign-in tokens to it
@@ -61,18 +61,18 @@ Each service's settings still apply:
 
 ### Services you can't use
 
-These MCP services aren't available through the MCP endpoint, and the **Services** page marks them **Not for AI Apps**:
+These MCP services aren't available through the MCP endpoint, and the **Services** page marks them **Not for Apps**:
 
 - Services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**)
 - Services with a [pass-through](/documentation/platform/agent-vault/http-apis#pass-through) credential
 
 HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
 
-## AI app sessions
+## App sessions
 
-Each time a member allows an app, Infisical creates an [AI app session](/documentation/platform/agent-vault/sessions#ai-app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app loses access the same way the member's other sessions do (see [Access changes](/documentation/platform/agent-vault/sessions#access-changes)).
+Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app loses access the same way the member's other sessions do (see [Access changes](/documentation/platform/agent-vault/sessions#access-changes)).
 
-To disconnect an app, [revoke its session](/documentation/platform/agent-vault/revoke-a-session#ai-app-sessions).
+To disconnect an app, [revoke its session](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
 
 ## Troubleshooting
 
@@ -98,4 +98,4 @@ To disconnect an app, [revoke its session](/documentation/platform/agent-vault/r
   </Accordion>
 </AccordionGroup>
 
-The [AI apps guide](/documentation/platform/agent-vault/guides/ai-apps#if-it-doesnt-work) lists the messages that members see when they connect an app, and what to do about each one.
+The [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps#if-it-doesnt-work) lists the messages that members see when they connect an app, and what to do about each one.

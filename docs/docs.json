@@ -776,7 +776,7 @@
                 "group": "Guides",
                 "pages": [
                   "documentation/platform/agent-vault/guides/overview",
-                  "documentation/platform/agent-vault/guides/ai-apps",
+                  "documentation/platform/agent-vault/guides/apps",
                   {
                     "group": "Agents",
                     "icon": "/images/agent-vault-agents/stack-agents.svg",

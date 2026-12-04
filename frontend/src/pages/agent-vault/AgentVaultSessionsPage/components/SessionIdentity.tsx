@@ -10,7 +10,7 @@ import {
   TAgentVaultSessionActor
 } from "@app/hooks/api/agentVault";
 
-import { aiAppOf } from "./aiAppSession";
+import { appOf } from "./appSession";
 
 const withTooltip = (trigger: ReactElement, content: string) => (
   <Tooltip>
@@ -30,9 +30,9 @@ const describe = (actor: TAgentVaultSessionActor) => {
 
 export const SessionIdentity = ({ session }: { session: TAgentVaultSession }) => {
   const { actor, onBehalfOf } = session;
-  const app = aiAppOf(session);
+  const app = appOf(session);
 
-  // An AI app acts for the user who signed it in, so it leads and the user is who it acts for.
+  // An app acts for the user who signed it in, so it leads and the user is who it acts for.
   if (app) {
     return (
       <div className="flex min-h-9 items-center">

@@ -101,7 +101,7 @@ export enum AgentVaultSessionScope {
   All = "all"
 }
 
-/** How a session was created: minted with a session token, or by an AI app signing in to a proxy's MCP endpoint. */
+/** How a session was created: minted with a session token, or by an app signing in to a proxy's MCP endpoint. */
 export enum AgentVaultSessionSource {
   Token = "token",
   OAuth = "oauth"
@@ -117,7 +117,7 @@ export enum AgentVaultMcpAuthorizationRefusal {
   SubOrg = "sub-org"
 }
 
-/** Whether an AI app can use a service through the MCP endpoint. */
+/** Whether an app can use a service through the MCP endpoint. */
 export enum AgentVaultMcpAvailability {
   Available = "available",
   UnsupportedTransport = "unsupportedTransport",

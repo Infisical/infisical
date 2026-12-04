@@ -118,7 +118,7 @@ const schema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["mcpPublicUrl"],
-        message: "Enter the address AI apps reach this proxy at."
+        message: "Enter the address apps reach this proxy at."
       });
     }
     if (data.trafficPolicy !== AgentVaultTrafficPolicy.ServiceHosts) return;
@@ -370,8 +370,8 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
             <FieldContent>
               <FieldLabel htmlFor="proxy-mcp-endpoint">MCP Endpoint</FieldLabel>
               <FieldDescription>
-                Lets AI apps such as Claude and ChatGPT use your members&apos; MCP services. Start
-                the proxy with <code className="font-mono text-xs">--mcp-port</code>.
+                Lets apps such as Claude and ChatGPT use your members&apos; MCP services. Start the
+                proxy with <code className="font-mono text-xs">--mcp-port</code>.
               </FieldDescription>
             </FieldContent>
             <Toggle
@@ -400,7 +400,7 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
                   isError={Boolean(fieldState.error)}
                 />
                 <FieldDescription>
-                  AI apps send your members&apos; sign-in tokens to this address. Use a domain your
+                  Apps send your members&apos; sign-in tokens to this address. Use a domain your
                   organization controls.
                 </FieldDescription>
                 <FieldError>{fieldState.error?.message}</FieldError>

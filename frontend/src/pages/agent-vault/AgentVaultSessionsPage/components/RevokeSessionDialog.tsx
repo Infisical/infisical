@@ -6,12 +6,12 @@ import { useProject } from "@app/context";
 import { useRevokeAgentVaultSession } from "@app/hooks/api/agentVault";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
-import { aiAppOf } from "./aiAppSession";
+import { appOf } from "./appSession";
 
 // The label tells sessions apart when one identity holds several, so it leads when there is one.
-// An AI app session without a label goes by its app.
+// An app session without a label goes by its app.
 const describeSession = (session: TAgentVaultSession) => {
-  const app = aiAppOf(session);
+  const app = appOf(session);
   const name = session.label ?? (app ? mcpAppLabel(app) : null);
   return name
     ? `"${name}" for "${memberDisplayName(session.actor)}"`
@@ -26,7 +26,7 @@ type Props = {
 export const RevokeSessionDialog = ({ session, onOpenChange }: Props) => {
   const { projectId } = useProject();
   const revokeSession = useRevokeAgentVaultSession(projectId);
-  const app = session ? aiAppOf(session) : null;
+  const app = session ? appOf(session) : null;
 
   const handleRevoke = async () => {
     if (!session) return;

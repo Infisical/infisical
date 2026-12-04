@@ -188,7 +188,7 @@ export const AgentVaultProxiesPage = () => {
   });
 
   const displayed = data?.proxies ?? [];
-  // Only once a proxy serves one, so projects that don't use AI apps keep the table as it was.
+  // Only once a proxy serves one, so projects that don't use apps keep the table as it was.
   const showsMcpUrls = displayed.some((proxy) => proxy.mcpEndpoint);
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
@@ -323,7 +323,7 @@ export const AgentVaultProxiesPage = () => {
                 </TableHead>
                 {showsMcpUrls && (
                   <TableHead>
-                    <HeadWithHint hint="Add it to an AI app such as Claude or ChatGPT to use this project's MCP services.">
+                    <HeadWithHint hint="Add it to an app such as Claude or ChatGPT to use this project's MCP services.">
                       MCP URL
                     </HeadWithHint>
                   </TableHead>
@@ -419,7 +419,7 @@ export const AgentVaultProxiesPage = () => {
                         {proxy.mcpEndpoint ? (
                           <div className="flex min-w-0 items-center gap-1">
                             <span
-                              className="max-w-64 truncate font-mono text-xs"
+                              className="max-w-64 truncate"
                               title={proxy.mcpEndpoint.url}
                             >
                               {proxy.mcpEndpoint.url}
