@@ -14,6 +14,7 @@ import { TAzureDNSConnection } from "./azure-dns-connection";
 import { TAzureEntraIdConnection } from "./azure-entra-id-connection";
 import { TAzureKeyVaultConnection } from "./azure-key-vault-connection";
 import { TBitbucketConnection } from "./bitbucket-connection";
+import { TBuildkiteConnection } from "./buildkite-connection";
 import { TCamundaConnection } from "./camunda-connection";
 import { TChecklyConnection } from "./checkly-connection";
 import { TChefConnection } from "./chef-connection";
@@ -152,6 +153,7 @@ export * from "./incident-io-connection";
 export * from "./linear-connection";
 export * from "./jenkins-connection";
 export * from "./coolify-connection";
+export * from "./buildkite-connection";
 export * from "./jira-connection";
 export * from "./keeper-connection";
 export * from "./kemp-loadmaster-connection";
@@ -309,6 +311,7 @@ export type TAppConnection =
   | TLinearConnection
   | TJenkinsConnection
   | TCoolifyConnection
+  | TBuildkiteConnection
   | TRfc2136Connection;
 
 export type TAvailableAppConnection = Pick<TAppConnection, "name" | "id" | "projectId"> & {

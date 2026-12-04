@@ -10,6 +10,7 @@ import { AzureDevOpsSyncDestinationSchema } from "./azure-devops-sync-destinatio
 import { AzureEntraIdScimSyncDestinationSchema } from "./azure-entra-id-scim-sync-destination-schema";
 import { AzureKeyVaultSyncDestinationSchema } from "./azure-key-vault-sync-destination-schema";
 import { BitbucketSyncDestinationSchema } from "./bitbucket-sync-destination-schema";
+import { BuildkiteSyncDestinationSchema } from "./buildkite-sync-destination-schema";
 import { CamundaSyncDestinationSchema } from "./camunda-sync-destination-schema";
 import { ChecklySyncDestinationSchema } from "./checkly-sync-destination-schema";
 import { ChefSyncDestinationSchema } from "./chef-sync-destination-schema";
@@ -113,7 +114,8 @@ const SecretSyncUnionSchema = z.discriminatedUnion("destination", [
   KeeperSyncDestinationSchema,
   SpaceliftSyncDestinationSchema,
   JenkinsSyncDestinationSchema,
-  CoolifySyncDestinationSchema
+  CoolifySyncDestinationSchema,
+  BuildkiteSyncDestinationSchema
 ]);
 
 const FailureAlertChannelsSchema = z

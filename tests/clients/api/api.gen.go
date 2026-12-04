@@ -2111,12 +2111,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108AppQovery ListAppConnections200JSONResponseBodyAppConnections108App = "qovery"
+	ListAppConnections200JSONResponseBodyAppConnections108AppBuildkite ListAppConnections200JSONResponseBodyAppConnections108App = "buildkite"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections108Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections108MethodApiToken ListAppConnections200JSONResponseBodyAppConnections108Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108RotationRotationStatus.
@@ -2127,12 +2127,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109AppLitellm ListAppConnections200JSONResponseBodyAppConnections109App = "litellm"
+	ListAppConnections200JSONResponseBodyAppConnections109AppQovery ListAppConnections200JSONResponseBodyAppConnections109App = "qovery"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109MethodApiKey ListAppConnections200JSONResponseBodyAppConnections109Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections109MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections109Method = "access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109RotationRotationStatus.
@@ -2143,7 +2143,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110AppFireworks ListAppConnections200JSONResponseBodyAppConnections110App = "fireworks"
+	ListAppConnections200JSONResponseBodyAppConnections110AppLitellm ListAppConnections200JSONResponseBodyAppConnections110App = "litellm"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110Method.
@@ -2159,7 +2159,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections111App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections111AppFireworks ListAppConnections200JSONResponseBodyAppConnections111App = "fireworks"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111Method.
@@ -2180,7 +2180,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections112Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections112MethodApiKey ListAppConnections200JSONResponseBodyAppConnections112Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112RotationRotationStatus.
@@ -2191,12 +2191,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113AppPowerdns ListAppConnections200JSONResponseBodyAppConnections113App = "powerdns"
+	ListAppConnections200JSONResponseBodyAppConnections113AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections113App = "nutanix-prism-central"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKey ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections113MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections113Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113RotationRotationStatus.
@@ -2207,12 +2207,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114AppSpacelift ListAppConnections200JSONResponseBodyAppConnections114App = "spacelift"
+	ListAppConnections200JSONResponseBodyAppConnections114AppPowerdns ListAppConnections200JSONResponseBodyAppConnections114App = "powerdns"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114RotationRotationStatus.
@@ -2223,12 +2223,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115AppDaytona ListAppConnections200JSONResponseBodyAppConnections115App = "daytona"
+	ListAppConnections200JSONResponseBodyAppConnections115AppSpacelift ListAppConnections200JSONResponseBodyAppConnections115App = "spacelift"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKey ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115RotationRotationStatus.
@@ -2239,12 +2239,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116AppStripe ListAppConnections200JSONResponseBodyAppConnections116App = "stripe"
+	ListAppConnections200JSONResponseBodyAppConnections116AppDaytona ListAppConnections200JSONResponseBodyAppConnections116App = "daytona"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116MethodOauth ListAppConnections200JSONResponseBodyAppConnections116Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116RotationRotationStatus.
@@ -2255,12 +2255,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppKeeper ListAppConnections200JSONResponseBodyAppConnections117App = "keeper"
+	ListAppConnections200JSONResponseBodyAppConnections117AppStripe ListAppConnections200JSONResponseBodyAppConnections117App = "stripe"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117MethodApiKey ListAppConnections200JSONResponseBodyAppConnections117Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections117MethodOauth ListAppConnections200JSONResponseBodyAppConnections117Method = "oauth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117RotationRotationStatus.
@@ -2271,12 +2271,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118AppRedfish ListAppConnections200JSONResponseBodyAppConnections118App = "redfish"
+	ListAppConnections200JSONResponseBodyAppConnections118AppKeeper ListAppConnections200JSONResponseBodyAppConnections118App = "keeper"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections118Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections118MethodApiKey ListAppConnections200JSONResponseBodyAppConnections118Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118RotationRotationStatus.
@@ -2287,7 +2287,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119AppServicenow ListAppConnections200JSONResponseBodyAppConnections119App = "servicenow"
+	ListAppConnections200JSONResponseBodyAppConnections119AppRedfish ListAppConnections200JSONResponseBodyAppConnections119App = "redfish"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119Method.
@@ -2303,12 +2303,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections120App = "s3-compatible"
+	ListAppConnections200JSONResponseBodyAppConnections120AppServicenow ListAppConnections200JSONResponseBodyAppConnections120App = "servicenow"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections120Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections120MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections120Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus.
@@ -2319,12 +2319,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections121App = "azure-blob-storage"
+	ListAppConnections200JSONResponseBodyAppConnections121AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections121App = "s3-compatible"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections121Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections121MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections121Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
@@ -2340,7 +2340,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections122Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections122MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections122Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
@@ -2351,12 +2351,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123AppJira ListAppConnections200JSONResponseBodyAppConnections123App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections123AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections123App = "azure-blob-storage"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodApiToken ListAppConnections200JSONResponseBodyAppConnections123Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections123MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections123Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
@@ -2372,7 +2372,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections124Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodApiToken ListAppConnections200JSONResponseBodyAppConnections124Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
@@ -2383,12 +2383,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125AppClickhouse ListAppConnections200JSONResponseBodyAppConnections125App = "clickhouse"
+	ListAppConnections200JSONResponseBodyAppConnections125AppJira ListAppConnections200JSONResponseBodyAppConnections125App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections125Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections125MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections125Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
@@ -2399,12 +2399,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections126App = "incident-io"
+	ListAppConnections200JSONResponseBodyAppConnections126AppClickhouse ListAppConnections200JSONResponseBodyAppConnections126App = "clickhouse"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126MethodApiKey ListAppConnections200JSONResponseBodyAppConnections126Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections126MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections126Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus.
@@ -2415,12 +2415,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127AppSentinelone ListAppConnections200JSONResponseBodyAppConnections127App = "sentinelone"
+	ListAppConnections200JSONResponseBodyAppConnections127AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections127App = "incident-io"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127MethodApiToken ListAppConnections200JSONResponseBodyAppConnections127Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
@@ -2431,12 +2431,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128AppLinear ListAppConnections200JSONResponseBodyAppConnections128App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections128AppSentinelone ListAppConnections200JSONResponseBodyAppConnections128App = "sentinelone"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128MethodApiKey ListAppConnections200JSONResponseBodyAppConnections128Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections128MethodApiToken ListAppConnections200JSONResponseBodyAppConnections128Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
@@ -2447,27 +2447,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections129App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections129AppLinear ListAppConnections200JSONResponseBodyAppConnections129App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections129Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections129MethodApiKey ListAppConnections200JSONResponseBodyAppConnections129Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections130App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections130Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -2820,6 +2836,37 @@ const (
 const (
 	UpdateAzureKeyVaultAppConnection200JSONResponseBodyAppConnection3RotationRotationStatusFailed  UpdateAzureKeyVaultAppConnection200JSONResponseBodyAppConnection3RotationRotationStatus = "failed"
 	UpdateAzureKeyVaultAppConnection200JSONResponseBodyAppConnection3RotationRotationStatusSuccess UpdateAzureKeyVaultAppConnection200JSONResponseBodyAppConnection3RotationRotationStatus = "success"
+)
+
+// Defines values for CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabled.
+const (
+	CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabled = false
+)
+
+// Defines values for CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentials.
+const (
+	CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentialsFalse CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentials = false
+)
+
+// Defines values for CreateBuildkiteAppConnectionJSONBody0Method.
+const (
+	CreateBuildkiteAppConnectionJSONBody0MethodApiToken CreateBuildkiteAppConnectionJSONBody0Method = "api-token"
+)
+
+// Defines values for CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0App.
+const (
+	CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0AppBuildkite CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0App = "buildkite"
+)
+
+// Defines values for CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0Method.
+const (
+	CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0MethodApiToken CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0Method = "api-token"
+)
+
+// Defines values for CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus.
+const (
+	CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed  CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "failed"
+	CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus = "success"
 )
 
 // Defines values for CreateChefAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -9395,6 +9442,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureEntraId          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-entra-id"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppAzureKeyVault         ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "azure-key-vault"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppBitbucket             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "bitbucket"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppBuildkite             ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "buildkite"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppCamunda               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "camunda"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppCheckly               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "checkly"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppChef                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "chef"
@@ -9518,6 +9566,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureEntraId          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-entra-id"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppAzureKeyVault         GetPkiDiscovery200JSONResponseBodyConnectionsApp = "azure-key-vault"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppBitbucket             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "bitbucket"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppBuildkite             GetPkiDiscovery200JSONResponseBodyConnectionsApp = "buildkite"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppCamunda               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "camunda"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppCheckly               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "checkly"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppChef                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "chef"
@@ -10778,6 +10827,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureEntraId          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-entra-id"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsAzureKeyVault         ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "azure-key-vault"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsBitbucket             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "bitbucket"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsBuildkite             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "buildkite"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsCamunda               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "camunda"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsCheckly               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "checkly"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsChef                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "chef"
@@ -10885,6 +10935,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureEntraId          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-entra-id"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionAzureKeyVault         ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "azure-key-vault"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionBitbucket             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "bitbucket"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionBuildkite             ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "buildkite"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionCamunda               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "camunda"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionCheckly               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "checkly"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionChef                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "chef"
@@ -14763,6 +14814,71 @@ const (
 	SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeDestination SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-destination"
 	SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorImportPrioritizeSource      SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "import-prioritize-source"
 	SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination        SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehavior.
+const (
+	CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehaviorOverwriteDestination CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp.
+const (
+	CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionAppBuildkite CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp = "buildkite"
+)
+
+// Defines values for CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestination.
+const (
+	CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestinationBuildkite CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestination = "buildkite"
+)
+
+// Defines values for CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp.
+const (
+	GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionAppBuildkite GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp = "buildkite"
+)
+
+// Defines values for GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestination.
+const (
+	GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestinationBuildkite GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestination = "buildkite"
+)
+
+// Defines values for GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp.
+const (
+	RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionAppBuildkite RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp = "buildkite"
+)
+
+// Defines values for RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestination.
+const (
+	RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestinationBuildkite RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestination = "buildkite"
+)
+
+// Defines values for RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
+)
+
+// Defines values for SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp.
+const (
+	SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionAppBuildkite SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp = "buildkite"
+)
+
+// Defines values for SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestination.
+const (
+	SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestinationBuildkite SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestination = "buildkite"
+)
+
+// Defines values for SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior.
+const (
+	SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehaviorOverwriteDestination SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior = "overwrite-destination"
 )
 
 // Defines values for CreateChefSecretSyncJSONBodySyncOptionsInitialSyncBehavior.
@@ -24099,12 +24215,9 @@ type ListAppConnections200JSONResponseBodyAppConnections108RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections109 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections109 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections109App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections109App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -24164,8 +24277,8 @@ type ListAppConnections200JSONResponseBodyAppConnections110 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections110App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountId The Fireworks account ID used to identify the Fireworks account.
-		AccountId string `json:"accountId"`
+		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24226,10 +24339,8 @@ type ListAppConnections200JSONResponseBodyAppConnections111 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections111App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		// AccountId The Fireworks account ID used to identify the Fireworks account.
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24294,7 +24405,6 @@ type ListAppConnections200JSONResponseBodyAppConnections112 struct {
 		Port                  *int    `json:"port,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24355,17 +24465,11 @@ type ListAppConnections200JSONResponseBodyAppConnections113 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections113App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
-		ApiUrl string `json:"apiUrl"`
-
-		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
-		ServerId *string `json:"serverId,omitempty"`
-
-		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24426,8 +24530,17 @@ type ListAppConnections200JSONResponseBodyAppConnections114 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections114App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		ApiKeyId string `json:"apiKeyId"`
-		ApiUrl   string `json:"apiUrl"`
+		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
+		ApiUrl string `json:"apiUrl"`
+
+		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
+		ServerId *string `json:"serverId,omitempty"`
+
+		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24488,8 +24601,8 @@ type ListAppConnections200JSONResponseBodyAppConnections115 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections115App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
-		OrganizationId string `json:"organizationId"`
+		ApiKeyId string `json:"apiKeyId"`
+		ApiUrl   string `json:"apiUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24550,7 +24663,8 @@ type ListAppConnections200JSONResponseBodyAppConnections116 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections116App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		AccountId string `json:"accountId"`
+		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
+		OrganizationId string `json:"organizationId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24611,8 +24725,7 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
-		InstanceUrl string `json:"instanceUrl"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24673,20 +24786,8 @@ type ListAppConnections200JSONResponseBodyAppConnections118 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections118App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
-		Hostname string `json:"hostname"`
-
-		// Port The HTTPS port of the Redfish service (default: 443).
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username of the local account used to authenticate with the Redfish service.
-		Username string `json:"username"`
+		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24747,10 +24848,19 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections119App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
-		InstanceUrl string `json:"instanceUrl"`
+		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
+		Hostname string `json:"hostname"`
 
-		// Username The User ID of the ServiceNow integration user.
+		// Port The HTTPS port of the Redfish service (default: 443).
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username of the local account used to authenticate with the Redfish service.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -24812,14 +24922,11 @@ type ListAppConnections200JSONResponseBodyAppConnections120 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections120App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
-		AccessKeyId string `json:"accessKeyId"`
+		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
-		Endpoint string `json:"endpoint"`
-
-		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
-		Region *string `json:"region,omitempty"`
+		// Username The User ID of the ServiceNow integration user.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24880,14 +24987,14 @@ type ListAppConnections200JSONResponseBodyAppConnections121 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
-		AccountName string `json:"accountName"`
+		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
+		AccessKeyId string `json:"accessKeyId"`
 
-		// ClientId The client ID of the Microsoft Entra app registration.
-		ClientId openapi_types.UUID `json:"clientId"`
+		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
+		Endpoint string `json:"endpoint"`
 
-		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
-		TenantId openapi_types.UUID `json:"tenantId"`
+		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
+		Region *string `json:"region,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24950,6 +25057,12 @@ type ListAppConnections200JSONResponseBodyAppConnections122 struct {
 	Credentials struct {
 		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
 		AccountName string `json:"accountName"`
+
+		// ClientId The client ID of the Microsoft Entra app registration.
+		ClientId openapi_types.UUID `json:"clientId"`
+
+		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
+		TenantId openapi_types.UUID `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -25010,11 +25123,8 @@ type ListAppConnections200JSONResponseBodyAppConnections123 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections123App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
+		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
+		AccountName string `json:"accountName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -25075,14 +25185,11 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
+
 		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
 		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -25143,26 +25250,14 @@ type ListAppConnections200JSONResponseBodyAppConnections125 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -25220,9 +25315,30 @@ type ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections126 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections126 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections126App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections126App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25279,12 +25395,9 @@ type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections127 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections127App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25341,9 +25454,12 @@ type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections128App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25400,21 +25516,9 @@ type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections129App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections129App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -25463,14 +25567,85 @@ type ListAppConnections200JSONResponseBodyAppConnections129 struct {
 // ListAppConnections200JSONResponseBodyAppConnections129App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129App string
 
-// ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections129CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections129Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections130 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections130App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections130Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections130App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130App string
+
+// ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections130Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -27090,6 +27265,152 @@ type UpdateAzureKeyVaultAppConnection200JSONResponseBodyAppConnection3RotationRo
 
 // UpdateAzureKeyVaultAppConnection200JSONResponseBody_AppConnection defines parameters for UpdateAzureKeyVaultAppConnection.
 type UpdateAzureKeyVaultAppConnection200JSONResponseBody_AppConnection struct {
+	union json.RawMessage
+}
+
+// CreateBuildkiteAppConnectionJSONBody defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody struct {
+	// Description An optional description for the Buildkite Connection.
+	Description *string `json:"description,omitempty"`
+
+	// GatewayId Not supported for Buildkite Connections.
+	GatewayId *CreateBuildkiteAppConnectionJSONBody_GatewayId `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId Not supported for Buildkite Connections.
+	GatewayPoolId *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId `json:"gatewayPoolId,omitempty"`
+
+	// IsAutoRotationEnabled Not supported for Buildkite Connections.
+	IsAutoRotationEnabled *CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabled `json:"isAutoRotationEnabled,omitempty"`
+
+	// IsPlatformManagedCredentials Not supported for Buildkite Connections.
+	IsPlatformManagedCredentials *CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentials `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Name The name of the Buildkite Connection to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the Buildkite Connection in.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation Not supported for Buildkite Connections.
+	Rotation *CreateBuildkiteAppConnectionJSONBody_Rotation `json:"rotation,omitempty"`
+	union    json.RawMessage
+}
+
+// CreateBuildkiteAppConnectionJSONBodyGatewayId0 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyGatewayId0 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBodyGatewayId1 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyGatewayId1 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBody_GatewayId defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody_GatewayId struct {
+	union json.RawMessage
+}
+
+// CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBody_GatewayPoolId defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody_GatewayPoolId struct {
+	union json.RawMessage
+}
+
+// CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabled defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyIsAutoRotationEnabled bool
+
+// CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentials defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyIsPlatformManagedCredentials bool
+
+// CreateBuildkiteAppConnectionJSONBodyRotation0 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyRotation0 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBodyRotation1 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBodyRotation1 = interface{}
+
+// CreateBuildkiteAppConnectionJSONBody_Rotation defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody_Rotation struct {
+	union json.RawMessage
+}
+
+// CreateBuildkiteAppConnectionJSONBody0 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody0 struct {
+	// Credentials The credentials used to connect with Buildkite.
+	Credentials struct {
+		// ApiToken The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes.
+		ApiToken string `json:"apiToken"`
+	} `json:"credentials"`
+
+	// Method The method used to authenticate with Buildkite.
+	Method CreateBuildkiteAppConnectionJSONBody0Method `json:"method"`
+}
+
+// CreateBuildkiteAppConnectionJSONBody0Method defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionJSONBody0Method string
+
+// CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0 struct {
+	App                          CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0App    `json:"app"`
+	CreatedAt                    time.Time                                                           `json:"createdAt"`
+	Credentials                  map[string]interface{}                                              `json:"credentials"`
+	CredentialsHash              *string                                                             `json:"credentialsHash,omitempty"`
+	Description                  *string                                                             `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                                 `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                                 `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                                  `json:"id"`
+	IsAutoRotationEnabled        *bool                                                               `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                               `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0Method `json:"method"`
+	Name                         string                                                              `json:"name"`
+	OrgId                        openapi_types.UUID                                                  `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0App defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0App string
+
+// CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0Method defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0Method string
+
+// CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
+
+// CreateBuildkiteAppConnection200JSONResponseBody_AppConnection defines parameters for CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnection200JSONResponseBody_AppConnection struct {
 	union json.RawMessage
 }
 
@@ -48726,6 +49047,104 @@ type SyncAwsSecretsManagerSecretSync200JSONResponseBody_SecretSync_DestinationCo
 // SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for SyncAwsSecretsManagerSecretSync.
 type SyncAwsSecretsManagerSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
 
+// CreateBuildkiteSecretSyncJSONBody defines parameters for CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSyncJSONBody struct {
+	// ConnectionId The ID of the Buildkite Connection to use for syncing.
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+
+	// Description An optional description for the Buildkite Sync.
+	Description       *string `json:"description,omitempty"`
+	DestinationConfig struct {
+		// ClusterId The ID of the Buildkite cluster to sync secrets to.
+		ClusterId openapi_types.UUID `json:"clusterId"`
+
+		// ClusterName The name of the Buildkite cluster to sync secrets to.
+		ClusterName string `json:"clusterName"`
+
+		// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
+		OrganizationSlug string `json:"organizationSlug"`
+
+		// Pipelines The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+		Pipelines *[]struct {
+			// Id The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.
+			Id openapi_types.UUID `json:"id"`
+
+			// Name The name of the Buildkite pipeline. Infisical only shows it in the sync's details.
+			Name string `json:"name"`
+		} `json:"pipelines,omitempty"`
+	} `json:"destinationConfig"`
+
+	// Environment The slug of the project environment to sync secrets from.
+	Environment string `json:"environment"`
+
+	// IncludeAllSubFolders Whether to sync secrets from folders beneath the source path as well. Defaults to false.
+	IncludeAllSubFolders *bool `json:"includeAllSubFolders,omitempty"`
+
+	// IsAutoSyncEnabled Whether secrets should be automatically synced when changes occur at the source location or not.
+	IsAutoSyncEnabled *bool `json:"isAutoSyncEnabled,omitempty"`
+
+	// Name The name of the Buildkite Sync to create. Must be slug-friendly.
+	Name string `json:"name"`
+
+	// ProjectId The ID of the project to create the sync in.
+	ProjectId string `json:"projectId"`
+
+	// SecretPath The folder path to sync secrets from.
+	SecretPath string `json:"secretPath"`
+
+	// SyncOptions Optional parameters to modify how secrets are synced.
+	SyncOptions struct {
+		// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Buildkite destination when syncing.
+		DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+		IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+		// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Buildkite destination.
+		InitialSyncBehavior CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+		// KeySchema Specify the format to use for structuring secret keys in the Buildkite destination.
+		KeySchema *string `json:"keySchema,omitempty"`
+	} `json:"syncOptions"`
+}
+
+// CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehavior defines parameters for CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSyncJSONBodySyncOptionsInitialSyncBehavior string
+
+// CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp string
+
+// CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestination defines parameters for CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestination string
+
+// CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for GetBuildkiteSecretSync.
+type GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp string
+
+// GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestination defines parameters for GetBuildkiteSecretSync.
+type GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestination string
+
+// GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for GetBuildkiteSecretSync.
+type GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp defines parameters for RemoveBuildkiteSecretSyncSecrets.
+type RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp string
+
+// RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestination defines parameters for RemoveBuildkiteSecretSyncSecrets.
+type RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestination string
+
+// RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for RemoveBuildkiteSecretSyncSecrets.
+type RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
+// SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp defines parameters for SyncBuildkiteSecretSync.
+type SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp string
+
+// SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestination defines parameters for SyncBuildkiteSecretSync.
+type SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestination string
+
+// SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior defines parameters for SyncBuildkiteSecretSync.
+type SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior string
+
 // CreateChefSecretSyncJSONBody defines parameters for CreateChefSecretSync.
 type CreateChefSecretSyncJSONBody struct {
 	// ConnectionId The ID of the Chef Connection to use for syncing.
@@ -53435,6 +53854,9 @@ type CreateAzureKeyVaultAppConnectionJSONRequestBody CreateAzureKeyVaultAppConne
 // UpdateAzureKeyVaultAppConnectionJSONRequestBody defines body for UpdateAzureKeyVaultAppConnection for application/json ContentType.
 type UpdateAzureKeyVaultAppConnectionJSONRequestBody UpdateAzureKeyVaultAppConnectionJSONBody
 
+// CreateBuildkiteAppConnectionJSONRequestBody defines body for CreateBuildkiteAppConnection for application/json ContentType.
+type CreateBuildkiteAppConnectionJSONRequestBody CreateBuildkiteAppConnectionJSONBody
+
 // CreateChefAppConnectionJSONRequestBody defines body for CreateChefAppConnection for application/json ContentType.
 type CreateChefAppConnectionJSONRequestBody CreateChefAppConnectionJSONBody
 
@@ -54320,6 +54742,9 @@ type CreateAwsSecretsManagerSecretSyncJSONRequestBody CreateAwsSecretsManagerSec
 
 // UpdateAwsSecretsManagerSecretSyncJSONRequestBody defines body for UpdateAwsSecretsManagerSecretSync for application/json ContentType.
 type UpdateAwsSecretsManagerSecretSyncJSONRequestBody UpdateAwsSecretsManagerSecretSyncJSONBody
+
+// CreateBuildkiteSecretSyncJSONRequestBody defines body for CreateBuildkiteSecretSync for application/json ContentType.
+type CreateBuildkiteSecretSyncJSONRequestBody CreateBuildkiteSecretSyncJSONBody
 
 // CreateChefSecretSyncJSONRequestBody defines body for CreateChefSecretSync for application/json ContentType.
 type CreateChefSecretSyncJSONRequestBody CreateChefSecretSyncJSONBody
@@ -58500,6 +58925,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListApp
 	return err
 }
 
+// AsListAppConnections200JSONResponseBodyAppConnections130 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections130
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections130() (ListAppConnections200JSONResponseBodyAppConnections130, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections130
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections130 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections130
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections130(v ListAppConnections200JSONResponseBodyAppConnections130) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections130 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections130
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections130(v ListAppConnections200JSONResponseBodyAppConnections130) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListAppConnections200JSONResponseBody_AppConnections_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -60422,6 +60873,394 @@ func (t UpdateAzureKeyVaultAppConnection200JSONResponseBody_AppConnection) Marsh
 }
 
 func (t *UpdateAzureKeyVaultAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBody0 returns the union data inside the CreateBuildkiteAppConnectionJSONBody as a CreateBuildkiteAppConnectionJSONBody0
+func (t CreateBuildkiteAppConnectionJSONBody) AsCreateBuildkiteAppConnectionJSONBody0() (CreateBuildkiteAppConnectionJSONBody0, error) {
+	var body CreateBuildkiteAppConnectionJSONBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBody0 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody as the provided CreateBuildkiteAppConnectionJSONBody0
+func (t *CreateBuildkiteAppConnectionJSONBody) FromCreateBuildkiteAppConnectionJSONBody0(v CreateBuildkiteAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBody0 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody, using the provided CreateBuildkiteAppConnectionJSONBody0
+func (t *CreateBuildkiteAppConnectionJSONBody) MergeCreateBuildkiteAppConnectionJSONBody0(v CreateBuildkiteAppConnectionJSONBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateBuildkiteAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	object := make(map[string]json.RawMessage)
+	if t.union != nil {
+		err = json.Unmarshal(b, &object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.Description != nil {
+		object["description"], err = json.Marshal(t.Description)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'description': %w", err)
+		}
+	}
+
+	if t.GatewayId != nil {
+		object["gatewayId"], err = json.Marshal(t.GatewayId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayId': %w", err)
+		}
+	}
+
+	if t.GatewayPoolId != nil {
+		object["gatewayPoolId"], err = json.Marshal(t.GatewayPoolId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if t.IsAutoRotationEnabled != nil {
+		object["isAutoRotationEnabled"], err = json.Marshal(t.IsAutoRotationEnabled)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if t.IsPlatformManagedCredentials != nil {
+		object["isPlatformManagedCredentials"], err = json.Marshal(t.IsPlatformManagedCredentials)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	object["name"], err = json.Marshal(t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	if t.ProjectId != nil {
+		object["projectId"], err = json.Marshal(t.ProjectId)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'projectId': %w", err)
+		}
+	}
+
+	if t.Rotation != nil {
+		object["rotation"], err = json.Marshal(t.Rotation)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'rotation': %w", err)
+		}
+	}
+	b, err = json.Marshal(object)
+	return b, err
+}
+
+func (t *CreateBuildkiteAppConnectionJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	if err != nil {
+		return err
+	}
+	object := make(map[string]json.RawMessage)
+	err = json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["description"]; found {
+		err = json.Unmarshal(raw, &t.Description)
+		if err != nil {
+			return fmt.Errorf("error reading 'description': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayId': %w", err)
+		}
+	}
+
+	if raw, found := object["gatewayPoolId"]; found {
+		err = json.Unmarshal(raw, &t.GatewayPoolId)
+		if err != nil {
+			return fmt.Errorf("error reading 'gatewayPoolId': %w", err)
+		}
+	}
+
+	if raw, found := object["isAutoRotationEnabled"]; found {
+		err = json.Unmarshal(raw, &t.IsAutoRotationEnabled)
+		if err != nil {
+			return fmt.Errorf("error reading 'isAutoRotationEnabled': %w", err)
+		}
+	}
+
+	if raw, found := object["isPlatformManagedCredentials"]; found {
+		err = json.Unmarshal(raw, &t.IsPlatformManagedCredentials)
+		if err != nil {
+			return fmt.Errorf("error reading 'isPlatformManagedCredentials': %w", err)
+		}
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &t.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+	}
+
+	if raw, found := object["projectId"]; found {
+		err = json.Unmarshal(raw, &t.ProjectId)
+		if err != nil {
+			return fmt.Errorf("error reading 'projectId': %w", err)
+		}
+	}
+
+	if raw, found := object["rotation"]; found {
+		err = json.Unmarshal(raw, &t.Rotation)
+		if err != nil {
+			return fmt.Errorf("error reading 'rotation': %w", err)
+		}
+	}
+
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyGatewayId0 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId as a CreateBuildkiteAppConnectionJSONBodyGatewayId0
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayId) AsCreateBuildkiteAppConnectionJSONBodyGatewayId0() (CreateBuildkiteAppConnectionJSONBodyGatewayId0, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyGatewayId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyGatewayId0 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId as the provided CreateBuildkiteAppConnectionJSONBodyGatewayId0
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayId) FromCreateBuildkiteAppConnectionJSONBodyGatewayId0(v CreateBuildkiteAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyGatewayId0 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId, using the provided CreateBuildkiteAppConnectionJSONBodyGatewayId0
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayId) MergeCreateBuildkiteAppConnectionJSONBodyGatewayId0(v CreateBuildkiteAppConnectionJSONBodyGatewayId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyGatewayId1 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId as a CreateBuildkiteAppConnectionJSONBodyGatewayId1
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayId) AsCreateBuildkiteAppConnectionJSONBodyGatewayId1() (CreateBuildkiteAppConnectionJSONBodyGatewayId1, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyGatewayId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyGatewayId1 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId as the provided CreateBuildkiteAppConnectionJSONBodyGatewayId1
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayId) FromCreateBuildkiteAppConnectionJSONBodyGatewayId1(v CreateBuildkiteAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyGatewayId1 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayId, using the provided CreateBuildkiteAppConnectionJSONBodyGatewayId1
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayId) MergeCreateBuildkiteAppConnectionJSONBodyGatewayId1(v CreateBuildkiteAppConnectionJSONBodyGatewayId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId as a CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) AsCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0() (CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId as the provided CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) FromCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0(v CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId, using the provided CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) MergeCreateBuildkiteAppConnectionJSONBodyGatewayPoolId0(v CreateBuildkiteAppConnectionJSONBodyGatewayPoolId0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId as a CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) AsCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1() (CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId as the provided CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) FromCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1(v CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_GatewayPoolId, using the provided CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) MergeCreateBuildkiteAppConnectionJSONBodyGatewayPoolId1(v CreateBuildkiteAppConnectionJSONBodyGatewayPoolId1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateBuildkiteAppConnectionJSONBody_GatewayPoolId) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyRotation0 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation as a CreateBuildkiteAppConnectionJSONBodyRotation0
+func (t CreateBuildkiteAppConnectionJSONBody_Rotation) AsCreateBuildkiteAppConnectionJSONBodyRotation0() (CreateBuildkiteAppConnectionJSONBodyRotation0, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyRotation0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyRotation0 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation as the provided CreateBuildkiteAppConnectionJSONBodyRotation0
+func (t *CreateBuildkiteAppConnectionJSONBody_Rotation) FromCreateBuildkiteAppConnectionJSONBodyRotation0(v CreateBuildkiteAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyRotation0 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation, using the provided CreateBuildkiteAppConnectionJSONBodyRotation0
+func (t *CreateBuildkiteAppConnectionJSONBody_Rotation) MergeCreateBuildkiteAppConnectionJSONBodyRotation0(v CreateBuildkiteAppConnectionJSONBodyRotation0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateBuildkiteAppConnectionJSONBodyRotation1 returns the union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation as a CreateBuildkiteAppConnectionJSONBodyRotation1
+func (t CreateBuildkiteAppConnectionJSONBody_Rotation) AsCreateBuildkiteAppConnectionJSONBodyRotation1() (CreateBuildkiteAppConnectionJSONBodyRotation1, error) {
+	var body CreateBuildkiteAppConnectionJSONBodyRotation1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnectionJSONBodyRotation1 overwrites any union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation as the provided CreateBuildkiteAppConnectionJSONBodyRotation1
+func (t *CreateBuildkiteAppConnectionJSONBody_Rotation) FromCreateBuildkiteAppConnectionJSONBodyRotation1(v CreateBuildkiteAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnectionJSONBodyRotation1 performs a merge with any union data inside the CreateBuildkiteAppConnectionJSONBody_Rotation, using the provided CreateBuildkiteAppConnectionJSONBodyRotation1
+func (t *CreateBuildkiteAppConnectionJSONBody_Rotation) MergeCreateBuildkiteAppConnectionJSONBodyRotation1(v CreateBuildkiteAppConnectionJSONBodyRotation1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateBuildkiteAppConnectionJSONBody_Rotation) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateBuildkiteAppConnectionJSONBody_Rotation) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0 returns the union data inside the CreateBuildkiteAppConnection200JSONResponseBody_AppConnection as a CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0
+func (t CreateBuildkiteAppConnection200JSONResponseBody_AppConnection) AsCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0() (CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0, error) {
+	var body CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0 overwrites any union data inside the CreateBuildkiteAppConnection200JSONResponseBody_AppConnection as the provided CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateBuildkiteAppConnection200JSONResponseBody_AppConnection) FromCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0(v CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateBuildkiteAppConnection200JSONResponseBody_AppConnection, using the provided CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0
+func (t *CreateBuildkiteAppConnection200JSONResponseBody_AppConnection) MergeCreateBuildkiteAppConnection200JSONResponseBodyAppConnection0(v CreateBuildkiteAppConnection200JSONResponseBodyAppConnection0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateBuildkiteAppConnection200JSONResponseBody_AppConnection) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateBuildkiteAppConnection200JSONResponseBody_AppConnection) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -89526,6 +90365,27 @@ func (c *ClientWithResponses) UpdateAzureKeyVaultAppConnectionWithBodyWithRespon
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// CreateBuildkiteAppConnectionResponse is the answer to CreateBuildkiteAppConnection.
+type CreateBuildkiteAppConnectionResponse struct {
+	Response
+	JSON200 *struct {
+		AppConnection CreateBuildkiteAppConnection200JSONResponseBody_AppConnection `json:"appConnection"`
+	}
+}
+
+// CreateBuildkiteAppConnectionWithResponse calls POST /api/v1/app-connections/buildkite with a typed body.
+func (c *ClientWithResponses) CreateBuildkiteAppConnectionWithResponse(ctx context.Context, body CreateBuildkiteAppConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBuildkiteAppConnectionResponse, error) {
+	return c.CreateBuildkiteAppConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateBuildkiteAppConnectionWithBodyWithResponse calls POST /api/v1/app-connections/buildkite.
+func (c *ClientWithResponses) CreateBuildkiteAppConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBuildkiteAppConnectionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/app-connections/buildkite")
+	req.setBody(contentType, body)
+	res := new(CreateBuildkiteAppConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // CreateChefAppConnectionResponse is the answer to CreateChefAppConnection.
 type CreateChefAppConnectionResponse struct {
 	Response
@@ -113815,6 +114675,363 @@ func (c *ClientWithResponses) SyncAwsSecretsManagerSecretSyncWithResponse(ctx co
 	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/aws-secrets-manager/{syncId}/sync-secrets")
 	req.pathParam("syncId", syncId)
 	res := new(SyncAwsSecretsManagerSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateBuildkiteSecretSyncResponse is the answer to CreateBuildkiteSecretSync.
+type CreateBuildkiteSecretSyncResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  CreateBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                                  `json:"id"`
+				Name string                                                              `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                `json:"connectionId"`
+			CreatedAt         time.Time                                                         `json:"createdAt"`
+			Description       *string                                                           `json:"description,omitempty"`
+			Destination       CreateBuildkiteSecretSync200JSONResponseBodySecretSyncDestination `json:"destination"`
+			DestinationConfig struct {
+				// ClusterId The ID of the Buildkite cluster to sync secrets to.
+				ClusterId openapi_types.UUID `json:"clusterId"`
+
+				// ClusterName The name of the Buildkite cluster to sync secrets to.
+				ClusterName string `json:"clusterName"`
+
+				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
+				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					// Id The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the Buildkite pipeline. Infisical only shows it in the sync's details.
+					Name string `json:"name"`
+				} `json:"pipelines,omitempty"`
+			} `json:"destinationConfig"`
+			Environment *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Buildkite destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Buildkite destination.
+				InitialSyncBehavior CreateBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Buildkite destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// CreateBuildkiteSecretSyncWithResponse calls POST /api/v1/secret-syncs/buildkite with a typed body.
+func (c *ClientWithResponses) CreateBuildkiteSecretSyncWithResponse(ctx context.Context, body CreateBuildkiteSecretSyncJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBuildkiteSecretSyncResponse, error) {
+	return c.CreateBuildkiteSecretSyncWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateBuildkiteSecretSyncWithBodyWithResponse calls POST /api/v1/secret-syncs/buildkite.
+func (c *ClientWithResponses) CreateBuildkiteSecretSyncWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBuildkiteSecretSyncResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/buildkite")
+	req.setBody(contentType, body)
+	res := new(CreateBuildkiteSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetBuildkiteSecretSyncResponse is the answer to GetBuildkiteSecretSync.
+type GetBuildkiteSecretSyncResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  GetBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                               `json:"id"`
+				Name string                                                           `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                             `json:"connectionId"`
+			CreatedAt         time.Time                                                      `json:"createdAt"`
+			Description       *string                                                        `json:"description,omitempty"`
+			Destination       GetBuildkiteSecretSync200JSONResponseBodySecretSyncDestination `json:"destination"`
+			DestinationConfig struct {
+				// ClusterId The ID of the Buildkite cluster to sync secrets to.
+				ClusterId openapi_types.UUID `json:"clusterId"`
+
+				// ClusterName The name of the Buildkite cluster to sync secrets to.
+				ClusterName string `json:"clusterName"`
+
+				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
+				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					// Id The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the Buildkite pipeline. Infisical only shows it in the sync's details.
+					Name string `json:"name"`
+				} `json:"pipelines,omitempty"`
+			} `json:"destinationConfig"`
+			Environment *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Buildkite destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Buildkite destination.
+				InitialSyncBehavior GetBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Buildkite destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// GetBuildkiteSecretSyncWithResponse calls GET /api/v1/secret-syncs/buildkite/{syncId}.
+func (c *ClientWithResponses) GetBuildkiteSecretSyncWithResponse(ctx context.Context, syncId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetBuildkiteSecretSyncResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/secret-syncs/buildkite/{syncId}")
+	req.pathParam("syncId", syncId)
+	res := new(GetBuildkiteSecretSyncResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemoveBuildkiteSecretSyncSecretsResponse is the answer to RemoveBuildkiteSecretSyncSecrets.
+type RemoveBuildkiteSecretSyncSecretsResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                                         `json:"id"`
+				Name string                                                                     `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                                       `json:"connectionId"`
+			CreatedAt         time.Time                                                                `json:"createdAt"`
+			Description       *string                                                                  `json:"description,omitempty"`
+			Destination       RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncDestination `json:"destination"`
+			DestinationConfig struct {
+				// ClusterId The ID of the Buildkite cluster to sync secrets to.
+				ClusterId openapi_types.UUID `json:"clusterId"`
+
+				// ClusterName The name of the Buildkite cluster to sync secrets to.
+				ClusterName string `json:"clusterName"`
+
+				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
+				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					// Id The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the Buildkite pipeline. Infisical only shows it in the sync's details.
+					Name string `json:"name"`
+				} `json:"pipelines,omitempty"`
+			} `json:"destinationConfig"`
+			Environment *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Buildkite destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Buildkite destination.
+				InitialSyncBehavior RemoveBuildkiteSecretSyncSecrets200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Buildkite destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// RemoveBuildkiteSecretSyncSecretsWithResponse calls POST /api/v1/secret-syncs/buildkite/{syncId}/remove-secrets.
+func (c *ClientWithResponses) RemoveBuildkiteSecretSyncSecretsWithResponse(ctx context.Context, syncId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveBuildkiteSecretSyncSecretsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/buildkite/{syncId}/remove-secrets")
+	req.pathParam("syncId", syncId)
+	res := new(RemoveBuildkiteSecretSyncSecretsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// SyncBuildkiteSecretSyncResponse is the answer to SyncBuildkiteSecretSync.
+type SyncBuildkiteSecretSyncResponse struct {
+	Response
+	JSON200 *struct {
+		SecretSync struct {
+			Connection struct {
+				App  SyncBuildkiteSecretSync200JSONResponseBodySecretSyncConnectionApp `json:"app"`
+				Id   openapi_types.UUID                                                `json:"id"`
+				Name string                                                            `json:"name"`
+			} `json:"connection"`
+			ConnectionId      openapi_types.UUID                                              `json:"connectionId"`
+			CreatedAt         time.Time                                                       `json:"createdAt"`
+			Description       *string                                                         `json:"description,omitempty"`
+			Destination       SyncBuildkiteSecretSync200JSONResponseBodySecretSyncDestination `json:"destination"`
+			DestinationConfig struct {
+				// ClusterId The ID of the Buildkite cluster to sync secrets to.
+				ClusterId openapi_types.UUID `json:"clusterId"`
+
+				// ClusterName The name of the Buildkite cluster to sync secrets to.
+				ClusterName string `json:"clusterName"`
+
+				// OrganizationSlug The slug of the Buildkite organization that owns the cluster to sync secrets to.
+				OrganizationSlug string `json:"organizationSlug"`
+
+				// Pipelines The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.
+				Pipelines *[]struct {
+					// Id The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.
+					Id openapi_types.UUID `json:"id"`
+
+					// Name The name of the Buildkite pipeline. Infisical only shows it in the sync's details.
+					Name string `json:"name"`
+				} `json:"pipelines,omitempty"`
+			} `json:"destinationConfig"`
+			Environment *struct {
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+				Slug string             `json:"slug"`
+			} `json:"environment"`
+			Folder *struct {
+				Id   string `json:"id"`
+				Path string `json:"path"`
+			} `json:"folder"`
+			FolderId             *openapi_types.UUID `json:"folderId,omitempty"`
+			Id                   openapi_types.UUID  `json:"id"`
+			ImportStatus         *string             `json:"importStatus,omitempty"`
+			IncludeAllSubFolders *bool               `json:"includeAllSubFolders,omitempty"`
+			IsAutoSyncEnabled    *bool               `json:"isAutoSyncEnabled,omitempty"`
+			LastImportJobId      *string             `json:"lastImportJobId,omitempty"`
+			LastImportMessage    *string             `json:"lastImportMessage,omitempty"`
+			LastImportedAt       *time.Time          `json:"lastImportedAt,omitempty"`
+			LastRemoveJobId      *string             `json:"lastRemoveJobId,omitempty"`
+			LastRemoveMessage    *string             `json:"lastRemoveMessage,omitempty"`
+			LastRemovedAt        *time.Time          `json:"lastRemovedAt,omitempty"`
+			LastSyncJobId        *string             `json:"lastSyncJobId,omitempty"`
+			LastSyncMessage      *string             `json:"lastSyncMessage,omitempty"`
+			LastSyncResult       *string             `json:"lastSyncResult,omitempty"`
+			LastSyncedAt         *time.Time          `json:"lastSyncedAt,omitempty"`
+			Name                 string              `json:"name"`
+			ProjectId            string              `json:"projectId"`
+			RemoveStatus         *string             `json:"removeStatus,omitempty"`
+
+			// SyncOptions Optional parameters to modify how secrets are synced.
+			SyncOptions struct {
+				// DisableSecretDeletion Enable this flag to prevent removal of secrets from the Buildkite destination when syncing.
+				DisableSecretDeletion *bool `json:"disableSecretDeletion,omitempty"`
+				IncludeAllSubFolders  *bool `json:"includeAllSubFolders,omitempty"`
+
+				// InitialSyncBehavior Specify how Infisical should resolve the initial sync to the Buildkite destination.
+				InitialSyncBehavior SyncBuildkiteSecretSync200JSONResponseBodySecretSyncSyncOptionsInitialSyncBehavior `json:"initialSyncBehavior"`
+
+				// KeySchema Specify the format to use for structuring secret keys in the Buildkite destination.
+				KeySchema *string `json:"keySchema,omitempty"`
+			} `json:"syncOptions"`
+			SyncStatus *string   `json:"syncStatus,omitempty"`
+			UpdatedAt  time.Time `json:"updatedAt"`
+			Version    *float32  `json:"version,omitempty"`
+		} `json:"secretSync"`
+	}
+}
+
+// SyncBuildkiteSecretSyncWithResponse calls POST /api/v1/secret-syncs/buildkite/{syncId}/sync-secrets.
+func (c *ClientWithResponses) SyncBuildkiteSecretSyncWithResponse(ctx context.Context, syncId openapi_types.UUID, reqEditors ...RequestEditorFn) (*SyncBuildkiteSecretSyncResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/secret-syncs/buildkite/{syncId}/sync-secrets")
+	req.pathParam("syncId", syncId)
+	res := new(SyncBuildkiteSecretSyncResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

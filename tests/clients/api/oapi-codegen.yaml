@@ -82,6 +82,11 @@ output-options:
     - createVercelSecretSync
     - getVercelSecretSync
     - syncVercelSecretSync
+    - createBuildkiteAppConnection
+    - createBuildkiteSecretSync
+    - getBuildkiteSecretSync
+    - syncBuildkiteSecretSync
+    - removeBuildkiteSecretSyncSecrets
     - attachUniversalAuth
     - createUniversalAuthClientSecret
     - loginWithUniversalAuth
