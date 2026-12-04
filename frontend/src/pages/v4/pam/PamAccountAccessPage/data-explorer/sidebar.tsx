@@ -8,6 +8,8 @@ import { TableIcon } from "lucide-react";
 
 import type { SchemaInfo, TableInfo } from "./protocol";
 
+import styles from "./data-explorer.module.css";
+
 const isView = (tableType: string) => tableType === "view" || tableType === "materialized_view";
 
 export const ExplorerSidebar = ({
@@ -36,17 +38,7 @@ export const ExplorerSidebar = ({
   const shown = tables.filter(({ name }) => name.toLowerCase().includes(text.toLowerCase()));
 
   return (
-    <aside
-      aria-label="Tables"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        width: 264,
-        flexShrink: 0,
-        minHeight: 0,
-        borderInlineEnd: "var(--cipher-size-control-border) solid var(--cipher-line-soft)"
-      }}
-    >
+    <aside aria-label="Tables" className={styles.sidebar}>
       <div
         style={{
           display: "flex",
