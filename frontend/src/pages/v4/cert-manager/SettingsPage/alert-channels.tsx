@@ -747,11 +747,13 @@ const ChannelCard = ({
   projectRecipients,
   allowEmailAddresses,
   groupOptions,
+  alertDescription,
   onInvalid,
   onRemove
 }: TChannelFieldProps & {
   projectId?: string;
   alertId?: string;
+  alertDescription?: string;
   members: TMemberEmails;
   resource: TChannelResource;
   projectRecipients?: boolean;
@@ -781,7 +783,8 @@ const ChannelCard = ({
         channelId: channel.id,
         channelType,
         config,
-        recipients
+        recipients,
+        description: alertDescription?.trim() || undefined
       });
       if (result.success) {
         saved(
@@ -890,7 +893,8 @@ export const ChannelsStep = ({
   upgrade,
   projectRecipients,
   allowEmailAddresses,
-  groupOptions
+  groupOptions,
+  alertDescription
 }: {
   channels: TDraftChannel[];
   errors: TFieldErrors;
@@ -905,6 +909,7 @@ export const ChannelsStep = ({
   projectRecipients?: boolean;
   allowEmailAddresses?: boolean;
   groupOptions?: TRecipientGroup[];
+  alertDescription?: string;
 }) => (
   <Stack gap={16}>
     <Inline gap={12} justify="between" align="center" wrap={false}>
@@ -930,6 +935,7 @@ export const ChannelsStep = ({
         <ChannelCard
           key={channel.uid}
           channel={channel}
+          alertDescription={alertDescription}
           error={(field) => errors[`${index}.${field}`]}
           onChange={(patch, fixErrors) => {
             onChange(

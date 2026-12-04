@@ -277,7 +277,13 @@ const DetailsStep = ({
           autoComplete="off"
         />
       </Field>
-      <Field wide label="Description" optional error={errors.description}>
+      <Field
+        wide
+        label="Description"
+        optional
+        description="Included in every notification this alert sends."
+        error={errors.description}
+      >
         <Textarea
           value={draft.description}
           onChange={(event) => onChange({ description: event.target.value })}
@@ -481,6 +487,7 @@ export const AlertWizard = ({
                 members={members}
                 hasEnterprise={hasEnterprise}
                 resource={resource}
+                alertDescription={draft.description}
               />
             )
           },
