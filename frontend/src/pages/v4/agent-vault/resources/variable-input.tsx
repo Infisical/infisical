@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Code } from "@infisical/cipher/ui/code";
 import {
   Command,
@@ -62,6 +62,7 @@ export const VariableSecretInput = ({
   multiline,
   allowsVariables = true,
   scope = AgentVaultVariableScope.Global,
+  trailing,
   onChange
 }: {
   projectId: string;
@@ -73,6 +74,7 @@ export const VariableSecretInput = ({
   multiline?: boolean;
   allowsVariables?: boolean;
   scope?: AgentVaultVariableScope;
+  trailing?: ReactNode;
   onChange: (value: string) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -209,6 +211,7 @@ export const VariableSecretInput = ({
               placeholder={hasStored ? "Leave blank to keep the current value" : placeholder}
               value={shown}
               invalid={invalid}
+              trailing={trailing}
               onChange={(next) => {
                 change(next);
                 requestAnimationFrame(refresh);
