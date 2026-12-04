@@ -63,7 +63,8 @@ export class Membership {
   ) {}
 
   // Runs before custom roles resolve. Keep it there: callers rely on which refusal comes first.
-  static assertValidRoles(actor: Actor, roles: TRoleInput[]): void {
+  // Only the label is read, to word the refusal, so a member kind can stand in for an actor.
+  static assertValidRoles(actor: Pick<Actor, "label">, roles: TRoleInput[]): void {
     if (roles.every((role) => role.isTemporary)) {
       throw new RuleViolationError({ message: `${actor.label} must have at least one permanent role` });
     }
@@ -74,7 +75,7 @@ export class Membership {
 
   // Updates call this before assertValidRoles, creates after. Keep that order: it picks the refusal a caller gets.
   static assertPlanAllowsRoles(
-    actor: Actor,
+    actor: Pick<Actor, "label">,
     roles: TRoleInput[],
     builtInRoles: readonly string[],
     plan: { customRoles: boolean }

@@ -187,7 +187,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     kind: ProjectMemberKind;
     roles: TRoleInput[];
   }) {
-    Membership.assertValidRoles(ProjectMembershipService.refOf(kind), roles);
+    Membership.assertValidRoles(ProjectMemberRules.of(kind), roles);
     await this.assertTemporaryAccess(projectId, roles);
   }
 
@@ -228,7 +228,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const scope = this.scopeOf(project);
     const customRoleIds = await this.membershipService.resolveRoles({
       scope,
-      actor: ProjectMembershipService.refOf(kind),
+      actor: rules,
       roles,
       builtInRoles: ProjectMemberRules.builtInRoles,
       plan: await this.planFlags(project, roles)
@@ -384,12 +384,6 @@ export class ProjectMembershipService implements TProjectMembershipService {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }
     return current.id;
-  }
-
-  private static refOf(kind: ProjectMemberKind): Actor {
-    if (kind === ProjectMemberKind.User) return Actor.user("");
-    if (kind === ProjectMemberKind.Identity) return Actor.identity("");
-    return Actor.group("");
   }
 
   // Identity rules can be scoped to one identity.

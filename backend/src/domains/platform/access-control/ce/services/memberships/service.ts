@@ -31,7 +31,8 @@ export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: bool
 
 export type TResolveMembershipRolesInput = {
   scope: TMembershipScope;
-  actor: Actor;
+  // Names the kind of member in a refusal.
+  actor: Pick<Actor, "label">;
   roles: TRoleInput[];
   // Any slug not listed is read as a custom role of the scope.
   builtInRoles: readonly string[];

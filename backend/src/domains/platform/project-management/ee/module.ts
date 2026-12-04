@@ -24,9 +24,8 @@ export { registerProjectPermissionsRouter } from "./router/project-permissions-r
 export { registerIdentityProjectPrivilegeV2Router } from "./router/identity-project-privilege-v2-router";
 export { registerUserProjectPrivilegeRouter } from "./router/user-project-privilege-router";
 export { registerDeprecatedProjectRoleRouter } from "./router/deprecated-project-role-router";
-export { registerDeprecatedProjectRoleV2Router } from "./router/deprecated-project-role-v2-router";
 export { registerProjectKmsRouter } from "./router/project-kms-router";
-export { registerProjectRoleRouter } from "./router/project-role-router";
+export { registerDeprecatedProjectRoleV2Router, registerProjectRoleRouter } from "./router/project-role-router";
 export { registerProjectTemplateRouter } from "./router/project-template-router";
 
 export type TProjectManagementEeDeps = {

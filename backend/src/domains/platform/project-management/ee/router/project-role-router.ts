@@ -21,9 +21,14 @@ export type TProjectRoleRouterDeps = {
   telemetry: TTelemetryRecorder;
 };
 
-export const registerProjectRoleRouter = async (
+// The deprecated v2 routes are the same handlers under another prefix: their operation ids have no suffix and they
+// have no lookup by role id.
+type TProjectRoleRoutes = { operationIdSuffix: "" | "V1"; hasGetById: boolean };
+
+const registerProjectRoleRoutes = (
   server: FastifyZodProvider,
-  { projectRoleService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps
+  { projectRoleService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps,
+  { operationIdSuffix, hasGetById }: TProjectRoleRoutes
 ) => {
   server.route({
     method: "POST",
@@ -33,7 +38,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "createProjectRoleV1",
+      operationId: `createProjectRole${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       description: "Create a project role",
       security: [
@@ -113,7 +118,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "updateProjectRoleV1",
+      operationId: `updateProjectRole${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       description: "Update a project role",
       security: [
@@ -199,7 +204,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "deleteProjectRoleV1",
+      operationId: `deleteProjectRole${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       description: "Delete a project role",
       security: [
@@ -260,7 +265,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "listProjectRolesV1",
+      operationId: `listProjectRoles${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       description: "List project role",
       security: [
@@ -292,7 +297,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "getProjectRoleBySlugV1",
+      operationId: `getProjectRoleBySlug${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       params: z.object({
         projectId: z.string().trim().describe(PROJECT_ROLE.GET_ROLE_BY_SLUG.projectId),
@@ -316,6 +321,8 @@ export const registerProjectRoleRouter = async (
     }
   });
 
+  if (!hasGetById) return;
+
   server.route({
     method: "GET",
     url: "/roles/:roleId",
@@ -324,7 +331,7 @@ export const registerProjectRoleRouter = async (
     },
     schema: {
       hide: false,
-      operationId: "getProjectRoleByIdV1",
+      operationId: `getProjectRoleById${operationIdSuffix}`,
       tags: [ApiDocsTags.ProjectRoles],
       description: "Get a project role by ID",
       security: [
@@ -349,3 +356,9 @@ export const registerProjectRoleRouter = async (
     }
   });
 };
+
+export const registerProjectRoleRouter = async (server: FastifyZodProvider, deps: TProjectRoleRouterDeps) =>
+  registerProjectRoleRoutes(server, deps, { operationIdSuffix: "V1", hasGetById: true });
+
+export const registerDeprecatedProjectRoleV2Router = async (server: FastifyZodProvider, deps: TProjectRoleRouterDeps) =>
+  registerProjectRoleRoutes(server, deps, { operationIdSuffix: "", hasGetById: false });
