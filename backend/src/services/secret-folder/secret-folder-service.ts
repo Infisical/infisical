@@ -1375,11 +1375,14 @@ export const secretFolderServiceFactory = ({
     folders,
     tx: providedTx,
     commitChanges,
-    resourceLimits: providedLimits
+    resourceLimits: providedLimits,
+    freeing = 0
   }: TCreateManyFoldersDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     resourceLimits?: TResourceLimits;
+    // Folders this same transaction will delete after these creates.
+    freeing?: number;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -1501,6 +1504,7 @@ export const secretFolderServiceFactory = ({
               envId: env.id,
               environment,
               adding: newFolders.length + 1,
+              freeing,
               tx
             });
 
@@ -1540,6 +1544,7 @@ export const secretFolderServiceFactory = ({
               folderDAL,
               envId: env.id,
               environment,
+              freeing,
               tx
             });
           }

@@ -91,6 +91,57 @@ describe("assertEnvironmentFolderCapacity", () => {
     );
   });
 
+  test("allows a replacement that deletes a folder this same transaction still holds", async () => {
+    const countByEnvId = vi.fn().mockResolvedValue(2);
+
+    await expect(
+      assertEnvironmentFolderCapacity({
+        resourceLimits: await limitsFor(2),
+        folderDAL: { countByEnvId },
+        envId: ENV_ID,
+        environment: "dev",
+        freeing: 1,
+        tx
+      })
+    ).resolves.toBeUndefined();
+
+    await expect(
+      assertEnvironmentFolderCapacity({
+        resourceLimits: await limitsFor(2),
+        folderDAL: { countByEnvId },
+        envId: ENV_ID,
+        environment: "dev",
+        tx
+      })
+    ).rejects.toThrow("maximum of 2");
+  });
+
+  test("reuses a count the caller is keeping for this transaction", async () => {
+    const countByEnvId = vi.fn().mockResolvedValue(1);
+    const counted = new Map<string, number>();
+    const resourceLimits = await limitsFor(3);
+
+    await assertEnvironmentFolderCapacity({
+      resourceLimits,
+      folderDAL: { countByEnvId },
+      envId: ENV_ID,
+      environment: "dev",
+      counted,
+      tx
+    });
+    await assertEnvironmentFolderCapacity({
+      resourceLimits,
+      folderDAL: { countByEnvId },
+      envId: ENV_ID,
+      environment: "dev",
+      counted,
+      tx
+    });
+
+    expect(countByEnvId).toHaveBeenCalledTimes(1);
+    expect(counted.get(ENV_ID)).toBe(3);
+  });
+
   test("counts inside the caller's transaction", async () => {
     const countByEnvId = vi.fn().mockResolvedValue(0);
 

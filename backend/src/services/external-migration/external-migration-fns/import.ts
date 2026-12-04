@@ -120,6 +120,7 @@ export const importDataIntoInfisicalFn = async ({
       }
     }
 
+    const countedFolders = new Map<string, number>();
     if (data.folders) {
       for await (const folder of data.folders) {
         const parentEnv = originalToNewEnvironmentId.get(folder.parentFolderId as string);
@@ -133,6 +134,7 @@ export const importDataIntoInfisicalFn = async ({
             folderDAL,
             envId: parentEnv.envId,
             environment: parentEnv.envSlug,
+            counted: countedFolders,
             tx
           });
           newFolder = await folderDAL.create(
@@ -149,6 +151,7 @@ export const importDataIntoInfisicalFn = async ({
             folderDAL,
             envId: parentFolder.envId,
             environment: parentFolder.envSlug,
+            counted: countedFolders,
             tx
           });
           newFolder = await folderDAL.create(

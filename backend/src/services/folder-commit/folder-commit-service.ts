@@ -233,6 +233,35 @@ const buildDefaultCommitMessage = (changes: TCommitResourceChangeDTO[]) => {
 
 type TBlindIndexRepairer = (version: TSecretVersionsV2) => Promise<TSecretVersionsV2> | TSecretVersionsV2;
 
+// Folders this transaction will delete and has not deleted yet, so a create checked before that
+// delete is held to the count that will remain.
+type TFolderDeleteCredit = {
+  pending: Map<string, number>;
+  seen: Set<string>;
+};
+
+const noteFolderDeletes = (
+  credit: TFolderDeleteCredit,
+  changes: { id: string; changeType: string; type?: string }[],
+  envIdFor: (id: string) => string | undefined
+) => {
+  for (const change of changes) {
+    if (change.changeType !== ChangeType.DELETE) continue;
+    if (change.type && change.type !== ResourceType.FOLDER) continue;
+    if (credit.seen.has(change.id)) continue;
+    const envId = envIdFor(change.id);
+    if (!envId) continue;
+    credit.seen.add(change.id);
+    credit.pending.set(envId, (credit.pending.get(envId) ?? 0) + 1);
+  }
+};
+
+const consumeFolderDelete = (credit: TFolderDeleteCredit, envId: string | undefined) => {
+  if (!envId) return;
+  const left = credit.pending.get(envId) ?? 0;
+  if (left > 0) credit.pending.set(envId, left - 1);
+};
+
 export const folderCommitServiceFactory = ({
   folderCommitDAL,
   folderCommitChangesDAL,
@@ -1351,6 +1380,7 @@ export const folderCommitServiceFactory = ({
     repairBlindIndexes,
     step = 0,
     resourceLimits,
+    folderDeleteCredit,
     tx
   }: {
     differences: ResourceChange[];
@@ -1362,6 +1392,7 @@ export const folderCommitServiceFactory = ({
     repairBlindIndexes: TBlindIndexRepairer;
     step: number;
     resourceLimits: TResourceLimits;
+    folderDeleteCredit: TFolderDeleteCredit;
     tx: Knex;
   }): Promise<StateChangeResult> => {
     /**
@@ -1385,6 +1416,7 @@ export const folderCommitServiceFactory = ({
         : [];
       const existingLocationById = new Map(existingFolderIds.map((id, index) => [id, existingLocations[index]]));
       const folderEvents: TEventInput[] = [];
+      noteFolderDeletes(folderDeleteCredit, folderChanges, (id) => folderVersions[id]?.envId);
 
       for (const change of folderChanges) {
         const folderVersion = folderVersions[change.id];
@@ -1405,6 +1437,7 @@ export const folderCommitServiceFactory = ({
                 folderDAL,
                 envId: folderVersion.envId,
                 environment: parentLocation?.environmentSlug ?? "this environment",
+                freeing: folderDeleteCredit.pending.get(folderVersion.envId) ?? 0,
                 tx,
                 describe: (max) =>
                   `Rolling back would take environment '${parentLocation?.environmentSlug ?? "this environment"}' past the maximum of ${max} folders. Choose a version that restores fewer folders.`
@@ -1455,6 +1488,7 @@ export const folderCommitServiceFactory = ({
                       reconstructUpToCommit,
                       step: step + 1,
                       resourceLimits,
+                      folderDeleteCredit,
                       tx
                     });
                   }
@@ -1532,6 +1566,7 @@ export const folderCommitServiceFactory = ({
 
           case "delete": {
             await folderDAL.deleteById(change.id, tx);
+            consumeFolderDelete(folderDeleteCredit, folderVersions[change.id]?.envId);
             const before = existingLocationById.get(change.id);
             if (before) {
               folderEvents.push(
@@ -1629,9 +1664,14 @@ export const folderCommitServiceFactory = ({
     reconstructNewFolders: boolean;
     reconstructUpToCommit?: string;
     resourceLimits?: TResourceLimits;
+    folderDeleteCredit?: TFolderDeleteCredit;
     tx?: Knex;
   }): Promise<StateChangeResult> => {
     const { resourceLimits: providedLimits, projectId, tx: providedTx } = params;
+    const folderDeleteCredit = params.folderDeleteCredit ?? {
+      pending: new Map<string, number>(),
+      seen: new Set<string>()
+    };
     let resourceLimits = providedLimits;
     if (!resourceLimits) {
       const project = await projectDAL.findById(projectId);
@@ -1646,12 +1686,26 @@ export const folderCommitServiceFactory = ({
 
     // If a transaction was provided, use it directly
     if (providedTx) {
-      return applyFolderStateDifferencesFn({ ...params, resourceLimits, repairBlindIndexes, tx: providedTx, step: 0 });
+      return applyFolderStateDifferencesFn({
+        ...params,
+        resourceLimits,
+        folderDeleteCredit,
+        repairBlindIndexes,
+        tx: providedTx,
+        step: 0
+      });
     }
 
     // Otherwise, start a new transaction
     return folderCommitDAL.transaction((newTx) =>
-      applyFolderStateDifferencesFn({ ...params, resourceLimits, repairBlindIndexes, tx: newTx, step: 0 })
+      applyFolderStateDifferencesFn({
+        ...params,
+        resourceLimits,
+        folderDeleteCredit,
+        repairBlindIndexes,
+        tx: newTx,
+        step: 0
+      })
     );
   };
 
@@ -2273,6 +2327,13 @@ export const folderCommitServiceFactory = ({
         folderDiffs.delete(folderId);
       }
 
+      // Every folder this rollback will delete, including ones applied after a create in an earlier
+      // folder, so a replacement is held to the count that remains.
+      const folderDeleteCredit: TFolderDeleteCredit = { pending: new Map(), seen: new Set() };
+      for (const diff of folderDiffs.values()) {
+        noteFolderDeletes(folderDeleteCredit, diff, () => envId);
+      }
+
       // Apply changes in hierarchical order
       const folderIds = Array.from(folderDiffs.keys());
       const folders = await folderDAL.findFoldersByRootAndIds({ rootId: targetCommit.folderId, folderIds }, tx);
@@ -2293,6 +2354,7 @@ export const folderCommitServiceFactory = ({
             reconstructNewFolders: true,
             reconstructUpToCommit: targetCommit.commitId.toString(),
             resourceLimits,
+            folderDeleteCredit,
             tx
           });
           affectedFolderIds.push(folder.id);

@@ -12,6 +12,8 @@ export const assertEnvironmentFolderCapacity = async ({
   envId,
   environment,
   adding = 1,
+  freeing = 0,
+  counted,
   tx,
   describe
 }: {
@@ -20,12 +22,18 @@ export const assertEnvironmentFolderCapacity = async ({
   envId: string;
   environment: string;
   adding?: number;
+  // Rows still in the count that this same transaction will delete. A replacement creates the new
+  // folder before it deletes the old one, so the cap is the count after both.
+  freeing?: number;
+  // Reuse the count for later inserts in this transaction, and store the count after this one.
+  counted?: Map<string, number>;
   tx: Knex;
   describe?: (max: number) => string;
 }) => {
   if (resourceLimits.max(ResourceLimit.FoldersPerEnvironment) === null) return;
 
-  const used = await folderDAL.countByEnvId(envId, tx);
+  const remembered = counted?.get(envId);
+  const used = remembered !== undefined ? remembered : Math.max(0, (await folderDAL.countByEnvId(envId, tx)) - freeing);
   resourceLimits.assertWithin({
     limit: ResourceLimit.FoldersPerEnvironment,
     used,
@@ -37,4 +45,5 @@ export const assertEnvironmentFolderCapacity = async ({
           ? `Creating ${adding} folders would take environment '${environment}' past the maximum of ${max} folders. Delete folders you no longer use before creating more.`
           : `Environment '${environment}' already has the maximum of ${max} folders. Delete folders you no longer use before creating another.`)
   });
+  counted?.set(envId, used + adding);
 };

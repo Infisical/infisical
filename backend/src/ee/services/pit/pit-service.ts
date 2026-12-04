@@ -654,7 +654,8 @@ export const pitServiceFactory = ({
             })) ?? [],
           tx: trx,
           commitChanges,
-          resourceLimits
+          resourceLimits,
+          freeing: changes.folders?.delete?.length ?? 0
         });
         const newFolderEvents = createdFolders.folders.map(
           (folder) =>
