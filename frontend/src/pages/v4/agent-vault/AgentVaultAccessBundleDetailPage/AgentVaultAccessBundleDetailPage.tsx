@@ -28,8 +28,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { HeaderSearch } from "@infisical/cipher/ui/header-search";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
-import { DataList } from "@infisical/cipher/ui/list";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
@@ -48,22 +47,14 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
-import type {
-  TAgentVaultAccessBundle,
-  TAgentVaultBundleSkill,
-  TAgentVaultService
-} from "@app/hooks/api/agentVault/types";
+import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
-import { Dash } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
-import { formatDateTime } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
-import { EditDetailsButton } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { TruncatedValue } from "../../networking/truncated-value";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AddBundleServicesDialog, AddBundleSkillsDialog } from "../resources/add-to-bundle-dialogs";
 import { targetOf, AgentVaultDocs } from "../resources/agent-vault-utils";
@@ -283,40 +274,6 @@ const BundleSkills = ({
   );
 };
 
-const BundleDetailsCard = ({
-  accessBundle,
-  canEdit,
-  onEdit
-}: {
-  accessBundle: TAgentVaultAccessBundle;
-  canEdit: boolean;
-  onEdit: () => void;
-}) => (
-  <Card
-    variant="framed"
-    title="Details"
-    action={<EditDetailsButton label="Edit access bundle" allowed={canEdit} onClick={onEdit} />}
-  >
-    <DataList
-      variant="props"
-      density="compact"
-      items={[
-        ["Name", accessBundle.name],
-        ["Description", accessBundle.description || <Dash key="description" />],
-        [
-          "ID",
-          <TruncatedValue
-            key="id"
-            value={accessBundle.id}
-            copyLabel="Copy access bundle ID to clipboard"
-          />
-        ],
-        ["Created", formatDateTime(accessBundle.createdAt)]
-      ]}
-    />
-  </Card>
-);
-
 const AccessBundleDetail = ({
   orgId,
   projectId,
@@ -432,6 +389,7 @@ const AccessBundleDetail = ({
               { label: "Access bundles", link: { to: listRoute, params: { orgId, projectId } } }
             ]}
             title={accessBundle.name}
+            description={accessBundle.description || undefined}
             badges={
               <DocumentationLink href={AgentVaultDocs.accessBundles} subject="access bundles" />
             }
@@ -470,102 +428,91 @@ const AccessBundleDetail = ({
               ) : undefined
             }
           />
-          <DetailLayout
-            asideLabel="Details"
-            aside={
-              <BundleDetailsCard
-                accessBundle={accessBundle}
-                canEdit={canEditBundle}
-                onEdit={() => setEditing(true)}
-              />
-            }
-          >
-            {needsSetup.length > 0 && (
-              <Alert
-                tone="warn"
-                actions={
-                  <Button variant="outline" size="sm" onClick={() => setSettingUp(needsSetup[0])}>
-                    {`Set up ${needsSetup[0].name}`}
-                  </Button>
-                }
-              >
-                {`${one ? `${needsSetup[0].name} requires` : `${needsSetup.length} services require`} your personal values. Sessions from this bundle can't reach ${one ? "it" : "them"} until you set ${one ? "it" : "them"} up.`}
-              </Alert>
-            )}
-            {canReadAnySession && accessBundle.services.length > 0 && (
-              <ReadyAlert orgId={orgId} projectId={projectId} />
-            )}
-            <Card
-              variant="framed"
-              title="Services"
-              flush
-              action={
-                <Inline gap={8} wrap={false}>
-                  {accessBundle.services.length > 0 && (
-                    <HeaderSearch
-                      label="Search services"
-                      placeholder="Search services"
-                      value={search}
-                      onValueChange={setSearch}
-                    />
-                  )}
-                  {canEditBundle && (
-                    <Button variant="outline" icon="plus" onClick={() => setAddingService(true)}>
-                      Add services
-                    </Button>
-                  )}
-                </Inline>
+          {needsSetup.length > 0 && (
+            <Alert
+              tone="warn"
+              actions={
+                <Button variant="outline" size="sm" onClick={() => setSettingUp(needsSetup[0])}>
+                  {`Set up ${needsSetup[0].name}`}
+                </Button>
               }
             >
-              <ServicesTable
-                orgId={orgId}
-                projectId={projectId}
-                accessBundleId={accessBundle.id}
-                services={services}
-                canManage={canEditBundle}
-                loading={false}
-                sort={sort}
-                onSortChange={setSort}
-                empty={
-                  accessBundle.services.length > 0 ? (
-                    <NoResultsState onClear={() => setSearch("")} />
-                  ) : (
-                    <EmptyState
-                      size="sm"
-                      media="bare"
-                      icon="proxy"
-                      title="No services yet"
-                      description="Add services to give this bundle access to external hosts."
-                      actions={
-                        canEditBundle ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon="plus"
-                            onClick={() => setAddingService(true)}
-                          >
-                            Add services
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  )
-                }
-                onEdit={(service) => setSheet({ service })}
-                onSetUp={setSettingUp}
-              />
-            </Card>
-            {canReadSkills && (
-              <BundleSkills
-                projectId={projectId}
-                accessBundleId={accessBundle.id}
-                accessBundleName={accessBundle.name}
-                canManage={canEditBundle}
-                canCreate={canCreateSkills}
-                onOpen={openSheet}
-              />
-            )}
-          </DetailLayout>
+              {`${one ? `${needsSetup[0].name} requires` : `${needsSetup.length} services require`} your personal values. Sessions from this bundle can't reach ${one ? "it" : "them"} until you set ${one ? "it" : "them"} up.`}
+            </Alert>
+          )}
+          {canReadAnySession && accessBundle.services.length > 0 && (
+            <ReadyAlert orgId={orgId} projectId={projectId} />
+          )}
+          <Card
+            variant="framed"
+            title="Services"
+            flush
+            action={
+              <Inline gap={8} wrap={false}>
+                {accessBundle.services.length > 0 && (
+                  <HeaderSearch
+                    label="Search services"
+                    placeholder="Search services"
+                    value={search}
+                    onValueChange={setSearch}
+                  />
+                )}
+                {canEditBundle && (
+                  <Button variant="outline" icon="plus" onClick={() => setAddingService(true)}>
+                    Add services
+                  </Button>
+                )}
+              </Inline>
+            }
+          >
+            <ServicesTable
+              orgId={orgId}
+              projectId={projectId}
+              accessBundleId={accessBundle.id}
+              services={services}
+              canManage={canEditBundle}
+              loading={false}
+              sort={sort}
+              onSortChange={setSort}
+              empty={
+                accessBundle.services.length > 0 ? (
+                  <NoResultsState onClear={() => setSearch("")} />
+                ) : (
+                  <EmptyState
+                    size="sm"
+                    media="bare"
+                    icon="proxy"
+                    title="No services yet"
+                    description="Add services to give this bundle access to external hosts."
+                    actions={
+                      canEditBundle ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon="plus"
+                          onClick={() => setAddingService(true)}
+                        >
+                          Add services
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                )
+              }
+              onEdit={(service) => setSheet({ service })}
+              onSetUp={setSettingUp}
+            />
+          </Card>
+          {canReadSkills && (
+            <BundleSkills
+              projectId={projectId}
+              accessBundleId={accessBundle.id}
+              accessBundleName={accessBundle.name}
+              canManage={canEditBundle}
+              canCreate={canCreateSkills}
+              onOpen={openSheet}
+            />
+          )}
         </Stack>
       </div>
       {addingService && (
