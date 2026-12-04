@@ -41,15 +41,86 @@ const IssueKeySchema = z
   .transform((key) => key.toUpperCase())
   .refine((key) => JIRA_ISSUE_KEY_REGEX.test(key), "Expected a Jira issue key like PAY-123");
 
-type TAdfNode = { type?: string; text?: string; content?: TAdfNode[] };
+type TAdfAttrs = {
+  text?: string | null;
+  shortName?: string | null;
+  url?: string | null;
+  alt?: string | null;
+  // Jira sends dates as a millisecond epoch, as a number or a string
+  timestamp?: number | string | null;
+};
 
-const BLOCK_NODES = new Set(["paragraph", "heading", "listItem", "blockquote", "codeBlock", "tableRow"]);
+type TAdfNode = { type?: string; text?: string; attrs?: TAdfAttrs; content?: TAdfNode[] };
+
+const BLOCK_NODES = new Set([
+  "paragraph",
+  "heading",
+  "listItem",
+  "blockquote",
+  "codeBlock",
+  "tableRow",
+  "blockCard",
+  "embedCard"
+]);
+
+const ISO_DATE_LENGTH = 10;
+
+const toIsoDate = (timestamp: TAdfAttrs["timestamp"]) => {
+  if (timestamp === undefined || timestamp === null || timestamp === "") return "";
+
+  const millis = typeof timestamp === "number" ? timestamp : Number(timestamp);
+  if (!Number.isFinite(millis)) return "";
+
+  const date = new Date(millis);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, ISO_DATE_LENGTH);
+};
+
+// Inline and block leaves keep their value in attrs, so walking content alone drops them
+const LEAF_NODES = new Map<string, (attrs: TAdfAttrs) => string>([
+  ["mention", (attrs) => attrs.text ?? ""],
+  ["status", (attrs) => attrs.text ?? ""],
+  ["emoji", (attrs) => attrs.text ?? attrs.shortName ?? ""],
+  ["inlineCard", (attrs) => attrs.url ?? ""],
+  ["blockCard", (attrs) => attrs.url ?? ""],
+  ["embedCard", (attrs) => attrs.url ?? ""],
+  ["date", (attrs) => toIsoDate(attrs.timestamp)],
+  ["media", (attrs) => attrs.alt ?? attrs.url ?? ""],
+  ["mediaInline", (attrs) => attrs.alt ?? attrs.url ?? ""],
+  ["placeholder", (attrs) => attrs.text ?? ""]
+]);
+
+// Two of these side by side are separate values in Jira, so keep them apart in plain text
+const INLINE_ATOMS = new Set(["mention", "status", "emoji", "date", "inlineCard", "mediaInline"]);
+
+const isInlineAtom = (node?: TAdfNode) => {
+  if (!node?.type) return false;
+  return INLINE_ATOMS.has(node.type);
+};
 
 const adfToText = (node: TAdfNode): string => {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "hardBreak") return "\n";
-  const inner = (node.content ?? []).map(adfToText).join("");
-  return BLOCK_NODES.has(node.type ?? "") ? `${inner}\n` : inner;
+  let text: string;
+  if (node.type === "text") text = node.text ?? "";
+  else if (node.type === "hardBreak") text = "\n";
+  else {
+    const leaf = node.type ? LEAF_NODES.get(node.type) : undefined;
+    text = leaf
+      ? leaf(node.attrs ?? {})
+      : (node.content ?? [])
+          .map((child) => ({ node: child, text: adfToText(child) }))
+          .filter(({ node: childNode, text: childText }) => childText.length > 0 || !isInlineAtom(childNode))
+          .map(({ node: childNode, text: childText }, index, siblings) => {
+            const previous = siblings[index - 1];
+            const needsSeparator =
+              childText.length > 0 &&
+              (previous?.text.length ?? 0) > 0 &&
+              isInlineAtom(childNode) &&
+              isInlineAtom(previous?.node);
+            return needsSeparator ? ` ${childText}` : childText;
+          })
+          .join("");
+  }
+
+  return BLOCK_NODES.has(node.type ?? "") ? `${text}\n` : text;
 };
 
 export const getJiraDescriptionText = (description: unknown) => {
