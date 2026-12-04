@@ -1769,7 +1769,9 @@ export const DASHBOARD = {
     includeHoneyTokens: "Whether to include honey tokens in the response.",
     includeProxiedServices: "Whether to include proxied services in the response.",
     includeImports: "Whether to include project secret imports in the response.",
-    includeSecretRotations: "Whether to include project secret rotations in the response."
+    includeSecretRotations: "Whether to include project secret rotations in the response.",
+    includeImportDetails:
+      "Whether to add each secret import's source status, replication status and imported secret count to the response."
   },
   SECRET_DETAILS_LIST: {
     projectId: "The ID of the project to list secrets/folders from.",

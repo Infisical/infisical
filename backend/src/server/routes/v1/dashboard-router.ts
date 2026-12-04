@@ -228,7 +228,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeProxiedServices: z
           .boolean()
           .default(true)
-          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices)
+          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices),
+        includeImportDetails: z.boolean().default(false).describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeImportDetails)
       }),
       response: {
         200: z.object({
@@ -282,8 +283,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
               sourceProjectName: z.string().optional(),
               environment: z.string(),
               isAccessRevoked: z.boolean(),
-              isSourceMissing: z.boolean(),
-              isReplicationRunning: z.boolean(),
+              isSourceMissing: z.boolean().optional(),
+              isReplicationRunning: z.boolean().optional(),
               importedSecretCount: z.number().int().optional()
             })
             .array()
@@ -363,6 +364,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeSecretRotations,
         includeHoneyTokens,
         includeProxiedServices,
+        includeImportDetails,
         environments
       } = req.body;
 
@@ -440,7 +442,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
             path: secretPath,
             // search: removing because this prevents searching imported secrets which are fetched separately client side
             limit: remainingLimit,
-            offset: adjustedOffset
+            offset: adjustedOffset,
+            includeImportDetails
           });
 
           await server.services.auditLog.createAuditLog({
