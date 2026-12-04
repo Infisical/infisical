@@ -23,7 +23,6 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -91,6 +90,7 @@ import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
 import { v4Path } from "../../../links";
+import { RequestAccessDialog } from "../../../RequestAccessAction";
 import { productHome, productOf } from "../../../shell/navigation";
 
 enum ProjectListView {
@@ -525,66 +525,6 @@ const MyProjects = ({
       )}
       {body}
     </Stack>
-  );
-};
-
-const RequestAccessDialog = ({
-  project,
-  onOpenChange
-}: {
-  project?: Project;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const requestAccess = useV4Adapter("projects").useRequestProjectAccess();
-  const [note, setNote] = useState("");
-  const [pending, setPending] = useState(false);
-  const close = () => {
-    setNote("");
-    onOpenChange(false);
-  };
-  const submit = async () => {
-    if (!project) return;
-    setPending(true);
-    try {
-      await requestAccess.mutateAsync({ projectId: project.id, comment: note.trim() || undefined });
-      saved("Access request sent. Admins will receive an email of your request.");
-      close();
-    } catch (error) {
-      failed("Failed to request project access", error);
-    } finally {
-      setPending(false);
-    }
-  };
-  return (
-    <Dialog open={Boolean(project)} onOpenChange={(open) => (open ? undefined : close())}>
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>Confirm access request</DialogTitle>
-          <DialogDescription>
-            {`Admins of ${project?.name ?? ""} review this request.`}
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="request-project-access"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <Field label="Note" optional wide>
-            <Textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
-          </Field>
-        </form>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" form="request-project-access" loading={pending}>
-            Submit request
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 };
 
