@@ -1,0 +1,221 @@
+---
+title: "Claude, ChatGPT and other AI apps"
+sidebarTitle: "AI apps"
+description: "Use your Agent Vault MCP services from Claude, ChatGPT, VS Code, and Codex without giving the apps their credentials."
+---
+
+AI apps that you don't run yourself, such as Claude, ChatGPT, or VS Code, can't send their traffic through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies). Instead, the proxy can serve an [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint): one MCP server URL that you add to the app. You sign in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) you have in the project. The proxy attaches each service's credential, so the app never holds it.
+
+This guide has two parts:
+
+- [Set up the MCP endpoint](#set-up-the-mcp-endpoint): an admin of the Agent Vault project does this once for a proxy
+- [Connect your app](#connect-your-app): each member does this in their own app
+
+## Set up the MCP endpoint
+
+### Prerequisites
+
+- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, in the parent organization (sub-organizations can't use the MCP endpoint)
+- A [proxy](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) in the project
+- A domain you control, such as `mcp.acme.com`, that AI apps can reach over HTTPS from the internet
+- If you self-host Infisical, `SITE_URL` set to the `https://` address of your instance, which AI apps also have to reach, because members sign in there from the app
+
+### Step 1: Turn on the MCP endpoint
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Proxies**, open the proxy's menu, and select **Edit Settings**. To set up a new proxy instead, select **Create Proxy**.
+  </Step>
+  <Step>
+    Turn on **MCP Endpoint**.
+  </Step>
+  <Step>
+    In **Public URL**, enter the address that AI apps reach the proxy at, such as `https://mcp.acme.com`. Enter only `https://` and the host, with no path. Each proxy in the organization needs its own public URL.
+  </Step>
+  <Step>
+    Select **Save**, or **Create** for a new proxy.
+  </Step>
+</Steps>
+
+Members add `<public URL>/mcp`, such as `https://mcp.acme.com/mcp`, to their apps. This is the MCP URL.
+
+### Step 2: Start the proxy with an MCP port
+
+Start the proxy with [`--mcp-port`](/cli/reference#agent-vault-proxy), which opens the port that AI apps connect to. If you created the proxy in Step 1, the commands in the **Proxy Token** dialog already include it. For example:
+
+```bash
+INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
+infisical agent-vault proxy \
+  --domain <your-instance-url> \
+  --mcp-port 8443
+```
+
+If you run the proxy with Docker or Kubernetes, also publish port `8443` from the container. The port serves plain HTTP unless you pass a certificate with [`--mcp-tls-cert`](/documentation/platform/agent-vault/mcp-endpoint#flags), so [Step 3](#step-3-make-the-public-url-reach-the-proxy) puts TLS in front of it.
+
+### Step 3: Make the public URL reach the proxy
+
+AI apps connect to the public URL from their vendor's servers, such as Anthropic's or OpenAI's, so the public URL has to reach the proxy's MCP port from the internet, over HTTPS.
+
+<Tabs>
+  <Tab title="Your own domain">
+    Point the domain at the machine that runs the proxy, and serve TLS for it in one of these ways:
+
+    - Put a reverse proxy or load balancer with a certificate for the domain in front of the MCP port, and forward requests to it over HTTP
+    - Have the proxy serve TLS itself with a certificate for the domain, by passing [`--mcp-tls-cert` and `--mcp-tls-key`](/documentation/platform/agent-vault/mcp-endpoint#flags)
+
+    Keep the proxy's HTTP port (`17323` by default) off the internet, such as with `--listen-host 127.0.0.1`, because agents send their session tokens to it unencrypted.
+  </Tab>
+  <Tab title="Cloudflare Tunnel">
+    A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) makes the public URL reach the proxy without opening a port on the machine.
+
+    <Steps>
+      <Step>
+        In Cloudflare, create a tunnel and run its connector on the machine that runs the proxy.
+      </Step>
+      <Step>
+        Add a published application route with the public URL's host, such as `mcp.acme.com`, and set **Service URL** to the MCP port, such as `http://localhost:8443`.
+      </Step>
+    </Steps>
+
+    Start the proxy with `--mcp-listen-host 127.0.0.1`, so the MCP port is reachable only through the tunnel.
+  </Tab>
+</Tabs>
+
+### Step 4: Verify it works
+
+To check that the public URL reaches the proxy, request the endpoint's sign-in details from it:
+
+```bash
+curl https://mcp.acme.com/.well-known/oauth-protected-resource/mcp
+```
+
+The response names the MCP URL and your Infisical instance:
+
+```json
+{
+  "authorization_servers": ["https://app.infisical.com/api/v1/oauth"],
+  "bearer_methods_supported": ["header"],
+  "resource": "https://mcp.acme.com/mcp",
+  "resource_name": "Infisical Agent Vault"
+}
+```
+
+If you get a `404` with no JSON, the request reached the proxy, but the proxy hasn't picked up the setting yet. It does so within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default).
+
+<Check>
+  The MCP URL is ready. Members of the project see it on the **Services** page.
+</Check>
+
+## Connect your app
+
+### Prerequisites
+
+- A user account that's a member of the Agent Vault project (machine identities can't connect apps)
+- An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers)
+- A proxy with the MCP endpoint turned on (see [Set up the MCP endpoint](#set-up-the-mcp-endpoint))
+
+### Step 1: Copy the MCP URL
+
+In your Agent Vault project, go to **Services**. In the **Connect an AI App** card, select the copy button next to the MCP URL. If the project has several proxies with an MCP endpoint, ask your admin which one to use.
+
+The card also shows the steps for each app, with your MCP URL filled in.
+
+### Step 2: Add the MCP URL to your app
+
+At the end of each app's steps, the app opens Infisical in your browser, where you [allow the app](#step-3-allow-the-app).
+
+<Tabs>
+  <Tab title="Claude">
+    1. In Claude, go to **Customize** > **Connectors**, select **+**, then select **Add custom connector**
+    2. Enter a name, such as `agent-vault`, paste the MCP URL, and select **Continue** on each screen, keeping **OAuth client** set to **Use Claude's published identity**
+    3. Select **Add**, then **Connect**
+
+    On a Team or Enterprise plan, an owner adds the connector in **Organization settings** > **Connectors**, and each member then selects **Connect** on it. Learn more in [Claude's custom connector guide](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp).
+  </Tab>
+  <Tab title="Claude Code">
+    Add the server, then run `/mcp` in Claude Code, select `agent-vault`, and sign in:
+
+    ```bash
+    claude mcp add --transport http agent-vault https://mcp.acme.com/mcp
+    ```
+
+    Learn more in [Claude Code's MCP guide](https://code.claude.com/docs/en/mcp).
+  </Tab>
+  <Tab title="ChatGPT">
+    1. In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **+**, then select **Add custom MCP server**
+    2. Enter a name, such as `agent-vault`, paste the MCP URL as the **Server URL**, and choose OAuth as the authentication. Under **Advanced OAuth settings**, keep the **Registration method** ChatGPT picks, **Client Identifier Metadata Document (CIMD)**
+    3. Select **I understand and want to continue**, then **Create as a plugin**, and install the plugin
+    4. Select **Connect**, sign in to Infisical, and select **Allow ChatGPT**
+
+    On Business, Enterprise, and Edu plans, only admins and owners can add a custom MCP server. Learn more in [OpenAI's guide to custom MCP connectors](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt).
+  </Tab>
+  <Tab title="VS Code">
+    Run **MCP: Add Server** from the Command Palette, choose **HTTP**, and paste the MCP URL. Or add the server to `.vscode/mcp.json`:
+
+    ```json
+    {
+      "servers": {
+        "agent-vault": { "type": "http", "url": "https://mcp.acme.com/mcp" }
+      }
+    }
+    ```
+
+    VS Code opens the sign-in when it first connects to the server. Learn more in [VS Code's MCP guide](https://code.visualstudio.com/docs/copilot/customization/mcp-servers).
+  </Tab>
+  <Tab title="Codex">
+    Add the server, then sign in:
+
+    ```bash
+    codex mcp add agent-vault --url https://mcp.acme.com/mcp
+    codex mcp login agent-vault
+    ```
+
+    Learn more in [Codex's MCP guide](https://developers.openai.com/codex/mcp).
+  </Tab>
+</Tabs>
+
+Cursor isn't supported yet, but you can run [Cursor Cloud Agents on Kubernetes](/documentation/platform/agent-vault/guides/cursor) with Agent Vault.
+
+### Step 3: Allow the app
+
+<Steps>
+  <Step>
+    Sign in to Infisical in the browser window that the app opens, if you aren't signed in already.
+  </Step>
+  <Step>
+    Check the **Organization**, **Project**, **MCP URL**, and **Account**, and the list of services the app will be able to use. If a service shows **Connect**, select it to set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service.
+  </Step>
+  <Step>
+    Select **Allow** with the app's name, such as **Allow Claude**. Infisical sends you back to the app.
+  </Step>
+</Steps>
+
+Ask the app to use one of the services, such as listing your Linear issues. Each tool's name starts with the service's name, such as `linear__list_issues`.
+
+<Check>
+  The app can use every MCP service you have in the project, including services you get access to later. The connection appears on the **Sessions** page as an [AI app session](/documentation/platform/agent-vault/mcp-endpoint#ai-app-sessions), where you can disconnect it.
+</Check>
+
+## If it doesn't work
+
+- **The app can't connect or reports a 404:** check that you added the full MCP URL, ending in `/mcp` (if the proxy answers `Not found. The MCP URL is ...`, use the URL it names)
+- **"This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to":** check the URL you added to the app, and if it's right, ask an admin of the project to add you to it
+- **"This MCP URL belongs to another of your organizations":** select **Switch to** with the organization's name, then allow the app
+- **"AI apps connect in the parent organization, not a sub-organization":** switch to the parent organization, then allow the app
+- **"This proxy's MCP endpoint is turned off":** ask an admin of the project to turn on **MCP Endpoint** in the proxy's settings
+- **"This proxy's MCP URL changed while you were connecting":** copy the new MCP URL from the **Services** page, add it to the app, and connect again
+- **A service shows "Not available to AI apps yet":** the service can't be used through the MCP endpoint (see [Services you can't use](/documentation/platform/agent-vault/mcp-endpoint#services-you-cant-use))
+- **The app shows a `connect` tool for a service, such as `linear__connect`:** the service needs your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), which you set up on the **Services** page
+- **"The access token isn't valid any more. Sign in again.":** the connection ended, such as when someone disconnected it on the **Sessions** page or the MCP URL changed, so connect the app again
+- **"Agent Vault can't check your sign-in right now":** the proxy can't reach Infisical, so try again in a moment
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="MCP endpoint" icon="plug" href="/documentation/platform/agent-vault/mcp-endpoint">
+    Check the MCP endpoint's settings, flags, and the services that apps can use.
+  </Card>
+  <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
+    Review every tool call an AI app made.
+  </Card>
+</CardGroup>

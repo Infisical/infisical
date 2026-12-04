@@ -197,6 +197,10 @@ Agent Vault commands don't read `domain` from [the project config file](/cli/pro
     { name: "--listen-host", value: "<string>", type: "string", description: "The host name or IP address the HTTP proxy listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Can also be set with `INFISICAL_AGENT_VAULT_LISTEN_HOST`." },
     { name: "--log-file", value: "<string>", type: "string", description: "A file to also write logs to, as JSON lines. The file is appended to." },
     { name: "--log-format", value: "<string>", type: "string", default: "console", description: "The format of the logs written to stderr: `console` or `json`." },
+    { name: "--mcp-listen-host", value: "<string>", type: "string", description: "The host name or IP address the MCP endpoint's port listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Needs `--mcp-port`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_LISTEN_HOST`." },
+    { name: "--mcp-port", value: "<int>", type: "int", description: "Opens the port for the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint), which AI apps such as Claude and ChatGPT connect to. The endpoint answers once you turn it on for the proxy in Infisical. The port can be from `1` to `65535`, and has to differ from `--port` and `--socks5-port`. Off by default. Can also be set with `INFISICAL_AGENT_VAULT_MCP_PORT`." },
+    { name: "--mcp-tls-cert", value: "<string>", type: "string", description: "A certificate for the MCP endpoint to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Without it, the port serves plain HTTP for a TLS terminator or tunnel in front of it. Pass it with `--mcp-tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_CERT`." },
+    { name: "--mcp-tls-key", value: "<string>", type: "string", description: "The private key for `--mcp-tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_KEY`, which keeps the key off the command line." },
     { name: "--port", value: "<int>", type: "int", default: "17323", description: "The port for the HTTP proxy, on the address `--listen-host` sets. `0` picks any free port, which the startup line reports. Can also be set with `INFISICAL_AGENT_VAULT_PORT`." },
     { name: "--proxy-token", value: "<string>", type: "string", description: "The proxy token, which Infisical shows once when you create the proxy or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_PROXY_TOKEN`, which keeps it off the command line." },
     { name: "--socks5-allow-private-destinations", type: "bool", description: "Turns off the SOCKS5 port's refusal of private and internal addresses, such as loopback, link-local, and the proxy's own network interfaces. Without this flag, the SOCKS5 port refuses those addresses for hosts that no service in the session's access bundle covers. Can also be set with `INFISICAL_AGENT_VAULT_SOCKS5_ALLOW_PRIVATE_DESTINATIONS`." },
@@ -210,6 +214,7 @@ Agent Vault commands don't read `domain` from [the project config file](/cli/pro
     { title: "Serve your own certificate authority", code: "INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --ca-cert=./ca.crt --ca-key=./ca.key" },
     { title: "Log JSON to a file on a custom port", code: "INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --port=18000 --log-format=json --log-file=/var/log/infisical/agent-vault.log" },
     { title: "Accept SOCKS5 over TLS and keep the HTTP port local", code: "INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --listen-host=127.0.0.1 --socks5-port=1080 --socks5-tls-name=proxy.example.com" },
+    { title: "Serve the MCP endpoint with your own certificate", code: "INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> INFISICAL_AGENT_VAULT_MCP_TLS_KEY=./mcp-key.pem infisical agent-vault proxy --mcp-port=8443 --mcp-tls-cert=./mcp.pem" },
   ]}
 >
 
@@ -218,6 +223,8 @@ Run an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) in the f
 Start the proxy with its proxy token. You can run the proxy on as many machines as you need with the same token. Each time the proxy starts, it loads its settings and certificate authority from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
 
 To accept SOCKS5 connections from sandbox providers such as E2B, pass `--socks5-port` and `--socks5-tls-name`. Learn more about [the SOCKS5 port](/documentation/platform/agent-vault/socks5).
+
+To let AI apps such as Claude and ChatGPT use your members' MCP services, pass `--mcp-port`. Learn more about [the MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint).
 
 You set the proxy's traffic policy, exceptions, and poll interval in Infisical, not with flags.
 

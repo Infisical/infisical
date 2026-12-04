@@ -21,7 +21,11 @@ import {
   description="Get a recommended Agent Vault setup for what you're building."
 >
 
-Configure the following options to get custom guidance and best practices tailored to your agent's setup.
+Configure the following options to get custom guidance and best practices tailored to your agent's setup. The options cover agents that you run, which send their requests through the proxy.
+
+<Note>
+To use your MCP services from AI apps that you don't run, such as Claude, ChatGPT, or VS Code, follow the [AI apps guide](/documentation/platform/agent-vault/guides/ai-apps) instead. Those apps connect to the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint), and each member signs in to Infisical from the app.
+</Note>
 
 <AgentVaultSetupLayout aside={<AgentVaultSetupDiagram />}>
 

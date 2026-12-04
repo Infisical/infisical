@@ -100,6 +100,10 @@ Each platform has its own way to run the proxy:
 
 You [create the proxy in Infisical](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it) once and start every copy with the same proxy token.
 
+### AI apps you don't run
+
+The setup on this page is for agents that you run, which send their requests through the proxy with a session token. AI apps that you don't run, such as Claude, ChatGPT, or VS Code, can't do that. Instead, they connect to the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint) as an MCP server, and each member signs in to Infisical from the app. The app can then use the member's MCP services, while the proxy keeps the services' credentials. To set this up, follow the [AI apps guide](/documentation/platform/agent-vault/guides/ai-apps).
+
 ## Access model
 
 Agent Vault uses four primitives to create secure sessions for AI agents:
