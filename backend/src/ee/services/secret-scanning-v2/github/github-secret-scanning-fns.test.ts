@@ -10,8 +10,10 @@ import { TFindingsPayload } from "@app/ee/services/secret-scanning-v2/secret-sca
 import {
   completePullRequestCheckRun,
   createSkippedPullRequestCheckRun,
+  findPreviousPullRequestScan,
   getPullRequestScanCheckRunResult,
-  scanGitHubCommitsAndGetFindings
+  scanGitHubCommitsAndGetFindings,
+  scanGitHubPullRequest
 } from "./github-secret-scanning-fns";
 
 type TCheckRunParams = {
@@ -26,8 +28,14 @@ const checksCreate = vi.fn<(params: TCheckRunParams) => Promise<void>>();
 const checksListForRef =
   vi.fn<(params: Record<string, unknown>) => Promise<{ data: { total_count: number; check_runs: unknown[] } }>>();
 
+const reposCompareCommitsWithBasehead = vi.fn<(params: { basehead: string; page: number }) => Promise<unknown>>();
+const reposGetCommit = vi.fn<(params: { ref: string; page: number }) => Promise<unknown>>();
+
 vi.mock("probot", () => ({
-  ProbotOctokit: vi.fn(() => ({ checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef } }))
+  ProbotOctokit: vi.fn(() => ({
+    checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef },
+    repos: { compareCommitsWithBasehead: reposCompareCommitsWithBasehead, getCommit: reposGetCommit }
+  }))
 }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -49,6 +57,13 @@ vi.mock("@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-
     const results = await scanContents(items.map(getContent), configPath);
     return results.map(({ index, finding }) => ({ item: items[index], finding }));
   }
+}));
+
+const scannerVersion = vi.fn<() => Promise<string | null>>();
+
+vi.mock("@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns")>()),
+  getScannerVersion: () => scannerVersion()
 }));
 
 const scannedContents = () => scanContents.mock.calls.flatMap(([contents]) => contents);
@@ -193,6 +208,38 @@ describe("getPullRequestScanCheckRunResult", () => {
 
     expect(result.conclusion).toBe("success");
     expect(result.summary).toContain("Skipped 2 merge commit(s)");
+    expect(result.summary).not.toContain("[!WARNING]");
+  });
+
+  test("passes without going neutral when an earlier check scanned some of the commits", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [],
+      scannedCommitCount: 1,
+      totalCommitCount: 4,
+      coveredCommitCount: 3
+    });
+
+    expect(result.conclusion).toBe("success");
+    expect(result.summary).toBe("No secrets found in the commits of this pull request.");
+  });
+
+  test("counts the secrets an earlier check found, without mentioning which check scanned them", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [
+        {
+          ...makeFinding(0),
+          id: "0a1b2c3d-0000-4000-8000-000000000000",
+          status: SecretScanningFindingStatus.Unresolved
+        }
+      ],
+      scannedCommitCount: 0,
+      totalCommitCount: 12,
+      coveredCommitCount: 12
+    });
+
+    expect(result.conclusion).toBe("failure");
+    expect(result.summary).toContain("Found 1 secret(s) in the commits of this pull request.");
+    expect(result.summary).not.toContain("earlier check");
     expect(result.summary).not.toContain("[!WARNING]");
   });
 
@@ -679,5 +726,179 @@ describe("createSkippedPullRequestCheckRun", () => {
 
     expect(await createSkippedPullRequestCheckRun(params)).toBe(false);
     expect(checksCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("findPreviousPullRequestScan", () => {
+  const scanId = "11111111-1111-4111-8111-111111111111";
+  const completedCheck = {
+    id: scanId,
+    resourceId: "resource-1",
+    trigger: "pull-request",
+    status: "completed",
+    metadata: {
+      pullRequestNumber: 7,
+      baseSha: "e".repeat(40),
+      headSha: "b".repeat(40),
+      checkRunId: 1,
+      isComplete: true,
+      scanSettingsDigest: "digest",
+      fingerprints: ["fingerprint"]
+    }
+  };
+  const find = (scan: unknown, overrides: { scanId?: string; resourceId?: string; pullRequestNumber?: number } = {}) =>
+    findPreviousPullRequestScan(
+      { scans: { findById: vi.fn().mockResolvedValue(scan) } } as unknown as Parameters<
+        typeof findPreviousPullRequestScan
+      >[0],
+      { scanId, resourceId: "resource-1", pullRequestNumber: 7, ...overrides }
+    );
+
+  test("builds on a completed check of the same pull request that scanned everything it listed", async () => {
+    await expect(find(completedCheck)).resolves.toEqual({
+      baseSha: "e".repeat(40),
+      headSha: "b".repeat(40),
+      scanSettingsDigest: "digest",
+      fingerprints: ["fingerprint"]
+    });
+  });
+
+  test("never builds on a check of another repository or pull request, an unfinished or partial one, or a missing one", async () => {
+    await expect(find(completedCheck, { resourceId: "resource-2" })).resolves.toBeUndefined();
+    await expect(find(completedCheck, { pullRequestNumber: 8 })).resolves.toBeUndefined();
+    await expect(find({ ...completedCheck, status: "failed" })).resolves.toBeUndefined();
+    await expect(find({ ...completedCheck, trigger: "push" })).resolves.toBeUndefined();
+    await expect(
+      find({ ...completedCheck, metadata: { ...completedCheck.metadata, isComplete: false } })
+    ).resolves.toBeUndefined();
+    await expect(
+      find({ ...completedCheck, metadata: { ...completedCheck.metadata, fingerprints: undefined } })
+    ).resolves.toBeUndefined();
+    await expect(find(undefined)).resolves.toBeUndefined();
+    await expect(find(completedCheck, { scanId: "not-a-scan-id" })).resolves.toBeUndefined();
+  });
+});
+
+describe("scanGitHubPullRequest", () => {
+  const sha = (char: string) => char.repeat(40);
+  const toCompareCommit = (commitSha: string) => ({
+    sha: commitSha,
+    parents: [{ sha: sha("0") }],
+    commit: { author: { name: "Dev", email: "dev@example.com", date: "" }, message: "m" }
+  });
+  const pullRequestCommits = [sha("a"), sha("b"), sha("c")].map(toCompareCommit);
+  const payload = {
+    installationId: "1",
+    repository: { id: 1, full_name: "acme/api" },
+    pullRequest: { number: 7, baseSha: sha("e"), headSha: sha("c") },
+    checkRunId: 1
+  };
+  type TPreviousScan = { baseSha: string; headSha: string; scanSettingsDigest: string; fingerprints: string[] };
+  const scan = (scanPayload: typeof payload & { previousScan?: TPreviousScan }, skipMergeCommits = true) =>
+    scanGitHubPullRequest({ payload: scanPayload, resourceName: "acme/api", skipMergeCommits, instanceConfigService });
+  const fingerprintAt = (commit: string) => `${sha(commit)}:config.js:github-pat:2:17`;
+  // The previous check listed a and b and matched a location in a; its digest is the one a scan with the same settings
+  // saves. Its location in z, a commit no longer in the pull request, must never be carried.
+  const getPreviousScan = async (): Promise<TPreviousScan> => {
+    const { details } = await scan(payload);
+    reposGetCommit.mockClear();
+    reposCompareCommitsWithBasehead.mockClear();
+    return {
+      baseSha: sha("e"),
+      headSha: sha("b"),
+      scanSettingsDigest: details!.scanSettingsDigest!,
+      fingerprints: [fingerprintAt("a"), fingerprintAt("z")]
+    };
+  };
+  const comparePullRequestOr = (comparePreviousCheck: () => Promise<unknown>) =>
+    reposCompareCommitsWithBasehead.mockImplementation(async ({ basehead }) =>
+      basehead === `${sha("e")}...${sha("c")}`
+        ? { data: { total_commits: 3, commits: pullRequestCommits } }
+        : comparePreviousCheck()
+    );
+
+  beforeEach(() => {
+    scanContents.mockReset();
+    scanContents.mockResolvedValue([]);
+    reposGetCommit.mockReset();
+    reposGetCommit.mockResolvedValue({ data: { parents: [{ sha: sha("0") }], files: [] } });
+    reposCompareCommitsWithBasehead.mockReset();
+    comparePullRequestOr(async () => ({
+      data: { total_commits: 2, commits: [sha("a"), sha("b")].map(toCompareCommit) }
+    }));
+    scannerVersion.mockResolvedValue("infisical version 1.0.0");
+  });
+
+  test("scans only the commits the previous check didn't list and carries its locations in the rest", async () => {
+    const { details } = await scan({ ...payload, previousScan: await getPreviousScan() });
+
+    expect(reposCompareCommitsWithBasehead).toHaveBeenCalledWith(
+      expect.objectContaining({ basehead: `${sha("e")}...${sha("b")}` })
+    );
+    expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("c")]);
+    expect(details).toEqual(
+      expect.objectContaining({
+        scannedCommitCount: 1,
+        totalCommitCount: 3,
+        covered: { commitShas: [sha("a"), sha("b")], fingerprints: [fingerprintAt("a")] }
+      })
+    );
+  });
+
+  test("scans a commit that joined the pull request when its base changed, though the previous head reaches it", async () => {
+    const previousScan = await getPreviousScan();
+    // a was on the previous base, so the previous check didn't list it.
+    comparePullRequestOr(async () => ({ data: { total_commits: 1, commits: [toCompareCommit(sha("b"))] } }));
+
+    const { details } = await scan({ ...payload, previousScan });
+
+    expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("a"), sha("c")]);
+    // a is scanned again, so its location isn't carried either.
+    expect(details?.covered).toEqual({ commitShas: [sha("b")], fingerprints: [] });
+  });
+
+  test("scans the whole pull request when the previous check's commits can't be listed", async () => {
+    const previousScan = await getPreviousScan();
+    comparePullRequestOr(async () => {
+      throw Object.assign(new Error("No common ancestor"), { status: 404 });
+    });
+
+    const { details } = await scan({ ...payload, previousScan });
+
+    expect(reposGetCommit).toHaveBeenCalledTimes(3);
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, covered: undefined }));
+  });
+
+  test("fails rather than scanning everything when listing the previous check's commits is rate limited", async () => {
+    const previousScan = await getPreviousScan();
+    comparePullRequestOr(async () => {
+      throw Object.assign(new Error("API rate limit exceeded"), { status: 403 });
+    });
+
+    await expect(scan({ ...payload, previousScan })).rejects.toThrow("API rate limit exceeded");
+    expect(reposGetCommit).not.toHaveBeenCalled();
+  });
+
+  test("scans the whole pull request when the previous check used other settings", async () => {
+    const previousScan = await getPreviousScan();
+
+    const { details } = await scan({ ...payload, previousScan }, false);
+
+    expect(reposCompareCommitsWithBasehead).toHaveBeenCalledTimes(1);
+    expect(reposGetCommit).toHaveBeenCalledTimes(3);
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, covered: undefined }));
+    expect(details?.scanSettingsDigest).not.toBe(previousScan.scanSettingsDigest);
+  });
+
+  test("scans the whole pull request on another scanner version, or when the version is unknown", async () => {
+    const previousScan = await getPreviousScan();
+
+    scannerVersion.mockResolvedValue("infisical version 2.0.0");
+    expect((await scan({ ...payload, previousScan })).details?.covered).toBeUndefined();
+
+    scannerVersion.mockResolvedValue(null);
+    const { details } = await scan({ ...payload, previousScan });
+    expect(details?.covered).toBeUndefined();
+    expect(details?.scanSettingsDigest).toBeUndefined();
   });
 });
