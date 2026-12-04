@@ -25,6 +25,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/aws"
 	"github.com/Infisical/infisical/tests/fakes/azure"
 	"github.com/Infisical/infisical/tests/fakes/azureadcs"
+	"github.com/Infisical/infisical/tests/fakes/buildkite"
 	"github.com/Infisical/infisical/tests/fakes/chef"
 	"github.com/Infisical/infisical/tests/fakes/cloudflare"
 	"github.com/Infisical/infisical/tests/fakes/digicert"
@@ -51,6 +52,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/pwnedpasswords"
 	"github.com/Infisical/infisical/tests/fakes/servicenow"
 	"github.com/Infisical/infisical/tests/fakes/smtp"
+	"github.com/Infisical/infisical/tests/fakes/snowflake"
 	"github.com/Infisical/infisical/tests/fakes/ultradns"
 	"github.com/Infisical/infisical/tests/fakes/venaficloud"
 	"github.com/Infisical/infisical/tests/fakes/venafitpp"
@@ -81,10 +83,11 @@ func main() {
 		webhook.Slack,
 		webhook.Splunk,
 		vercel.Service,
+		buildkite.Service,
 		oauth.Google, oauth.GitHub, oauth.GitLab, oauth.GCPCertificateManager, oauth.GCPCloudDNS,
 		gcp.STS, gcpIAMCredentials{},
 		kubernetes.Service, azure.Service, azure.KeyVault, azure.DNS, alicloud.Service, oci.Service,
-		ldap.Service, linuxserver.Service,
+		ldap.Service, linuxserver.Service, snowflake.Service,
 		acmeca.Service, cloudflare.Service, dnsmadeeasy.Service, powerdns.Service, ultradns.Service, website.Service,
 		f5bigip.Service, kemp.Service, netscaler.Service, nutanix.Service, panos.Service,
 		digicert.Service, godaddy.Service, venafitpp.Service, venaficloud.Service, azureadcs.Service,

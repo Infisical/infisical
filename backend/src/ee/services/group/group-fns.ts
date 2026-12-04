@@ -431,7 +431,8 @@ export const removeUsersFromGroupByUserIds = async ({
   pamPermissionService,
   pamAccountDAL,
   pamSessionDAL,
-  gatewayV2Service
+  gatewayV2Service,
+  eventBusService
 }: TRemoveUsersFromGroupByUserIds) => {
   const processRemoval = async (tx: Knex) => {
     if (userIds.length === 0) {
@@ -644,6 +645,7 @@ export const removeUsersFromGroupByUserIds = async ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
 
@@ -688,7 +690,8 @@ export const removeIdentitiesFromGroup = async ({
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
-  gatewayV2Service
+  gatewayV2Service,
+  eventBusService
 }: TRemoveIdentitiesFromGroup) => {
   const identityIdsSet = new Set(identityIds);
   const identityIdsArray = Array.from(identityIdsSet);
@@ -810,6 +813,7 @@ export const removeIdentitiesFromGroup = async ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
 

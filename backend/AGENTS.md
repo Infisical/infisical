@@ -291,6 +291,8 @@ Routes use Fastify's Zod type provider — schemas auto-generate OpenAPI docs. E
 
 See `src/server/routes/v4/secret-router.ts` for a representative router file.
 
+A machine identity login route whose body names an `identityId` takes `config.rateLimit: identityLoginLimit` and `preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId)`, not `writeLimit`. A login has no token, so `writeLimit` would give it the 200 per minute default whatever the organization's plan; the preHandler looks up the identity's root organization and applies its plan's write limit, counted per root organization and IP so sub-organizations share it, and the per-IP `identityLoginLimit` runs first to cap those lookups. Keep LDAP auth on `writeLimit`: it checks passwords, so a plan must not raise how fast it can be tried.
+
 Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
 
 ### Auth System
@@ -609,6 +611,8 @@ Queue jobs support: delays, attempts with exponential/fixed backoff, and complet
 **Do NOT use BullMQ repeatable jobs or `JobScheduler` for recurring/cron-pattern work.** All scheduled/periodic tasks must use the cron manager (see below). The previous BullMQ-repeatable pattern has been migrated off, and `queueServiceFactory` actively cleans up stale repeatable queues and schedulers on boot (`staleQueueNames` in `src/queue/queue-service.ts`) — re-introducing a BullMQ repeatable will collide with that cleanup and cause double execution.
 
 Queue handler factories (e.g., `src/services/secret/secret-queue.ts`) follow the same DI pattern as services — they receive DALs and services as dependencies.
+
+A secret sync holds its lock (`KeyStorePrefixes.SecretSyncLock`) for five minutes. A destination that waits out a rate limit must call `extendLockForWait` (`TSyncSecretDeps`) before each wait and stop if it rejects, or a long sync outlives the lock and another run of the same sync writes beside it (`src/services/secret-sync/buildkite/` is the reference).
 
 `queueService.start(name, handler, opts)` accepts `concurrency` (per-worker parallelism ceiling) and BullMQ's `limiter: { max, duration }` (fleet-wide throughput cap, coordinated via Redis). Use both to **rate-shape DB-heavy background work** so a large backlog drains as an even plateau instead of a burst — see `src/services/project/project-cleanup-queue.ts`. The cron cadence must not be the pacer; load is bounded by `concurrency × per-job cost`, and the limiter caps steady throughput.
 
