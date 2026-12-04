@@ -41,3 +41,40 @@ export const v4BundleFence = (): Plugin => ({
     }
   }
 });
+
+// Vite lists every chunk a lazy import needs, including the ones the importing chunk already
+// loaded through its own static imports. With v4's routes in the route tree that put hundreds of
+// file names in the entry, so each list keeps only the chunks the importer has not loaded yet.
+export const trimLoadedPreloads = () => {
+  const loaded = new Map<string, Set<string>>();
+  const plugin: Plugin = {
+    name: "trim-loaded-preloads",
+    apply: "build",
+    generateBundle: {
+      order: "pre",
+      handler(_options, bundle) {
+        loaded.clear();
+        const imports = new Map(
+          Object.values(bundle).flatMap((output) =>
+            output.type === "chunk" ? [[output.fileName, output.imports] as const] : []
+          )
+        );
+        imports.forEach((_imports, fileName) => {
+          const seen = new Set<string>();
+          const queue = [...(imports.get(fileName) ?? [])];
+          while (queue.length) {
+            const next = queue.shift()!;
+            if (!seen.has(next)) {
+              seen.add(next);
+              queue.push(...(imports.get(next) ?? []));
+            }
+          }
+          loaded.set(fileName, seen);
+        });
+      }
+    }
+  };
+  const resolveDependencies = (_filename: string, deps: string[], { hostId }: { hostId: string }) =>
+    deps.filter((dep) => !loaded.get(hostId)?.has(dep));
+  return { plugin, resolveDependencies };
+};

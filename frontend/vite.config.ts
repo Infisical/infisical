@@ -8,7 +8,7 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 import wasm from "vite-plugin-wasm";
 import tsconfigPaths from "vite-tsconfig-paths";
 
-import { v4BundleFence } from "./scripts/v4-bundle-fence";
+import { trimLoadedPreloads, v4BundleFence } from "./scripts/v4-bundle-fence";
 
 const virtualRouteFileChangeReloadPlugin: PluginOption = {
   name: "watch-config-restart",
@@ -64,6 +64,8 @@ export default defineConfig(({ mode }) => {
     "0.0.1"
   ).replaceAll(".", "-");
 
+  const preloads = trimLoadedPreloads();
+
   return {
     define: {
       INFISICAL_LOCALES_HASH: JSON.stringify(hashLocales())
@@ -82,6 +84,7 @@ export default defineConfig(({ mode }) => {
       // }
     },
     build: {
+      modulePreload: { resolveDependencies: preloads.resolveDependencies },
       target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
       cssTarget: ["chrome109", "edge109", "firefox121", "safari16.4"],
       rolldownOptions: {
@@ -146,7 +149,8 @@ export default defineConfig(({ mode }) => {
       react(),
       reactScanPlugin(env.VITE_REACT_SCAN === "true"),
       virtualRouteFileChangeReloadPlugin,
-      v4BundleFence()
+      v4BundleFence(),
+      preloads.plugin
     ]
   };
 });
