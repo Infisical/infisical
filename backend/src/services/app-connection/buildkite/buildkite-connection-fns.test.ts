@@ -82,23 +82,53 @@ describe("buildkiteRequest", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("waits for the rate limit the 429 names to reset before retrying", async () => {
+  it("waits for the rate limit the 429 names to reset, plus jitter, before retrying", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     requestMock
       .mockRejectedValueOnce(
-        axiosErrorWithStatus(429, { scope: "rest_user", reset: 12 }, { "ratelimit-user-reset": "12", "ratelimit-reset": "40" })
+        axiosErrorWithStatus(
+          429,
+          { scope: "rest_user", reset: 12 },
+          { "ratelimit-user-reset": "12", "ratelimit-reset": "40" }
+        )
       )
       .mockResolvedValueOnce({ data: "ok", headers: {} });
 
-    const response = buildkiteRequest("bkua_token", { method: "GET", path: "/v2/organizations" }, { waitOnRateLimit: true });
+    const response = buildkiteRequest(
+      "bkua_token",
+      { method: "GET", path: "/v2/organizations" },
+      { waitOnRateLimit: true }
+    );
 
-    await vi.advanceTimersByTimeAsync(12_000);
+    // 12 seconds to the reset, 1 more to be past it, and a quarter of that as jitter
+    await vi.advanceTimersByTimeAsync(16_000);
     expect(requestMock).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(250);
     await expect(response).resolves.toMatchObject({ data: "ok" });
     expect(requestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits at least a few seconds when the limit resets right away", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    requestMock
+      .mockRejectedValueOnce(axiosErrorWithStatus(429, { reset: 0 }))
+      .mockResolvedValueOnce({ data: "ok", headers: {} });
+
+    const response = buildkiteRequest(
+      "bkua_token",
+      { method: "GET", path: "/v2/organizations" },
+      { waitOnRateLimit: true }
+    );
+
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(response).resolves.toMatchObject({ data: "ok" });
   });
 
   it("fails on a 429 straight away unless asked to wait", async () => {

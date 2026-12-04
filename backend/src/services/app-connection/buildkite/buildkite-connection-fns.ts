@@ -40,6 +40,10 @@ const BUILDKITE_PER_PAGE = 100;
 const BUILDKITE_MAX_PAGES = 100;
 const BUILDKITE_MAX_RATE_LIMIT_WAITS = 5;
 const BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS = 60;
+const BUILDKITE_MIN_RATE_LIMIT_WAIT_SECONDS = 3;
+// Every sync on a token waits for the same reset, so the retries are spread over an extra 0-50% of the wait
+// instead of all landing at the same instant and hitting the limit again
+const BUILDKITE_RATE_LIMIT_JITTER_RATIO = 0.5;
 
 const NEXT_PAGE_LINK = new RE2('rel="next"');
 
@@ -90,8 +94,9 @@ const sleep = (ms: number) =>
   });
 
 // Buildkite counts requests per user and per organization each minute. A 429 says in its body when the limit it hit
-// resets, and the headers carry the reset of both limits.
-const getRateLimitResetSeconds = (error: unknown) => {
+// resets, and the headers carry the reset of both limits. The wait never drops below a floor, because a reset of 0
+// would retry every waiting request at once.
+const getRateLimitDelayMs = (error: unknown) => {
   if (!isAxiosError<{ reset?: unknown }>(error) || error.response?.status !== 429) return undefined;
 
   const { headers, data } = error.response;
@@ -99,7 +104,15 @@ const getRateLimitResetSeconds = (error: unknown) => {
     .map(Number)
     .filter((seconds) => Number.isFinite(seconds) && seconds >= 0);
 
-  return Math.min(resetSeconds ?? BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS, BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS);
+  const waitSeconds = Math.min(
+    Math.max(
+      resetSeconds === undefined ? BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS : resetSeconds + 1,
+      BUILDKITE_MIN_RATE_LIMIT_WAIT_SECONDS
+    ),
+    BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS
+  );
+
+  return waitSeconds * 1000 * (1 + Math.random() * BUILDKITE_RATE_LIMIT_JITTER_RATIO);
 };
 
 export const buildkiteRequest = async <T>(
@@ -126,11 +139,11 @@ export const buildkiteRequest = async <T>(
       }
     });
   } catch (error) {
-    const resetSeconds = getRateLimitResetSeconds(error);
+    const delayMs = getRateLimitDelayMs(error);
 
-    if (!waitOnRateLimit || resetSeconds === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) throw error;
+    if (!waitOnRateLimit || delayMs === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) throw error;
 
-    await sleep((resetSeconds + 1) * 1000);
+    await sleep(delayMs);
 
     return buildkiteRequest(apiToken, { method, path, params, data }, { waitOnRateLimit }, rateLimitWaits + 1);
   }
