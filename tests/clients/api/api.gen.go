@@ -275,6 +275,7 @@ const (
 	TriggerAdminCronJobParamsJobNameDigicertRevocationSync                        TriggerAdminCronJobParamsJobName = "digicert-revocation-sync"
 	TriggerAdminCronJobParamsJobNameFrequentResourceCleanup                       TriggerAdminCronJobParamsJobName = "frequent-resource-cleanup"
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
+	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
@@ -302,6 +303,38 @@ const (
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
+	TriggerAdminCronJobParamsJobNameUserOrphanSweep                               TriggerAdminCronJobParamsJobName = "user-orphan-sweep"
+)
+
+// Defines values for CreateAgentVaultProxyJSONBodyTrafficPolicy.
+const (
+	CreateAgentVaultProxyJSONBodyTrafficPolicyAnyHost      CreateAgentVaultProxyJSONBodyTrafficPolicy = "any-host"
+	CreateAgentVaultProxyJSONBodyTrafficPolicyBundleHosts  CreateAgentVaultProxyJSONBodyTrafficPolicy = "bundle-hosts"
+	CreateAgentVaultProxyJSONBodyTrafficPolicyServiceHosts CreateAgentVaultProxyJSONBodyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy.
+const (
+	CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicyAnyHost      CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicyServiceHosts CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy.
+const (
+	RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicyAnyHost      RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicyServiceHosts RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy.
+const (
+	RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicyAnyHost      RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy = "any-host"
+	RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicyServiceHosts RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy = "service-hosts"
+)
+
+// Defines values for AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy.
+const (
+	AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicyAnyHost     AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy = "any-host"
+	AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicyBundleHosts AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy = "bundle-hosts"
 )
 
 // Defines values for ListAlertsParamsEnabled.
@@ -17126,6 +17159,42 @@ type ListAdminUsersParams struct {
 	Limit      *float32 `form:"limit,omitempty" json:"limit,omitempty"`
 	AdminsOnly *string  `form:"adminsOnly,omitempty" json:"adminsOnly,omitempty"`
 }
+
+// CreateAgentVaultProxyJSONBody defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxyJSONBody struct {
+	// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+	AllowedHosts *string `json:"allowedHosts,omitempty"`
+
+	// Description A description of what this proxy is for.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the proxy.
+	Name string `json:"name"`
+
+	// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+	PollInterval *int `json:"pollInterval,omitempty"`
+
+	// ProjectId The ID of the Agent Vault project.
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403. `bundle-hosts` is the old name of `service-hosts` and is still accepted.
+	TrafficPolicy *CreateAgentVaultProxyJSONBodyTrafficPolicy `json:"trafficPolicy,omitempty"`
+}
+
+// CreateAgentVaultProxyJSONBodyTrafficPolicy defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxyJSONBodyTrafficPolicy string
+
+// CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy defines parameters for CreateAgentVaultProxy.
+type CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy string
+
+// RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy defines parameters for RevokeAgentVaultProxyAccess.
+type RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy string
+
+// RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy defines parameters for RotateAgentVaultProxyToken.
+type RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy string
+
+// AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy defines parameters for AgentVaultProxyHeartbeat.
+type AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy string
 
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {
@@ -53900,6 +53969,9 @@ type AdminBootstrapJSONRequestBody AdminBootstrapJSONBody
 
 // UpdateAdminConfigJSONRequestBody defines body for UpdateAdminConfig for application/json ContentType.
 type UpdateAdminConfigJSONRequestBody UpdateAdminConfigJSONBody
+
+// CreateAgentVaultProxyJSONRequestBody defines body for CreateAgentVaultProxy for application/json ContentType.
+type CreateAgentVaultProxyJSONRequestBody CreateAgentVaultProxyJSONBody
 
 // CreateAlertJSONRequestBody defines body for CreateAlert for application/json ContentType.
 type CreateAlertJSONRequestBody CreateAlertJSONBody
@@ -90919,6 +90991,188 @@ func (c *ClientWithResponses) DeleteAdminUserWithResponse(ctx context.Context, u
 	req := c.newRequest(http.MethodDelete, "/api/v1/admin/user-management/users/{userId}")
 	req.pathParam("userId", userId)
 	res := new(DeleteAdminUserResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateAgentVaultProxyResponse is the answer to CreateAgentVaultProxy.
+type CreateAgentVaultProxyResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy CreateAgentVaultProxy200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+
+		// ProxyToken The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.
+		ProxyToken string `json:"proxyToken"`
+	}
+}
+
+// CreateAgentVaultProxyWithResponse calls POST /api/v1/agent-vault/proxies with a typed body.
+func (c *ClientWithResponses) CreateAgentVaultProxyWithResponse(ctx context.Context, body CreateAgentVaultProxyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentVaultProxyResponse, error) {
+	return c.CreateAgentVaultProxyWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateAgentVaultProxyWithBodyWithResponse calls POST /api/v1/agent-vault/proxies.
+func (c *ClientWithResponses) CreateAgentVaultProxyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentVaultProxyResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies")
+	req.setBody(contentType, body)
+	res := new(CreateAgentVaultProxyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RevokeAgentVaultProxyAccessResponse is the answer to RevokeAgentVaultProxyAccess.
+type RevokeAgentVaultProxyAccessResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy RevokeAgentVaultProxyAccess200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+	}
+}
+
+// RevokeAgentVaultProxyAccessWithResponse calls POST /api/v1/agent-vault/proxies/{proxyId}/revoke.
+func (c *ClientWithResponses) RevokeAgentVaultProxyAccessWithResponse(ctx context.Context, proxyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RevokeAgentVaultProxyAccessResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies/{proxyId}/revoke")
+	req.pathParam("proxyId", proxyId)
+	res := new(RevokeAgentVaultProxyAccessResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RotateAgentVaultProxyTokenResponse is the answer to RotateAgentVaultProxyToken.
+type RotateAgentVaultProxyTokenResponse struct {
+	Response
+	JSON200 *struct {
+		Proxy struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// CreatedAt When the proxy was registered.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Description A description of what this proxy is for.
+			Description *string `json:"description"`
+
+			// Heartbeat When the proxy last checked in, or `null` if it never has.
+			Heartbeat *time.Time `json:"heartbeat"`
+
+			// Id The ID of the proxy.
+			Id openapi_types.UUID `json:"id"`
+
+			// IsHealthy Whether the proxy has checked in recently enough to be considered up.
+			IsHealthy bool `json:"isHealthy"`
+
+			// Name The name of the proxy.
+			Name string `json:"name"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// RootCaExpiresAt When the proxy's certificate authority expires.
+			RootCaExpiresAt *time.Time `json:"rootCaExpiresAt"`
+
+			// RootCaFingerprint The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.
+			RootCaFingerprint *string `json:"rootCaFingerprint"`
+
+			// TrafficPolicy Which hosts an agent may reach through this proxy. `any-host` lets every request out; `service-hosts` allows only hosts that the session's services cover, from its access bundle or sent with the session, plus anything in `allowedHosts`, and refuses the rest with a 403.
+			TrafficPolicy RotateAgentVaultProxyToken200JSONResponseBodyProxyTrafficPolicy `json:"trafficPolicy"`
+		} `json:"proxy"`
+
+		// ProxyToken The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.
+		ProxyToken string `json:"proxyToken"`
+	}
+}
+
+// RotateAgentVaultProxyTokenWithResponse calls POST /api/v1/agent-vault/proxies/{proxyId}/token-auth/proxy-token.
+func (c *ClientWithResponses) RotateAgentVaultProxyTokenWithResponse(ctx context.Context, proxyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotateAgentVaultProxyTokenResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxies/{proxyId}/token-auth/proxy-token")
+	req.pathParam("proxyId", proxyId)
+	res := new(RotateAgentVaultProxyTokenResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AgentVaultProxyHeartbeatResponse is the answer to AgentVaultProxyHeartbeat.
+type AgentVaultProxyHeartbeatResponse struct {
+	Response
+	JSON200 *struct {
+		Config struct {
+			// AllowedHosts Hosts that stay reachable under the `service-hosts` traffic policy even though none of the session's services cover them. Still intercepted, and given no credential.
+			AllowedHosts *string `json:"allowedHosts"`
+
+			// PollInterval How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.
+			PollInterval float32 `json:"pollInterval"`
+
+			// TrafficPolicy Which hosts the proxy lets agents reach: `any-host` for every host, or `bundle-hosts` for only the hosts the session's services cover plus `allowedHosts`.
+			TrafficPolicy AgentVaultProxyHeartbeat200JSONResponseBodyConfigTrafficPolicy `json:"trafficPolicy"`
+		} `json:"config"`
+	}
+}
+
+// AgentVaultProxyHeartbeatWithResponse calls POST /api/v1/agent-vault/proxy/heartbeat.
+func (c *ClientWithResponses) AgentVaultProxyHeartbeatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AgentVaultProxyHeartbeatResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/agent-vault/proxy/heartbeat")
+	res := new(AgentVaultProxyHeartbeatResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
