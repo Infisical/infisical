@@ -26,7 +26,7 @@ export type TJenkinsConnectionConfig = DiscriminativePick<
 export type TJenkinsRequestConfig = Pick<TJenkinsConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">;
 
 export type TJenkinsGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

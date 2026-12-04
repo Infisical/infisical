@@ -80,7 +80,10 @@ type TPamDiscoverySourceServiceFactoryDep = {
   orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   gatewayAttachService: Pick<
     TGatewayAttachService,

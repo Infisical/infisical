@@ -251,7 +251,7 @@ type TSyncSecretDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   extendLockForWait?: TExtendSyncLockForWait;

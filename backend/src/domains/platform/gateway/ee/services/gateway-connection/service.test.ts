@@ -5,13 +5,15 @@ import * as x509 from "@peculiar/x509";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
+
 import {
   GATEWAY_ACTOR_OID,
   GATEWAY_ROUTING_INFO_OID,
+  GatewayProxyProtocol,
   GatewayTransport,
   PAM_INFO_OID
-} from "@app/lib/gateway-v2/gateway-v2-constants";
-
+} from "../../../ce/models/gateway-tunnel";
+import { FakeGatewayAgent, FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { Gateway } from "../../models/gateway";
 import { FakeRelayCredentialIssuer } from "../../testing/fake-relay-credential-issuer";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
@@ -28,7 +30,15 @@ const setup = () => {
     new FakeKmsCore().kmsDataKeyService
   );
   const relays = new FakeRelayCredentialIssuer().addRelay({ id: RELAY_ID, name: "relay-a", host: "relay.test" });
-  const gatewayConnectionService = new GatewayConnectionService(memory.gatewayStore, orgGatewayCaService, relays);
+  const tunnel = new FakeGatewayConnectionService();
+  const agent = new FakeGatewayAgent();
+  const gatewayConnectionService = new GatewayConnectionService(
+    memory.gatewayStore,
+    orgGatewayCaService,
+    relays,
+    tunnel,
+    agent
+  );
 
   // A gateway in a fresh org with a CA set, reachable on the transports given.
   const addGateway = async ({
@@ -52,7 +62,7 @@ const setup = () => {
     return { orgId, gatewayId: gateway.id };
   };
 
-  return { ...memory, relays, orgGatewayCaService, gatewayConnectionService, addGateway };
+  return { ...memory, relays, orgGatewayCaService, gatewayConnectionService, addGateway, tunnel, agent };
 };
 
 const jsonExtension = (certificate: x509.X509Certificate, oid: string) => {
@@ -256,5 +266,33 @@ describe("GatewayConnectionService.getPAMConnectionDetails", () => {
     await expect(result).rejects.toThrow(
       new RuleViolationError({ message: "Gateway has no configured connection transport" })
     );
+  });
+});
+describe("GatewayConnectionService tunnels", () => {
+  test("should run the callback through the tunnel client with the options given", async () => {
+    // Setup
+    const h = setup();
+    const details = FakeGatewayConnectionService.detailsFor("gw-1");
+
+    // Action
+    const port = await h.gatewayConnectionService.withProxy(async (proxyPort) => proxyPort, {
+      protocol: GatewayProxyProtocol.Tcp,
+      ...details
+    });
+
+    // Assert
+    expect(port).toBe(FakeGatewayConnectionService.proxyPort);
+    expect(h.tunnel.proxyRequests).toEqual([{ protocol: GatewayProxyProtocol.Tcp, ...details }]);
+  });
+
+  test("should expose the agent client it was built with", () => {
+    // Setup
+    const h = setup();
+
+    // Action
+    const { agent } = h.gatewayConnectionService;
+
+    // Assert
+    expect(agent).toBe(h.agent);
   });
 });

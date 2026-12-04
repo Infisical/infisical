@@ -5,11 +5,13 @@ import { gunzipSync } from "node:zlib";
 import { ClickHouseClient, createClient } from "@clickhouse/client";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { buildUncachedSsrfSafeAgent } from "@app/lib/validator";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -99,7 +101,7 @@ const runWithClient = async <T>(
 };
 
 type TClickHouseGatewayDeps = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -139,7 +141,7 @@ export const executeWithClickHouseClient = async <T>(
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    return withGatewayV2Proxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
+    return gatewayConnectionService.withProxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
       protocol: GatewayProxyProtocol.Tcp,
       ...platformConnectionDetails
     });
@@ -150,7 +152,7 @@ export const executeWithClickHouseClient = async <T>(
 
 export const validateClickHouseConnectionCredentials = async (
   config: TClickHouseConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
     await executeWithClickHouseClient(config, { gatewayConnectionService }, (client) =>

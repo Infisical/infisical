@@ -27,7 +27,7 @@ export type TCoolifyConnectionConfig = DiscriminativePick<
 export type TCoolifyRequestConfig = Pick<TCoolifyConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">;
 
 export type TCoolifyGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

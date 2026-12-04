@@ -28,7 +28,7 @@ export type TDatabricksConnectionConfig = DiscriminativePick<
 export type TDatabricksRequestConfig = Pick<TDatabricksConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">;
 
 export type TDatabricksGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

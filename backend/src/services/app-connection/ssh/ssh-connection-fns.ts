@@ -1,11 +1,15 @@
 import net from "net";
 import { Client, ConnectConfig } from "ssh2";
 
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  SshExecAuthMethod,
+  SshExecCredentials,
+  SshExecResult,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { callSshExec, SshExecAuthMethod, SshExecCredentials, SshExecResult } from "@app/lib/gateway-v2/ssh-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, lookupFromCheckedAddresses } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -211,7 +215,9 @@ export const getSshConnectionClient = async (
 
 export const executeWithPotentialGateway = async <T>(
   config: TSshConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (targetHost: string, targetPort: number, targetAddresses?: string[]) => Promise<T>,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
@@ -246,7 +252,7 @@ export const executeWithPotentialGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         return operation("localhost", proxyPort);
       },
@@ -265,7 +271,7 @@ export const executeWithPotentialGateway = async <T>(
 export const withSshConnection = async <T>(
   config: TSshConnectionConfig,
   gatewayServices: {
-    gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+    gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
     gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   },
   operation: (client: Client) => Promise<T>,
@@ -286,7 +292,10 @@ export const withSshConnection = async <T>(
   );
 
 type TSshGatewayServices = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -353,9 +362,9 @@ export const executeSshCommandViaGateway = async (
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     async (proxyPort) =>
-      callSshExec({
+      gatewayConnectionService.agent.sshExec({
         port: proxyPort,
         command: args.command,
         credentials: toSshExecCredentials(config),
@@ -434,7 +443,7 @@ export const executeSshCommand = async (
 
 export const validateSshConnectionCredentials = async (
   config: TSshConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = config;
   logger.info(`[host=${credentials.host}] [port=${credentials.port}] SSH connection validation: Attempting connection`);

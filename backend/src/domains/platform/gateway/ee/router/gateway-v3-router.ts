@@ -23,12 +23,12 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 import { ApiDocsTags, GATEWAYS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { gatewayTransports } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { gatewayTransports } from "../../ce/models/gateway-transport";
 import { TGatewayV3RouterDeps } from "./types";
 
 const loginRateLimit = { windowMs: 60 * 1000, max: 10 };

@@ -1,7 +1,7 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTransportError } from "@app/lib/errors";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import { TGatewayV2ConnectionDetails } from "../models/gateway-tunnel";
 import {
   TGatewayPoolMemberFilter,
   TGatewayRecord,

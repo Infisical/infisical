@@ -4,9 +4,8 @@ import ldapjs from "@infisical/ldapjs";
 import slugify from "@sindresorhus/slugify";
 import RE2 from "re2";
 
-import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { type TGatewayConnectionService, WinRmRpcEndpoint } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { buildDomainBaseDN, getLdapAttribute, getLdapAttributeBuffer, searchLdap } from "@app/lib/ldap/ldap-search-fns";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
@@ -27,7 +26,7 @@ const LDAP_TIMEOUT = 30 * 1000;
 const LDAP_PAGE_SIZE = 500;
 const TRAILING_HYPHENS_REGEX = new RE2(/-+$/);
 
-type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
 type TLdapComputer = { cn: string; dNSHostName: string; objectGUID: string; resolvedIp?: string };
 type TLdapUser = { sAMAccountName: string; objectGUID: string };
 type TWinRmLocalUser = { Name: string };

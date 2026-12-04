@@ -27,7 +27,7 @@ import { executeWithPotentialGateway, extractDomainFromDN } from "./ldap-connect
 import { TLdapConnectionConfig } from "./ldap-connection-types";
 
 type TLdapGatewayServices = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
 };

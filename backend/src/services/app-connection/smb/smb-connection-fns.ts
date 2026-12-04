@@ -1,7 +1,9 @@
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { verifyWindowsCredentials } from "@app/lib/smb-rpc";
 import { blockLocalAndPrivateIpAddresses, pickValidatedAddress, validateAndPinUrl } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -19,7 +21,7 @@ export const getSmbConnectionListItem = () => {
 
 export const executeSmbWithPotentialGateway = async <T>(
   config: TSmbConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   operation: (targetHost: string, targetPort: number, targetAddress?: string) => Promise<T>,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
@@ -48,7 +50,7 @@ export const executeSmbWithPotentialGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         return operation("localhost", proxyPort);
       },
@@ -67,7 +69,7 @@ export const executeSmbWithPotentialGateway = async <T>(
 
 export const validateSmbConnectionCredentials = async (
   config: TSmbConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
     await executeSmbWithPotentialGateway(

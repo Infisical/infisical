@@ -16,7 +16,10 @@ import {
   TGetChefSecrets
 } from "./chef-sync-types";
 
-type TChefSyncGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+type TChefSyncGatewayV2Service = Pick<
+  TGatewayConnectionService,
+  "getPlatformConnectionDetailsByGatewayId" | "withProxy"
+>;
 type TChefSyncGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 
 const resolveGatewayId = async (

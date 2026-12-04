@@ -2,7 +2,9 @@ import {
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
+  TGatewayRoutingService,
+  isPkcs11Error,
+  Pkcs11ErrorCode
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -15,7 +17,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
 import { HsmKeyAlgorithm } from "@app/services/signer/signer-enums";
 
 import type { THsmConnectorDALFactory } from "./hsm-connector-dal";
@@ -44,7 +45,10 @@ export type THsmConnectorServiceFactoryDep = {
   hsmConnectorDAL: THsmConnectorDALFactory;
   projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayRoutingService: Pick<TGatewayRoutingService, "listHealthyGateways" | "selectGatewayFromPool">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;

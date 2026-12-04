@@ -39,7 +39,10 @@ type TPkiDiscoveryQueueFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;

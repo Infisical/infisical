@@ -58,7 +58,7 @@ export class GatewayUsageRegistry implements TGatewayUsageRegistry, TGatewayUsag
     }
 
     const unexpectedPoolMethods = [...this.providers.values()]
-      .filter((provider) => !POOL_KINDS.has(provider.kind) && (provider.findByPool || provider.countByPools))
+      .filter((provider) => !POOL_KINDS.has(provider.kind) && (!!provider.findByPool || !!provider.countByPools))
       .map((provider) => provider.kind);
     if (unexpectedPoolMethods.length) {
       throw new Error(

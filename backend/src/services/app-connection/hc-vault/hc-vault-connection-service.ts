@@ -15,7 +15,7 @@ type TGetAppConnectionFunc = (
 
 export const hcVaultConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listMounts = async (connectionId: string, actor: TActorContext) => {

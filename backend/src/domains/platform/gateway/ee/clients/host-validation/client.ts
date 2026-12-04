@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { parseDirectAddress } from "@app/lib/gateway-v2/gateway-transport-fns";
 import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
+import { parseDirectAddress } from "../../../ce/models/gateway-transport";
 import { THostValidationClient } from "../../services/dependencies";
 
 // The lib helpers refuse with the HTTP layer's BadRequestError, whose default name is "BadRequest". A DNS failure they

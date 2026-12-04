@@ -22,7 +22,7 @@ type TGetAppConnectionFunc = (
 
 export const paloAltoNetworksConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const withClient = async <T>(

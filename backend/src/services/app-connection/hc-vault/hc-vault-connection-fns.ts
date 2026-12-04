@@ -2,13 +2,16 @@ import { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService,
+  TGatewayV2ConnectionDetails
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { TGatewayV2ConnectionDetails, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
@@ -144,7 +147,7 @@ type TokenRespData = {
 
 export const requestWithHCVaultGateway = async <T>(
   appConnection: { gatewayId?: string | null; gatewayPoolId?: string | null },
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   requestConfig: AxiosRequestConfig,
   gatewayDetails?: TGatewayDetails,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
@@ -194,7 +197,7 @@ export const requestWithHCVaultGateway = async <T>(
     throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const isHttps = url.protocol === "https:";
 
@@ -240,7 +243,7 @@ export const requestWithHCVaultGateway = async <T>(
 
 export const getHCVaultAccessToken = async (
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   // Return access token directly if not using AppRole method
   if (connection.method !== HCVaultConnectionMethod.AppRole) {
@@ -278,7 +281,7 @@ export const getHCVaultAccessToken = async (
 
 export const validateHCVaultConnectionCredentials = async (
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
 
@@ -315,7 +318,7 @@ export const validateHCVaultConnectionCredentials = async (
 export const getHCVaultPolicyNames = async (
   namespace: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayDetails?: TGatewayDetails
 ) => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
@@ -361,7 +364,7 @@ export const getHCVaultPolicyNames = async (
 export const listHCVaultPolicies = async (
   namespace: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayDetails?: TGatewayDetails
 ) => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
@@ -433,7 +436,7 @@ const fetchHCVaultNamespacesWithoutNamespaceHeader = async ({
   accessToken
 }: {
   connection: THCVaultConnection;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   instanceUrl: string;
   accessToken: string;
 }): Promise<string[]> => {
@@ -461,7 +464,7 @@ const fetchHCVaultNamespacesWithoutNamespaceHeader = async ({
 
 export const listHCVaultNamespaces = async (
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
   const accessToken = await getHCVaultAccessToken(connection, gatewayConnectionService);
@@ -592,7 +595,7 @@ export const listHCVaultNamespaces = async (
 
 export const listHCVaultMounts = async (
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   namespace?: string,
   gatewayDetails?: TGatewayDetails
 ) => {
@@ -672,7 +675,7 @@ const listHCVaultAccessiblePathsFromAcl = async (
   instanceUrl: string,
   accessToken: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayDetails?: TGatewayDetails
 ): Promise<string[]> => {
   const fetchResultantAcl = (skipNamespaceHeader: boolean) =>
@@ -750,7 +753,7 @@ const listHCVaultAccessiblePathsFromAcl = async (
 export const listHCVaultSecretPaths = async (
   namespace: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   filterMountPath?: string,
   gatewayDetails?: TGatewayDetails
 ) => {
@@ -1013,7 +1016,7 @@ const fetchVaultSecretAtPath = async ({
   instanceUrl: string;
   accessToken: string;
   connection: THCVaultConnection;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   skipNamespaceHeader: boolean;
 }): Promise<Record<string, JsonValue>> => {
   try {
@@ -1095,7 +1098,7 @@ export const getHCVaultSecretsForPaths = async (
   mountPath: string,
   secretPaths: string[],
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<Array<{ vaultSecretPath: string; secrets: Record<string, JsonValue> }>> => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
   const accessToken = await getHCVaultAccessToken(connection, gatewayConnectionService);
@@ -1158,7 +1161,7 @@ export const getHCVaultAuthMounts = async (
   namespace: string,
   authType: HCVaultAuthType | undefined,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayDetails?: TGatewayDetails
 ): Promise<THCVaultAuthMount[]> => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
@@ -1214,7 +1217,7 @@ export const getHCVaultKubernetesAuthRoles = async (
   namespace: string,
   mountPath: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<THCVaultKubernetesAuthRoleWithConfig[]> => {
   const instanceUrl = await getHCVaultInstanceUrl(connection);
   const accessToken = await getHCVaultAccessToken(connection, gatewayConnectionService);
@@ -1311,7 +1314,7 @@ export const getHCVaultKubernetesRoles = async (
   namespace: string,
   mountPath: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<THCVaultKubernetesRole[]> => {
   // Remove trailing slash from mount path
   const cleanMountPath = mountPath.endsWith("/") ? mountPath.slice(0, -1) : mountPath;
@@ -1411,7 +1414,7 @@ export const getHCVaultDatabaseRoles = async (
   namespace: string,
   mountPath: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<THCVaultDatabaseRole[]> => {
   // Remove trailing slash from mount path
   const cleanMountPath = mountPath.endsWith("/") ? mountPath.slice(0, -1) : mountPath;
@@ -1545,7 +1548,7 @@ export const getHCVaultLdapRoles = async (
   namespace: string,
   mountPath: string,
   connection: THCVaultConnection,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<THCVaultLdapRole[]> => {
   // Remove trailing slash from mount path
   const cleanMountPath = mountPath.endsWith("/") ? mountPath.slice(0, -1) : mountPath;

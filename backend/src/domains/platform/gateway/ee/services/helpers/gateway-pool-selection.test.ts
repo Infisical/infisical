@@ -1,6 +1,5 @@
-import { TGatewayScore } from "@app/lib/gateway-v2/gateway-load-tracker";
-
-import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "./gateway-pool-selection-fns";
+import { TGatewayScore } from "../dependencies";
+import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "./gateway-pool-selection";
 
 // Every member reports unless a test says otherwise; a mixed pool is covered separately.
 const reported = (entries: Record<string, number>): Map<string, TGatewayScore> =>

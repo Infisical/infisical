@@ -1,4 +1,4 @@
-import { TGatewayScore } from "@app/lib/gateway-v2/gateway-load-tracker";
+import { TGatewayScore } from "../dependencies";
 
 export type TSelectableGateway = { id: string };
 

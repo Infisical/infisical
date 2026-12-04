@@ -1,22 +1,23 @@
-import { request as httpRequest } from "@app/lib/config/request";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayHttpProxyActions, GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 import { getSharedHttpsAgent } from "@app/lib/validator/safe-request";
 
+import {
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  TGatewayV2ConnectionDetails
+} from "../../../ce/models/gateway-tunnel";
+import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { KubernetesTunnelClient } from "./client";
 
-const PROXY_PORT = 40123;
+const PROXY_PORT = FakeGatewayConnectionService.proxyPort;
 
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: vi.fn(async (callback: (port: number) => Promise<unknown>) => callback(PROXY_PORT))
+type TRequestMock = (...args: unknown[]) => Promise<{ status: number; data: { kind: string } }>;
+
+const httpRequest = vi.hoisted(() => ({
+  get: vi.fn<TRequestMock>(async () => ({ status: 200, data: { kind: "get" } })),
+  post: vi.fn<TRequestMock>(async () => ({ status: 201, data: { kind: "post" } }))
 }));
 
-vi.mock("@app/lib/config/request", () => ({
-  request: {
-    get: vi.fn(async () => ({ status: 200, data: { kind: "get" } })),
-    post: vi.fn(async () => ({ status: 201, data: { kind: "post" } }))
-  }
-}));
+vi.mock("@app/lib/config/request", () => ({ request: httpRequest }));
 
 vi.mock("@app/lib/validator/safe-request", () => ({
   getSharedHttpsAgent: vi.fn((options: unknown) => ({ agentFor: options }))
@@ -26,7 +27,13 @@ const connectionDetails = { gatewayId: "gw-1", relayHost: "relay.test" } as unkn
 
 type TRequestConfig = { headers: Record<string, string>; httpsAgent?: unknown };
 
-const lastProxyOptions = () => vi.mocked(withGatewayV2Proxy).mock.lastCall?.[1] as Record<string, unknown>;
+let tunnel: FakeGatewayConnectionService;
+
+const lastProxyOptions = () => tunnel.proxyRequests.at(-1) as unknown as Record<string, unknown>;
+
+beforeEach(() => {
+  tunnel = new FakeGatewayConnectionService();
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -35,7 +42,7 @@ afterEach(() => {
 describe("KubernetesTunnelClient.resolveTarget", () => {
   test("should target the in-cluster API server when there is no host", () => {
     // Setup
-    const client = new KubernetesTunnelClient();
+    const client = new KubernetesTunnelClient(tunnel);
 
     // Action
     const target = client.resolveTarget();
@@ -46,7 +53,7 @@ describe("KubernetesTunnelClient.resolveTarget", () => {
 
   test("should take the hostname and port of a host with a scheme", () => {
     // Setup
-    const client = new KubernetesTunnelClient();
+    const client = new KubernetesTunnelClient(tunnel);
 
     // Action
     const target = client.resolveTarget("https://k8s.example.com:6443");
@@ -57,7 +64,7 @@ describe("KubernetesTunnelClient.resolveTarget", () => {
 
   test("should default to port 443 for a host with neither scheme nor port", () => {
     // Setup
-    const client = new KubernetesTunnelClient();
+    const client = new KubernetesTunnelClient(tunnel);
 
     // Action
     const target = client.resolveTarget("k8s.example.com");
@@ -70,7 +77,7 @@ describe("KubernetesTunnelClient.resolveTarget", () => {
 describe("KubernetesTunnelClient.buildExecutor", () => {
   test("should use the HTTP proxy and ask the gateway to review with its own service account when there is no host", async () => {
     // Setup
-    const executor = new KubernetesTunnelClient().buildExecutor({ connectionDetails });
+    const executor = new KubernetesTunnelClient(tunnel).buildExecutor({ connectionDetails });
 
     // Action
     const result = await executor("post", "/apis/authentication.k8s.io/v1/tokenreviews", { spec: {} });
@@ -79,7 +86,7 @@ describe("KubernetesTunnelClient.buildExecutor", () => {
     expect(result).toEqual({ status: 201, data: { kind: "post" } });
     expect(lastProxyOptions()).toMatchObject({ ...connectionDetails, protocol: GatewayProxyProtocol.Http });
     expect(lastProxyOptions().httpsAgent).toBeUndefined();
-    const [url, body, config] = vi.mocked(httpRequest.post).mock.lastCall as [string, object, TRequestConfig];
+    const [url, body, config] = httpRequest.post.mock.lastCall as [string, object, TRequestConfig];
     expect(url).toBe(`http://localhost:${PROXY_PORT}/apis/authentication.k8s.io/v1/tokenreviews`);
     expect(body).toEqual({ spec: {} });
     expect(config.headers["x-infisical-action"]).toBe(GatewayHttpProxyActions.UseGatewayK8sServiceAccount);
@@ -88,7 +95,7 @@ describe("KubernetesTunnelClient.buildExecutor", () => {
 
   test("should tunnel TCP over HTTPS to the given host without the action header", async () => {
     // Setup
-    const executor = new KubernetesTunnelClient().buildExecutor({
+    const executor = new KubernetesTunnelClient(tunnel).buildExecutor({
       connectionDetails,
       kubernetesHost: "https://k8s.example.com:6443",
       caCertificate: "ca-pem",
@@ -106,7 +113,7 @@ describe("KubernetesTunnelClient.buildExecutor", () => {
       servername: "k8s.example.com"
     });
     expect(lastProxyOptions()).toMatchObject({ ...connectionDetails, protocol: GatewayProxyProtocol.Tcp });
-    const [url, config] = vi.mocked(httpRequest.get).mock.lastCall as [string, TRequestConfig];
+    const [url, config] = httpRequest.get.mock.lastCall as [string, TRequestConfig];
     expect(url).toBe(`https://localhost:${PROXY_PORT}/version`);
     expect(config.headers).toEqual({ Authorization: "Bearer reviewer" });
     expect(config.httpsAgent).toBe(lastProxyOptions().httpsAgent);
@@ -114,7 +121,7 @@ describe("KubernetesTunnelClient.buildExecutor", () => {
 
   test("should verify the API server's certificate by default", async () => {
     // Setup
-    const executor = new KubernetesTunnelClient().buildExecutor({
+    const executor = new KubernetesTunnelClient(tunnel).buildExecutor({
       connectionDetails,
       kubernetesHost: "k8s.example.com"
     });

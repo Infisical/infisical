@@ -3,11 +3,12 @@ import https from "node:https";
 import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, isValidFolderName } from "@app/lib/validator";
@@ -23,7 +24,7 @@ type VaultData = {
 };
 
 const vaultFactory = (
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const $gatewayProxyWrapper = async <T>(
     inputs: {
@@ -50,7 +51,7 @@ const vaultFactory = (
     const isHttps = targetProtocol === "https";
     const httpsAgent = isHttps ? new https.Agent(getTlsServerNameOptions(targetHostname)) : undefined;
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (port) => gatewayCallback(`${targetProtocol}://localhost`, port, httpsAgent, targetHostname),
       {
         protocol: GatewayProxyProtocol.Tcp,
@@ -554,7 +555,7 @@ export const importVaultDataFn = async (
   {
     gatewayConnectionService
   }: {
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   }
 ) => {
   await blockLocalAndPrivateIpAddresses(vaultUrl, Boolean(gatewayId));

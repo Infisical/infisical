@@ -162,7 +162,7 @@ export const JenkinsSyncFns = {
   async syncSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
@@ -225,7 +225,7 @@ export const JenkinsSyncFns = {
   async removeSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
     gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();

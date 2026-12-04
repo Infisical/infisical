@@ -13,7 +13,7 @@ type TGetAppConnectionFunc = (
 
 export const jenkinsConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listFolders = async (connectionId: string, actor: TActorContext) => {

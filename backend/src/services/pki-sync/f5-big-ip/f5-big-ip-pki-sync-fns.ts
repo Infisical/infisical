@@ -52,7 +52,7 @@ type TF5BigIpPkiSyncFactoryDeps = {
     | "findExternalIdentifiersInUse"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 

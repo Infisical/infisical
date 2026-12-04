@@ -46,7 +46,7 @@ export class RelayStore implements TRelayStore {
     if (orgId !== null && !isUuidV4(orgId)) return null;
     try {
       const query = this.connection.reader(options)(TableName.Relay).where({ name });
-      return toRelay(await scopeToOrg(query, orgId).first());
+      return toRelay((await scopeToOrg(query, orgId).first()) as TRelays | undefined);
     } catch (error) {
       throw new DatabaseError({ error, name: "FindRelayByName" });
     }

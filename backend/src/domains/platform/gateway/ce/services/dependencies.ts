@@ -1,9 +1,29 @@
+import type net from "node:net";
+
+import type https from "https";
+
 import { TGatewayPools, TGatewaysV2, TRelays } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TKubernetesProxyResolver } from "@app/domains/platform/resource-auth/ce/module";
-import { GatewayTransport } from "@app/lib/gateway-v2/gateway-v2-constants";
-import type { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import type {
+  AdcsRpcEndpoint,
+  AdcsRpcRequestBody,
+  AdcsRpcResponse,
+  Pkcs11RpcEndpoint,
+  Pkcs11RpcRequestBody,
+  Pkcs11RpcResponse,
+  SshExecCredentials,
+  SshExecResponse,
+  TCertificateScanRequest,
+  TCertificateScanRpcFailure,
+  TestConnectionResponse,
+  TSqlRpcResponse,
+  WinRmRpcEndpoint,
+  WinRmRpcRequestBody,
+  WinRmRpcResponse
+} from "../models/gateway-agent";
+import { GatewayProxyProtocol, GatewayTransport, TGatewayV2ConnectionDetails } from "../models/gateway-tunnel";
 import { GatewayUsageKind, TPoolUsageKind } from "../models/gateway-usage";
 
 // Records keep the gateways_v2 / gateway_pools / relays column names, so consumers that read TGatewaysV2 today keep
@@ -58,6 +78,75 @@ export type TGatewayConnectionService = {
     input: TGetPlatformConnectionDetailsInput
   ): Promise<TGatewayV2ConnectionDetails | undefined>;
   getPAMConnectionDetails(input: TGetPamConnectionDetailsInput): Promise<TGatewayV2ConnectionDetails | undefined>;
+  // Opens a local port tunnelled to the gateway for the callback, and closes it after. A failure before the tunnel
+  // reached the target is a GatewayTransportError; any other failure is a BadRequestError with the reason.
+  withProxy<T>(callback: (port: number) => Promise<T>, options: TGatewayProxyOptions): Promise<T>;
+  // For a caller that holds the tunnel open itself (a browser session). With eager, an unreachable gateway fails here
+  // rather than once a user is attached. The caller must call cleanup().
+  openProxy(options: TGatewayProxyOptions & { eager?: boolean }): Promise<TGatewayProxyServer>;
+  // Calls the gateway agent's own endpoints over a port withProxy opened.
+  agent: TGatewayAgent;
+};
+
+export type TGatewayProxyOptions = TGatewayV2ConnectionDetails & {
+  protocol: GatewayProxyProtocol;
+  httpsAgent?: https.Agent;
+  // Keeps the relay connection alive through long idle stretches (e.g. a port sweep dialing many hosts).
+  longLived?: boolean;
+};
+
+export type TGatewayProxyServer = {
+  server: net.Server;
+  port: number;
+  cleanup: () => Promise<void>;
+  getTransportError: () => string;
+  hasEstablishedChannel: () => boolean;
+};
+
+export type TGatewayAgent = {
+  sshExec(args: {
+    port: number;
+    command: string;
+    credentials: SshExecCredentials;
+    timeoutMs: number;
+    signal?: AbortSignal;
+  }): Promise<SshExecResponse>;
+  portSweep(args: {
+    port: number;
+    targets: string[];
+    dialTimeoutMs: number;
+    responseTimeoutMs: number;
+    signal?: AbortSignal;
+  }): Promise<Set<string>>;
+  winRm<T>(args: {
+    port: number;
+    endpoint: WinRmRpcEndpoint;
+    body: WinRmRpcRequestBody;
+    maxResponseBytes?: number;
+  }): Promise<WinRmRpcResponse<T>>;
+  adcs<T>(args: { port: number; endpoint: AdcsRpcEndpoint; body: AdcsRpcRequestBody }): Promise<AdcsRpcResponse<T>>;
+  pkcs11<T>(args: {
+    port: number;
+    endpoint: Pkcs11RpcEndpoint;
+    body: Pkcs11RpcRequestBody;
+    timeoutMs?: number;
+  }): Promise<Pkcs11RpcResponse<T>>;
+  sqlRotateCredential(args: {
+    port: number;
+    body: Record<string, unknown>;
+    timeoutMs: number;
+  }): Promise<TSqlRpcResponse>;
+  certificateScan(args: {
+    port: number;
+    credentials: SshExecCredentials;
+    request: TCertificateScanRequest;
+  }): Promise<{ ok: true; result: unknown } | TCertificateScanRpcFailure>;
+  testConnection(args: {
+    port: number;
+    body: Record<string, unknown>;
+    timeoutMs: number;
+    signal?: AbortSignal;
+  }): Promise<TestConnectionResponse>;
 };
 
 export type TSelectGatewayFromPoolInput = {

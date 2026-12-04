@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { TGatewaysV2 } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { rearmsOfflineAlert } from "@app/lib/gateway-v2/gateway-transport-fns";
-import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "@app/lib/gateway-v2/gateway-v2-constants";
+
+import { rearmsOfflineAlert } from "../../ce/models/gateway-transport";
+import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "../../ce/models/gateway-tunnel";
 
 export type TGatewayRecord = TGatewaysV2;
 

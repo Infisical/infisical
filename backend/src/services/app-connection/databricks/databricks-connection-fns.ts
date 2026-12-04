@@ -1,13 +1,11 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -93,7 +91,7 @@ export const databricksRequest = async <T>(
     throw new BadRequestError({ message: "Unable to connect to the Gateway assigned to this Databricks connection" });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const proxiedUrl = new URL(url.toString());
       proxiedUrl.host = `localhost:${proxyPort}`;
@@ -178,7 +176,7 @@ export const getDatabricksConnectionAccessToken = async (
 
 export const validateDatabricksConnectionCredentials = async (
   appConnection: TDatabricksConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials } = appConnection;
 

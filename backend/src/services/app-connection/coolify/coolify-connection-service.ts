@@ -13,7 +13,7 @@ type TGetAppConnectionFunc = (
 
 export const coolifyConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listResources = async (connectionId: string, actor: TActorContext) => {

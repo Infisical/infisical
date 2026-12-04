@@ -10,7 +10,12 @@ import {
   TGatewayAttachService,
   TGatewayConnectionService,
   TGatewayReadService,
-  TGatewayRoutingService
+  TGatewayRoutingService,
+  getMissingGatewayMessage,
+  getRetiredGatewayMessage,
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  TGatewayV2ConnectionDetails
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -44,9 +49,6 @@ import {
   withKubernetesHostScheme
 } from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
-import { getMissingGatewayMessage, getRetiredGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { TGatewayV2ConnectionDetails, GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -109,7 +111,7 @@ type TIdentityKubernetesAuthServiceFactoryDep = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "pickHealthyGateway" | "runWithPoolFailover">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
@@ -187,7 +189,7 @@ export const identityKubernetesAuthServiceFactory = ({
     }
 
     const $proxyThroughGatewayV2 = async (details: TGatewayV2ConnectionDetails) =>
-      withGatewayV2Proxy(
+      gatewayConnectionService.withProxy(
         async (port) => {
           const res = await gatewayCallback(
             inputs.reviewTokenThroughGateway ? "http://localhost" : "https://localhost",

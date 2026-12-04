@@ -2,9 +2,8 @@ import { HttpStatusCode } from "axios";
 import net from "net";
 import { z } from "zod";
 
+import { GatewayProxyProtocol, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint, WinRmRpcFailure } from "@app/lib/gateway-v2/winrm-rpc";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TWinRMCredentials } from "@app/services/app-connection/winrm/winrm-connection-fns";
 
@@ -152,7 +151,7 @@ const runWindowsCertificateScan = (
     {
       protocol: GatewayProxyProtocol.WinRm,
       call: (port) =>
-        callWinRmEndpoint<unknown>({
+        deps.gatewayConnectionService.agent.winRm<unknown>({
           port,
           endpoint: WinRmRpcEndpoint.ScanCertificates,
           maxResponseBytes: MAX_WINDOWS_SCAN_RESPONSE_BYTES,

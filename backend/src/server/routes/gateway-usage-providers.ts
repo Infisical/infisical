@@ -1,7 +1,7 @@
 import { GatewayUsageKind, TGatewayUsageProvider } from "@app/domains/platform/gateway/ce/module";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
-import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPamAccountTemplateDALFactory } from "@app/ee/services/pam-account-template/pam-account-template-dal";
+import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";

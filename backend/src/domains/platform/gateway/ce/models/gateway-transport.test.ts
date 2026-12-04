@@ -4,8 +4,8 @@ import {
   rearmsOfflineAlert,
   resolveClientTransports,
   resolveTransports
-} from "./gateway-transport-fns";
-import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "./gateway-v2-constants";
+} from "./gateway-transport";
+import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "./gateway-tunnel";
 
 const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000);
 const TTL = 180;

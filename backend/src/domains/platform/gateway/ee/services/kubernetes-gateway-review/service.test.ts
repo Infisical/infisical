@@ -7,8 +7,8 @@ import {
   TKubernetesRequestExecutor
 } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
-import { TGatewayV2ConnectionDetails } from "@app/lib/gateway-v2/types";
 
+import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { FakeGatewayRoutingService } from "../../../ce/testing/fake-gateway-routing-service";
 import { Gateway } from "../../models/gateway";

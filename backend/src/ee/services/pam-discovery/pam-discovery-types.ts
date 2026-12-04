@@ -47,7 +47,10 @@ export type TPamDiscoveryFactoryInput = {
   gatewayId: string;
   configuration: Record<string, unknown>;
   credentialAccounts: TDiscoveryCredentialAccount[];
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
 };
 
 export type TPamDiscoveryFactory = (input: TPamDiscoveryFactoryInput) => TPamDiscoveryProvider;

@@ -1,7 +1,12 @@
 import net from "net";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { isBase64 } from "@app/lib/base64";
 import {
   createDnsUpdateClient,
@@ -14,9 +19,6 @@ import {
   TsigError
 } from "@app/lib/dns-update";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -28,7 +30,7 @@ export const RFC2136_REQUEST_TIMEOUT_MS = 10_000;
 const LOOPBACK_HOST = "127.0.0.1";
 
 export type TRfc2136GatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
@@ -155,7 +157,7 @@ export const executeWithRfc2136Client = async <T>(
     throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     (proxyPort) => {
       const transport = createTcpTransport({ host: LOOPBACK_HOST, port: proxyPort, abortSignal });
       return operation(createDnsUpdateClient({ transport, key }));
@@ -226,7 +228,7 @@ export const getRfc2136ErrorMessage = (error: unknown, tsigSecret?: string): str
 
 export const validateRfc2136ConnectionCredentials = async (
   config: TRfc2136ConnectionConfig,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { host, port } = config.credentials;
 
