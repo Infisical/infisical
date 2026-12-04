@@ -44,9 +44,12 @@ export const v4BundleFence = (): Plugin => ({
 
 // Vite lists every chunk a lazy import needs, including the ones the importing chunk already
 // loaded through its own static imports. With v4's routes in the route tree that put hundreds of
-// file names in the entry, so each list keeps only the chunks the importer has not loaded yet.
+// file names in the entry, so each list keeps only the chunks the importer has not loaded yet,
+// and main's code keeps no list for v4 chunks at all: a v4 page then loads its chunks through its
+// own imports, one level at a time. Drop that second rule at cutover.
 export const trimLoadedPreloads = () => {
   const loaded = new Map<string, Set<string>>();
+  const v4Chunks = new Set<string>();
   const plugin: Plugin = {
     name: "trim-loaded-preloads",
     apply: "build",
@@ -54,11 +57,21 @@ export const trimLoadedPreloads = () => {
       order: "pre",
       handler(_options, bundle) {
         loaded.clear();
+        v4Chunks.clear();
         const imports = new Map(
           Object.values(bundle).flatMap((output) =>
             output.type === "chunk" ? [[output.fileName, output.imports] as const] : []
           )
         );
+        Object.values(bundle).forEach((output) => {
+          if (
+            output.type === "chunk" &&
+            (v4Module.test(output.facadeModuleId ?? "") ||
+              Object.keys(output.modules).every((id) => v4Module.test(id)))
+          ) {
+            v4Chunks.add(output.fileName);
+          }
+        });
         imports.forEach((_imports, fileName) => {
           const seen = new Set<string>();
           const queue = [...(imports.get(fileName) ?? [])];
@@ -74,7 +87,9 @@ export const trimLoadedPreloads = () => {
       }
     }
   };
-  const resolveDependencies = (_filename: string, deps: string[], { hostId }: { hostId: string }) =>
-    deps.filter((dep) => !loaded.get(hostId)?.has(dep));
+  const resolveDependencies = (filename: string, deps: string[], { hostId }: { hostId: string }) =>
+    v4Chunks.has(filename) && !v4Chunks.has(hostId)
+      ? []
+      : deps.filter((dep) => !loaded.get(hostId)?.has(dep));
   return { plugin, resolveDependencies };
 };
