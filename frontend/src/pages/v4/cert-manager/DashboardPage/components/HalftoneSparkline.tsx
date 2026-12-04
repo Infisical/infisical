@@ -5,6 +5,7 @@ const CELL = 4;
 const DOT = 3;
 const HEADROOM = 12;
 const FOOTROOM = 6;
+const MIN_SPAN = 0.2;
 const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -36,9 +37,11 @@ export const HalftoneSparkline = ({
   const max = Math.max(...data);
   const min = Math.min(...data);
   const plot = height - HEADROOM - FOOTROOM;
+  const span = Math.max(max - min, Math.abs(max) * MIN_SPAN, 1);
+  const floor = Math.max(0, (max + min) / 2 - span / 2);
   const points = data.map((value, index) => [
     (index / Math.max(1, data.length - 1)) * width,
-    HEADROOM + (max === min ? plot / 2 : (1 - (value - min) / (max - min)) * plot)
+    HEADROOM + (1 - (value - floor) / span) * plot
   ]);
   const line = points
     .map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`)
