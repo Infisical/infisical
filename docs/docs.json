@@ -6377,7 +6377,7 @@
     },
     {
       "source": "/documentation/platform/pam/ai-agents/unattended",
-      "destination": "/documentation/platform/pam/ai-agents/overview#run-an-agent-as-a-machine-identity"
+      "destination": "/documentation/platform/pam/ai-agents/overview"
     },
     {
       "source": "/documentation/platform/pam/ai-agents/review",

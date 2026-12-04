@@ -19,6 +19,8 @@ infisical pam access prod/orders-db -- psql -c "select count(*) from orders wher
 2. The agent runs one command against an account with [`infisical pam access <folder/account> -- <command>`](/cli/reference#pam-access). The CLI opens a [session](/documentation/platform/pam/sessions/overview), runs the command, ends the session, and exits with the command's exit code.
 3. If the CLI can't run the command, it exits with an error that says what to do next. The agent fixes what it can, such as a missing `--reason`, and tells you about the rest.
 
+If your login expires, the CLI exits with an error instead of starting a login. Run [`infisical login`](/cli/reference#login) yourself, then have the agent run its command again.
+
 SSH accounts run the command on the server. Database, Redis, Snowflake, Kubernetes, GCP, and Azure accounts run it on the agent's machine against a local proxy. The CLI points each client at the proxy through the [environment variables the client reads](/cli/reference#pam-access), such as `PGHOST` for `psql`, `KUBECONFIG` for `kubectl`, and the proxy settings for `gcloud` and `az`.
 
 AWS IAM accounts with a gateway work the same way: the gateway signs each AWS request, and the agent only holds placeholder credentials. For an AWS IAM account without a gateway, the CLI runs the command with temporary AWS credentials in its environment, and the agent can read them until they expire. To keep credentials away from the agent, set a gateway on the account's template.
@@ -56,53 +58,6 @@ If a request is already waiting, the CLI doesn't file another one. To stop the C
 If an account's [template](/documentation/platform/pam/templates/overview) requires MFA, the CLI exits with an error that has a link. The agent passes the link to you. After you complete MFA in your browser, the agent runs the command again with `--mfa-session`, using the value from the error.
 
 Machine identities can't complete MFA. If an agent runs as a machine identity, it can't use these accounts.
-
-## Agent identity
-
-An agent has no access of its own. It has the roles of the user or machine identity that its CLI authenticates as. Infisical records the agent's sessions and access requests under that user or machine identity.
-
-| Run as | How | Use it for | Accounts the agent can reach |
-| --- | --- | --- | --- |
-| You | Run [`infisical login`](/cli/reference#login) before you start the agent | A coding agent that you work with in your terminal | Every account you can reach |
-| A machine identity | Set the identity's credentials in the agent's environment | An agent that runs on a schedule or on a server, or an agent you don't fully trust | The accounts that the identity's roles give it |
-
-If your login expires, the CLI exits with an error instead of starting a login. An agent can't log in for you. Run [`infisical login`](/cli/reference#login) yourself, then have the agent run its command again.
-
-### Run an agent as a machine identity
-
-You need:
-
-- The [Infisical CLI](/cli/install) on the machine that runs the agent
-- The Admin [product role](/documentation/platform/pam/concepts/access-control#product-membership) in PAM, to add the machine identity
-- The Admin role on the folders or accounts the agent needs, to give the identity a role on them
-
-<Steps>
-  <Step>
-    Go to **Privileged Access Management** > **Access Control**, open the **Identities** tab, and select **Add Identity**. Create a machine identity, or assign one that exists in your organization, and give it the **Member** role. Then open the identity and create a client secret.
-  </Step>
-  <Step>
-    Open the [folder](/documentation/platform/pam/folders/overview) or account that the agent needs, go to **Permissions**, select **Assign Access**, and give the identity the **Connector** role. Give it a role only on the accounts its task needs. If the access is temporary, set an expiration.
-  </Step>
-  <Step>
-    Set the identity's credentials in the agent's environment:
-
-    ```bash
-    export INFISICAL_AUTH_METHOD=universal-auth
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=<client-id>
-    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
-    ```
-
-    Every `infisical pam` command the agent runs then authenticates as the identity. An access token in `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN` also works. To use another [auth method](/documentation/platform/identities/machine-identities#authentication-methods), set the [variables that method reads](/cli/reference#pam-access) instead.
-
-    The agent can read the client secret and use it for anything the identity's roles allow, not only PAM. Give the identity roles on nothing else.
-  </Step>
-</Steps>
-
-<Tip>
-  Pass credentials as environment variables, not as flags such as `--client-secret`. A secret on the command line is saved in your shell history. Any process that can list processes can also read it.
-</Tip>
-
-For a sensitive task, run the agent on a dedicated host or container that has no other credentials. On that host, the agent can only reach the accounts that the identity's roles give it.
 
 ## Tell the agent about PAM
 
@@ -152,6 +107,6 @@ If the account requires approval, [revoking the request](/documentation/platform
   <Accordion title="What happened to infisical pam agentic access?">
     It was removed. Running it now prints an error that points to `infisical pam accounts get` and `infisical pam access`.
 
-    Its sandbox and its `--account` limit were removed with it. An agent that runs `infisical pam access` as you can reach every account you can, and it can read your login. To limit an agent to some accounts, run it as a [machine identity](#run-an-agent-as-a-machine-identity) that has roles only on those accounts.
+    Its sandbox and its `--account` limit were removed with it. An agent that runs `infisical pam access` as you can reach every account you can, and it can read your login.
   </Accordion>
 </AccordionGroup>
