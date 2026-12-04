@@ -656,6 +656,12 @@ describe("generatePkcs12FromCertificate", () => {
         | undefined;
       return Buffer.from(value?.valueBlock.valueHexView ?? []);
     };
+    const friendlyNameOf = (bag?: pkijs.SafeBag) =>
+      (
+        bag?.bagAttributes?.find((attribute) => attribute.type === "1.2.840.113549.1.9.20")?.values[0] as
+          | asn1js.BmpString
+          | undefined
+      )?.valueBlock.value;
 
     return {
       pfx,
@@ -665,6 +671,8 @@ describe("generatePkcs12FromCertificate", () => {
       ),
       certificateLocalKeyId: localKeyIdOf(certificateBags[0]),
       keyLocalKeyId: localKeyIdOf(keyBag),
+      certificateFriendlyNames: certificateBags.map(friendlyNameOf),
+      keyFriendlyName: friendlyNameOf(keyBag),
       // Decrypted by OpenSSL, not pkijs, so the key's encryption is checked against another reader
       decryptKeyWithOpenSsl: () =>
         createPrivateKey({
@@ -724,6 +732,23 @@ describe("generatePkcs12FromCertificate", () => {
     const { certificateLocalKeyId, keyLocalKeyId } = await readWithPkijs(pfx, PASSWORD);
     expect(certificateLocalKeyId).toEqual(thumbprint);
     expect(keyLocalKeyId).toEqual(thumbprint);
+  });
+
+  test("names the certificate and its key with the alias, which keytool and the .p12 import show as the entry's name", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "web-01"
+    });
+
+    const { certificateFriendlyNames, keyFriendlyName } = await readWithPkijs(pfx, PASSWORD);
+    expect(certificateFriendlyNames).toEqual(["web-01", undefined]);
+    expect(keyFriendlyName).toBe("web-01");
   });
 
   test("protects the file with SHA-1 and 2048 iterations: the MAC, and PBKDF2 for the key's AES-256-CBC encryption", async () => {
