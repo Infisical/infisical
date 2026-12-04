@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
+import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
 import { TCertificateRequest, TPolicyValidationOptions } from "../certificate-policy/certificate-policy-types";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
@@ -115,6 +116,9 @@ describe("certificateApprovalService issuing an approved request", () => {
     };
   });
 
+  const policyCheckedRequest = () =>
+    deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest;
+
   const issue = async (request: Record<string, unknown>, renewalOfCertificateId?: string) => {
     deps.certificateRequestDAL.findById.mockResolvedValue(request);
     const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
@@ -210,6 +214,32 @@ describe("certificateApprovalService issuing an approved request", () => {
     await expect(service.issueCertificate("request-id")).rejects.toThrow(/is denied by this policy/);
     expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
   });
+
+  test.each([
+    { caType: CaType.ADCS, checkedTtl: undefined },
+    { caType: CaType.AWS_PCA, checkedTtl: "1y" }
+  ])(
+    "checks an approved $caType request with no TTL against the policy with TTL $checkedTtl and queues 1y",
+    async ({ caType, checkedTtl }) => {
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        projectId: "project-id",
+        externalCa: { id: "external-ca-id", type: caType }
+      });
+      deps.certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
+      deps.certificateRequestDAL.findById.mockResolvedValue(
+        storedRequest({ ttl: null, commonName: "example.com", enrollmentType: EnrollmentType.API })
+      );
+      const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+      await service.issueCertificate("request-id");
+
+      expect(policyCheckedRequest().validity?.ttl).toBe(checkedTtl);
+      expect(deps.certificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
+        expect.objectContaining({ ttl: "1y" })
+      );
+    }
+  );
 
   describe("an approved request with validity dates", () => {
     const approvedAt = new Date("2027-01-01T00:00:00Z");
@@ -483,9 +513,7 @@ describe("certificateApprovalService issuing an approved request", () => {
   });
 
   describe("signature algorithm checked against the policy", () => {
-    const validatedSignatureAlgorithm = () =>
-      (deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][1] as TCertificateRequest)
-        .signatureAlgorithm;
+    const validatedSignatureAlgorithm = () => policyCheckedRequest().signatureAlgorithm;
 
     test("checks the signature algorithm resolved for the CA when the request was submitted, as direct signing does", async () => {
       await issue(

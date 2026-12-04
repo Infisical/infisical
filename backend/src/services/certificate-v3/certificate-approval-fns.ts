@@ -15,6 +15,7 @@ import { TCertificateAuthorityDALFactory } from "@app/services/certificate-autho
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
@@ -708,7 +709,7 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    const effectiveTtl = ttl || "1y";
+    const queueTtl = ttl || "1y";
 
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
@@ -728,7 +729,7 @@ export const certificateApprovalServiceFactory = (
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: toRequestCustomExtensions(certRequest.customExtensions),
       profileDefaults: profile.defaults,
-      ttl: effectiveTtl,
+      ttl: caAllowsOrderWithoutTtl(caType) ? ttl : queueTtl,
       isCsrSignedAsSent: caSignsCsrAsSent(caType)
     });
 
@@ -759,7 +760,7 @@ export const certificateApprovalServiceFactory = (
       profileId: profile.id,
       caId: profile.caId || "",
       caType,
-      ttl: effectiveTtl,
+      ttl: queueTtl,
       signatureAlgorithm: certRequest.signatureAlgorithm || "",
       keyAlgorithm: certRequest.keyAlgorithm || "",
       commonName: mappedReconstructedRequest.commonName || "",
