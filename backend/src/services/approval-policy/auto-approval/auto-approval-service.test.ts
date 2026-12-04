@@ -733,6 +733,54 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
   });
 });
 
+describe("autoApprovalService.areInputsRequiredTogether", () => {
+  const service = autoApprovalServiceFactory({
+    approvalPolicyAutoApprovalDAL: {} as never,
+    appConnectionDAL: {} as never,
+    appConnectionService: {} as never,
+    aiService: {} as never,
+    kmsDataKeyService: {} as never,
+    gatewayV2Service: {} as never,
+    gatewayPoolService: {} as never,
+    membershipDAL: {} as never,
+    userDAL: {} as never,
+    groupDAL: {} as never,
+    userGroupMembershipDAL: {} as never
+  });
+  const reads = (id: string, inputId: string): TCondition => ({ ...statusCondition(id, "Approved"), inputId });
+  const rule = (id: string, conditions: TCondition[]) => ({ id, name: id, conditions });
+  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
+    inputs: [
+      { id: "input-jira", connectionId: "connection-jira", subject: "submitted-ticket" },
+      { id: "input-linear", connectionId: "connection-linear", subject: "submitted-issue" }
+    ],
+    rules
+  });
+
+  test("is true when every rule that reads a field reads all of them", () => {
+    expect(
+      service.areInputsRequiredTogether(
+        stored([
+          rule("rule-1", [reads("jira", "input-jira"), reads("linear", "input-linear")]),
+          rule("rule-2", [statusCondition("on-call", "Approved")])
+        ])
+      )
+    ).toBe(true);
+  });
+
+  test("is false when a rule can approve with only some of the fields", () => {
+    expect(
+      service.areInputsRequiredTogether(
+        stored([rule("rule-1", [reads("jira", "input-jira")]), rule("rule-2", [reads("linear", "input-linear")])])
+      )
+    ).toBe(false);
+    expect(service.areInputsRequiredTogether(stored([rule("rule-1", [statusCondition("on-call", "Approved")])]))).toBe(
+      false
+    );
+    expect(service.areInputsRequiredTogether(undefined)).toBe(false);
+  });
+});
+
 describe("autoApprovalService checks that need another check", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,

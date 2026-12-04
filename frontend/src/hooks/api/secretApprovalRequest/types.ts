@@ -99,6 +99,7 @@ export type TSecretApprovalRequest = {
       username: string;
     }[];
     isAutoApprovalInputRequired: boolean;
+    autoApprovalInputsRequiredTogether: boolean;
   };
   statusChangedByUserId: string;
   statusChangedByUser?: {

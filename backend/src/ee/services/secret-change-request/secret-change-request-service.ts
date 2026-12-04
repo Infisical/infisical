@@ -1145,6 +1145,8 @@ export const secretChangeRequestServiceFactory = ({
     const lastAutoApprovalCheck = toAutoApprovalOutcome(approvalRequest);
     const isAutoApprovalInputRequired =
       canSubmitAutoApproval && !autoApprovalService.hasRuleWithoutInputs(storedAutoApproval);
+    const autoApprovalInputsRequiredTogether =
+      canSubmitAutoApproval && autoApprovalService.areInputsRequiredTogether(storedAutoApproval);
     let autoApproval: TAutoApprovalOutcome | undefined;
     if (canViewAutoApprovalResults) {
       autoApproval = toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined;
@@ -1160,6 +1162,7 @@ export const secretChangeRequestServiceFactory = ({
       policy: {
         ...policySummary,
         isAutoApprovalInputRequired,
+        autoApprovalInputsRequiredTogether,
         approvers: approverUserIds.flatMap((userId) => {
           const user = findUser(userId);
           return user ? [withOrgMembership(user)] : [];

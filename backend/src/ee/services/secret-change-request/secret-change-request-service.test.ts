@@ -330,6 +330,7 @@ const buildService = ({
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
       hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
+      areInputsRequiredTogether: vi.fn().mockReturnValue(false),
       getInputDetails: vi.fn().mockResolvedValue([TICKET_INPUT_DETAILS]),
       parseInputValues: vi.fn().mockResolvedValue([PARSED_TICKET]),
       evaluate: vi.fn().mockResolvedValue(evidenceFor("rule-2"))

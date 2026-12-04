@@ -376,9 +376,19 @@ export const SecretApprovalRequestChanges = ({
     });
     return () => cancelAnimationFrame(frame);
   }, [isOpen, focusAutoApproval, canSubmitAutoApproval, approvalRequestId]);
-  const autoApprovalInputLabels = [...new Set(autoApprovalInputs.map((input) => input.label))].join(
-    " or a "
+  const autoApprovalInputsRequiredTogether = Boolean(
+    secretApprovalRequestDetails?.policy?.autoApprovalInputsRequiredTogether
   );
+  const autoApprovalInputLabels = [
+    ...new Set(autoApprovalInputs.map((input) => `a ${input.label}`))
+  ].join(autoApprovalInputsRequiredTogether ? " and " : " or ");
+  const hasAutoApprovalInputValue = (input: (typeof autoApprovalInputs)[number]) =>
+    Boolean(autoApprovalValues[getInputKey(input)]?.trim());
+  const canSubmitAutoApprovalInputs =
+    !isAutoApprovalInputRequired ||
+    (autoApprovalInputsRequiredTogether
+      ? autoApprovalInputs.every(hasAutoApprovalInputValue)
+      : autoApprovalInputs.some(hasAutoApprovalInputValue));
   const isMergable =
     isAutoApproved ||
     approvalsRequired <=
@@ -653,7 +663,7 @@ export const SecretApprovalRequestChanges = ({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @4xl:flex-row @4xl:overflow-hidden">
-            <div className="flex w-full shrink-0 flex-col gap-6 border-b border-border p-4 @4xl:w-96 @4xl:overflow-hidden @4xl:border-r @4xl:border-b-0">
+            <div className="flex thin-scrollbar w-full shrink-0 flex-col gap-6 border-b border-border p-4 @4xl:w-96 @4xl:overflow-y-auto @4xl:border-r @4xl:border-b-0">
               <DetailGroup className="shrink-0">
                 <Detail>
                   <DetailLabel>Status</DetailLabel>
@@ -764,10 +774,10 @@ export const SecretApprovalRequestChanges = ({
                     </CardTitle>
                     <CardDescription>
                       {isAutoApprovalInputRequired &&
-                        `This request can be approved automatically. Provide a ${autoApprovalInputLabels} to skip the review.`}
+                        `This request can be approved automatically. Provide ${autoApprovalInputLabels} to skip the review.`}
                       {!isAutoApprovalInputRequired &&
                         autoApprovalInputs.length > 0 &&
-                        `This request can be approved automatically. Provide a ${autoApprovalInputLabels} if you have one, then check the policy's rules.`}
+                        `This request can be approved automatically. Provide ${autoApprovalInputLabels} if you have ${autoApprovalInputsRequiredTogether ? "them" : "one"}, then check the policy's rules.`}
                       {!isAutoApprovalInputRequired &&
                         autoApprovalInputs.length === 0 &&
                         "This request can be approved automatically. Check the policy's rules to skip the review."}
@@ -780,19 +790,16 @@ export const SecretApprovalRequestChanges = ({
                         values={autoApprovalValues}
                         onChange={setAutoApprovalValues}
                         description={null}
-                        isOptional={!isAutoApprovalInputRequired}
+                        isOptional={
+                          !isAutoApprovalInputRequired || !autoApprovalInputsRequiredTogether
+                        }
                       />
                     )}
                     <Button
                       variant="project"
                       isFullWidth
                       isPending={isSubmittingAutoApproval}
-                      isDisabled={
-                        isAutoApprovalInputRequired &&
-                        !autoApprovalInputs.some((input) =>
-                          autoApprovalValues[getInputKey(input)]?.trim()
-                        )
-                      }
+                      isDisabled={!canSubmitAutoApprovalInputs}
                       onClick={handleSubmitAutoApproval}
                     >
                       Auto-approve
@@ -809,9 +816,9 @@ export const SecretApprovalRequestChanges = ({
               )}
 
               {reviewerRows.length > 0 && (
-                <div className="flex min-h-0 flex-col gap-2">
-                  <span className="shrink-0 text-sm font-medium text-foreground">Reviewers</span>
-                  <ItemGroup className="min-h-0 thin-scrollbar gap-0 overflow-y-auto rounded-lg border border-border bg-container">
+                <div className="flex shrink-0 flex-col gap-2">
+                  <span className="text-sm font-medium text-foreground">Reviewers</span>
+                  <ItemGroup className="gap-0 rounded-lg border border-border bg-container">
                     {reviewerRows.map((row, index) => {
                       const reviewer = reviewedUsers?.[row.userId];
                       const displayName =

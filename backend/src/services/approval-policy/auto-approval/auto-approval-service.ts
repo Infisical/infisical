@@ -660,6 +660,17 @@ export const autoApprovalServiceFactory = ({
       )
     );
 
+  // True when a requester has to fill in every request form field, because each rule that reads one reads all of them
+  const areInputsRequiredTogether = (stored?: TStoredAutoApproval) => {
+    if (!stored?.inputs.length) return false;
+    const inputRules = stored.rules
+      .map((rule) => new Set(rule.conditions.flatMap((condition) => (condition.inputId ? [condition.inputId] : []))))
+      .filter((inputIds) => inputIds.size > 0);
+    return (
+      inputRules.length > 0 && inputRules.every((inputIds) => stored.inputs.every((input) => inputIds.has(input.id)))
+    );
+  };
+
   // The inputs a request form shows for a policy, labelled by the provider
   const getInputDetails = async (stored: TStoredAutoApproval | undefined) => {
     if (!stored?.inputs.length) return [];
@@ -1178,6 +1189,7 @@ export const autoApprovalServiceFactory = ({
     findByPolicyIds,
     toPolicyResponse,
     hasRuleWithoutInputs,
+    areInputsRequiredTogether,
     getInputDetails,
     parseInputValues,
     evaluate,

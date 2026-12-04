@@ -283,6 +283,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
       approvers: (TApprovalRequestUser & { isOrgMembershipActive: boolean | null })[];
       bypassers: TApprovalRequestUser[];
       isAutoApprovalInputRequired: boolean;
+      autoApprovalInputsRequiredTogether: boolean;
     };
     statusChangedByUser?: TApprovalRequestUser;
     reviewers: (TApprovalRequestUser & {
@@ -382,7 +383,12 @@ export type TSecretChangeRequestServiceFactoryDep = {
   >;
   autoApprovalService: Pick<
     TAutoApprovalServiceFactory,
-    "findByPolicyIds" | "hasRuleWithoutInputs" | "getInputDetails" | "parseInputValues" | "evaluate"
+    | "findByPolicyIds"
+    | "hasRuleWithoutInputs"
+    | "areInputsRequiredTogether"
+    | "getInputDetails"
+    | "parseInputValues"
+    | "evaluate"
   >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
