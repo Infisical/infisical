@@ -262,6 +262,13 @@ describe("Windows Certificate Store scripts", () => {
     expect(remove).toContain("if (-not $entry -and $r.Out -match $HashLine) { throw $UnreadableBindings }");
   });
 
+  test("the install script reads every HTTP.sys entry only when there is a replaced certificate to follow", () => {
+    const script = buildStoreInstallScript(installInput);
+    expect(script.match(/Get-AllSslEntries/g)).toHaveLength(2);
+    expect(script).toContain("if ($Replaces.Count -gt 0) { $sslEntries = Get-AllSslEntries }");
+    expect(script).toContain("foreach ($e in $sslEntries) {");
+  });
+
   test("create and update refuse an id that isn't a UUID and more than 100 certificates", () => {
     const id = "3f0c1b5e-6d1a-4a53-9a55-0d4f6f1f2a10";
     const base = {

@@ -312,7 +312,9 @@ try {
   # entry with another application ID, such as WinRM's) are left alone.
   $configuredKeys = @($Bindings | ForEach-Object { Get-SslKey $_ })
   $Replaces = @($In.replaces | Where-Object { $_ })
-  foreach ($e in (Get-AllSslEntries)) {
+  $sslEntries = @()
+  if ($Replaces.Count -gt 0) { $sslEntries = Get-AllSslEntries }
+  foreach ($e in $sslEntries) {
     if (-not $e.Key -or $e.AppId -ne $IisAppId -or ($configuredKeys -contains $e.Key) -or -not ($Replaces -contains $e.Thumb)) { continue }
     if ($e.Thumb -eq $Thumb -and $e.Store -eq $StoreName) { continue }
     [void]$swapped.Add(@{ Binding = $null; Key = $e.Key; Previous = $e; Created = $false })
