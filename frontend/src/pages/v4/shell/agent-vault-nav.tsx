@@ -16,9 +16,10 @@ import { useProjectPermission } from "../access/permissions";
 import { useV4Adapter } from "../data/adapters";
 
 const attention = (tone: "warn" | "bad") => (
-  <Badge size="sm" tone={tone} icon="alert">
+  <>
+    <Badge size="sm" tone={tone} icon="alert" />
     <span className="sr-only">Needs attention</span>
-  </Badge>
+  </>
 );
 
 export const useAgentVaultNav = (orgId: string, projectId: string | undefined) => {
