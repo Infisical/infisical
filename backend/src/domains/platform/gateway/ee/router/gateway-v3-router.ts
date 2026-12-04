@@ -272,7 +272,6 @@ export const registerGatewayV3Router = async (
     loginTelemetry.recordLogin({ resourceType: "gateway", resourceId: gatewayId, orgId, method });
   };
 
-  // ─── POST / ──────────────────────────────────────────────────────────────
   // Create a gateway. Body requires `authMethod` so create-and-configure happen in one call.
   server.route({
     method: "POST",
@@ -328,8 +327,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── GET /:gatewayId ─────────────────────────────────────────────────────
-  // Single-gateway read: powers the details page.
   server.route({
     method: "GET",
     url: "/:gatewayId",
@@ -347,7 +344,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── PATCH /:gatewayId ───────────────────────────────────────────────────
   server.route({
     method: "PATCH",
     url: "/:gatewayId",
@@ -436,7 +432,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── POST /:gatewayId/token-auth/generate-enrollment-token ────────────────
   server.route({
     method: "POST",
     url: "/:gatewayId/token-auth/generate-enrollment-token",
@@ -471,8 +466,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── POST /:gatewayId/revoke ─────────────────────────────────────────────
-  // Disconnect the running gateway and invalidate any outstanding enrollment tokens.
   server.route({
     method: "POST",
     url: "/:gatewayId/revoke",
@@ -510,8 +503,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── POST /login ─────────────────────────────────────────────────────────
-  // Gateway login. Discriminated body covers every method. Single rate limit (10/min).
   server.route({
     method: "POST",
     url: "/login",
@@ -757,7 +748,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── POST /token-auth/enroll  (DEPRECATED) ────────────────────────────────
   // Kept for deployed gateway CLIs that hardcode this URL. New CLIs hit POST /v3/gateways/login.
   server.route({
     method: "POST",
@@ -798,8 +788,6 @@ export const registerGatewayV3Router = async (
     }
   });
 
-  // ─── POST /connect ───────────────────────────────────────────────────────
-  // Gateway connect.
   server.route({
     method: "POST",
     url: "/connect",
