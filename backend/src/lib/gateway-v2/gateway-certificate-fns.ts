@@ -2,15 +2,15 @@ import net from "node:net";
 
 import * as x509 from "@peculiar/x509";
 
-import { crypto } from "@app/lib/crypto";
-import { parseDirectAddress } from "@app/lib/gateway-v2/gateway-transport-fns";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
   keyAlgorithmToAlgCfg
-} from "@app/services/certificate-authority/certificate-authority-fns";
+} from "@app/lib/certificates/x509-fns";
+import { crypto } from "@app/lib/crypto";
+import { parseDirectAddress } from "@app/lib/gateway-v2/gateway-transport-fns";
+import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
 export const issueGatewayServerCertificate = async ({

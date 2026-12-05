@@ -596,6 +596,21 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(adminIds).not.toContain(userId);
     });
 
+    test("should list the server admins' emails", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const adminId = await newUser({ superAdmin: true });
+      await newUser();
+
+      // Action
+      const emails = await userStore.listServerAdminEmails();
+
+      // Assert
+      const admin = (await userStore.findById(adminId))!.toJSON();
+      expect(emails).toContain(admin.email);
+      expect(emails).toHaveLength((await userStore.listServerAdminIds()).length);
+    });
+
     test("should list every account with exactly the email, ghosts included", async () => {
       // Setup
       const { userStore, newUser } = await setup();

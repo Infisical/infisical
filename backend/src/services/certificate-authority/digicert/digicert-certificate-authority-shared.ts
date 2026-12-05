@@ -1,13 +1,13 @@
 import * as x509 from "@peculiar/x509";
 
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";

@@ -4,10 +4,10 @@ import tls from "node:tls";
 import * as x509 from "@peculiar/x509";
 import forge from "node-forge";
 
-import { issueGatewayServerCertificate } from "@app/ee/services/gateway-v2/gateway-v2-certificate-fns";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { issueGatewayServerCertificate } from "@app/lib/gateway-v2/gateway-certificate-fns";
 import { GATEWAY_IDENTITY_URI_PREFIX } from "@app/lib/gateway-v2/gateway-v2-constants";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { keyAlgorithmToAlgCfg } from "@app/services/certificate-authority/certificate-authority-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { setupGatewayProxy } from "./gateway-v2";
