@@ -7,7 +7,6 @@ import type {
   TAlertLifecycleTransaction,
   TAlertResourceRef,
   TPreparedAlert,
-  TRecipientScopeInput,
   TRecipientsForResourcesInput
 } from "../services/alert-lifecycle/alert-lifecycle-transaction";
 import type {
@@ -16,6 +15,7 @@ import type {
   TPrepareAlertForResourceInput,
   TPrepareDefaultAlertInput
 } from "../services/alert-lifecycle/service";
+import type { TRecipientResolveScope } from "../services/alert-recipients/alert-recipient-transaction";
 
 type TCallContext = { transaction: TTransaction | null };
 
@@ -52,7 +52,7 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
   readonly resourceIdPages: { resourceType: string; afterResourceId?: string; limit: number }[] = [];
 
   readonly recipientScopeFilters: (TCallContext & {
-    scope: TRecipientScopeInput;
+    scope: TRecipientResolveScope;
     recipients: TChannelRecipientInput[];
   })[] = [];
 
@@ -101,7 +101,7 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
   listRecipientsForResources = (input: TRecipientsForResourcesInput) =>
     this.view(null).listRecipientsForResources(input);
 
-  filterRecipientsInScope = (scope: TRecipientScopeInput, recipients: TChannelRecipientInput[]) =>
+  filterRecipientsInScope = (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) =>
     this.view(null).filterRecipientsInScope(scope, recipients);
 
   within = (tx: TTransaction): TAlertLifecycleTransaction => this.view(tx);
