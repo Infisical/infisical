@@ -301,12 +301,13 @@ func TestAuditLog_CertificateFilter(t *testing.T) {
 		tn := h.NewTenant(t)
 
 		// Action
-		res, _, err := listLogs(t.Context(), tn.Admin.API, withDefaults(filter{Certificate: new("api.acme\ninternal")}))
+		res, err := tn.Admin.API.ListOrganizationAuditLogsWithResponse(t.Context(),
+			&api.ListOrganizationAuditLogsParams{Certificate: new("api.acme\ninternal")})
 
 		// Assert
 		require.NoError(t, err)
-		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode(), apierr.Body(res.Body))
-		require.Contains(t, apierr.Body(res.Body), "can't contain control characters")
+		require.Equalf(t, http.StatusUnprocessableEntity, res.StatusCode(), "%s", apierr.Body(res.Body))
+		require.Contains(t, string(res.Body), "Certificate filter can't contain control characters")
 	})
 }
 
