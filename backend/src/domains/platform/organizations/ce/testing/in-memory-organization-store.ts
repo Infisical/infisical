@@ -13,7 +13,7 @@ import {
   TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
-  TOrganizationWithAuthMethod,
+  TOrgAuthMethodDirectory,
   TOrgIdAndName
 } from "../services/dependencies";
 
@@ -135,26 +135,25 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     };
   }
 
-  // No SSO configs in memory, so orgAuthMethod is always "".
-  // orgId -> "saml" or "oidc", the org's active SSO config; tests set it.
+  // orgId -> "saml", "oidc" or "ldap", what the org auth method directory build-organizations registers reports; tests
+  // set it.
   readonly authMethods = new Map<string, string>();
 
-  async findWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+  async findRow(orgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(orgId);
-    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" } : null;
+    return org ? { ...org.row } : null;
   }
 
-  async findRootWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+  async findRootRow(orgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(orgId);
-    if (!org || org.rootOrgId !== org.id) return null;
-    return { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" };
+    return org && org.rootOrgId === org.id ? { ...org.row } : null;
   }
 
-  async findRootBySlugWithAuthMethod(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+  async findRootRowBySlug(slug: string): Promise<TOrganizationRow | null> {
     const org = [...this.orgs.values()].find(
       (candidate) => candidate.slug === slug && candidate.rootOrgId === candidate.id
     );
-    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(org.id) ?? "" } : null;
+    return org ? { ...org.row } : null;
   }
 
   async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
@@ -173,12 +172,22 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     });
   }
 
-  async listWithAuthMethodByIds(orgIds: string[]): Promise<TOrganizationWithAuthMethod[]> {
+  async listRowsByIds(orgIds: string[]): Promise<TOrganizationRow[]> {
     return [...new Set(orgIds)].flatMap((orgId) => {
       const org = this.orgs.get(orgId);
-      return org ? [{ ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" }] : [];
+      return org ? [{ ...org.row }] : [];
     });
   }
+
+  readonly orgAuthMethodDirectory: TOrgAuthMethodDirectory = {
+    findOrgAuthMethods: async (orgIds) =>
+      new Map(
+        orgIds.flatMap((orgId) => {
+          const method = this.authMethods.get(orgId);
+          return method ? [[orgId, method] as const] : [];
+        })
+      )
+  };
 
   async listMfaEnforcingRoots(orgIds: string[]): Promise<TOrgMfaSettings[]> {
     const rootOrgIds = new Set(

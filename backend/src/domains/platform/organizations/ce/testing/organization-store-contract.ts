@@ -85,10 +85,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         createdByUserId: creatorUserId,
         orgWideSecretValueTrackingEnabled: true
       });
-      expect(await organizationStore.findRootWithAuthMethod(inserted.id)).toMatchObject({
-        id: inserted.id,
-        orgAuthMethod: ""
-      });
+      expect(await organizationStore.findRootRow(inserted.id)).toMatchObject({ id: inserted.id, name: "Acme" });
       expect((await organizationStore.deleteById(inserted.id))?.id).toBe(inserted.id);
       expect(await organizationStore.deleteById(inserted.id)).toBeNull();
       expect(await organizationStore.findById(inserted.id)).toBeNull();
@@ -142,7 +139,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       // Action
       const underRoot = await organizationStore.findSubOrg(root, subOrg);
       const underOther = await organizationStore.findSubOrg(otherRoot, subOrg);
-      const asRoot = await organizationStore.findRootWithAuthMethod(subOrg);
+      const asRoot = await organizationStore.findRootRow(subOrg);
 
       // Assert
       expect(underRoot?.id).toBe(subOrg);
@@ -150,20 +147,21 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(asRoot).toBeNull();
     });
 
-    test("should read any org, root or sub-org, with no SSO method when none is active", async () => {
+    test("should read any org's row, root or sub-org", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();
       const root = await newOrg();
       const subOrg = await newOrg({ rootOrgId: root });
 
       // Action
-      const asRoot = await organizationStore.findWithAuthMethod(root);
-      const asSubOrg = await organizationStore.findWithAuthMethod(subOrg);
-      const missing = await organizationStore.findWithAuthMethod(randomUUID());
+      const asRoot = await organizationStore.findRow(root);
+      const asSubOrg = await organizationStore.findRow(subOrg);
+      const missing = await organizationStore.findRow(randomUUID());
 
       // Assert
-      expect(asRoot).toMatchObject({ id: root, orgAuthMethod: "" });
-      expect(asSubOrg).toMatchObject({ id: subOrg, rootOrgId: root, orgAuthMethod: "" });
+      expect(asRoot).toMatchObject({ id: root });
+      expect(asRoot?.rootOrgId ?? null).toBeNull();
+      expect(asSubOrg).toMatchObject({ id: subOrg, rootOrgId: root });
       expect(missing).toBeNull();
     });
 
@@ -192,14 +190,14 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       await newOrg();
 
       // Action
-      const found = await organizationStore.listWithAuthMethodByIds([root, subOrg, root, randomUUID()]);
-      const none = await organizationStore.listWithAuthMethodByIds([]);
+      const found = await organizationStore.listRowsByIds([root, subOrg, root, randomUUID()]);
+      const none = await organizationStore.listRowsByIds([]);
 
       // Assert
-      expect(found.map((org) => [org.id, org.rootOrgId ?? null, org.orgAuthMethod]).sort()).toEqual(
+      expect(found.map((org) => [org.id, org.rootOrgId ?? null]).sort()).toEqual(
         [
-          [root, null, ""],
-          [subOrg, root, ""]
+          [root, null],
+          [subOrg, root]
         ].sort()
       );
       expect(none).toEqual([]);
@@ -247,12 +245,12 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const subOrgSlug = (await organizationStore.findById(subOrg))!.slug;
 
       // Action
-      const asRoot = await organizationStore.findRootBySlugWithAuthMethod(rootSlug);
-      const asSubOrg = await organizationStore.findRootBySlugWithAuthMethod(subOrgSlug);
-      const missing = await organizationStore.findRootBySlugWithAuthMethod(`missing-${randomUUID()}`);
+      const asRoot = await organizationStore.findRootRowBySlug(rootSlug);
+      const asSubOrg = await organizationStore.findRootRowBySlug(subOrgSlug);
+      const missing = await organizationStore.findRootRowBySlug(`missing-${randomUUID()}`);
 
       // Assert
-      expect(asRoot).toMatchObject({ id: root, slug: rootSlug, orgAuthMethod: "" });
+      expect(asRoot).toMatchObject({ id: root, slug: rootSlug });
       expect(asSubOrg).toBeNull();
       expect(missing).toBeNull();
     });

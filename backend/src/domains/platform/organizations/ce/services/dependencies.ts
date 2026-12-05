@@ -76,6 +76,16 @@ export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
 
 export type TOrganizationAgeAndMembers = { createdAt: Date; memberCount: number };
 
+// The SSO method each org signs in through: "saml", "oidc" or "ldap" for its active config, in that order when more
+// than one is active. Orgs with none are left out. User Federation owns the config tables and registers this.
+export type TOrgAuthMethodDirectory = {
+  findOrgAuthMethods(orgIds: string[]): Promise<Map<string, string>>;
+};
+
+export type TOrganizationsDependents = {
+  orgAuthMethodDirectory: TOrgAuthMethodDirectory;
+};
+
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
@@ -88,17 +98,17 @@ export type TOrganizationStore = {
   listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]>;
   // Ordered by name.
   listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage>;
-  // Any org, root or sub-org, with its own row's columns.
-  findWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
+  // Any org, root or sub-org.
+  findRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   // Root orgs only: a sub-org id gives null.
-  findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
+  findRootRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   // Root orgs only: a sub-org may reuse a root org's slug, and is never returned.
-  findRootBySlugWithAuthMethod(slug: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
+  findRootRowBySlug(slug: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   // Newest PAM project. Reads projects, which Projects will own.
   findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
   // Root orgs and sub-orgs alike.
-  listWithAuthMethodByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationWithAuthMethod[]>;
+  listRowsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationRow[]>;
   // The roots of the given orgs that enforce MFA, once each.
   listMfaEnforcingRoots(orgIds: string[], options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]>;

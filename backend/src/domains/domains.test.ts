@@ -122,6 +122,18 @@ describe("createDomains", () => {
     expect(register).toThrow("User Federation's dependents were already registered");
   });
 
+  test("should register what Organizations reads from User Federation, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.organizations.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
   test("should refuse an unlicensed FIPS instance before KMS Core writes a root key", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => {

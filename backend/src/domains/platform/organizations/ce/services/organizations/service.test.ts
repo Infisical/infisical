@@ -204,6 +204,43 @@ describe("OrganizationsService.listSubOrganizations", () => {
   });
 });
 
+describe("OrganizationsService org auth methods", () => {
+  test("should give each read the method the directory reports for the org, and none otherwise", async () => {
+    // Setup
+    const { service, organizationStore, seed, root, subOrg, principal } = await arrange();
+    const other = actorOrg();
+    organizationStore.add(other, "other-slug");
+    organizationStore.authMethods.set(root.id, "oidc");
+    organizationStore.authMethods.set(subOrg.id, "saml");
+    await seed.membership({ scope: AccessScope.Organization, orgId: other.id, actor: { userId: principal.id } });
+
+    // Action
+    const [asRoot, bySlug, withMethod, subOrgWithMethod, otherRoot] = await Promise.all([
+      service.findRootOrganization(root.id),
+      service.findRootOrganizationBySlug(`org-${root.id}`),
+      service.findOrganizationWithAuthMethod(root.id),
+      service.findOrganizationWithAuthMethod(subOrg.id),
+      service.findRootOrganization(other.id)
+    ]);
+    const listed = await service.listUserOrganizations(principal.id);
+    const tree = await service.listUserOrganizationsWithSubOrgs(principal.id);
+
+    // Assert
+    expect([asRoot, bySlug, withMethod].map((org) => org?.orgAuthMethod)).toEqual(["oidc", "oidc", "oidc"]);
+    expect(subOrgWithMethod?.orgAuthMethod).toBe("saml");
+    expect(otherRoot?.orgAuthMethod).toBe("");
+    expect(Object.fromEntries(listed.map((org) => [org.id, org.orgAuthMethod]))).toEqual({
+      [root.id]: "oidc",
+      [other.id]: ""
+    });
+    expect(Object.fromEntries(tree.map((org) => [org.id, org.orgAuthMethod]))).toEqual({
+      [root.id]: "oidc",
+      [other.id]: ""
+    });
+    expect(await service.findRootOrganization(subOrg.id)).toBeNull();
+  });
+});
+
 describe("OrganizationsService.findOrganizationBySlug", () => {
   test("should find the org a slug names, and nothing for an unknown slug", async () => {
     // Setup
@@ -277,7 +314,7 @@ describe("OrganizationsService.upgradePrivilegeSystem", () => {
         message: "Insufficient privileges - only the organization admin can upgrade the privilege system."
       })
     );
-    expect((await organizationStore.findRootWithAuthMethod(root.id))?.shouldUseNewPrivilegeSystem).toBe(false);
+    expect((await organizationStore.findRootRow(root.id))?.shouldUseNewPrivilegeSystem).toBe(false);
   });
 
   test("should refuse from a sub-org", async () => {

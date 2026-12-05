@@ -12,7 +12,7 @@ import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
-import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { Organization } from "../models/organization";
 import {
@@ -26,44 +26,8 @@ import {
   TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
-  TOrganizationWithAuthMethod,
   TOrgIdAndName
 } from "../services/dependencies";
-
-// Reads saml_configs, oidc_configs and ldap_configs, which User Federation will own.
-const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
-  query
-    .leftJoin(TableName.SamlConfig, (qb) => {
-      qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-        `${TableName.SamlConfig}.isActive`,
-        "=",
-        knex.raw("true")
-      );
-    })
-    .leftJoin(TableName.OidcConfig, (qb) => {
-      qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-        `${TableName.OidcConfig}.isActive`,
-        "=",
-        knex.raw("true")
-      );
-    })
-    .leftJoin(TableName.LdapConfig, (qb) => {
-      qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-        `${TableName.LdapConfig}.isActive`,
-        "=",
-        knex.raw("true")
-      );
-    });
-
-const orgAuthMethodColumn = (knex: Knex) =>
-  knex.raw(`
-    CASE
-      WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
-      WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
-      WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
-      ELSE ''
-    END as "orgAuthMethod"
-  `);
 
 // Reads tables a future domain will own; see ../../AGENTS.md.
 export class OrganizationStore implements TOrganizationStore {
@@ -210,49 +174,37 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async findWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null> {
+  async findRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
     try {
-      const knex = this.connection.reader(options);
-      const query = knex(TableName.Organization).where(`${TableName.Organization}.id`, orgId);
-      const row = (await joinActiveSsoConfigs(knex, query)
-        .select(selectAllTableCols(TableName.Organization))
-        .select(orgAuthMethodColumn(knex))
-        .first()) as TOrganizationWithAuthMethod | undefined;
+      const row = (await this.connection.reader(options)(TableName.Organization).where({ id: orgId }).first()) as
+        | TOrganizationRow
+        | undefined;
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org with auth method" });
     }
   }
 
-  async findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null> {
+  async findRootRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
     try {
-      const knex = this.connection.reader(options);
-      const query = knex(TableName.Organization)
-        .where(`${TableName.Organization}.id`, orgId)
-        .whereNull(`${TableName.Organization}.rootOrgId`);
-      const row = (await joinActiveSsoConfigs(knex, query)
-        .select(selectAllTableCols(TableName.Organization))
-        .select(orgAuthMethodColumn(knex))
-        .first()) as TOrganizationWithAuthMethod | undefined;
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ id: orgId })
+        .whereNull("rootOrgId")
+        .first()) as TOrganizationRow | undefined;
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org by id" });
     }
   }
 
-  async findRootBySlugWithAuthMethod(
-    slug: string,
-    options?: TReadOptions
-  ): Promise<TOrganizationWithAuthMethod | null> {
+  async findRootRowBySlug(slug: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
     try {
-      const knex = this.connection.reader(options);
-      const query = knex(TableName.Organization)
-        .where(`${TableName.Organization}.slug`, slug)
-        .whereNull(`${TableName.Organization}.rootOrgId`);
-      const row = (await joinActiveSsoConfigs(knex, query)
-        .select(selectAllTableCols(TableName.Organization))
-        .select(orgAuthMethodColumn(knex))
-        .first()) as TOrganizationWithAuthMethod | undefined;
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ slug })
+        .whereNull("rootOrgId")
+        .first()) as TOrganizationRow | undefined;
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org by slug" });
@@ -285,14 +237,11 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async listWithAuthMethodByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationWithAuthMethod[]> {
+  async listRowsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationRow[]> {
     if (!orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const query = knex(TableName.Organization).where(inList(knex, `${TableName.Organization}.id`, orgIds, "uuid"));
-      return (await joinActiveSsoConfigs(knex, query)
-        .select(selectAllTableCols(TableName.Organization))
-        .select(orgAuthMethodColumn(knex))) as TOrganizationWithAuthMethod[];
+      return (await knex(TableName.Organization).where(inList(knex, "id", orgIds, "uuid"))) as TOrganizationRow[];
     } catch (error) {
       throw new DatabaseError({ error, name: "List orgs with auth method by ids" });
     }

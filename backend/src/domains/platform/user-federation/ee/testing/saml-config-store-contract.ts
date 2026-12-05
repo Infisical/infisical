@@ -126,5 +126,20 @@ export const describeSamlConfigStoreContract = (name: string, setup: () => Promi
       expect(saved).toBeNull();
       expect(await samlConfigStore.findByOrgId(orgId)).toBeNull();
     });
+
+    test("should list the given orgs that have an active config, once each", async () => {
+      // Setup
+      const { samlConfigStore, newOrg } = await setup();
+      const [activeOrgId, inactiveOrgId, bareOrgId] = await Promise.all([newOrg(), newOrg(), newOrg()]);
+      await samlConfigStore.insert(newConfig(activeOrgId));
+      await samlConfigStore.insert(newConfig(inactiveOrgId, { isActive: false }));
+
+      // Action
+      const orgIds = await samlConfigStore.listActiveOrgIds([activeOrgId, inactiveOrgId, bareOrgId, activeOrgId]);
+
+      // Assert
+      expect(orgIds).toEqual([activeOrgId]);
+      expect(await samlConfigStore.listActiveOrgIds([])).toEqual([]);
+    });
   });
 };

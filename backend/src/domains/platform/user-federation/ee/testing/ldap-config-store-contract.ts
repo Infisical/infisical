@@ -151,5 +151,20 @@ export const describeLdapConfigStoreContract = (name: string, setup: () => Promi
       expect(again).toBeNull();
       expect(saved).toBeNull();
     });
+
+    test("should list the given orgs that have an active config, once each", async () => {
+      // Setup
+      const { ldapConfigStore, newOrg } = await setup();
+      const [activeOrgId, inactiveOrgId, bareOrgId] = await Promise.all([newOrg(), newOrg(), newOrg()]);
+      await ldapConfigStore.insert(LdapConfig.create({ orgId: activeOrgId, ...ldapSettings() }));
+      await ldapConfigStore.insert(LdapConfig.create({ orgId: inactiveOrgId, ...ldapSettings({ isActive: false }) }));
+
+      // Action
+      const orgIds = await ldapConfigStore.listActiveOrgIds([activeOrgId, inactiveOrgId, bareOrgId, activeOrgId]);
+
+      // Assert
+      expect(orgIds).toEqual([activeOrgId]);
+      expect(await ldapConfigStore.listActiveOrgIds([])).toEqual([]);
+    });
   });
 };
