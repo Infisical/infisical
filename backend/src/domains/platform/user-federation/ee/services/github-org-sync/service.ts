@@ -28,13 +28,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 
 import { GithubOrgSyncConfig } from "../../models/github-org-sync-config";
-import {
-  assertGithubGroupMembersLinked,
-  buildGithubMemberMatcher,
-  describeUnmatchedGithubMembers,
-  mapGithubTeamsByName,
-  TGithubTeamMembershipChange
-} from "../../models/github-team-sync";
+import { GithubTeamSync, TGithubTeamMembershipChange } from "../../models/github-team-sync";
 import {
   TGithubClient,
   TGithubOrgSyncConfigStore,
@@ -212,7 +206,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const userGroupNames = new Set(userGroups.map((group) => group.name));
 
     const { teams } = await this.githubClient.listUserTeams({ accessToken, organizationName: config.githubOrgName });
-    const teamNames = [...mapGithubTeamsByName(teams).keys()];
+    const teamNames = [...GithubTeamSync.mapTeamsByName(teams).keys()];
     const teamNameSet = new Set(teamNames);
     const orgGroupsByName = await this.findOrgGroupsByName(orgId, teamNames);
 
@@ -290,7 +284,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const activeUsers = accounts.map(({ user }) => user);
     const activeUsersById = new Map(activeUsers.map((user) => [user.id, user]));
     const activeActors = activeUsers.map((user) => Actor.user(user.id));
-    const matchGithubMember = buildGithubMemberMatcher(
+    const matchGithubMember = GithubTeamSync.buildMemberMatcher(
       accounts.flatMap(({ user, externalIds }) =>
         externalIds.map((externalId) => ({ externalId, userId: user.id, isEmailVerified: true }))
       ),
@@ -309,7 +303,10 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const unmatchedGithubUsers = new Set<string>();
 
     const teamMembersByName = new Map(
-      [...mapGithubTeamsByName(await this.githubClient.listTeams(access))].map(([name, team]) => [name, team.members])
+      [...GithubTeamSync.mapTeamsByName(await this.githubClient.listTeams(access))].map(([name, team]) => [
+        name,
+        team.members
+      ])
     );
     const teamNames = [...teamMembersByName.keys()];
     const groupsByName = await this.findOrgGroupsByName(orgId, teamNames);
@@ -319,7 +316,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       for (const group of groupsByName.values()) {
         (await currentMemberIds(group.id)).forEach((userId) => currentUserIds.add(userId));
       }
-      assertGithubGroupMembersLinked({ currentUserIds, linkedUserIds, activeUsers, noChangesApplied: true });
+      GithubTeamSync.assertGroupMembersLinked({ currentUserIds, linkedUserIds, activeUsers, noChangesApplied: true });
     }
 
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
@@ -356,7 +353,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       const syncGroupMembers = async (group: TSyncedGroup, action: TGithubTeamMembershipChange["action"]) => {
         const expectedUserIds = expectedUserIdsByGroupId.get(group.id) ?? new Set<string>();
         const currentUserIds = await currentMemberIds(group.id);
-        assertGithubGroupMembersLinked({ currentUserIds, linkedUserIds, activeUsers });
+        GithubTeamSync.assertGroupMembersLinked({ currentUserIds, linkedUserIds, activeUsers });
 
         const userIds =
           action === "add"
@@ -387,7 +384,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
 
     const errors: string[] = [];
     if (unmatchedGithubUsers.size) {
-      errors.push(describeUnmatchedGithubMembers(unmatchedGithubUsers));
+      errors.push(GithubTeamSync.describeUnmatchedMembers(unmatchedGithubUsers));
       logger.info(
         { orgId, count: unmatchedGithubUsers.size },
         "GitHub org sync skipped team members without a verified GitHub login"

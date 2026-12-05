@@ -12,11 +12,7 @@ import { Strategy as OpenIdStrategy, TokenSet } from "openid-client";
 import { z } from "zod";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import {
-  recordSignInAudits,
-  resolveAssertedProfileName,
-  signInAuditsOf
-} from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, ExternalIdentity, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import {
@@ -73,7 +69,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           });
         }
 
-        const assertedName = resolveAssertedProfileName({
+        const assertedName = ExternalIdentity.resolveAssertedProfileName({
           givenName: claims?.given_name,
           familyName: claims?.family_name,
           displayName: claims?.name
