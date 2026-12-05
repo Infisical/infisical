@@ -339,6 +339,8 @@ export type TGroupMemberStore = {
   ): Promise<GroupMember[]>;
   // Of these users, those in any group, pending or not.
   findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
+  // Every user in the group, pending ones included, in no particular order.
+  listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;

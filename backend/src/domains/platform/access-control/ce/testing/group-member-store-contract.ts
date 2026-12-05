@@ -182,5 +182,35 @@ export const describeGroupMemberStoreContract = (name: string, setup: () => Prom
       // Assert
       expect([...found].sort()).toEqual([accepted, pending].sort());
     });
+
+    test("should list every user in the group, pending ones included, and no identities", async () => {
+      // Setup
+      const { groupMemberStore, seed, group, orgId, newUser, newIdentity } = await arrange();
+      const otherGroup = await seed.group({ orgId });
+      const [accepted, pending, elsewhere] = [await newUser(), await newUser(), await newUser()];
+      await groupMemberStore.insert([
+        GroupMember.create({ groupId: group.id, actor: Actor.user(accepted), isPending: false }),
+        GroupMember.create({ groupId: group.id, actor: Actor.user(pending), isPending: true }),
+        GroupMember.create({ groupId: group.id, actor: Actor.identity(await newIdentity(orgId)), isPending: false }),
+        GroupMember.create({ groupId: otherGroup.id, actor: Actor.user(elsewhere), isPending: false })
+      ]);
+
+      // Action
+      const userIds = await groupMemberStore.listUserIds(group.id);
+
+      // Assert
+      expect([...userIds].sort()).toEqual([accepted, pending].sort());
+    });
+
+    test("should list no users for a group without members", async () => {
+      // Setup
+      const { groupMemberStore, group } = await arrange();
+
+      // Action
+      const userIds = await groupMemberStore.listUserIds(group.id);
+
+      // Assert
+      expect(userIds).toEqual([]);
+    });
   });
 };

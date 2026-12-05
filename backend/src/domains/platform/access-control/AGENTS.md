@@ -59,7 +59,8 @@ permission from what Access Control returns.
   locks the group's project membership rows in id order before deleting, so a grant's reach check
   (`lockUserProjectMemberships`) waits for it; keep that lock and that order. Org Management's EE
   `userGroupMemberService` decides who may change user members, and User Accounts' EE `userGroupMembershipService`
-  their pending status.
+  their pending status. `within(tx).findMembers` and `listUserIds` (every user in the group, pending ones included)
+  read in that transaction, so a caller decides its adds and removes on what is committed.
 - **Caching:** `getCachedProjectGrants` serves an actor's project grants from `ActorGrantsCache` (Redis, marker 10s,
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
