@@ -32,6 +32,7 @@ import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
 
 import { useOrgId } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import {
@@ -1154,21 +1155,23 @@ export const CertificatePolicySheet = ({
     return !Object.values(next).some(Boolean);
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
         title={isEdit ? "Edit certificate policy" : "Create certificate policy"}
         open
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next) return;
-          setStep(step);
           requestDiscard();
-        }}
+        })}
         completeLabel={isEdit ? "Save changes" : "Create policy"}
         onComplete={async () => {
           const rules = policyToApi(draft);

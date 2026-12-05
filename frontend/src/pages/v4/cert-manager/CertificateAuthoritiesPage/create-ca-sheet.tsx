@@ -31,6 +31,7 @@ import { duplicateNameMessage, readableFailure, saved } from "../../access/toast
 import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { RegionCombobox } from "../../components/region-combobox";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan } from "../../data/certificate-authorities/contract";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
@@ -452,17 +453,20 @@ export const CreateCaSheet = ({
     return true;
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
         title="Create internal CA"
         open={open}
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => (next ? onOpenChange(true) : requestClose()))}
         completeLabel="Create CA"
         onComplete={submit}
         steps={[

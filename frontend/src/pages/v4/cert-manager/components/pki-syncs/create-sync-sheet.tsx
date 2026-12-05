@@ -31,6 +31,7 @@ import { GcpCertificateManagerScope } from "@app/hooks/api/pkiSyncs/types/gcp-ce
 import { useOrgId } from "../../../access/permissions";
 import { readableFailure, saved } from "../../../access/toast";
 import { ProviderLabel } from "../../../components/provider-label";
+import { useMultiStepClose } from "../../../components/use-multi-step-close";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license/useUpgradeGate";
 import { stepAside } from "../step-aside";
@@ -286,9 +287,12 @@ const CreateSyncForm = ({
     onClose();
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <PkiSyncDraftProvider draft={draft}>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
@@ -305,7 +309,7 @@ const CreateSyncForm = ({
         }
         open
         step={step}
-        onStepChange={(next) => {
+        onStepChange={stepClose.step((next) => {
           if (pickerStep && next === 0) {
             if (isDirty) {
               setDiscarding(true);
@@ -315,15 +319,15 @@ const CreateSyncForm = ({
             return;
           }
           setStep(next);
-        }}
-        onOpenChange={(next) => {
+        })}
+        onOpenChange={stepClose.open((next) => {
           if (next) return;
           if (completed.current || !isDirty) {
             close();
             return;
           }
           setDiscarding(true);
-        }}
+        })}
         completeLabel="Create sync"
         onComplete={async () => {
           const errors = schemaErrors(PkiSyncFormSchema, values);

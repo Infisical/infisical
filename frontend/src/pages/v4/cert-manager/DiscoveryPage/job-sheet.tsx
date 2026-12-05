@@ -33,6 +33,7 @@ import {
 import { readableFailure } from "../../access/toast";
 import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
 import { stepAside } from "../components/step-aside";
@@ -704,9 +705,12 @@ const JobSheet = ({
     ? `Edit ${discovery.name}`
     : `New ${type ? `${PKI_DISCOVERY_TYPE_MAP[type].name.toLowerCase()} ` : ""}discovery job`;
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant={isEdit || type ? "accent" : "primary"}
         layout="aside"
@@ -718,15 +722,14 @@ const JobSheet = ({
         }
         open
         step={step}
-        onStepChange={(next) => {
+        onStepChange={stepClose.step((next) => {
           if (!isEdit && next === 0) setType(undefined);
           setStep(next);
-        }}
-        onOpenChange={(next) => {
+        })}
+        onOpenChange={stepClose.open((next) => {
           if (next) return;
-          setStep(step);
           requestDiscard();
-        }}
+        })}
         description={type ? undefined : "Choose where to look for certificates."}
         completeLabel={completeLabel}
         onComplete={async () => {

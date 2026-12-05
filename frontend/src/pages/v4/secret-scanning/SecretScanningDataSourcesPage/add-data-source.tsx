@@ -57,6 +57,7 @@ import {
 } from "../../cert-manager/SettingsPage/alert-model";
 import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { useAlertGroups } from "../../components/resource-alerts";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref } from "../../links";
 
@@ -431,17 +432,20 @@ export const AddDataSourceSheet = ({
     onDiscard: close
   });
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="lg"
         title="Add data source"
         open={open}
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next) {
             onOpenChange(true);
             return;
@@ -452,7 +456,7 @@ export const AddDataSourceSheet = ({
             return;
           }
           requestDiscard();
-        }}
+        })}
         completeLabel="Add data source"
         onComplete={async () => {
           try {

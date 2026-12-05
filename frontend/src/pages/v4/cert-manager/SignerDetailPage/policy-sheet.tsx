@@ -7,6 +7,7 @@ import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
 import { SignerMemberRole, type TSignerPolicy } from "@app/hooks/api/signers/types";
 
 import { readableFailure } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import {
   type ApproverKind,
@@ -146,9 +147,12 @@ const PolicySheet = ({
     )
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="lg"
@@ -156,11 +160,11 @@ const PolicySheet = ({
         badges={<DocumentationLink href={CODE_SIGNING_DOCS.policy} subject="Signer approvals" />}
         open
         step={Math.min(step, steps.length ? 1 : 0)}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next || submitting.current) return;
           requestDiscard();
-        }}
+        })}
         completeLabel="Save policy"
         onComplete={save}
         steps={steps.length ? [approversStep, limitsStep] : [approversStep]}

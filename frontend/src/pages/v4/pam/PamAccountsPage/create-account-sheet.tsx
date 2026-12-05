@@ -32,6 +32,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { orgHref, useGo } from "../../links";
@@ -422,17 +423,20 @@ export const CreateAccountSheet = ({
     </Stack>
   );
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="md"
         title="Add account"
         open={open}
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next) {
             onOpenChange(true);
             return;
@@ -449,7 +453,7 @@ export const CreateAccountSheet = ({
             return;
           }
           close();
-        }}
+        })}
         completeLabel="Create"
         steps={[
           {
