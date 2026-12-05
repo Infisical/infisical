@@ -3,7 +3,7 @@ import z from "zod";
 
 import { PamSessionsSchema } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import { TokenType, type UserAccountsModule } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { hostPattern } from "@app/ee/services/pam-account/pam-account-schemas";
 import { PamRecordingStorageBackend } from "@app/ee/services/pam-session-recording/pam-recording-enums";
@@ -279,7 +279,10 @@ export const registerPamSessionRouter = async (server: FastifyZodProvider) => {
   });
 };
 
-export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => {
+export const registerPamWebAccessRouter = async (
+  server: FastifyZodProvider,
+  { sessionService, oneTimeTokenService }: Pick<UserAccountsModule, "sessionService" | "oneTimeTokenService">
+) => {
   server.route({
     method: "POST",
     url: "/access",
@@ -536,7 +539,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         const userId = ticketValue.slice(0, separatorIndex);
         const tokenCode = ticketValue.slice(separatorIndex + 1);
 
-        const tokenRecord = await server.services.oneTimeToken.consume({
+        const tokenRecord = await oneTimeTokenService.consume({
           type: TokenType.TOKEN_PAM_WS_TICKET,
           userId,
           code: tokenCode
@@ -582,7 +585,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         }
 
         if (payload.tokenVersionId && payload.accessVersion !== undefined) {
-          await server.services.session.assertSessionFresh({
+          await sessionService.assertSessionFresh({
             userId,
             tokenVersionId: payload.tokenVersionId,
             accessVersion: payload.accessVersion,

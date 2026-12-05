@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapClient, TLdapLoginConfig } from "@app/domains/domains";
+import type { TBlocklistService, TLdapLoginConfig } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -14,11 +14,7 @@ import type {
   TProjectAccessNotifier,
   TProjectManagementService
 } from "@app/domains/platform/project-management/ce/module";
-import type {
-  TOneTimeTokenService,
-  TProviderSession,
-  TSessionService
-} from "@app/domains/platform/user-accounts/ce/module";
+import type { TProviderSession } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";
@@ -335,8 +331,6 @@ declare module "fastify" {
   // instantiation, and comparing those copies resolves every service type on each route check (~3s per edit in the LSP).
   interface FastifyServices {
     signup: TAuthSignupFactory;
-    session: TSessionService;
-    oneTimeToken: TOneTimeTokenService;
     oidcIssuer: TOidcIssuerServiceFactory;
     org: TOrgServiceFactory;
     orgDeletion: TOrgDeletionServiceFactory;
@@ -386,7 +380,6 @@ declare module "fastify" {
     secretChangePolicy: TSecretChangePolicyServiceFactory;
     secretChangeRequest: TSecretChangeRequestServiceFactory;
     scimUserChange: TScimUserChangeServiceFactory;
-    ldapClient: TLdapClient;
     auditLog: TAuditLogServiceFactory;
     auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;

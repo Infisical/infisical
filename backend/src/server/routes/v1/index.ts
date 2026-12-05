@@ -154,7 +154,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await authRouter.register(registerIdentityOidcAuthRouter);
       await authRouter.register(registerIdentityJwtAuthRouter);
       await authRouter.register(registerIdentitySpiffeAuthRouter);
-      await authRouter.register(registerIdentityLdapAuthRouter);
+      await authRouter.register(registerIdentityLdapAuthRouter, { ldapClient: domains.userFederationEe.ldapClient });
     },
     { prefix: "/auth" }
   );
