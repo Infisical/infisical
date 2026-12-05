@@ -112136,6 +112136,9 @@ type GetTokenAuthTokensResponse struct {
 			SubOrganizationId        *openapi_types.UUID `json:"subOrganizationId,omitempty"`
 			UpdatedAt                time.Time           `json:"updatedAt"`
 		} `json:"tokens"`
+
+		// TotalCount The number of tokens the machine identity has, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
