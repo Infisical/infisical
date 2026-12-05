@@ -48,7 +48,6 @@ import {
   productHome,
   productOf,
   productSections,
-  projectBase,
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
@@ -330,10 +329,7 @@ export const V4Shell = ({
                 media: <Icon name={product.folder} />
               })),
             value: at.projectId,
-            onChange: (id: string) => {
-              const from = `${base}${projectBase(product.type, at.projectId!)}`;
-              go(location.pathname.replace(from, `${base}${projectBase(product.type, id)}`));
-            }
+            onChange: (id: string) => go(`${base}${projectHome(product.type, id)}`)
           }
         }
       : undefined;
