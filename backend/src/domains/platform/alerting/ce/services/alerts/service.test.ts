@@ -19,8 +19,10 @@ import {
   SCHEDULED_EVENT,
   testAlertProvider
 } from "../../testing/alert-services-fixture";
+import { TAlertChannelInput } from "../alert-channels/service";
 import { TAlertStore, TResourceAlertProvider } from "../dependencies";
-import { AlertService, TAlertChannelInput, TCreateAlertInput } from "./service";
+import { TCreateAlertInput } from "../helpers/alert-writes";
+import { AlertService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 

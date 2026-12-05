@@ -8,9 +8,8 @@ import { TDeliveryResult, TPagerDutyClient } from "../../services/dependencies";
 const PAGERDUTY_EVENTS_URL = "https://events.pagerduty.com/v2/enqueue";
 
 export class PagerDutyClient implements TPagerDutyClient {
-  // The key is already the event's routing_key, which is where the Events API v2 reads it from.
   // eslint-disable-next-line class-methods-use-this
-  async sendEvent({ event }: { integrationKey: string; event: Record<string, unknown> }): Promise<TDeliveryResult> {
+  async sendEvent({ event }: { event: Record<string, unknown> }): Promise<TDeliveryResult> {
     try {
       await safeRequest.post(PAGERDUTY_EVENTS_URL, event, {
         headers: { "Content-Type": "application/json" },

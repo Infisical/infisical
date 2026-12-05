@@ -103,7 +103,6 @@ export class PagerDutyChannelSender implements TAlertChannelSender {
     const targetResults = await Promise.all(
       payload.items.map(async (item) => {
         const result = await this.pagerDutyClient.sendEvent({
-          integrationKey,
           event: buildPagerDutyEvent(payload, item, integrationKey)
         });
         if (result.success) return { targetId: item.id, success: true };

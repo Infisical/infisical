@@ -2,12 +2,12 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import type { TChannelRecipientRecord } from "../models/channel-recipients";
 import { AlertPrincipalType } from "../models/enums";
-import type {
-  TAlertRecipientService,
+import { TChannelRecipientInput } from "../services/alert-channels/service";
+import {
   TAlertRecipientTransaction,
   TRecipientResolveScope
-} from "../services/alert-recipients/service";
-import type { TChannelRecipientInput } from "../services/alerts/service";
+} from "../services/alert-recipients/alert-recipient-transaction";
+import type { TAlertRecipientService } from "../services/alert-recipients/service";
 import type { TAlertRecipient } from "../services/dependencies";
 
 type TCallContext = { transaction: TTransaction | null };

@@ -5,9 +5,9 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TAlertingLocks } from "../services/dependencies";
 
-// Frozen: same key and hash as PgSqlLock.AlertsPerResource in @app/keystore/keystore (not hashtextextended like other
-// domain locks). Pods of the previous release take it during a deploy, so a change would let an old and a new pod
-// both pass the per-resource alert limit.
+// Frozen key and hash (pgAdvisoryLockHashText, not hashtextextended like other domain locks): pods of the previous
+// release take this lock during a deploy, so a change would let an old and a new pod both pass the per-resource alert
+// limit.
 export const ALERTING_LOCK_IDS = {
   alertsPerResource: (resourceType: string, resourceId: string) =>
     pgAdvisoryLockHashText(`alerts-per-resource:${resourceType}:${resourceId}`)

@@ -7,9 +7,8 @@ import { logger } from "@app/lib/logger";
 
 import { ChannelRecipients } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPermissionAction } from "../../models/enums";
-import { TAlertChannelService } from "../alert-channels/service";
+import { TAlertChannelService, TChannelRecipientInput } from "../alert-channels/service";
 import { TAlertRecipientService } from "../alert-recipients/service";
-import { TChannelRecipientInput } from "../alerts/service";
 import {
   TAlertChannelCiphers,
   TAlertChannelSender,
@@ -24,6 +23,7 @@ import {
   TResourceAlertProvider
 } from "../dependencies";
 import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
+import { dropPendingDeletion } from "../helpers/pending-deletion";
 import { recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
@@ -132,11 +132,9 @@ export class AlertChannelTestService implements TAlertChannelTestService {
   ): Promise<string | undefined> {
     const alertId = input.alertId as string;
     const alert = await this.alertStore.findById(alertId, { readFrom: ReadFrom.Primary });
-    const live = alert?.projectId
-      ? (await this.projectsService.listLiveProjectIds([alert.projectId], { readFrom: ReadFrom.Primary })).has(
-          alert.projectId
-        )
-      : Boolean(alert);
+    const live = alert
+      ? (await dropPendingDeletion(this.projectsService, [alert], ReadFrom.Primary)).length > 0
+      : false;
     if (
       !alert ||
       !live ||

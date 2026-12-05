@@ -87,19 +87,15 @@ export type {
   TScheduledAlertProvider
 } from "./services/dependencies";
 export type { TAlertProviderRegistry } from "./services/provider-registry/registry";
+export type { TAlertService, TAlertView } from "./services/alerts/service";
+export type { TAlertChannelInput, TAlertChannelView, TChannelRecipientInput } from "./services/alert-channels/service";
+export type { TAlertLifecycleService } from "./services/alert-lifecycle/service";
 export type {
-  TAlertChannelInput,
-  TAlertChannelView,
-  TAlertService,
-  TAlertView,
-  TChannelRecipientInput
-} from "./services/alerts/service";
-export type {
-  TAlertLifecycleService,
   TAlertLifecycleTransaction,
   TPreparedAlert
-} from "./services/alert-lifecycle/service";
-export type { TAlertRecipientService, TAlertRecipientTransaction } from "./services/alert-recipients/service";
+} from "./services/alert-lifecycle/alert-lifecycle-transaction";
+export type { TAlertRecipientService } from "./services/alert-recipients/service";
+export type { TAlertRecipientTransaction } from "./services/alert-recipients/alert-recipient-transaction";
 export type { TAlertDispatchService } from "./services/alert-dispatch/service";
 export type { TAlertChannelTestService } from "./services/alert-channel-test/service";
 
