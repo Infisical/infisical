@@ -28,7 +28,7 @@ const readsSecrets = Permission.fromRules({
   ] as never
 });
 
-const secretRow = (key: string, folderId: string) => ({
+const secretRow = (key: string, folderId: string, value = `value-${key}`) => ({
   id: key,
   key,
   version: 1,
@@ -36,7 +36,7 @@ const secretRow = (key: string, folderId: string) => ({
   folderId,
   createdAt: new Date(0),
   updatedAt: new Date(0),
-  encryptedValue: Buffer.from(`value-${key}`),
+  encryptedValue: Buffer.from(value),
   encryptedComment: null,
   skipMultilineEncoding: false,
   tags: [],
@@ -170,5 +170,233 @@ describe("getSecretByName", () => {
     expect(first).toMatch(/^project:/);
     expect(anotherName).toBe(first);
     expect(anotherPath).not.toBe(first);
+  });
+});
+
+type TImportedFolder = { environment: string; path: string };
+
+// A project whose folders resolve secrets the way Infisical stores them: a folder holds its own secrets and
+// imports other folders, and a path maps to a folder per project.
+const makeReferenceTreeService = ({
+  secretsByFolder,
+  folderIdByPath,
+  importsByFolder = {},
+  projects = [],
+  folderGrants = []
+}: {
+  secretsByFolder: Record<string, Record<string, string>>;
+  folderIdByPath: Record<string, string>;
+  importsByFolder?: Record<string, TImportedFolder[]>;
+  projects?: { id: string; slug: string }[];
+  folderGrants?: { id: string }[];
+}) => {
+  const rowsOf = (folderId: string) =>
+    Object.entries(secretsByFolder[folderId] ?? {}).map(([key, value]) => secretRow(key, folderId, value));
+
+  const findBySecretPath = vi.fn(async (projectId: string, environment: string, secretPath: string) => {
+    const folderId = folderIdByPath[`${projectId}:${environment}:${secretPath}`];
+    return folderId ? { id: folderId } : undefined;
+  });
+  const findOne = vi.fn(async ({ folderId, key, type }: { folderId: string; key: string; type?: string }) =>
+    rowsOf(folderId).find((row) => row.key === key && (!type || row.type === type))
+  );
+  const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) => rowsOf(folderId));
+  const findByFolderIds = vi.fn(async (folderIds: string[]) =>
+    folderIds.flatMap((folderId) =>
+      (importsByFolder[folderId] ?? []).map((imported, index) => ({
+        id: `${folderId}:import:${index}`,
+        folderId,
+        importPath: imported.path,
+        importEnv: {
+          id: `${imported.environment}-env`,
+          slug: imported.environment,
+          name: imported.environment,
+          projectId: "project"
+        },
+        position: index,
+        version: 1,
+        isReplication: false,
+        isReserved: false,
+        createdAt: new Date(0),
+        updatedAt: new Date(0)
+      }))
+    )
+  );
+  const decrypt = vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob);
+
+  const deps = {
+    secretsPermissionService: {
+      getSecretsPermission: vi.fn().mockResolvedValue({ permission: readsSecrets, folderGrants: FolderGrants.none() })
+    },
+    folderDAL: { findBySecretPath },
+    secretDAL: { findOne, findByFolderId },
+    secretImportDAL: { findByFolderIds, findByIds: vi.fn().mockResolvedValue([]) },
+    projectFolderGrantDAL: { find: vi.fn().mockResolvedValue(folderGrants) },
+    projectDAL: { find: vi.fn().mockResolvedValue(projects) },
+    orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: projects.length > 0 }) },
+    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn().mockResolvedValue({ decryptor: decrypt }) }
+  };
+
+  const service = secretV2BridgeServiceFactory(deps as unknown as TDeps);
+
+  return {
+    getTree: (secretName: string, { environment = "dev", secretPath = "/consumer" } = {}) =>
+      service.getSecretReferenceTree({
+        projectId: "project",
+        environment,
+        secretPath,
+        secretName,
+        actor: actorContext({ principal: userPrincipal({ id: "user-1" }), org: actorOrg({ id: "org" }) })
+      }),
+    findByFolderIds
+  };
+};
+
+const traceChildren = (node: { children: { key: string; value?: string; children: unknown[] }[] }) =>
+  node.children.map((child) => ({
+    key: child.key,
+    value: child.value,
+    children: (child.children as { key: string }[]).map((nested) => nested.key)
+  }));
+
+describe("getSecretReferenceTree through folder secret imports", () => {
+  const consumerImportsSource = {
+    "project:dev:/consumer": "consumer",
+    "project:dev:/source": "source"
+  };
+
+  it("expands references that only resolve through a folder's secret import", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsSource,
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}:\${DB_PORT}/\${DB_NAME}` },
+        source: { DB_HOST: "db.internal", DB_PORT: "5432", DB_NAME: "app" }
+      },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/source" }] }
+    });
+
+    const { value, tree, secret } = await getTree("URL");
+
+    expect(secret.key).toBe("URL");
+    expect(value).toBe("postgres://db.internal:5432/app");
+    expect(traceChildren(tree)).toEqual([
+      { key: "DB_HOST", value: "db.internal", children: [] },
+      { key: "DB_PORT", value: "5432", children: [] },
+      { key: "DB_NAME", value: "app", children: [] }
+    ]);
+    // The node reports where the reference was written, not where the imported value is stored.
+    expect(tree.children[0].environment).toBe("dev");
+    expect(tree.children[0].secretPath).toBe("/consumer");
+  });
+
+  it("expands references through imports of imports", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: {
+        ...consumerImportsSource,
+        "project:dev:/middle": "middle",
+        "project:dev:/deep": "deep"
+      },
+      secretsByFolder: {
+        consumer: { DATABASE_URL: `postgres://\${DATABASE_USER}@\${DATABASE_HOST}/app` },
+        middle: { DATABASE_USER: "svc_middle", DATABASE_HOST: `\${DB_HOST}` },
+        deep: { DB_HOST: "deep.internal" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "dev", path: "/middle" }],
+        middle: [{ environment: "dev", path: "/deep" }]
+      }
+    });
+
+    const { value, tree } = await getTree("DATABASE_URL");
+
+    expect(value).toBe("postgres://svc_middle@deep.internal/app");
+    expect(traceChildren(tree)).toEqual([
+      { key: "DATABASE_USER", value: "svc_middle", children: [] },
+      // A node holds the value it was written with; the secrets it references hang below it.
+      { key: "DATABASE_HOST", value: `\${DB_HOST}`, children: ["DB_HOST"] }
+    ]);
+  });
+
+  it("keeps a direct secret of the same name ahead of an imported one", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsSource,
+      secretsByFolder: {
+        consumer: { REGION: "eu-west-1", LOCATION: `\${REGION}` },
+        source: { REGION: "us-east-1" }
+      },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/source" }] }
+    });
+
+    expect((await getTree("LOCATION")).value).toBe("eu-west-1");
+  });
+
+  it("stops at a folder import cycle instead of walking it forever", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsSource,
+      secretsByFolder: {
+        consumer: { SHARED: `\${OTHER_VALUE}` },
+        source: { OTHER_VALUE: "from-other" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "dev", path: "/source" }],
+        source: [{ environment: "dev", path: "/consumer" }]
+      }
+    });
+
+    expect((await getTree("SHARED")).value).toBe("from-other");
+  });
+
+  it("leaves a reference circular through an import literal and bounds the tree", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsSource,
+      secretsByFolder: {
+        consumer: { A: `\${B}` },
+        source: { B: `\${A}` }
+      },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/source" }] }
+    });
+
+    const { value, tree } = await getTree("A");
+
+    expect(value).toBe(`\${B}`);
+    expect(traceChildren(tree)).toEqual([{ key: "B", value: `\${A}`, children: ["A"] }]);
+    expect(tree.children[0].children[0].children).toEqual([]);
+  });
+
+  it("leaves a reference to a secret of a missing import literal", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsSource,
+      secretsByFolder: { consumer: { API_URL: `https://\${API_HOST}` } },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/gone" }] }
+    });
+
+    const { value, tree } = await getTree("API_URL");
+
+    expect(value).toBe(`https://\${API_HOST}`);
+    expect(traceChildren(tree)).toEqual([{ key: "API_HOST", value: "", children: [] }]);
+  });
+
+  it("resolves a cross-project reference from the source folder without its own imports", async () => {
+    const { getTree, findByFolderIds } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "shared-project:dev:/": "source-root"
+      },
+      secretsByFolder: {
+        consumer: { KEY: "from-target", BROKER: `\${@shared-project.dev.KEY}` },
+        "source-root": { KEY: "from-source" }
+      },
+      // Followed only if the source folder were read as part of this project.
+      importsByFolder: { "source-root": [{ environment: "dev", path: "/consumer" }] },
+      projects: [{ id: "shared-project", slug: "shared-project" }],
+      folderGrants: [{ id: "grant" }]
+    });
+
+    const { value, tree } = await getTree("BROKER");
+
+    expect(value).toBe("from-source");
+    expect(tree.children[0].projectSlug).toBe("shared-project");
+    // The source project's folder is read directly, so this project's imports are never merged into it.
+    expect(findByFolderIds.mock.calls.flatMap(([folderIds]) => folderIds)).not.toContain("source-root");
   });
 });
