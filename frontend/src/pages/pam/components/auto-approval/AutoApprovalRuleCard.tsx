@@ -31,7 +31,6 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
-  ApprovalPolicyScope,
   ApprovalPolicyType,
   ApproverType,
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -69,6 +68,7 @@ import {
   UNUSED_CONSTRAINT
 } from "./autoApprovalDraft";
 import { ConnectionIcon, DisabledReason, SectionLabel } from "./AutoApprovalLabels";
+import { TAutoApprovalSource } from "./autoApprovalSource";
 import { AutoApprovalValuePicker } from "./AutoApprovalValuePicker";
 
 type TSubjectChoice = {
@@ -85,9 +85,7 @@ type Props = {
   catalog: TAutoApprovalCatalogConnection[];
   ai: TAutoApprovalCatalog["ai"];
   requesterOptions: TRequesterCheckOptions;
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   showErrors: boolean;
   onChange: (rule: TDraftRule) => void;
   onRemove: () => void;
@@ -164,9 +162,7 @@ const ConditionRow = ({
   catalog,
   ai,
   requesterOptions,
-  policyType,
-  scope,
-  scopeId,
+  source,
   showErrors,
   onChange,
   onRemove
@@ -178,9 +174,7 @@ const ConditionRow = ({
   catalog: TAutoApprovalCatalogConnection[];
   ai: TAutoApprovalCatalog["ai"];
   requesterOptions: TRequesterCheckOptions;
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   showErrors: boolean;
   onChange: (condition: TDraftCondition) => void;
   onRemove: () => void;
@@ -194,13 +188,15 @@ const ConditionRow = ({
           and
         </span>
       )}
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-        {header}
+      <div className="flex items-start gap-x-3">
+        <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          {header}
+        </div>
         <IconButton
           variant="ghost"
           size="xs"
           aria-label="Remove condition"
-          className="ml-auto text-muted hover:text-danger"
+          className="shrink-0 text-muted hover:text-danger"
           onClick={onRemove}
         >
           <X className="size-4" />
@@ -224,6 +220,7 @@ const ConditionRow = ({
         </span>
       </>,
       <AutoApprovalAiCondition
+        source={source}
         condition={condition}
         ai={ai}
         isError={Boolean(error)}
@@ -348,9 +345,7 @@ const ConditionRow = ({
     constraint && constraint.value !== AutoApprovalConstraintValue.None && (
       <div className="pb-1">
         <AutoApprovalValuePicker
-          policyType={policyType}
-          scope={scope}
-          scopeId={scopeId}
+          source={source}
           connectionId={condition.connectionId}
           subject={condition.subject}
           constraint={constraint}
@@ -370,9 +365,7 @@ export const AutoApprovalRuleCard = ({
   catalog,
   ai,
   requesterOptions,
-  policyType,
-  scope,
-  scopeId,
+  source,
   showErrors,
   onChange,
   onRemove,
@@ -442,7 +435,8 @@ export const AutoApprovalRuleCard = ({
 
   const canAddAi = !rule.conditions.some(isAiCondition);
   const canAddDevicePosture =
-    policyType === ApprovalPolicyType.PamAccess && !rule.conditions.some(isDevicePostureCondition);
+    source.policyType === ApprovalPolicyType.PamAccess &&
+    !rule.conditions.some(isDevicePostureCondition);
   const requesterChecks = REQUESTER_CHECKS.filter(
     (constraint) =>
       !rule.conditions.some(
@@ -536,9 +530,7 @@ export const AutoApprovalRuleCard = ({
                   catalog={catalog}
                   ai={ai}
                   requesterOptions={requesterOptions}
-                  policyType={policyType}
-                  scope={scope}
-                  scopeId={scopeId}
+                  source={source}
                   showErrors={showErrors}
                   onChange={updateCondition}
                   onRemove={() =>
