@@ -41,7 +41,7 @@ export type TAlertSelector =
 
 // An event reaches enabled Event-triggered alerts of its resource type and event that have an enabled channel: with
 // a resourceId, the alerts bound to it; without one, the scope-wide alerts. A projectId matches alerts of that project
-// or of no project; without one, any project. The engine drops channels created after the event.
+// or of no project; without one, any project. Dispatch drops channels created after the event.
 export type TAlertEventScope = {
   orgId: string;
   projectId?: string | null;
@@ -51,7 +51,7 @@ export type TAlertEventScope = {
 };
 
 // Owns alerts and alert_channel_memberships. Never joins projects: services drop alerts whose project is pending
-// deletion with projectsService.listLiveProjectIds.
+// deletion with dropPendingDeletion or findLiveAlert (services/helpers/pending-deletion.ts).
 export type TAlertStore = {
   findById(id: string, options?: TReadOptions): Promise<Alert | null>;
   // Locks the alert row for the rest of the transaction.
@@ -495,7 +495,7 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   events: TAlertEventDefinition[];
 
   // Targets due for this alert's scope and condition, most urgent first: a channel's per-run cap keeps the head of
-  // the list. Returns every current match; the engine dedups. Required for any Scheduled event.
+  // the list. Returns every current match; dispatch dedups. Required for any Scheduled event.
   findScheduledTargets?(input: TFindScheduledTargetsInput): Promise<TTarget[]>;
 
   // The targets an event named. Drops a missing row rather than throwing, and reads the primary, since the target

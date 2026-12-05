@@ -29,7 +29,7 @@ import {
   TCreateAlertInput,
   TUpdateAlertInput
 } from "../helpers/alert-writes";
-import { dropPendingDeletion } from "../helpers/pending-deletion";
+import { dropPendingDeletion, findLiveAlert } from "../helpers/pending-deletion";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
 export type TAlertLastRun = { timestamp: Date; status: AlertRunStatus };
@@ -275,8 +275,7 @@ export class AlertService implements TAlertService {
     actor: TActorContext,
     readFrom?: ReadFrom
   ): Promise<{ alert: Alert; provider: TResourceAlertProvider }> {
-    const found = await this.alertStore.findById(alertId, readFrom ? { readFrom } : undefined);
-    const [alert] = found ? await dropPendingDeletion(this.projectsService, [found], readFrom) : [];
+    const alert = await findLiveAlert(this.alertStore, this.projectsService, alertId, readFrom);
     if (!alert || alert.orgId !== actor.org.id) throw alertNotFound(alertId);
     return { alert, provider: this.registry.require(alert.resourceType) };
   }

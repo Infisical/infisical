@@ -8,6 +8,7 @@ import { AlertChannel } from "../../models/alert-channel";
 import { ChannelRecipients } from "../../models/channel-recipients";
 import { AlertChannelType } from "../../models/enums";
 import { TAlertChannelService, TAlertChannelInput, TChannelRecipientInput } from "../alert-channels/service";
+import { TRecipientResolveScope } from "../alert-recipients/alert-recipient-transaction";
 import { TAlertRecipientService } from "../alert-recipients/service";
 import { TAlertChannelCiphers, TAlertChannelStore, TAlertingStores, TAlertStore } from "../dependencies";
 import {
@@ -25,7 +26,6 @@ import {
   TAlertResourceRef,
   toPrepared,
   TPreparedAlert,
-  TRecipientScopeInput,
   TRecipientsForResourcesInput
 } from "./alert-lifecycle-transaction";
 
@@ -81,7 +81,7 @@ export type TAlertLifecycleService = {
     input: TRecipientsForResourcesInput
   ): Promise<{ resourceId: string; principalId: string }[]>;
   filterRecipientsInScope(
-    scope: TRecipientScopeInput,
+    scope: TRecipientResolveScope,
     recipients: TChannelRecipientInput[]
   ): Promise<TChannelRecipientInput[]>;
   within(tx: TTransaction): TAlertLifecycleTransaction;
@@ -240,7 +240,7 @@ export class AlertLifecycleService implements TAlertLifecycleService {
   }
 
   filterRecipientsInScope(
-    scope: TRecipientScopeInput,
+    scope: TRecipientResolveScope,
     recipients: TChannelRecipientInput[]
   ): Promise<TChannelRecipientInput[]> {
     return this.alertRecipientService.filterInScope(scope, recipients);

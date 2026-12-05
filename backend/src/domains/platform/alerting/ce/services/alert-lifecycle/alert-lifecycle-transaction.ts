@@ -3,7 +3,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Alert } from "../../models/alert";
 import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
 import { TAlertChannelService, TChannelRecipientInput } from "../alert-channels/service";
-import { TAlertRecipientTransaction } from "../alert-recipients/alert-recipient-transaction";
+import { TAlertRecipientTransaction, TRecipientResolveScope } from "../alert-recipients/alert-recipient-transaction";
 import { TAlertingStores, TAlertSelector } from "../dependencies";
 import { applyAlertWritePlan, deleteSelectedAlerts, TAlertWritePlan } from "../helpers/alert-writes";
 
@@ -20,8 +20,6 @@ export type TRecipientsForResourcesInput = {
   channelType: AlertChannelType;
   principalType: AlertPrincipalType;
 };
-
-export type TRecipientScopeInput = { orgId: string; projectId?: string | null };
 
 // What a product may do inside its own transaction, as part of creating, moving or deleting its resources. No KMS
 // call and no network: anything that needs one was done by a prepare method before the transaction.
@@ -52,7 +50,7 @@ export type TAlertLifecycleTransaction = {
   ): Promise<{ resourceId: string; principalId: string }[]>;
   // The recipients still in the scope, read in the transaction.
   filterRecipientsInScope(
-    scope: TRecipientScopeInput,
+    scope: TRecipientResolveScope,
     recipients: TChannelRecipientInput[]
   ): Promise<TChannelRecipientInput[]>;
 };
@@ -185,7 +183,7 @@ export class AlertLifecycleTransaction implements TAlertLifecycleTransaction {
   }
 
   filterRecipientsInScope(
-    scope: TRecipientScopeInput,
+    scope: TRecipientResolveScope,
     recipients: TChannelRecipientInput[]
   ): Promise<TChannelRecipientInput[]> {
     return this.recipients.filterInScope(scope, recipients);

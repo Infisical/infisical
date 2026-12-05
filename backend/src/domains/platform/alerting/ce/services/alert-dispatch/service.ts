@@ -34,7 +34,7 @@ import {
 } from "../dependencies";
 import { AlertMessageUpdateFailedEventV1 } from "../helpers/alert-events";
 import { DispatchQueue, TAlertDispatchJob } from "../helpers/dispatch-queue";
-import { dropPendingDeletion } from "../helpers/pending-deletion";
+import { dropPendingDeletion, findLiveAlert } from "../helpers/pending-deletion";
 import { recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
@@ -128,8 +128,7 @@ export class AlertDispatchService implements TAlertDispatchService {
   }
 
   async runDispatchJob({ alertId, scheduledAt }: TAlertDispatchJob): Promise<AlertDispatchOutcome> {
-    const found = await this.alertStore.findById(alertId);
-    const [alert] = found ? await dropPendingDeletion(this.projectsService, [found]) : [];
+    const alert = await findLiveAlert(this.alertStore, this.projectsService, alertId);
     if (!alert) {
       this.metrics.recordDispatchOutcome({ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound });
       return AlertDispatchOutcome.AlertNotFound;
@@ -412,7 +411,7 @@ export class AlertDispatchService implements TAlertDispatchService {
           return { ...base, success: false, error: "Failed to decrypt channel config" };
         }
 
-        // The description belongs to the alert row, so the engine adds it rather than trusting each provider to.
+        // The description belongs to the alert row, so dispatch adds it rather than trusting each provider to.
         const built = provider.buildPayload(
           context,
           due.map((target) => target.target),

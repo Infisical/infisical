@@ -61,12 +61,12 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   about an hour and each retry looks the alerts up again; without the cut, a channel added meanwhile hears about
   something that happened before it existed.
 - **A channel's `maxTargetsPerRun` keeps the head of the target list.** On the scheduled path the tail waits for the
-  next run; on the event path it is dropped with a warning, so providers return most urgent first.
+  next run; on the event path it is dropped with a warning.
 - **The history write is retried, then logged, never thrown** (`recordHistory`). The channels already sent, so a
   throw can't undo anything and would re-notify on the event path. A channel that reached only some destinations is
   recorded as delivered.
-- **Alerts in projects pending deletion are skipped** on both paths (`projectsService.listLiveProjectIds`); stores
-  never join `projects`.
+- **Every read that serves alerts or channels drops projects pending deletion through `dropPendingDeletion` or
+  `findLiveAlert`** (`ce/services/helpers/pending-deletion.ts`), because stores never join `projects`.
 - **The daily cron prunes** `alert_history` in paced batches and stored Slack messages older than
   `ALERT_HISTORY_RETENTION_DAYS`, which also caps `MAX_DEDUP_WINDOW_HOURS`.
 
@@ -92,7 +92,7 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 ## Slack app messages
 
 - **A provider's `messageResolver` lets `slack-app` edit a request message once the request closes.** When a payload
-  has one item and the alert's event is in `openingEvents`, the engine sets `resolvableTargetId` and the sender stores
+  has one item and the alert's event is in `openingEvents`, dispatch sets `resolvableTargetId` and the sender stores
   each posted message in `alert_slack_messages`, encrypted with the org's data key. A failed store is logged, never
   thrown, since throwing would post again on retry.
 - **`resolveMessages` runs from both sides**: the `alert-message-resolution` consumer on a `closingEvents` key,
@@ -113,14 +113,13 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   hashed with `pgAdvisoryLockHashText`, not `hashtextextended`, because pods of the previous release take that lock. Changing it lets an
   old and a new pod both pass the limit.
 - **Scope-wide alerts (`supportsScopeWideAlerts`) have no `resourceId`.** `listEnabledForEvent` matches the resource
-  exactly: the bound alerts for a `resourceId`, the resource-less ones when it is null. Given a `projectId` it matches
-  that project's alerts plus project-less ones; without one, alerts in any project, so a resource with no project (an
-  org-level identity) can be watched from a project it belongs to. An event definition with `sourceEvent` lets a
+  exactly: the bound alerts for a `resourceId`, the resource-less ones when it is null. How an event's `projectId`
+  narrows the match is a provider rule in `backend/AGENTS.md`. An event definition with `sourceEvent` lets a
   scope-wide provider hear another provider's events: the consumer runs the source resource's alerts plus the
   resource-less alerts of every event sourced from it (`findEventsBySource`).
 - **`triggerType` comes from the provider's event definition** when an alert is written, never from a request.
-- **The domain owns no CASL subject.** Every check is the provider's `assertPermission`, except the `slack-app`
-  channel's org Settings read (`requiredOrgPermission`).
+- **The only permission check the domain makes itself** is the `slack-app` channel's org Settings read
+  (`requiredOrgPermission`); everything else is the provider's `assertPermission`.
 - **Every provider hook is opt-in, and its absence must keep the default behaviour.** Don't branch on a resource type
   in the router or services; add a hook to `TResourceAlertProvider` instead. Audit logs are not a hook: the router
   records `CREATE_ALERT`, `UPDATE_ALERT`, `DELETE_ALERT` and `TEST_ALERT_CHANNEL` with `resourceType`, `resourceId`
