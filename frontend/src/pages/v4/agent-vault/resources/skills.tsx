@@ -397,13 +397,7 @@ export const CreateSkillDialog = ({
                     onChange={(event) => changeField("description", event.target.value)}
                   />
                 </Field>
-                <Field
-                  group
-                  label="Files"
-                  name="files"
-                  error={headerError ?? undefined}
-                  wide
-                >
+                <Field group label="Files" name="files" error={headerError ?? undefined} wide>
                   <SkillFilesEditor
                     files={files}
                     selectedPath={selectedPath}
