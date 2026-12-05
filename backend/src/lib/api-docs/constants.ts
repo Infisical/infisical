@@ -4528,6 +4528,12 @@ export const SecretRotations = {
       accessLevel:
         "The role of the generated group access token in the group: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). The Owner role isn't allowed. Defaults to 40."
     },
+    HCP_TERRAFORM_TEAM_TOKEN: {
+      organizationName: "The name of the HCP Terraform organization that owns the team.",
+      teamId: "The ID of the HCP Terraform team to create tokens for.",
+      description:
+        "An optional prefix for the description of each generated team token. Infisical appends '-infisical-' and a timestamp so each rotated token is distinct."
+    },
     GCP_SERVICE_ACCOUNT_KEY: {
       serviceAccountEmail:
         "The email of the GCP service account whose keys will be rotated, e.g. my-app@my-project.iam.gserviceaccount.com. The connection's service account needs the Service Account Key Admin role (roles/iam.serviceAccountKeyAdmin) on it."
@@ -4649,6 +4655,10 @@ export const SecretRotations = {
     GITLAB_GROUP_ACCESS_TOKEN: {
       tokenId: "The name of the secret that the rotated group access token ID will be mapped to.",
       token: "The name of the secret that the rotated group access token value will be mapped to."
+    },
+    HCP_TERRAFORM_TEAM_TOKEN: {
+      tokenId: "The name of the secret that the rotated HCP Terraform team token ID will be mapped to.",
+      token: "The name of the secret that the rotated HCP Terraform team token will be mapped to."
     }
   },
   GENERATED_CREDENTIALS: {
@@ -4664,6 +4674,10 @@ export const SecretRotations = {
         "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens.",
       instanceUrl:
         "The GitLab instance the token was issued on. Infisical only sends the token to this instance, and refuses to revoke or rotate it while the connection points to another one. Absent for tokens created before Infisical recorded it."
+    },
+    HCP_TERRAFORM_TEAM_TOKEN: {
+      tokenId: "The HCP Terraform ID of the generated team token.",
+      token: "The value of the generated team token."
     }
   }
 };

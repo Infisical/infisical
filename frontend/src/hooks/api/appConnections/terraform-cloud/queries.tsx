@@ -3,12 +3,14 @@ import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import { appConnectionKeys } from "../queries";
-import { TTerraformCloudOrganization } from "./types";
+import { TTerraformCloudOrganization, TTerraformCloudTeam } from "./types";
 
 const terraformCloudConnectionKeys = {
   all: [...appConnectionKeys.all, "terraform-cloud"] as const,
   listOrganizations: (connectionId: string) =>
-    [...terraformCloudConnectionKeys.all, "organizations", connectionId] as const
+    [...terraformCloudConnectionKeys.all, "organizations", connectionId] as const,
+  listTeams: (connectionId: string, organizationName: string) =>
+    [...terraformCloudConnectionKeys.all, "teams", connectionId, organizationName] as const
 };
 
 export const useTerraformCloudConnectionListOrganizations = (
@@ -28,6 +30,32 @@ export const useTerraformCloudConnectionListOrganizations = (
     queryFn: async () => {
       const { data } = await apiRequest.get<TTerraformCloudOrganization[]>(
         `/api/v1/app-connections/terraform-cloud/${connectionId}/organizations`
+      );
+
+      return data;
+    },
+    ...options
+  });
+};
+
+export const useTerraformCloudConnectionListTeams = (
+  connectionId: string,
+  organizationName: string,
+  options?: Omit<
+    UseQueryOptions<
+      TTerraformCloudTeam[],
+      unknown,
+      TTerraformCloudTeam[],
+      ReturnType<typeof terraformCloudConnectionKeys.listTeams>
+    >,
+    "queryKey" | "queryFn"
+  >
+) => {
+  return useQuery({
+    queryKey: terraformCloudConnectionKeys.listTeams(connectionId, organizationName),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TTerraformCloudTeam[]>(
+        `/api/v1/app-connections/terraform-cloud/${connectionId}/organizations/${encodeURIComponent(organizationName)}/teams`
       );
 
       return data;

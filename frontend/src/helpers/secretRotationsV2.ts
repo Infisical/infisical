@@ -169,6 +169,11 @@ export const SECRET_ROTATION_MAP: Record<
     name: "GitLab Group Access Token",
     image: "GitLab.png",
     size: 50
+  },
+  [SecretRotation.HcpTerraformTeamToken]: {
+    name: "HCP Terraform Team Token",
+    image: "Terraform Cloud.png",
+    size: 50
   }
 };
 
@@ -205,7 +210,8 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
   [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
   [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse,
   [SecretRotation.GitLabServiceAccountToken]: AppConnection.GitLab,
-  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab
+  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab,
+  [SecretRotation.HcpTerraformTeamToken]: AppConnection.TerraformCloud
 };
 
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> =
@@ -252,7 +258,8 @@ export const IS_ROTATION_DUAL_CREDENTIALS: Record<SecretRotation, boolean> = {
   [SecretRotation.GcpServiceAccountKey]: true,
   [SecretRotation.ClickHouseCredentials]: true,
   [SecretRotation.GitLabServiceAccountToken]: true,
-  [SecretRotation.GitLabGroupAccessToken]: true
+  [SecretRotation.GitLabGroupAccessToken]: true,
+  [SecretRotation.HcpTerraformTeamToken]: true
 };
 
 export const getRotateAtLocal = ({ hours, minutes }: TSecretRotationV2["rotateAtUtc"]) => {

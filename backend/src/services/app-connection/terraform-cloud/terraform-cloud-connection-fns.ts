@@ -10,9 +10,53 @@ import {
   TTerraformCloudConnection,
   TTerraformCloudConnectionConfig,
   TTerraformCloudOrganization,
+  TTerraformCloudTeam,
   TTerraformCloudVariableSet,
   TTerraformCloudWorkspace
 } from "./terraform-cloud-connection-types";
+
+const terraformCloudHeaders = (apiToken: string) => ({
+  Authorization: `Bearer ${apiToken}`,
+  "Content-Type": "application/vnd.api+json"
+});
+
+// HCP Terraform paginates JSON:API collections with `links.next` set to the next page URL.
+const fetchAllPages = async <T>(url: string, headers: Record<string, string>): Promise<T[]> => {
+  let results: T[] = [];
+  let nextUrl: string | null = url;
+
+  while (nextUrl) {
+    // eslint-disable-next-line no-await-in-loop
+    const res: AxiosResponse<{ data: T[]; links?: { next?: string } }> = await request.get(nextUrl, { headers });
+    results = results.concat(res.data.data);
+    nextUrl = res.data.links?.next || null;
+  }
+
+  return results;
+};
+
+const TERRAFORM_CLOUD_PERMISSION_HINT =
+  'The connection token must be an organization owner token or a user or team token with the "Manage teams" permission.';
+
+type TTerraformCloudErrorBody = {
+  errors?: { title?: string; detail?: string }[];
+};
+
+const terraformCloudErrorDetail = (error: unknown) => {
+  if (error instanceof AxiosError) {
+    const details = (error.response?.data as TTerraformCloudErrorBody | undefined)?.errors
+      ?.map((item) => item.detail || item.title)
+      .filter((item): item is string => Boolean(item));
+
+    if (details?.length) return details.join("; ");
+    return error.message || "Unknown error";
+  }
+
+  return error instanceof Error && error.message ? error.message : "Unknown error";
+};
+
+const isTerraformCloudPermissionError = (error: unknown) =>
+  error instanceof AxiosError && (error.response?.status === 403 || error.response?.status === 404);
 
 export const getTerraformCloudConnectionListItem = () => {
   return {
@@ -64,40 +108,26 @@ export const listOrganizations = async (
     credentials: { apiToken }
   } = appConnection;
 
-  const headers = {
-    Authorization: `Bearer ${apiToken}`,
-    "Content-Type": "application/vnd.api+json"
-  };
-
-  const fetchAllPages = async <T>(url: string): Promise<T[]> => {
-    let results: T[] = [];
-    let nextUrl: string | null = url;
-
-    while (nextUrl) {
-      // eslint-disable-next-line no-await-in-loop
-      const res: AxiosResponse<{ data: T[]; links?: { next?: string } }> = await request.get(nextUrl, { headers });
-      results = results.concat(res.data.data);
-      nextUrl = res.data.links?.next || null;
-    }
-
-    return results;
-  };
+  const headers = terraformCloudHeaders(apiToken);
 
   const orgEntities = await fetchAllPages<{ id: string; attributes: { name: string } }>(
-    `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations`
+    `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations`,
+    headers
   );
 
   const orgsWithVariableSetsAndWorkspaces: TTerraformCloudOrganization[] = [];
 
   const variableSetPromises = orgEntities.map((org) =>
     fetchAllPages<{ id: string; attributes: { name: string; description?: string; global?: boolean } }>(
-      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations/${org.id}/varsets`
+      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations/${org.id}/varsets`,
+      headers
     ).catch(() => [])
   );
 
   const workspacePromises = orgEntities.map((org) =>
     fetchAllPages<{ id: string; attributes: { name: string } }>(
-      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations/${org.id}/workspaces`
+      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations/${org.id}/workspaces`,
+      headers
     ).catch(() => [])
   );
 
@@ -132,4 +162,39 @@ export const listOrganizations = async (
   }
 
   return orgsWithVariableSetsAndWorkspaces;
+};
+
+export const listTeams = async (
+  appConnection: TTerraformCloudConnection,
+  organizationName: string
+): Promise<TTerraformCloudTeam[]> => {
+  const organization = organizationName.trim();
+  if (!organization) {
+    throw new BadRequestError({ message: "Organization name required" });
+  }
+
+  const {
+    credentials: { apiToken }
+  } = appConnection;
+
+  try {
+    const teams = await fetchAllPages<{ id: string; attributes: { name: string } }>(
+      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations/${encodeURIComponent(organization)}/teams`,
+      terraformCloudHeaders(apiToken)
+    );
+
+    return teams.map((team) => ({
+      id: team.id,
+      name: team.attributes.name
+    }));
+  } catch (error: unknown) {
+    if (error instanceof BadRequestError) throw error;
+
+    const detail = terraformCloudErrorDetail(error).split(apiToken).join("********");
+    const hint = isTerraformCloudPermissionError(error) ? ` ${TERRAFORM_CLOUD_PERMISSION_HINT}` : "";
+
+    throw new BadRequestError({
+      message: `Failed to list HCP Terraform teams for organization '${organization}'. HCP Terraform responded: "${detail}".${hint}`
+    });
+  }
 };

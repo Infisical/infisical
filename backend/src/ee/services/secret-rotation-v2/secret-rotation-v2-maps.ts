@@ -34,7 +34,8 @@ export const SECRET_ROTATION_NAME_MAP: Record<SecretRotation, string> = {
   [SecretRotation.GcpServiceAccountKey]: "GCP Service Account Key",
   [SecretRotation.ClickHouseCredentials]: "ClickHouse Credentials",
   [SecretRotation.GitLabServiceAccountToken]: "GitLab Service Account Token",
-  [SecretRotation.GitLabGroupAccessToken]: "GitLab Group Access Token"
+  [SecretRotation.GitLabGroupAccessToken]: "GitLab Group Access Token",
+  [SecretRotation.HcpTerraformTeamToken]: "HCP Terraform Team Token"
 };
 
 export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnection> = {
@@ -70,7 +71,8 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
   [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
   [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse,
   [SecretRotation.GitLabServiceAccountToken]: AppConnection.GitLab,
-  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab
+  [SecretRotation.GitLabGroupAccessToken]: AppConnection.GitLab,
+  [SecretRotation.HcpTerraformTeamToken]: AppConnection.TerraformCloud
 };
 
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> = {
@@ -88,5 +90,6 @@ export const getSecretRotationConnectionApps = (type: SecretRotation): [AppConne
  */
 export const SECRET_ROTATIONS_ROTATED_ON_INTERVAL_CHANGE = new Set<SecretRotation>([
   SecretRotation.GitLabServiceAccountToken,
-  SecretRotation.GitLabGroupAccessToken
+  SecretRotation.GitLabGroupAccessToken,
+  SecretRotation.HcpTerraformTeamToken
 ]);

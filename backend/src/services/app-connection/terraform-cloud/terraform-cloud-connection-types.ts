@@ -43,3 +43,8 @@ export type TTerraformCloudOrganization = {
   variableSets: TTerraformCloudVariableSet[];
   workspaces: TTerraformCloudWorkspace[];
 };
+
+export type TTerraformCloudTeam = {
+  id: string;
+  name: string;
+};

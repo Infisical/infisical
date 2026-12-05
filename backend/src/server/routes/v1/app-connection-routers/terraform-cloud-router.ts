@@ -8,6 +8,7 @@ import {
   CreateTerraformCloudConnectionSchema,
   SanitizedTerraformCloudConnectionSchema,
   TTerraformCloudOrganization,
+  TTerraformCloudTeam,
   UpdateTerraformCloudConnectionSchema
 } from "@app/services/app-connection/terraform-cloud";
 
@@ -65,6 +66,42 @@ export const registerTerraformCloudConnectionRouter = async (server: FastifyZodP
         await server.services.appConnection.terraformCloud.listOrganizations(connectionId, req.actor);
 
       return organizations;
+    }
+  });
+
+  // The below endpoint is not exposed and for Infisical App use (rotation team dropdown)
+  server.route({
+    method: "GET",
+    url: `/:connectionId/organizations/:organizationName/teams`,
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listTerraformCloudTeams",
+      params: z.object({
+        connectionId: z.string().uuid(),
+        organizationName: z.string().trim().min(1)
+      }),
+      response: {
+        200: z
+          .object({
+            id: z.string(),
+            name: z.string()
+          })
+          .array()
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const { connectionId, organizationName } = req.params;
+
+      const teams: TTerraformCloudTeam[] = await server.services.appConnection.terraformCloud.listTeams(
+        connectionId,
+        organizationName,
+        req.actor
+      );
+
+      return teams;
     }
   });
 };
