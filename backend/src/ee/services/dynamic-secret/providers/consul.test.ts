@@ -1,16 +1,23 @@
-import { AxiosError } from "axios";
+import { AxiosError, AxiosResponse } from "axios";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TDynamicSecrets } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { safeRequest } from "@app/lib/validator";
 
 import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { ConsulProvider } from "./consul";
 import { DynamicSecretConsulSchema, DynamicSecretProviderSchema, DynamicSecretProviders } from "./models";
 
-const { mockedCreate, dnsAnswers } = vi.hoisted(() => ({
-  mockedCreate: vi.fn(),
+const { appConfig, dnsAnswers } = vi.hoisted(() => ({
+  appConfig: {
+    isDevelopmentMode: false,
+    isTestMode: false,
+    isCloud: true,
+    DYNAMIC_SECRET_ALLOW_INTERNAL_IP: false,
+    ALLOW_INTERNAL_IP_CONNECTIONS: false
+  },
   dnsAnswers: new Map<string, string[]>()
 }));
 
@@ -26,32 +33,10 @@ vi.mock("node:dns/promises", async (importOriginal) => {
 
 vi.mock("@app/lib/config/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@app/lib/config/env")>();
-  return {
-    ...actual,
-    getConfig: () => ({
-      isDevelopmentMode: false,
-      isTestMode: false,
-      isCloud: true,
-      DYNAMIC_SECRET_ALLOW_INTERNAL_IP: false,
-      ALLOW_INTERNAL_IP_CONNECTIONS: false
-    })
-  };
+  return { ...actual, getConfig: () => appConfig };
 });
 
-vi.mock("axios", async () => {
-  const actual = await vi.importActual<typeof import("axios")>("axios");
-  // Shared modules build their own axios clients at import time; give them real ones.
-  mockedCreate.mockImplementation((config?: Parameters<typeof actual.default.create>[0]) =>
-    actual.default.create(config)
-  );
-  return {
-    ...actual,
-    default: {
-      ...actual.default,
-      create: mockedCreate
-    }
-  };
-});
+vi.mock("@app/lib/validator", () => ({ safeRequest: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -62,9 +47,13 @@ vi.mock("../dynamic-secret-fns", () => ({
 }));
 
 const mockedVerifyHost = vi.mocked(verifyHostInputValidity);
+const mockedGet = vi.mocked(safeRequest.get);
+const mockedPut = vi.mocked(safeRequest.put);
+const mockedDelete = vi.mocked(safeRequest.delete);
 
 const MANAGEMENT_TOKEN = "11111111-2222-3333-4444-555555555555";
 const URL = "https://consul.example.com:8501";
+const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 const inputs = {
   url: URL,
@@ -76,30 +65,27 @@ const inputs = {
   local: false
 };
 
-type TClient = {
-  config: {
-    headers: Record<string, string>;
-    maxRedirects: number;
-    httpsAgent?: unknown;
-    baseURL: string;
-    proxy?: false;
-  };
-  get: ReturnType<typeof vi.fn>;
-  put: ReturnType<typeof vi.fn>;
-  delete: ReturnType<typeof vi.fn>;
-};
+type TRequestOptions = Record<string, unknown> & { headers: Record<string, string> };
 
-let clients: TClient[];
+const response = (data: unknown) => ({ data }) as AxiosResponse;
 
-const installClient = () => {
-  const client: TClient = {
-    config: { headers: {}, maxRedirects: 0, baseURL: "" },
-    get: vi.fn(),
-    put: vi.fn(),
-    delete: vi.fn()
-  };
-  clients.push(client);
-  return client;
+const optionsOf = (mock: { mock: { calls: unknown[][] } }, index = 0, position = 1) =>
+  mock.mock.calls[index][position] as TRequestOptions;
+
+// Every Consul request goes through safeRequest with the TLS settings and the response size cap.
+const expectRequestOptions = (
+  options: TRequestOptions,
+  expected: { ca?: string; rejectUnauthorized?: boolean; allowPrivateIps?: boolean } = {}
+) => {
+  expect(options).toMatchObject({
+    timeout: 30_000,
+    maxContentLength: MAX_RESPONSE_BYTES,
+    maxBodyLength: MAX_RESPONSE_BYTES,
+    rejectUnauthorized: expected.rejectUnauthorized ?? true,
+    allowPrivateIps: expected.allowPrivateIps ?? false,
+    headers: { "X-Consul-Token": MANAGEMENT_TOKEN }
+  });
+  expect(options.ca).toBe(expected.ca);
 };
 
 const upstreamError = (status: number, data: unknown, message = `Request failed with status code ${status}`) =>
@@ -156,30 +142,20 @@ describe("DynamicSecretConsulSchema", () => {
 
 describe("ConsulProvider", () => {
   beforeEach(() => {
-    clients = [];
     dnsAnswers.clear();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    appConfig.DYNAMIC_SECRET_ALLOW_INTERNAL_IP = false;
+    appConfig.ALLOW_INTERNAL_IP_CONNECTIONS = false;
     mockedVerifyHost.mockImplementation(async ({ host }: { host: string }) => [host]);
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      const client = installClient();
-      client.config = config;
-      return client;
-    });
+    mockedGet.mockResolvedValue(response({ AccessorID: "self" }));
+    mockedPut.mockResolvedValue(response({ AccessorID: "accessor-1", SecretID: "secret-1" }));
+    mockedDelete.mockResolvedValue(response({}));
   });
 
   test("create sends the token body and maps the accessor and secret", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
-    clients = [];
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      clients.push(client);
-      return client;
-    });
-    client.put.mockResolvedValue({
-      data: { AccessorID: "accessor-1", SecretID: "secret-1" }
-    });
+    const ca = "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----";
 
     const result = await ConsulProvider().create(
       createArgs(1_700_000_000_000 + 3_600_000, {
@@ -193,12 +169,15 @@ describe("ConsulProvider", () => {
           roles: ["db"],
           serviceIdentities: [{ serviceName: "web", datacenters: ["dc1"] }, { serviceName: "api" }],
           nodeIdentities: [{ nodeName: "node-1", datacenter: "dc1" }],
-          ca: "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----"
+          ca
         }
       })
     );
 
-    expect(client.put).toHaveBeenCalledWith("/v1/acl/token", {
+    expect(mockedPut).toHaveBeenCalledTimes(1);
+    const [url, body, options] = mockedPut.mock.calls[0];
+    expect(url).toBe(`${URL}/v1/acl/token`);
+    expect(body).toEqual({
       Description: "tester",
       Local: true,
       ExpirationTTL: "3600s",
@@ -209,17 +188,17 @@ describe("ConsulProvider", () => {
       Namespace: "team-a",
       Partition: "part-a"
     });
-    expect(client.config).toMatchObject({
-      baseURL: URL,
-      maxRedirects: 0,
+    expectRequestOptions(options as TRequestOptions, { ca });
+    expect(options).toMatchObject({
       params: { ns: "team-a", partition: "part-a" },
       headers: {
         "X-Consul-Token": MANAGEMENT_TOKEN,
         "X-Consul-Namespace": "team-a",
         "X-Consul-Partition": "part-a"
-      }
+      },
+      // A retried create could mint a token whose response never arrives.
+      "axios-retry": { retries: 0 }
     });
-    expect(client.config.httpsAgent).toBeDefined();
     expect(result).toEqual({
       entityId: "accessor-1",
       data: { CONSUL_ACCESSOR_ID: "accessor-1", CONSUL_TOKEN: "secret-1" }
@@ -229,23 +208,19 @@ describe("ConsulProvider", () => {
 
   test("create omits empty binding lists", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
 
     await ConsulProvider().create(createArgs(1_700_000_000_000 + 60_000));
 
-    expect(client.put.mock.calls[0][1]).toEqual({
+    expect(mockedPut.mock.calls[0][1]).toEqual({
       Description: expect.any(String) as string,
       Local: false,
       ExpirationTTL: "60s",
       Policies: [{ Name: "read" }]
     });
-    expect(client.config.httpsAgent).toBeUndefined();
-    expect(client.config.headers["X-Consul-Namespace"]).toBeUndefined();
+    const options = optionsOf(mockedPut, 0, 2);
+    expectRequestOptions(options);
+    expect(options.headers["X-Consul-Namespace"]).toBeUndefined();
+    expect(options.params).toBeUndefined();
     vi.mocked(Date.now).mockRestore();
   });
 
@@ -258,46 +233,46 @@ describe("ConsulProvider", () => {
 
     expect(error).toBeInstanceOf(BadRequestError);
     expect((error as Error).message).toContain("at least 1 minute");
-    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(mockedPut).not.toHaveBeenCalled();
     vi.mocked(Date.now).mockRestore();
   });
 
   test("create rounds a one-minute lease that lost time before create up to Consul's minimum", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
-    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
 
     await ConsulProvider().create(createArgs(1_700_000_000_000 + 57_400));
 
-    expect((client.put.mock.calls[0][1] as { ExpirationTTL: string }).ExpirationTTL).toBe("60s");
+    expect((mockedPut.mock.calls[0][1] as { ExpirationTTL: string }).ExpirationTTL).toBe("60s");
     vi.mocked(Date.now).mockRestore();
   });
 
-  test("create logs the accessor ID when cleanup of an incomplete token fails", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
-    client.put.mockResolvedValue({ data: { AccessorID: "accessor-incomplete" } });
-    client.delete.mockRejectedValueOnce(upstreamError(500, "boom"));
+  test("create deletes an incomplete token and logs the accessor ID when that cleanup fails", async () => {
+    mockedPut.mockResolvedValueOnce(response({ AccessorID: "accessor-incomplete" }));
+    mockedDelete.mockRejectedValueOnce(upstreamError(500, "boom"));
 
-    await expect(ConsulProvider().create(createArgs(Date.now() + 3_600_000))).rejects.toThrow(BadRequestError);
+    await expect(
+      ConsulProvider().create(
+        createArgs(Date.now() + 3_600_000, { inputs: { ...inputs, sslRejectUnauthorized: false } })
+      )
+    ).rejects.toThrow(BadRequestError);
 
-    expect(client.delete).toHaveBeenCalledWith("/v1/acl/token/accessor-incomplete");
+    expect(mockedDelete).toHaveBeenCalledWith(`${URL}/v1/acl/token/accessor-incomplete`, expect.anything());
+    expectRequestOptions(optionsOf(mockedDelete), { rejectUnauthorized: false });
     expect(vi.mocked(logger.error)).toHaveBeenCalledWith(expect.stringContaining("accessor-incomplete"));
   });
 
   test("validateConnection reads the management token", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
-
     await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).resolves.toBe(true);
-    expect(client.get).toHaveBeenCalledWith("/v1/acl/token/self");
-    expect(client.config.headers["X-Consul-Token"]).toBe(MANAGEMENT_TOKEN);
+
+    expect(mockedGet).toHaveBeenCalledWith(`${URL}/v1/acl/token/self`, expect.anything());
+    expectRequestOptions(optionsOf(mockedGet));
     expect(mockedVerifyHost).toHaveBeenCalledWith({ host: "consul.example.com", isDynamicSecret: true });
+  });
+
+  test("a trailing slash on the URL does not double the path", async () => {
+    await ConsulProvider().validateConnection({ ...inputs, url: `${URL}/` }, { projectId: "proj-1" });
+
+    expect(mockedGet.mock.calls[0][0]).toBe(`${URL}/v1/acl/token/self`);
   });
 
   test("validation rejects a blocked host", async () => {
@@ -308,66 +283,87 @@ describe("ConsulProvider", () => {
     await expect(
       ConsulProvider().validateProviderInputs({ ...inputs, url: "https://127.0.0.1:8501" }, { projectId: "proj-1" })
     ).rejects.toThrow("Private IP addresses (127.0.0.1) are not allowed.");
-    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(mockedGet).not.toHaveBeenCalled();
   });
 
   test("revoke deletes the accessor and treats not-found as already revoked", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
-    client.delete.mockResolvedValue({});
-
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
       entityId: "accessor-1"
     });
-    expect(client.delete).toHaveBeenCalledWith("/v1/acl/token/accessor-1");
+    expect(mockedDelete).toHaveBeenCalledWith(`${URL}/v1/acl/token/accessor-1`, expect.anything());
+    expectRequestOptions(optionsOf(mockedDelete));
 
-    client.delete.mockRejectedValueOnce(upstreamError(404, "ACL not found"));
-    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
-      entityId: "accessor-1"
-    });
-
-    client.delete.mockRejectedValueOnce(upstreamError(403, { Message: "ACL not found" }));
+    mockedDelete.mockRejectedValueOnce(upstreamError(404, "ACL not found"));
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
       entityId: "accessor-1"
     });
 
-    client.delete.mockRejectedValueOnce(upstreamError(403, { Errors: [{ Message: "ACL not found" }] }));
+    mockedDelete.mockRejectedValueOnce(upstreamError(403, { Message: "ACL not found" }));
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
       entityId: "accessor-1"
     });
 
-    client.delete.mockRejectedValueOnce(upstreamError(403, "acl not found"));
+    mockedDelete.mockRejectedValueOnce(upstreamError(403, { Errors: [{ Message: "ACL not found" }] }));
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
       entityId: "accessor-1"
     });
 
-    client.delete.mockRejectedValueOnce(upstreamError(500, { Message: "ACL not found" }));
+    mockedDelete.mockRejectedValueOnce(upstreamError(403, "acl not found"));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+
+    mockedDelete.mockRejectedValueOnce(upstreamError(500, { Message: "ACL not found" }));
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).rejects.toThrow(
       BadRequestError
     );
   });
 
-  test("uses a custom TLS agent when certificate checks are disabled", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+  test("passes the certificate settings to every request", async () => {
+    const ca = "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----";
+    const tlsInputs = { ...inputs, ca, sslRejectUnauthorized: false };
 
-    await ConsulProvider().validateConnection({ ...inputs, sslRejectUnauthorized: false }, { projectId: "proj-1" });
+    await ConsulProvider().validateConnection(tlsInputs, { projectId: "proj-1" });
+    await ConsulProvider().create(createArgs(Date.now() + 3_600_000, { inputs: tlsInputs }));
+    await ConsulProvider().revoke(tlsInputs, "accessor-1", { projectId: "proj-1" });
 
-    const agent = client.config.httpsAgent as { options: { rejectUnauthorized: boolean; ca?: unknown } };
-    expect(client.config.maxRedirects).toBe(0);
-    expect(agent.options.rejectUnauthorized).toBe(false);
-    expect(agent.options.ca).toBeUndefined();
+    expectRequestOptions(optionsOf(mockedGet), { ca, rejectUnauthorized: false });
+    expectRequestOptions(optionsOf(mockedPut, 0, 2), { ca, rejectUnauthorized: false });
+    expectRequestOptions(optionsOf(mockedDelete), { ca, rejectUnauthorized: false });
+  });
+
+  test("allows private addresses in safeRequest only when DYNAMIC_SECRET_ALLOW_INTERNAL_IP is on", async () => {
+    // ALLOW_INTERNAL_IP_CONNECTIONS alone is read by safeRequest itself, which still pins the connection.
+    appConfig.ALLOW_INTERNAL_IP_CONNECTIONS = true;
+    await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+    expectRequestOptions(optionsOf(mockedGet), { allowPrivateIps: false });
+
+    appConfig.ALLOW_INTERNAL_IP_CONNECTIONS = false;
+    appConfig.DYNAMIC_SECRET_ALLOW_INTERNAL_IP = true;
+    mockedPut.mockResolvedValueOnce(response({ AccessorID: "accessor-incomplete" }));
+    await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+    await expect(ConsulProvider().create(createArgs(Date.now() + 3_600_000))).rejects.toThrow(BadRequestError);
+    await ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" });
+
+    expectRequestOptions(optionsOf(mockedGet, 1), { allowPrivateIps: true });
+    expectRequestOptions(optionsOf(mockedPut, 0, 2), { allowPrivateIps: true });
+    // The cleanup delete after the incomplete create, then the revoke.
+    expect(mockedDelete).toHaveBeenCalledTimes(2);
+    expectRequestOptions(optionsOf(mockedDelete, 0), { allowPrivateIps: true });
+    expectRequestOptions(optionsOf(mockedDelete, 1), { allowPrivateIps: true });
+  });
+
+  test("reports a private address that safeRequest refuses", async () => {
+    mockedGet.mockRejectedValueOnce(new BadRequestError({ message: "Local IPs not allowed as URL" }));
+
+    await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).rejects.toThrow(
+      "Failed to connect with provider: Local IPs not allowed as URL"
+    );
   });
 
   test("redacts an alphanumeric management token", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
     const token = "mgmtTokenValue123";
-    client.get.mockRejectedValueOnce(upstreamError(401, `denied ${token} at ${URL}`));
+    mockedGet.mockRejectedValueOnce(upstreamError(401, `denied ${token} at ${URL}`));
 
     const error = await ConsulProvider()
       .validateConnection({ ...inputs, token }, { projectId: "proj-1" })
@@ -380,10 +376,8 @@ describe("ConsulProvider", () => {
   });
 
   test("keeps the management token and generated secret out of thrown messages", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
     const secretId = "99999999-8888-7777-6666-555555555555";
-    client.put.mockRejectedValueOnce(
+    mockedPut.mockRejectedValueOnce(
       upstreamError(500, {
         Message: `boom ${MANAGEMENT_TOKEN} at ${URL}`,
         SecretID: secretId
@@ -401,7 +395,7 @@ describe("ConsulProvider", () => {
     expect(message).not.toContain(URL);
     expect(message).not.toContain(secretId);
 
-    client.delete.mockRejectedValueOnce(
+    mockedDelete.mockRejectedValueOnce(
       upstreamError(403, `Permission denied for ${MANAGEMENT_TOKEN} at ${URL}/v1/acl/token/accessor-1`)
     );
     const revokeError = await ConsulProvider()
@@ -413,61 +407,13 @@ describe("ConsulProvider", () => {
     expect((revokeError as Error).message).toContain("accessor-1");
   });
 
-  test("pins every request to the addresses the host check approved", async () => {
-    mockedVerifyHost.mockImplementation(async () => ["203.0.113.10", "2001:db8::10"]);
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
-
-    await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
-
-    expect(client.config.baseURL).toBe(URL);
-    expect(client.config.proxy).toBe(false);
-    const agent = client.config.httpsAgent as {
-      options: { rejectUnauthorized: boolean; lookup: (...args: unknown[]) => void };
-    };
-    expect(agent.options.rejectUnauthorized).toBe(true);
-
-    const lookupAll = (hostname: string, options: object) =>
-      new Promise<unknown>((resolve, reject) => {
-        agent.options.lookup(hostname, options, (err: Error | null, result: unknown) =>
-          err ? reject(err) : resolve(result)
-        );
-      });
-    await expect(lookupAll("consul.example.com", { all: true })).resolves.toEqual([
-      { address: "203.0.113.10", family: 4 },
-      { address: "2001:db8::10", family: 6 }
-    ]);
-    // A different name, or a later DNS answer, still gets only the checked addresses.
-    await expect(lookupAll("internal.example.com", { all: true })).resolves.toEqual([
-      { address: "203.0.113.10", family: 4 },
-      { address: "2001:db8::10", family: 6 }
-    ]);
-    await expect(lookupAll("consul.example.com", { family: 6, all: true })).resolves.toEqual([
-      { address: "2001:db8::10", family: 6 }
-    ]);
-  });
-
   test("checks the host again on create and revoke", async () => {
-    mockedVerifyHost.mockImplementation(async () => ["203.0.113.10"]);
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
-    client.delete.mockResolvedValue({});
-
     await ConsulProvider().create(createArgs(Date.now() + 3_600_000));
     await ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" });
 
     expect(mockedVerifyHost).toHaveBeenCalledTimes(2);
-    expect(mockedCreate).toHaveBeenCalledTimes(2);
-    expect(client.config.proxy).toBe(false);
-    expect(client.config.httpsAgent).toBeDefined();
+    expect(mockedPut).toHaveBeenCalledTimes(1);
+    expect(mockedDelete).toHaveBeenCalledTimes(1);
   });
 
   test("rejects a host name that resolves to a private address", async () => {
@@ -481,32 +427,12 @@ describe("ConsulProvider", () => {
     await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).rejects.toThrow(
       "Private IP addresses"
     );
-    expect(mockedCreate).not.toHaveBeenCalled();
-  });
-
-  test("connects a public host name to its checked address", async () => {
-    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
-    mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
-    dnsAnswers.set("consul.example.com", ["93.184.216.34"]);
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
-
-    await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).resolves.toBe(true);
-    const agent = client.config.httpsAgent as { options: { lookup: (...args: unknown[]) => void } };
-    const address = await new Promise<unknown>((resolve) => {
-      agent.options.lookup("consul.example.com", {}, (_err: unknown, value: unknown) => resolve(value));
-    });
-    expect(address).toBe("93.184.216.34");
+    expect(mockedGet).not.toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
   });
 
   test("caps the upstream body in error messages", async () => {
-    const client = installClient();
-    mockedCreate.mockImplementation(() => client);
-    client.get.mockRejectedValueOnce(upstreamError(500, `${"x".repeat(5000)} ${MANAGEMENT_TOKEN}`));
+    mockedGet.mockRejectedValueOnce(upstreamError(500, `${"x".repeat(5000)} ${MANAGEMENT_TOKEN}`));
 
     const error = await ConsulProvider()
       .validateConnection(inputs, { projectId: "proj-1" })
@@ -521,18 +447,14 @@ describe("ConsulProvider", () => {
     await expect(
       ConsulProvider().renew(inputs, "accessor-1", Date.now() + 60_000, { projectId: "proj-1" })
     ).resolves.toEqual({ entityId: "accessor-1" });
-    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(mockedGet).not.toHaveBeenCalled();
+    expect(mockedPut).not.toHaveBeenCalled();
+    expect(mockedDelete).not.toHaveBeenCalled();
   });
 
   test("checks an IPv6 literal host without its brackets", async () => {
     const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
     mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
-    const client = installClient();
-    mockedCreate.mockImplementation((config: TClient["config"]) => {
-      client.config = config;
-      return client;
-    });
-    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
 
     const ipv6Inputs = { ...inputs, url: "https://[2606:4700:4700::1111]:8501" };
     await expect(ConsulProvider().validateProviderInputs(ipv6Inputs, { projectId: "proj-1" })).resolves.toMatchObject({
@@ -540,12 +462,7 @@ describe("ConsulProvider", () => {
     });
     await expect(ConsulProvider().validateConnection(ipv6Inputs, { projectId: "proj-1" })).resolves.toBe(true);
     expect(mockedVerifyHost).toHaveBeenCalledWith(expect.objectContaining({ host: "2606:4700:4700::1111" }));
-    expect(client.config.baseURL).toBe(ipv6Inputs.url);
-    const agent = client.config.httpsAgent as { options: { lookup: (...args: unknown[]) => void } };
-    const address = await new Promise<unknown>((resolve) => {
-      agent.options.lookup("2606:4700:4700::1111", {}, (_err: unknown, value: unknown) => resolve(value));
-    });
-    expect(address).toBe("2606:4700:4700::1111");
+    expect(mockedGet.mock.calls[0][0]).toBe(`${ipv6Inputs.url}/v1/acl/token/self`);
   });
 
   test("rejects a private IPv6 literal host", async () => {

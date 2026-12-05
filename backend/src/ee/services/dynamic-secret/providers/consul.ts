@@ -1,13 +1,11 @@
-import https from "node:https";
-import net from "node:net";
-
-import axios, { isAxiosError } from "axios";
+import { isAxiosError } from "axios";
 import { z } from "zod";
 
+import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { lookupFromCheckedAddresses } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 
 import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretConsulSchema, TDynamicProviderFns, TDynamicProviderValidateMetadata } from "./models";
@@ -15,6 +13,8 @@ import { generateUsername } from "./templateUtils";
 
 const CONSUL_DESCRIPTION_MAX_LENGTH = 256;
 const REQUEST_TIMEOUT_MS = 30_000;
+// Consul ACL responses are a few KB. A cap keeps a hostile endpoint from making the backend buffer a huge body.
+const CONSUL_MAX_RESPONSE_BYTES = 1024 * 1024;
 // Consul error bodies are short. Cap what an upstream response can put into an error message.
 const UPSTREAM_MESSAGE_MAX_LENGTH = 500;
 
@@ -48,7 +48,7 @@ const baseUrl = (url: string) => {
   return value;
 };
 
-// new URL() keeps the brackets around an IPv6 literal. The host check and the pinned lookup need the bare address.
+// new URL() keeps the brackets around an IPv6 literal. The host check needs the bare address.
 const hostFromUrl = (url: string) => {
   const { hostname } = new URL(url);
   return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
@@ -135,22 +135,22 @@ const isAlreadyRevoked = (err: unknown) => {
 };
 
 export const ConsulProvider = (): TDynamicProviderFns => {
-  // Checks the host on every use and returns the addresses the check approved. The client connects only to
-  // these, so a DNS answer that changes after the check cannot send the request somewhere else.
-  const $validateAndResolve = async (inputs: unknown) => {
+  // Checks the host on every use. This applies DYNAMIC_SECRET_ALLOW_INTERNAL_IP and refuses Infisical's own
+  // database and Redis hosts. safeRequest then validates the host again and connects only to the addresses it approved.
+  const $validateInputs = async (inputs: unknown) => {
     const providerInputs = await DynamicSecretConsulSchema.parseAsync(inputs);
-    const checkedAddresses = await verifyHostInputValidity({
+    await verifyHostInputValidity({
       host: hostFromUrl(providerInputs.url),
       isDynamicSecret: true
     });
-    return { providerInputs, checkedAddresses };
+    return providerInputs;
   };
 
   const validateProviderInputs = async (
     inputs: object,
     { previousInputs, hasActiveLeases }: TDynamicProviderValidateMetadata
   ) => {
-    const { providerInputs } = await $validateAndResolve(inputs);
+    const providerInputs = await $validateInputs(inputs);
     if (!hasActiveLeases || !previousInputs) return providerInputs;
 
     // A lease is revoked against the current target. Moving it would delete from the wrong cluster or scope,
@@ -168,7 +168,9 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     return providerInputs;
   };
 
-  const $clientConfig = (providerInputs: TConsulInputs, checkedAddresses: string[]) => {
+  const $url = (providerInputs: TConsulInputs, path: string) => `${baseUrl(providerInputs.url)}${path}`;
+
+  const $requestConfig = (providerInputs: TConsulInputs) => {
     const headers: Record<string, string> = {
       "X-Consul-Token": providerInputs.token,
       "Content-Type": "application/json"
@@ -182,28 +184,26 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     if (providerInputs.namespace) params.ns = providerInputs.namespace;
     if (providerInputs.partition) params.partition = providerInputs.partition;
 
-    // The host check returns the host name itself in development and test mode; only pin real addresses.
-    const pinAddresses = checkedAddresses.length > 0 && checkedAddresses.every((address) => net.isIP(address));
-    const useCustomAgent = pinAddresses || Boolean(providerInputs.ca) || providerInputs.sslRejectUnauthorized === false;
-
     return {
-      baseURL: baseUrl(providerInputs.url),
       headers,
       ...(Object.keys(params).length ? { params } : {}),
       timeout: REQUEST_TIMEOUT_MS,
-      maxRedirects: 0,
-      // A proxy resolves the host itself, which would undo the pin.
-      ...(pinAddresses && { proxy: false as const }),
-      ...(useCustomAgent && {
-        // The URL keeps the host name, so TLS still sends it as SNI and checks the certificate against it.
-        httpsAgent: new https.Agent({
-          ...(providerInputs.ca ? { ca: providerInputs.ca } : {}),
-          rejectUnauthorized: providerInputs.sslRejectUnauthorized,
-          ...(pinAddresses && { lookup: lookupFromCheckedAddresses(checkedAddresses) })
-        })
-      })
+      maxContentLength: CONSUL_MAX_RESPONSE_BYTES,
+      maxBodyLength: CONSUL_MAX_RESPONSE_BYTES,
+      ca: providerInputs.ca,
+      rejectUnauthorized: providerInputs.sslRejectUnauthorized,
+      // Self-hosted instances reach internal clusters through DYNAMIC_SECRET_ALLOW_INTERNAL_IP, which safeRequest
+      // does not read. The host check above already applied it; otherwise safeRequest allows public addresses
+      // only (or internal ones under ALLOW_INTERNAL_IP_CONNECTIONS) and pins the connection to them.
+      allowPrivateIps: getConfig().DYNAMIC_SECRET_ALLOW_INTERNAL_IP
     };
   };
+
+  const $deleteToken = (providerInputs: TConsulInputs, accessorId: string) =>
+    safeRequest.delete(
+      $url(providerInputs, `/v1/acl/token/${encodeURIComponent(accessorId)}`),
+      $requestConfig(providerInputs)
+    );
 
   const $tokens = (providerInputs: TConsulInputs, ...extra: Array<string | undefined>) => [
     providerInputs.token,
@@ -218,10 +218,9 @@ export const ConsulProvider = (): TDynamicProviderFns => {
   };
 
   const validateConnection = async (inputs: unknown) => {
-    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
-    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
+    const providerInputs = await $validateInputs(inputs);
     try {
-      await client.get("/v1/acl/token/self");
+      await safeRequest.get($url(providerInputs, "/v1/acl/token/self"), $requestConfig(providerInputs));
       return true;
     } catch (err) {
       const error = $toBadRequest(err, "Failed to connect with provider", providerInputs);
@@ -237,9 +236,8 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     identity,
     dynamicSecret
   }: Parameters<TDynamicProviderFns["create"]>[0]) => {
-    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
+    const providerInputs = await $validateInputs(inputs);
     const ttl = expirationTtl(expireAt);
-    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
     const description = (
       await generateUsername(usernameTemplate, {
         decryptedDynamicSecretInputs: inputs,
@@ -273,7 +271,11 @@ export const ConsulProvider = (): TDynamicProviderFns => {
 
     let token: TConsulToken;
     try {
-      ({ data: token } = await client.put<TConsulToken>("/v1/acl/token", body));
+      ({ data: token } = await safeRequest.put<TConsulToken>($url(providerInputs, "/v1/acl/token"), body, {
+        ...$requestConfig(providerInputs),
+        // A retried create can mint a token whose response never arrives, which nothing would revoke.
+        "axios-retry": { retries: 0 }
+      }));
     } catch (err) {
       const error = $toBadRequest(err, "Failed to create lease from provider", providerInputs, [description]);
       logger.error(error.message);
@@ -283,7 +285,7 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     if (!token?.AccessorID || !token.SecretID) {
       if (token?.AccessorID) {
         const accessorId = token.AccessorID;
-        await client.delete(`/v1/acl/token/${encodeURIComponent(accessorId)}`).catch((err: unknown) => {
+        await $deleteToken(providerInputs, accessorId).catch((err: unknown) => {
           logger.error(
             $toBadRequest(
               err,
@@ -308,10 +310,9 @@ export const ConsulProvider = (): TDynamicProviderFns => {
   };
 
   const revoke = async (inputs: unknown, entityId: string) => {
-    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
-    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
+    const providerInputs = await $validateInputs(inputs);
     try {
-      await client.delete(`/v1/acl/token/${encodeURIComponent(entityId)}`);
+      await $deleteToken(providerInputs, entityId);
       return { entityId };
     } catch (err) {
       if (isAlreadyRevoked(err)) return { entityId };
