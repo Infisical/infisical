@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: Revoking an ACME-issued certificate now revokes it at the ACME CA
-description: Revoking a certificate from an ACME certificate authority sends the revocation to the ACME server, and the certificate is marked Revoked only after the server accepts it. A refusal returns 400, an unreachable server or timeout returns 504, and a deleted ACME certificate can no longer be revoked through Infisical.
-action: Make sure each ACME certificate authority's directory URL and account still work. Revoke deleted ACME certificates directly at the ACME CA.

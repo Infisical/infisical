@@ -728,7 +728,7 @@ describe("deleteUser last member organizations", () => {
       { id: "org-1", name: "Acme" }
     ]);
     orgDeletionService.deleteOrganization.mockImplementation(
-      async (orgId: string, _inDeleteTx?: unknown, assertDeletable?: (trx?: unknown) => Promise<void>) => {
+      async (orgId: string, assertDeletable?: (trx?: unknown) => Promise<void>) => {
         await assertDeletable?.();
         await assertDeletable?.(tx);
         return { id: orgId };
