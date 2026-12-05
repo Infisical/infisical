@@ -99,8 +99,6 @@ import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate-limit";
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
-import { TAlertChannelTestServiceFactory } from "@app/services/alert/alert-channel-test-service";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnectionCredentialRotationServiceFactory } from "@app/services/app-connection/credential-rotation";
@@ -475,8 +473,6 @@ declare module "fastify" {
     projectEvents: TProjectEventsService;
     projectEventsSSE: TProjectEventsSSEService;
     identityAuthTemplate: TIdentityAuthTemplateServiceFactory;
-    alert: TAlertServiceFactory;
-    alertChannelTest: TAlertChannelTestServiceFactory;
     announcement: TAnnouncementServiceFactory;
     offlineUsageReport: TOfflineUsageReportServiceFactory;
     orgProductStats: TOrgProductStatsServiceFactory;

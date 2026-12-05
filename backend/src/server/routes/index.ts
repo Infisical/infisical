@@ -4922,8 +4922,6 @@ export const registerRoutes = async (
     eventBus: eventBusService,
     projectEvents: projectEventsService,
     projectEventsSSE: projectEventsSSEService,
-    alert: alertService,
-    alertChannelTest: alertChannelTestService,
     announcement: announcementService,
     membershipUser: membershipUserService,
     membershipIdentity: membershipIdentityService,
