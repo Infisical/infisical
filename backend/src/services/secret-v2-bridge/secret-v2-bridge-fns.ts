@@ -1474,6 +1474,15 @@ type TCreateFetchFolderSecretsWithImportsArg = {
   secretDAL: Pick<TSecretV2BridgeDALFactory, "findByFolderId">;
   secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds">;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
+  // Called with the environment and path of the folder an imported secret actually lives in, never with the
+  // folder that imports it, so a caller can check read access where the value comes from. An imported secret
+  // this refuses is left out of the merge entirely, so its value never reaches a reference expansion.
+  canReadImportedSecret?: (
+    environment: string,
+    secretPath: string,
+    secretKey: string,
+    secretTagSlugs: string[]
+  ) => boolean;
 };
 
 // Returns a function that fetches direct secrets for a folder merged with its
@@ -1482,13 +1491,22 @@ export const createFetchFolderSecretsWithImports = ({
   projectId,
   secretDAL,
   secretImportDAL,
-  folderDAL
+  folderDAL,
+  canReadImportedSecret
 }: TCreateFetchFolderSecretsWithImportsArg) => {
   type ImportRow = Omit<TSecretImports, "importEnv"> & { importEnv: { id: string; slug: string; name: string } };
   type SecretRow = Awaited<ReturnType<TCreateFetchFolderSecretsWithImportsArg["secretDAL"]["findByFolderId"]>>[number];
+  type FolderCoordinates = { environment: string; secretPath: string };
+
+  const isReadableAt = ({ environment, secretPath }: FolderCoordinates, secret: SecretRow) =>
+    !canReadImportedSecret ||
+    canReadImportedSecret(environment, secretPath, secret.key, secret.tags?.map((tag) => tag.slug) ?? []);
 
   const recursiveFetch = async (
     folderId: string,
+    // The coordinates of the folder these rows come from, present only for an imported folder. The folder the
+    // caller asked for is undefined: the caller has already checked its own secrets.
+    importedFrom: FolderCoordinates | undefined,
     userIdArg: string | undefined,
     visitedFolderIds: Set<string>
   ): Promise<SecretRow[]> => {
@@ -1496,8 +1514,11 @@ export const createFetchFolderSecretsWithImports = ({
     visitedFolderIds.add(folderId);
 
     const directSecrets = await secretDAL.findByFolderId({ folderId, userId: userIdArg });
+    const readableDirectSecrets = importedFrom
+      ? directSecrets.filter((secret) => isReadableAt(importedFrom, secret))
+      : directSecrets;
     const rawImports = (await secretImportDAL.findByFolderIds([folderId])) as ImportRow[];
-    if (!rawImports.length) return directSecrets;
+    if (!rawImports.length) return readableDirectSecrets;
 
     const reservedIds: string[] = [];
     for (const imp of rawImports) {
@@ -1523,14 +1544,24 @@ export const createFetchFolderSecretsWithImports = ({
       activeImports.map((i) => folderDAL.findBySecretPath(projectId, i.importEnv.slug, i.importPath))
     );
     const importedSecretArrays = await Promise.all(
-      importedFolders.filter(Boolean).map((f) => recursiveFetch(f!.id, userIdArg, visitedFolderIds))
+      activeImports.map((imported, index) => {
+        const importedFolder = importedFolders[index];
+        if (!importedFolder) return Promise.resolve<SecretRow[]>([]);
+        return recursiveFetch(
+          importedFolder.id,
+          { environment: imported.importEnv.slug, secretPath: imported.importPath },
+          userIdArg,
+          visitedFolderIds
+        );
+      })
     );
     const importedMerged = new Map<string, SecretRow>(importedSecretArrays.flat().map((s) => [s.key, s]));
     directSecrets.forEach((s) => importedMerged.set(s.key, s));
     return [...importedMerged.values()];
   };
 
-  return (args: { folderId: string; userId?: string }) => recursiveFetch(args.folderId, args.userId, new Set());
+  return (args: { folderId: string; userId?: string }) =>
+    recursiveFetch(args.folderId, undefined, args.userId, new Set());
 };
 
 type TCreateRelativeImportExpanderArg = {
@@ -1573,7 +1604,8 @@ export const createRelativeImportExpander = ({
     projectId,
     secretDAL,
     secretImportDAL,
-    folderDAL
+    folderDAL,
+    canReadImportedSecret: canExpandValue
   });
 
   const getRelativeExpander = (sourceEnvironment: string, sourcePath: string) => {
