@@ -31,7 +31,8 @@ export const SITE_URL = "https://app.infisical.test";
 type TBuildOptions = {
   isCloud?: boolean;
   // Instance credentials; omit a provider to leave it unconfigured.
-  slack?: { clientId: string; clientSecret: string };
+  // A signing secret marks the instance's Slack app as set up for approver DMs.
+  slack?: { clientId: string; clientSecret: string; signingSecret?: string };
   microsoftTeams?: typeof TEAMS_CREDENTIALS;
   now?: () => Date;
 };
@@ -51,6 +52,7 @@ export const buildWorkflowIntegrations = async ({
     await instanceConfigService.updateConfig({
       slackClientId: slack?.clientId,
       slackClientSecret: slack?.clientSecret,
+      slackSigningSecret: slack?.signingSecret,
       microsoftTeamsAppId: microsoftTeams?.appId,
       microsoftTeamsClientSecret: microsoftTeams?.clientSecret,
       microsoftTeamsBotId: microsoftTeams?.botId

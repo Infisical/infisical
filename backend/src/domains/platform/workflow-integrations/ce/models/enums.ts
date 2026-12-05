@@ -20,3 +20,12 @@ export enum ChatPostFailure {
   Unreachable = "unreachable",
   Other = "other"
 }
+
+// Whether a Slack integration can send approver DMs, and what to do when it can't.
+export enum SlackDirectMessageReadiness {
+  Ready = "ready",
+  // The install predates the DM scopes: an admin reconnects it.
+  NeedsReconnect = "needs-reconnect",
+  // The instance's Slack app has no signing secret, so installs don't ask for the DM scopes yet.
+  InstanceNotConfigured = "instance-not-configured"
+}

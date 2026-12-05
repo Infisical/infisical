@@ -110,7 +110,7 @@ type TApprovalPolicyServiceFactoryDep = {
   approvalRequestGrantsDAL: TApprovalRequestGrantsDALFactory;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   chatDeliveryService: Pick<TChatDeliveryService, "post">;
-  slackDirectMessageStores: NonNullable<TApprovalNotificationDeps["slackDirectMessageStores"]>;
+  slackDirectMessages: NonNullable<TApprovalNotificationDeps["slackDirectMessages"]>;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -173,7 +173,7 @@ export const approvalPolicyServiceFactory = ({
   approvalRequestGrantsDAL,
   userGroupMembershipDAL,
   chatDeliveryService,
-  slackDirectMessageStores,
+  slackDirectMessages,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -203,7 +203,7 @@ export const approvalPolicyServiceFactory = ({
     inAppNotificationService,
     smtpService,
     chatDeliveryService,
-    slackDirectMessageStores,
+    slackDirectMessages,
     eventEmitter
   };
 

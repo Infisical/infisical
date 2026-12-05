@@ -22,9 +22,10 @@ import {
   TWorkflowIntegrationsStores,
   TWorkflowIntegrationStore
 } from "../dependencies";
+import { isReturnPathInOrg, slackInstallScopes } from "../helpers/slack-direct-messages";
 
 // Travels through Slack inside the signed OAuth state and comes back with the install.
-type TInstallMetadata = { id?: string; orgId: string; slug: string; description?: string };
+type TInstallMetadata = { id?: string; orgId: string; slug: string; description?: string; returnTo?: string };
 
 // The metadata is ours (it is signed into the OAuth state), so a parse failure means no Infisical install.
 const parseMetadata = (metadata: string | undefined): TInstallMetadata | null => {
@@ -40,14 +41,16 @@ export type TSlackIntegrationConfig = { siteUrl: string | undefined; isCloud: bo
 export type THandleSlackOAuthCallbackInput = {
   request: IncomingMessage;
   response: ServerResponse;
-  // orgId is undefined when the install's metadata names none.
-  onSuccess: (orgId: string | undefined) => Promise<void>;
+  // orgId is undefined when the install's metadata names none. returnTo is a path in that org to open, when the
+  // reinstall URL asked for one.
+  onSuccess: (result: { orgId?: string; returnTo?: string }) => Promise<void>;
   onFailure: () => Promise<void>;
 };
 
 export type TSlackIntegrationService = {
   getInstallUrl(input: { actor: TActorContext; slug: string; description?: string }): Promise<string>;
-  getReinstallUrl(input: { actor: TActorContext; id: string }): Promise<string>;
+  // returnTo is kept only when it is a path in the integration's org.
+  getReinstallUrl(input: { actor: TActorContext; id: string; returnTo?: string }): Promise<string>;
   // Slack's redirect after an install: creates the integration, or reinstalls it when the URL came from
   // getReinstallUrl.
   handleOAuthCallback(input: THandleSlackOAuthCallbackInput): Promise<void>;
@@ -92,19 +95,33 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     const credentials = await this.credentials();
     return this.slackClient.generateInstallUrl({
       credentials,
+      scopes: await slackInstallScopes(this.instanceConfigService),
       metadata: JSON.stringify({ slug, description, orgId: actor.org.id }),
       redirectUri: this.redirectUri()
     });
   }
 
-  async getReinstallUrl({ actor, id }: { actor: TActorContext; id: string }): Promise<string> {
+  async getReinstallUrl({
+    actor,
+    id,
+    returnTo
+  }: {
+    actor: TActorContext;
+    id: string;
+    returnTo?: string;
+  }): Promise<string> {
     const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
     await this.assertPermission(actor, integration, OrgPermissionActions.Create);
 
     const credentials = await this.credentials();
     return this.slackClient.generateInstallUrl({
       credentials,
-      metadata: JSON.stringify({ id, orgId: integration.orgId }),
+      scopes: await slackInstallScopes(this.instanceConfigService),
+      metadata: JSON.stringify({
+        id,
+        orgId: integration.orgId,
+        returnTo: isReturnPathInOrg(integration.orgId, returnTo) ? returnTo : undefined
+      }),
       redirectUri: this.redirectUri()
     });
   }
@@ -116,7 +133,14 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       request,
       response,
       onInstall: (install) => this.storeInstall(install),
-      onSuccess: (metadata) => onSuccess(parseMetadata(metadata)?.orgId),
+      onSuccess: (metadata) => {
+        const parsed = parseMetadata(metadata);
+        const orgId = parsed?.orgId;
+        return onSuccess({
+          orgId,
+          returnTo: orgId && isReturnPathInOrg(orgId, parsed?.returnTo) ? parsed?.returnTo : undefined
+        });
+      },
       onFailure
     });
   }
@@ -198,6 +222,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       slackAppId: install.slackAppId,
       slackBotId: install.slackBotId,
       slackBotUserId: install.slackBotUserId,
+      botScopes: install.botScopes,
       encryptedBotAccessToken: encryptor({ plainText: Buffer.from(install.botAccessToken, "utf8") }).cipherTextBlob
     });
 

@@ -24,17 +24,27 @@ import {
   TMicrosoftTeamsIntegrationService
 } from "./services/microsoft-teams-integration/service";
 import { SlackIntegrationService, TSlackIntegrationService } from "./services/slack-integration/service";
+import { SlackInteractionService, TSlackInteractionService } from "./services/slack-interactions/service";
 import { TWorkflowIntegrationService, WorkflowIntegrationService } from "./services/workflow-integration/service";
 
 export { ChatMessage } from "./models/chat-message";
 export type { TMicrosoftTeamsMessage, TSlackMessage } from "./models/chat-message";
-export { ChatPostFailure, WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "./models/enums";
+export {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  WorkflowIntegrationProvider,
+  WorkflowIntegrationStatus
+} from "./models/enums";
 export { WorkflowIntegration } from "./models/workflow-integration";
 export type {
   TChannelOutcome,
   TChatDeliveryService,
   TChatPostResult,
   TChatUpdateResult,
+  TSlackActionResult,
+  TSlackDirectMessageInput,
+  TSlackDirectMessageResult,
+  TSlackUserLookupResult,
   TUpdateChatMessageInput,
   TPostChatMessageInput
 } from "./services/chat-delivery/service";
@@ -48,6 +58,11 @@ export type {
 } from "./services/dependencies";
 export type { TMicrosoftTeamsIntegrationService } from "./services/microsoft-teams-integration/service";
 export type { TSlackIntegrationService } from "./services/slack-integration/service";
+export type {
+  TSlackInteractionHandler,
+  TSlackInteractionResponse,
+  TSlackInteractionService
+} from "./services/slack-interactions/service";
 export { registerWorkflowIntegrationsRouter } from "./router/workflow-integrations-router";
 export type { TWorkflowIntegrationsRouterDeps } from "./router/types";
 export type { TFindInOrgInput, TWorkflowIntegrationService } from "./services/workflow-integration/service";
@@ -102,6 +117,9 @@ export class WorkflowIntegrationsModule {
 
   readonly chatDeliveryService: TChatDeliveryService;
 
+  // Slack's button clicks and modal submissions; the product that answers them registers its handler here.
+  readonly slackInteractionService: TSlackInteractionService;
+
   constructor(private readonly deps: TWorkflowIntegrationsDeps) {
     const { transactionRunner, workflowIntegrationStore } = "db" in deps ? buildStoreAccess(deps.db) : deps;
     const { orgPermissionService, kmsDataKeyService, instanceConfigService } = deps;
@@ -140,6 +158,7 @@ export class WorkflowIntegrationsModule {
       microsoftTeamsBot,
       now
     );
+    this.slackInteractionService = new SlackInteractionService(instanceConfigService, now);
   }
 
   // Call once at boot: builds the Teams bot from the instance credentials.

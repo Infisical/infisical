@@ -4,11 +4,14 @@ import { TApprovalRequestGrants } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  TChatDeliveryService,
   TWorkflowIntegrationService,
-  WorkflowIntegrationProvider
+  WorkflowIntegrationProvider,
+  WorkflowIntegrationStatus
 } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -25,20 +28,8 @@ import {
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import {
-  isSlackAuthError,
-  lookUpSlackUserIdByEmail
-} from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { createSlackAppClient } from "@app/services/slack/slack-app-client";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
-import { hasSlackDirectMessageScopes, SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
-import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import {
-  WorkflowIntegration,
-  WorkflowIntegrationStatus
-} from "@app/services/workflow-integration/workflow-integration-types";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
@@ -88,7 +79,7 @@ type TPamAccessRequestServiceFactoryDep = {
     TPamFolderNotificationConfigDALFactory,
     "findByFolderId" | "delete" | "insertMany" | "transaction"
   >;
-  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg" | "findInOrg">;
   approvalPolicyService: Pick<
     TApprovalPolicyServiceFactory,
     | "create"
@@ -113,9 +104,7 @@ type TPamAccessRequestServiceFactoryDep = {
     | "setScopeConfiguration"
   >;
   pamAccessApprovalResource: TPamAccessApprovalResource;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  slackService: Pick<TSlackServiceFactory, "isDirectMessagingConfigured">;
+  chatDeliveryService: Pick<TChatDeliveryService, "slackDirectMessageReadiness" | "findSlackUserByEmail">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
 };
 
@@ -147,9 +136,7 @@ export const pamAccessRequestServiceFactory = ({
   workflowIntegrationService,
   approvalPolicyService,
   pamAccessApprovalResource,
-  slackIntegrationDAL,
-  kmsDataKeyService,
-  slackService,
+  chatDeliveryService,
   userGroupMembershipDAL
 }: TPamAccessRequestServiceFactoryDep) => {
   const toSubjectActor = ({ actorId, actor }: TAccessRequestActor) => ({ id: actorId, type: actor });
@@ -234,9 +221,11 @@ export const pamAccessRequestServiceFactory = ({
         workflowIntegrationId: folder.slackApproversWorkflowIntegrationId ?? null,
         integrationSlug: folder.slackApproversWorkflowIntegrationId
           ? ((
-              await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-                folder.slackApproversWorkflowIntegrationId
-              )
+              await workflowIntegrationService.findInOrg({
+                orgId: actor.org.id,
+                id: folder.slackApproversWorkflowIntegrationId,
+                provider: WorkflowIntegrationProvider.Slack
+              })
             )?.slug ?? null)
           : null,
         allowDecisions: folder.slackApproversAllowDecisions
@@ -245,13 +234,12 @@ export const pamAccessRequestServiceFactory = ({
   };
 
   const $findSlackIntegrationInOrg = async (workflowIntegrationId: string, orgId: string) => {
-    const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(workflowIntegrationId);
-    if (
-      !slackIntegration ||
-      slackIntegration.orgId !== orgId ||
-      slackIntegration.integration !== WorkflowIntegration.SLACK ||
-      slackIntegration.status !== WorkflowIntegrationStatus.INSTALLED
-    ) {
+    const slackIntegration = await workflowIntegrationService.findInOrg({
+      orgId,
+      id: workflowIntegrationId,
+      provider: WorkflowIntegrationProvider.Slack
+    });
+    if (!slackIntegration || slackIntegration.status !== WorkflowIntegrationStatus.Installed) {
       throw new BadRequestError({ message: "Slack integration not found in your organization" });
     }
     return slackIntegration;
@@ -269,7 +257,7 @@ export const pamAccessRequestServiceFactory = ({
     // Only folder members can be approvers, which also keeps lookups inside this organization.
     await pamAccessApprovalResource.verifyPolicyActors?.({ projectId, scopeId: folderId, approvers, bypassers: [] });
 
-    const slackIntegration = await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
+    await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
     const noMatches = (readiness: SlackDirectMessageReadiness) => ({
       readiness,
       approvers: approvers.map((approver) => ({
@@ -279,20 +267,13 @@ export const pamAccessRequestServiceFactory = ({
         checked: false
       }))
     });
-    if (!hasSlackDirectMessageScopes(slackIntegration.botScopes)) {
-      return noMatches(
-        (await slackService.isDirectMessagingConfigured())
-          ? SlackDirectMessageReadiness.NeedsReconnect
-          : SlackDirectMessageReadiness.InstanceNotConfigured
-      );
+    const readiness = await chatDeliveryService.slackDirectMessageReadiness({
+      orgId: actor.org.id,
+      integrationId: workflowIntegrationId
+    });
+    if (readiness !== SlackDirectMessageReadiness.Ready) {
+      return noMatches(readiness ?? SlackDirectMessageReadiness.NeedsReconnect);
     }
-
-    const client = await createSlackAppClient(
-      { slackIntegrationDAL, kmsDataKeyService },
-      actor.org.id,
-      workflowIntegrationId
-    );
-    if (!client) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
 
     const userIdsByApprover = await Promise.all(
       approvers.map(async (approver) =>
@@ -313,13 +294,20 @@ export const pamAccessRequestServiceFactory = ({
         slackUserIdByUserId.set(userId, null);
         continue;
       }
-      try {
-        // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
-        slackUserIdByUserId.set(userId, await lookUpSlackUserIdByEmail(client, email));
-      } catch (err) {
-        if (isSlackAuthError(err)) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+      // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
+      const found = await chatDeliveryService.findSlackUserByEmail({
+        orgId: actor.org.id,
+        integrationId: workflowIntegrationId,
+        email
+      });
+      if (found.status === "integration-missing") return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+      if (found.status === "refused") {
+        if (found.refusal.failure === ChatPostFailure.AuthRejected) {
+          return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+        }
         break;
       }
+      slackUserIdByUserId.set(userId, found.status === "found" ? found.slackUserId : null);
     }
 
     return {

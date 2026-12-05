@@ -7,6 +7,7 @@ import { WebClient } from "@slack/web-api";
 import { logger } from "@app/lib/logger";
 
 import { TSlackMessage } from "../../models/chat-message";
+import { ChatPostFailure } from "../../models/enums";
 import {
   TChatPostLimits,
   TChatPostRefusal,
@@ -18,7 +19,6 @@ import {
 } from "../../services/dependencies";
 import { toChatPostRefusal } from "./errors";
 
-const SLACK_SCOPES = ["chat:write.public", "chat:write", "channels:read", "groups:read"];
 const CHANNEL_LIST_MAX_PAGES = 50;
 const CHANNEL_LIST_TIMEOUT_MS = 10 * 1000;
 
@@ -35,10 +35,15 @@ const webClient = (botToken: string, limits?: TChatPostLimits) =>
 export class SlackClient implements TSlackClient {
   constructor(private readonly stateSecret: string) {}
 
-  generateInstallUrl(input: { credentials: TSlackAppCredentials; metadata: string; redirectUri: string }) {
+  generateInstallUrl(input: {
+    credentials: TSlackAppCredentials;
+    scopes: string[];
+    metadata: string;
+    redirectUri: string;
+  }) {
     const installer = this.buildInstaller(input.credentials, async () => {});
     return installer.generateInstallUrl({
-      scopes: SLACK_SCOPES,
+      scopes: input.scopes,
       metadata: input.metadata,
       redirectUri: input.redirectUri
     });
@@ -146,6 +151,72 @@ export class SlackClient implements TSlackClient {
     }
   }
 
+  async lookupUserByEmail(input: {
+    botToken: string;
+    email: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ slackUserId: string | null } | { refused: TChatPostRefusal }> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      const { user } = await client.users.lookupByEmail({ email: input.email });
+      if (!user?.id || user.deleted || user.is_bot) return { slackUserId: null };
+      // Guests and unconfirmed emails don't prove the account belongs to the person with that email.
+      if (user.is_restricted || user.is_ultra_restricted || user.is_email_confirmed !== true) {
+        return { slackUserId: null };
+      }
+      return { slackUserId: user.id };
+    } catch (err) {
+      const refused = toChatPostRefusal(err);
+      return refused.providerError === "users_not_found" ? { slackUserId: null } : { refused };
+    }
+  }
+
+  async openDirectMessage(input: {
+    botToken: string;
+    slackUserId: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ channelId: string } | { refused: TChatPostRefusal }> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      const opened = await client.conversations.open({ users: input.slackUserId });
+      const channelId = opened.channel?.id;
+      return channelId ? { channelId } : { refused: { failure: ChatPostFailure.ChannelNotFound } };
+    } catch (err) {
+      return { refused: toChatPostRefusal(err) };
+    }
+  }
+
+  async postEphemeral(input: {
+    botToken: string;
+    channelId: string;
+    slackUserId: string;
+    text: string;
+    limits?: TChatPostLimits;
+  }): Promise<TChatPostRefusal | null> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      await client.chat.postEphemeral({ channel: input.channelId, user: input.slackUserId, text: input.text });
+      return null;
+    } catch (err) {
+      return toChatPostRefusal(err);
+    }
+  }
+
+  async openModal(input: {
+    botToken: string;
+    triggerId: string;
+    view: Record<string, unknown>;
+    limits?: TChatPostLimits;
+  }): Promise<TChatPostRefusal | null> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      await client.views.open({ trigger_id: input.triggerId, view: input.view as never });
+      return null;
+    } catch (err) {
+      return toChatPostRefusal(err);
+    }
+  }
+
   private buildInstaller(credentials: TSlackAppCredentials, onInstall: (install: TSlackOAuthInstall) => Promise<void>) {
     return new InstallProvider({
       clientId: credentials.clientId,
@@ -163,7 +234,8 @@ export class SlackClient implements TSlackClient {
             slackAppId: installation.appId || "",
             botAccessToken: installation.bot?.token || "",
             slackBotId: installation.bot?.id || "",
-            slackBotUserId: installation.bot?.userId || ""
+            slackBotUserId: installation.bot?.userId || "",
+            botScopes: installation.bot?.scopes ?? []
           });
         },
         // Only used when listening for Slack events, which this app does not.
