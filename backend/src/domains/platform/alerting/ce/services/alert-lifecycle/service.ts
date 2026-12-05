@@ -250,7 +250,13 @@ export class AlertLifecycleService implements TAlertLifecycleService {
       createdByActorType: ActorType.PLATFORM,
       channelIds: [channel.id]
     });
-    return toPrepared({ kind: "create", alert, channels: [channel], limitedPerResource: false, resourceName: null });
+    return toPrepared({
+      kind: "create",
+      alert,
+      channels: [channel],
+      limitedPerResource: Boolean(resourceId && provider.supportsMultipleAlertsPerEvent),
+      resourceName: null
+    });
   }
 
   deleteAlertsForResource(input: TAlertResourceRef & { orgId: string; projectId?: string }): Promise<number> {

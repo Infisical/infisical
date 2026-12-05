@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { safeRequest } from "@app/lib/validator";
 
 import { ALERT_CHANNEL_HTTP_TIMEOUT_MS } from "../../models/enums";
@@ -17,7 +19,11 @@ export class PagerDutyClient implements TPagerDutyClient {
       });
       return { success: true };
     } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : String(err) };
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+        statusCode: (err as AxiosError).response?.status
+      };
     }
   }
 }

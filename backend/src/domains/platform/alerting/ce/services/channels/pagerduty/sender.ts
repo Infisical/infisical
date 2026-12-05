@@ -108,7 +108,7 @@ export class PagerDutyChannelSender implements TAlertChannelSender {
         });
         if (result.success) return { targetId: item.id, success: true };
         logger.info(
-          { channelId: channel.id, error: result.error },
+          { channelId: channel.id, statusCode: result.statusCode, error: result.error },
           `Alert PagerDuty delivery failed [channelId=${channel.id}] [targetId=${item.id}]`
         );
         return { targetId: item.id, success: false, error: result.error };

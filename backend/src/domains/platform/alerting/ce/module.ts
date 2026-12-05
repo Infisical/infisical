@@ -4,7 +4,7 @@ import { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import type { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type {
@@ -33,6 +33,7 @@ import { AlertRecipientService, TAlertRecipientService } from "./services/alert-
 import { AlertService, TAlertService } from "./services/alerts/service";
 import { buildAlertChannelSenders } from "./services/channels/senders";
 import { AlertEventConsumer } from "./services/consumers/alert-event-consumer";
+import { TAlertEventPayload } from "./services/consumers/alert-event-payload";
 import { AlertMessageResolutionConsumer } from "./services/consumers/alert-message-resolution-consumer";
 import {
   TAlertChannelStore,
@@ -123,7 +124,7 @@ export type TAlertingConfig = {
   allowInternalIpWebhooks: boolean;
 };
 
-export type TAlertingStoreAccess = {
+type TAlertingStoreAccess = {
   transactionRunner: TTransactionRunner<TAlertingStores>;
   // Outside a transaction: the replica on the server.
   alertStore: TAlertStore;
@@ -202,9 +203,9 @@ export class AlertingModule {
   readonly alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
 
   // Registered on the events module by the server: no domain registers its own outbox consumers.
-  readonly alertEventConsumer: AlertEventConsumer;
+  readonly alertEventConsumer: TEventConsumer<TAlertEventPayload>;
 
-  readonly alertMessageResolutionConsumer: AlertMessageResolutionConsumer;
+  readonly alertMessageResolutionConsumer: TEventConsumer<TAlertEventPayload>;
 
   private readonly registry: AlertProviderRegistry;
 
