@@ -47,6 +47,10 @@ span.nameFallback {
   --v4-sidebar-label-rest: color-mix(in oklab, var(--cipher-ink) 50%, var(--cipher-sidebar));
 }
 
+:global([data-scheme="dark"]) .sidebar {
+  --v4-sidebar-label-rest: color-mix(in oklab, var(--cipher-ink) 55%, var(--cipher-sidebar));
+}
+
 .sidebar[data-slot="sidebar"] [data-slot="list-highlight"][data-thumb="selection"][data-target] {
   background: linear-gradient(
     to right,
