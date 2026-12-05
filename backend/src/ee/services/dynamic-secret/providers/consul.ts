@@ -1,4 +1,5 @@
 import https from "node:https";
+import net from "node:net";
 
 import axios, { isAxiosError } from "axios";
 import { z } from "zod";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { lookupFromCheckedAddresses } from "@app/lib/validator";
 
 import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretConsulSchema, TDynamicProviderFns } from "./models";
@@ -13,6 +15,8 @@ import { generateUsername } from "./templateUtils";
 
 const CONSUL_DESCRIPTION_MAX_LENGTH = 256;
 const REQUEST_TIMEOUT_MS = 30_000;
+// Consul error bodies are short. Cap what an upstream response can put into an error message.
+const UPSTREAM_MESSAGE_MAX_LENGTH = 500;
 
 type TConsulInputs = z.infer<typeof DynamicSecretConsulSchema>;
 
@@ -53,7 +57,11 @@ const redactMessage = (message: string, tokens: Array<string | undefined>) => {
     (text, token) => text.split(token).join("[REDACTED]").split(encodeURIComponent(token)).join("[REDACTED]"),
     message
   );
-  return sanitizeString({ unsanitizedString: replaced, tokens: uniqueTokens });
+  const sanitized = sanitizeString({ unsanitizedString: replaced, tokens: uniqueTokens });
+  // Truncate after redaction so a cut never leaves part of a token behind.
+  return sanitized.length > UPSTREAM_MESSAGE_MAX_LENGTH
+    ? `${sanitized.slice(0, UPSTREAM_MESSAGE_MAX_LENGTH)}...`
+    : sanitized;
 };
 
 const textMessage = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
@@ -102,13 +110,20 @@ const isAlreadyRevoked = (err: unknown) => {
 };
 
 export const ConsulProvider = (): TDynamicProviderFns => {
-  const validateProviderInputs = async (inputs: object) => {
+  // Checks the host on every use and returns the addresses the check approved. The client connects only to
+  // these, so a DNS answer that changes after the check cannot send the request somewhere else.
+  const $validateAndResolve = async (inputs: unknown) => {
     const providerInputs = await DynamicSecretConsulSchema.parseAsync(inputs);
-    await verifyHostInputValidity({ host: new URL(providerInputs.url).hostname, isDynamicSecret: true });
-    return providerInputs;
+    const checkedAddresses = await verifyHostInputValidity({
+      host: new URL(providerInputs.url).hostname,
+      isDynamicSecret: true
+    });
+    return { providerInputs, checkedAddresses };
   };
 
-  const $clientConfig = (providerInputs: TConsulInputs) => {
+  const validateProviderInputs = async (inputs: object) => (await $validateAndResolve(inputs)).providerInputs;
+
+  const $clientConfig = (providerInputs: TConsulInputs, checkedAddresses: string[]) => {
     const headers: Record<string, string> = {
       "X-Consul-Token": providerInputs.token,
       "Content-Type": "application/json"
@@ -122,7 +137,9 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     if (providerInputs.namespace) params.ns = providerInputs.namespace;
     if (providerInputs.partition) params.partition = providerInputs.partition;
 
-    const useCustomAgent = Boolean(providerInputs.ca) || providerInputs.sslRejectUnauthorized === false;
+    // The host check returns the host name itself in development and test mode; only pin real addresses.
+    const pinAddresses = checkedAddresses.length > 0 && checkedAddresses.every((address) => net.isIP(address));
+    const useCustomAgent = pinAddresses || Boolean(providerInputs.ca) || providerInputs.sslRejectUnauthorized === false;
 
     return {
       baseURL: baseUrl(providerInputs.url),
@@ -130,10 +147,14 @@ export const ConsulProvider = (): TDynamicProviderFns => {
       ...(Object.keys(params).length ? { params } : {}),
       timeout: REQUEST_TIMEOUT_MS,
       maxRedirects: 0,
+      // A proxy resolves the host itself, which would undo the pin.
+      ...(pinAddresses && { proxy: false as const }),
       ...(useCustomAgent && {
+        // The URL keeps the host name, so TLS still sends it as SNI and checks the certificate against it.
         httpsAgent: new https.Agent({
           ...(providerInputs.ca ? { ca: providerInputs.ca } : {}),
-          rejectUnauthorized: providerInputs.sslRejectUnauthorized
+          rejectUnauthorized: providerInputs.sslRejectUnauthorized,
+          ...(pinAddresses && { lookup: lookupFromCheckedAddresses(checkedAddresses) })
         })
       })
     };
@@ -152,8 +173,8 @@ export const ConsulProvider = (): TDynamicProviderFns => {
   };
 
   const validateConnection = async (inputs: unknown) => {
-    const providerInputs = await validateProviderInputs(inputs as object);
-    const client = axios.create($clientConfig(providerInputs));
+    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
+    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
     try {
       await client.get("/v1/acl/token/self");
       return true;
@@ -171,9 +192,9 @@ export const ConsulProvider = (): TDynamicProviderFns => {
     identity,
     dynamicSecret
   }: Parameters<TDynamicProviderFns["create"]>[0]) => {
-    const providerInputs = await validateProviderInputs(inputs as object);
+    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
     const ttl = expirationTtl(expireAt);
-    const client = axios.create($clientConfig(providerInputs));
+    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
     const description = (
       await generateUsername(usernameTemplate, {
         decryptedDynamicSecretInputs: inputs,
@@ -242,8 +263,8 @@ export const ConsulProvider = (): TDynamicProviderFns => {
   };
 
   const revoke = async (inputs: unknown, entityId: string) => {
-    const providerInputs = await validateProviderInputs(inputs as object);
-    const client = axios.create($clientConfig(providerInputs));
+    const { providerInputs, checkedAddresses } = await $validateAndResolve(inputs);
+    const client = axios.create($clientConfig(providerInputs, checkedAddresses));
     try {
       await client.delete(`/v1/acl/token/${encodeURIComponent(entityId)}`);
       return { entityId };

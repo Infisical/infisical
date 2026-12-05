@@ -9,12 +9,41 @@ import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { ConsulProvider } from "./consul";
 import { DynamicSecretConsulSchema, DynamicSecretProviderSchema, DynamicSecretProviders } from "./models";
 
-const { mockedCreate } = vi.hoisted(() => ({
-  mockedCreate: vi.fn()
+const { mockedCreate, dnsAnswers } = vi.hoisted(() => ({
+  mockedCreate: vi.fn(),
+  dnsAnswers: new Map<string, string[]>()
 }));
+
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:dns/promises")>();
+  const lookup = async (hostname: string, options: object) => {
+    const answer = dnsAnswers.get(hostname);
+    if (answer) return answer.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    return actual.lookup(hostname, options as never);
+  };
+  return { ...actual, lookup, default: { ...actual, lookup } };
+});
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return {
+    ...actual,
+    getConfig: () => ({
+      isDevelopmentMode: false,
+      isTestMode: false,
+      isCloud: true,
+      DYNAMIC_SECRET_ALLOW_INTERNAL_IP: false,
+      ALLOW_INTERNAL_IP_CONNECTIONS: false
+    })
+  };
+});
 
 vi.mock("axios", async () => {
   const actual = await vi.importActual<typeof import("axios")>("axios");
+  // Shared modules build their own axios clients at import time; give them real ones.
+  mockedCreate.mockImplementation((config?: Parameters<typeof actual.default.create>[0]) =>
+    actual.default.create(config)
+  );
   return {
     ...actual,
     default: {
@@ -48,7 +77,13 @@ const inputs = {
 };
 
 type TClient = {
-  config: { headers: Record<string, string>; maxRedirects: number; httpsAgent?: unknown; baseURL: string };
+  config: {
+    headers: Record<string, string>;
+    maxRedirects: number;
+    httpsAgent?: unknown;
+    baseURL: string;
+    proxy?: false;
+  };
   get: ReturnType<typeof vi.fn>;
   put: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
@@ -113,6 +148,7 @@ describe("DynamicSecretConsulSchema", () => {
 describe("ConsulProvider", () => {
   beforeEach(() => {
     clients = [];
+    dnsAnswers.clear();
     vi.clearAllMocks();
     vi.restoreAllMocks();
     mockedVerifyHost.mockImplementation(async ({ host }: { host: string }) => [host]);
@@ -366,6 +402,110 @@ describe("ConsulProvider", () => {
     expect((revokeError as Error).message).not.toContain(URL);
     expect((revokeError as Error).message).toContain("Permission denied");
     expect((revokeError as Error).message).toContain("accessor-1");
+  });
+
+  test("pins every request to the addresses the host check approved", async () => {
+    mockedVerifyHost.mockImplementation(async () => ["203.0.113.10", "2001:db8::10"]);
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+
+    await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+
+    expect(client.config.baseURL).toBe(URL);
+    expect(client.config.proxy).toBe(false);
+    const agent = client.config.httpsAgent as {
+      options: { rejectUnauthorized: boolean; lookup: (...args: unknown[]) => void };
+    };
+    expect(agent.options.rejectUnauthorized).toBe(true);
+
+    const lookupAll = (hostname: string, options: object) =>
+      new Promise<unknown>((resolve, reject) => {
+        agent.options.lookup(hostname, options, (err: Error | null, result: unknown) =>
+          err ? reject(err) : resolve(result)
+        );
+      });
+    await expect(lookupAll("consul.example.com", { all: true })).resolves.toEqual([
+      { address: "203.0.113.10", family: 4 },
+      { address: "2001:db8::10", family: 6 }
+    ]);
+    // A different name, or a later DNS answer, still gets only the checked addresses.
+    await expect(lookupAll("internal.example.com", { all: true })).resolves.toEqual([
+      { address: "203.0.113.10", family: 4 },
+      { address: "2001:db8::10", family: 6 }
+    ]);
+    await expect(lookupAll("consul.example.com", { family: 6, all: true })).resolves.toEqual([
+      { address: "2001:db8::10", family: 6 }
+    ]);
+  });
+
+  test("checks the host again on create and revoke", async () => {
+    mockedVerifyHost.mockImplementation(async () => ["203.0.113.10"]);
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
+    client.delete.mockResolvedValue({});
+
+    await ConsulProvider().create(createArgs(Date.now() + 3_600_000));
+    await ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" });
+
+    expect(mockedVerifyHost).toHaveBeenCalledTimes(2);
+    expect(mockedCreate).toHaveBeenCalledTimes(2);
+    expect(client.config.proxy).toBe(false);
+    expect(client.config.httpsAgent).toBeDefined();
+  });
+
+  test("rejects a host name that resolves to a private address", async () => {
+    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
+    dnsAnswers.set("consul.example.com", ["10.0.0.5"]);
+
+    await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).rejects.toThrow(
+      "Private IP addresses (consul.example.com) are not allowed."
+    );
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).rejects.toThrow(
+      "Private IP addresses"
+    );
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  test("connects a public host name to its checked address", async () => {
+    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
+    dnsAnswers.set("consul.example.com", ["93.184.216.34"]);
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+
+    await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).resolves.toBe(true);
+    const agent = client.config.httpsAgent as { options: { lookup: (...args: unknown[]) => void } };
+    const address = await new Promise<unknown>((resolve) => {
+      agent.options.lookup("consul.example.com", {}, (_err: unknown, value: unknown) => resolve(value));
+    });
+    expect(address).toBe("93.184.216.34");
+  });
+
+  test("caps the upstream body in error messages", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    client.get.mockRejectedValueOnce(upstreamError(500, `${"x".repeat(5000)} ${MANAGEMENT_TOKEN}`));
+
+    const error = await ConsulProvider()
+      .validateConnection(inputs, { projectId: "proj-1" })
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect((error as Error).message.length).toBeLessThan(600);
+    expect((error as Error).message).not.toContain(MANAGEMENT_TOKEN);
   });
 
   test("renew leaves the token unchanged and does not call Consul", async () => {
