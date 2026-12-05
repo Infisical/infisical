@@ -105,23 +105,23 @@ export class FakeOrganizationsService implements TOrganizationsService {
   listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
     this.mfaEnforcingOrgs.get(userId) ?? [];
 
-  // userId -> the orgs the user is the last member of, and the orgs the user is the last admin of; tests set them.
-  readonly lastMemberOrgs = new Map<string, { id: string; name: string }[]>();
-
-  readonly lastAdminOrgs = new Map<string, { id: string; name: string; rootOrgId: string | null }[]>();
-
-  listOrgsWhereUserIsLastMember: TOrganizationsService["listOrgsWhereUserIsLastMember"] = async (userId) => [
-    ...(this.lastMemberOrgs.get(userId) ?? [])
-  ];
-
-  listOrgsWhereUserIsLastAdmin: TOrganizationsService["listOrgsWhereUserIsLastAdmin"] = async (userId) => [
-    ...(this.lastAdminOrgs.get(userId) ?? [])
-  ];
-
   findCreatedAt: TOrganizationsService["findCreatedAt"] = async (orgId) => this.createdAt.get(orgId) ?? null;
 
   // What the name lists return; tests set it.
   orgNames: { id: string; name: string; rootOrgId: string | null }[] = [];
+
+  listOrgNames: TOrganizationsService["listOrgNames"] = async (orgIds) =>
+    this.orgNames.filter((org) => orgIds.includes(org.id));
+
+  // Built from orgNames: an org without a rootOrgId is a root.
+  listRootOrgTrees: TOrganizationsService["listRootOrgTrees"] = async (orgIds) =>
+    this.orgNames
+      .filter((org) => !org.rootOrgId && orgIds.includes(org.id))
+      .map((root) => ({
+        id: root.id,
+        name: root.name,
+        orgIds: [root.id, ...this.orgNames.filter((org) => org.rootOrgId === root.id).map((org) => org.id)]
+      }));
 
   listOrgTreeNames: TOrganizationsService["listOrgTreeNames"] = async (orgId) => {
     const rootOrgId = (await this.findRootOrgId(orgId)) ?? orgId;

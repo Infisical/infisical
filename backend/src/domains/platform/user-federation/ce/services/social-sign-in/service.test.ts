@@ -55,13 +55,6 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   organizationStore.setDefaultMembershipRole(org.id, OrgMembershipRole.Member);
 
   const addMember = (userId: string, overrides: { status?: string; role?: string } = {}) => {
-    organizationStore.addUserMembership({
-      orgId: org.id,
-      userId,
-      role: overrides.role ?? OrgMembershipRole.Member,
-      status: (overrides.status as OrgMembershipStatus) ?? OrgMembershipStatus.Accepted,
-      joinedAt: new Date()
-    });
     return accessControl.seed.membership({
       scope: AccessScope.Organization,
       orgId: org.id,

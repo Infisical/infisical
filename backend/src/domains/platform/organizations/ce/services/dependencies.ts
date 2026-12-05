@@ -43,10 +43,11 @@ export type TOrganizationSettings = {
   ssoMfaTrust: string;
 };
 
-export type TOrgIdAndName = { id: string; name: string };
-
 // rootOrgId is null for a root org.
 export type TOrganizationName = { id: string; name: string; rootOrgId: string | null };
+
+// A root org and the ids of every org in its tree, the root's own included.
+export type TOrgTree = { id: string; name: string; orgIds: string[] };
 
 // search matches name or slug, case-insensitively and literally.
 export type TListRootOrganizationsQuery = { search?: string; limit: number; offset: number };
@@ -94,6 +95,10 @@ export type TOrganizationStore = {
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string, options?: TReadOptions): Promise<TOrganizationName[]>;
   listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]>;
+  // Missing orgs are left out.
+  listNamesByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationName[]>;
+  // The trees of the root orgs among orgIds. Sub-org ids and missing orgs are left out.
+  listRootTrees(orgIds: string[], options?: TReadOptions): Promise<TOrgTree[]>;
   // Ordered by name.
   listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage>;
   // Any org, root or sub-org.
@@ -118,12 +123,6 @@ export type TOrganizationStore = {
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
-  // Root orgs the user actively belongs to (a membership that is not invited) where nobody else can sign in: no other
-  // non-ghost user holds such a membership in the org or any org under it, directly or through a group.
-  listOrgsWhereUserIsLastMember(userId: string, options?: TReadOptions): Promise<TOrgIdAndName[]>;
-  // Orgs and sub-orgs where the user's own membership (not invited) holds the permanent admin role and no other user
-  // membership holds it actively.
-  listOrgsWhereUserIsLastAdmin(userId: string, options?: TReadOptions): Promise<TOrganizationName[]>;
   insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.

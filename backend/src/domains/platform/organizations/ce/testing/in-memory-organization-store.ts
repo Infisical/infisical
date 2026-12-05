@@ -1,4 +1,4 @@
-import { OrganizationsSchema, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationsSchema } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
 import { Organization } from "../models/organization";
@@ -13,7 +13,7 @@ import {
   TOrganizationSettings,
   TOrganizationStore,
   TOrgAuthMethodDirectory,
-  TOrgIdAndName
+  TOrgTree
 } from "../services/dependencies";
 
 const toName = (org: TActorOrg): TOrganizationName => ({
@@ -21,16 +21,6 @@ const toName = (org: TActorOrg): TOrganizationName => ({
   name: org.name,
   rootOrgId: org.rootOrgId === org.id ? null : org.rootOrgId
 });
-
-// Direct memberships only. Reach through a group is tested on Postgres.
-export type TInMemoryUserMembership = {
-  orgId: string;
-  userId: string;
-  role: string;
-  status: OrgMembershipStatus | null;
-  isActive: boolean;
-  joinedAt: Date;
-};
 
 type TStoredOrg = TActorOrg & { slug: string; row: TOrganizationRow };
 
@@ -55,8 +45,6 @@ const rowFor = (org: TActorOrg, slug: string): TOrganizationRow => {
 export class InMemoryOrganizationStore implements TOrganizationStore {
   private readonly orgs = new Map<string, TStoredOrg>();
 
-  readonly userMemberships: TInMemoryUserMembership[] = [];
-
   add(org: TActorOrg, slug = `org-${org.id}`): void {
     this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
   }
@@ -79,10 +67,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   setUserTokenExpiration(orgId: string, userTokenExpiration: string): void {
     const org = this.orgs.get(orgId);
     if (org) org.row = { ...org.row, userTokenExpiration };
-  }
-
-  addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
-    this.userMemberships.push({ isActive: true, ...membership });
   }
 
   async findRootOrgId(orgId: string): Promise<string | null> {
@@ -115,6 +99,24 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   async listAllOrgNames(): Promise<TOrganizationName[]> {
     return [...this.orgs.values()].map(toName);
+  }
+
+  async listNamesByIds(orgIds: string[]): Promise<TOrganizationName[]> {
+    return [...new Set(orgIds)].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      return org ? [toName(org)] : [];
+    });
+  }
+
+  async listRootTrees(orgIds: string[]): Promise<TOrgTree[]> {
+    return [...new Set(orgIds)].flatMap((orgId) => {
+      const root = this.orgs.get(orgId);
+      if (!root || root.rootOrgId !== root.id) return [];
+      const subOrgIds = [...this.orgs.values()]
+        .filter((org) => org.rootOrgId === root.id && org.id !== root.id)
+        .map((org) => org.id);
+      return [{ id: root.id, name: root.name, orgIds: [root.id, ...subOrgIds] }];
+    });
   }
 
   async listRootOrganizations(query: TListRootOrganizationsQuery): Promise<TOrganizationPage> {
@@ -231,48 +233,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return org ? this.mfaSettingsOf(org.rootOrgId) : null;
   }
 
-  // Ghost users, groups and temporary roles are not modeled; those cases are tested on Postgres.
-  async listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
-    const canSignIn = (membership: TInMemoryUserMembership) =>
-      membership.isActive && membership.status !== OrgMembershipStatus.Invited;
-    const orgIds = new Set(
-      this.userMemberships
-        .filter((membership) => membership.userId === userId && canSignIn(membership))
-        .map((membership) => membership.orgId)
-    );
-    return [...orgIds].flatMap((orgId) => {
-      const org = this.orgs.get(orgId);
-      if (!org || org.rootOrgId !== org.id) return [];
-      const someoneElse = this.userMemberships.some(
-        (membership) =>
-          membership.userId !== userId && canSignIn(membership) && this.orgs.get(membership.orgId)?.rootOrgId === org.id
-      );
-      return someoneElse ? [] : [{ id: org.id, name: org.name }];
-    });
-  }
-
-  async listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
-    const isActiveAdmin = (membership: TInMemoryUserMembership) =>
-      membership.isActive && membership.role === OrgMembershipRole.Admin;
-    const orgIds = new Set(
-      this.userMemberships
-        .filter(
-          (membership) =>
-            membership.userId === userId &&
-            isActiveAdmin(membership) &&
-            membership.status !== OrgMembershipStatus.Invited
-        )
-        .map((membership) => membership.orgId)
-    );
-    return [...orgIds].flatMap((orgId) => {
-      const org = this.orgs.get(orgId);
-      const otherAdmin = this.userMemberships.some(
-        (membership) => membership.orgId === orgId && membership.userId !== userId && isActiveAdmin(membership)
-      );
-      return !org || otherAdmin ? [] : [toName(org)];
-    });
-  }
-
   async findDefaultMembershipRole(orgId: string): Promise<string | null> {
     return this.orgs.get(orgId)?.row.defaultMembershipRole ?? null;
   }
@@ -349,8 +309,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       .filter((candidate) => candidate.rootOrgId === orgId)
       .forEach((candidate) => this.orgs.delete(candidate.id));
     this.orgs.delete(orgId);
-    const kept = this.userMemberships.filter((membership) => this.orgs.has(membership.orgId));
-    this.userMemberships.splice(0, this.userMemberships.length, ...kept);
     return { ...org.row };
   }
 
@@ -373,16 +331,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   // For an in-memory transaction runner's rollback.
   snapshot(): unknown {
-    return { orgs: new Map(this.orgs), userMemberships: [...this.userMemberships] };
+    return new Map(this.orgs);
   }
 
   restore(snapshot: unknown): void {
-    const { orgs, userMemberships } = snapshot as {
-      orgs: Map<string, TStoredOrg>;
-      userMemberships: TInMemoryUserMembership[];
-    };
     this.orgs.clear();
-    orgs.forEach((org, id) => this.orgs.set(id, org));
-    this.userMemberships.splice(0, this.userMemberships.length, ...userMemberships);
+    (snapshot as Map<string, TStoredOrg>).forEach((org, id) => this.orgs.set(id, org));
   }
 }
