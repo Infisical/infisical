@@ -1060,6 +1060,8 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
       return "User Key";
     case Rfc2136ConnectionMethod.TsigKey:
       return "TSIG Key";
+    case ConvexConnectionMethod.AdminKey:
+      return "Admin Key";
     case QoveryConnectionMethod.AccessToken:
     case SupabaseConnectionMethod.AccessToken:
       return "Access Token";

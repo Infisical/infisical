@@ -6,6 +6,7 @@ description: "Learn how to configure a Convex sync for Infisical."
 ---
 
 import CreatePersonalAccessToken from "/snippets/app-connections/convex/create-personal-access-token.mdx";
+import GenerateAdminKey from "/snippets/app-connections/convex/generate-admin-key.mdx";
 import ConnectionFormFields from "/snippets/app-connections/convex/form-fields.mdx";
 
 A Convex Secret Sync pushes secrets from Infisical into a Convex deployment's environment variables, where your Convex functions read them at runtime. Each Infisical secret becomes a Convex environment variable with the same name, unless you customize key names to add a prefix or suffix.
@@ -17,13 +18,20 @@ A Convex Secret Sync pushes secrets from Infisical into a Convex deployment's en
 ## Prerequisites
 
 - A [project with secrets configured](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret)
-- A [Convex account](https://dashboard.convex.dev) with a deployment you can manage
+- A [Convex account](https://dashboard.convex.dev) with a deployment you can manage, or shell access to the host that runs your [self-hosted Convex backend](https://docs.convex.dev/self-hosting)
 
-## Step 1: Create a personal access token in Convex
+## Step 1: Create a personal access token or admin key
 
-Infisical authenticates to Convex with a personal access token that can list deployments and manage their environment variables.
+Infisical authenticates to Convex Cloud with a personal access token, which can list your deployments and manage their environment variables. To sync to a self-hosted Convex backend, Infisical uses the backend's admin key instead.
 
-<CreatePersonalAccessToken />
+<Tabs>
+    <Tab title="Personal Access Token">
+        <CreatePersonalAccessToken />
+    </Tab>
+    <Tab title="Admin Key">
+        <GenerateAdminKey />
+    </Tab>
+</Tabs>
 
 ## Step 2: Set up the sync in Infisical
 
@@ -74,7 +82,7 @@ Infisical authenticates to Convex with a personal access token that can list dep
                 Select **Connect to Convex**. Infisical returns you to the sync form with the new connection selected.
 
                 <Note>
-                    This creates a connection scoped to the current project. To share the connection across other projects, [create it at the organization level](/integrations/app-connections/convex#setup-convex-connection-in-infisical) first, then select it here.
+                    This creates a connection scoped to the current project. To share the connection across other projects, [create it at the organization level](/integrations/app-connections/convex#step-2-create-the-app-connection) first, then select it here.
                 </Note>
             </Tab>
             <Tab title="Use an existing connection">
@@ -82,7 +90,7 @@ Infisical authenticates to Convex with a personal access token that can list dep
             </Tab>
         </Tabs>
 
-        - **Deployment**: The Convex deployment to sync secrets to, from the cloud deployments the connection can access (local deployments aren't listed, because Infisical can't reach them)
+        - **Deployment**: The Convex deployment to sync secrets to (with a personal access token, one of the cloud deployments your account can access; with an admin key, the deployment the key belongs to)
 
         Then select **Continue**.
     </Step>

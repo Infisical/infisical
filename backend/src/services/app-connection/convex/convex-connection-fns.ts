@@ -4,11 +4,14 @@ import { isAxiosError } from "axios";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { DiscriminativePick } from "@app/lib/types";
 import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ConvexConnectionMethod } from "./convex-connection-enums";
 import {
+  TConvexAccessTokenCredentials,
+  TConvexAdminKeyCredentials,
   TConvexApiDeployment,
   TConvexConnection,
   TConvexConnectionConfig,
@@ -24,11 +27,14 @@ export const getConvexConnectionListItem = () => {
   return {
     name: "Convex" as const,
     app: AppConnection.Convex as const,
-    methods: Object.values(ConvexConnectionMethod) as [ConvexConnectionMethod.PersonalAccessToken]
+    methods: Object.values(ConvexConnectionMethod) as [
+      ConvexConnectionMethod.PersonalAccessToken,
+      ConvexConnectionMethod.AdminKey
+    ]
   };
 };
 
-const getConvexApiBaseUrl = ({ instanceUrl }: TConvexConnection["credentials"]) =>
+const getConvexApiBaseUrl = ({ instanceUrl }: TConvexAccessTokenCredentials) =>
   removeTrailingSlash(instanceUrl || CONVEX_API_BASE_URL);
 
 const getConvexApiHeaders = (accessToken: string) => ({
@@ -36,9 +42,9 @@ const getConvexApiHeaders = (accessToken: string) => ({
   Accept: "application/json"
 });
 
-// A deployment's own API takes the same token under its own scheme
-export const getConvexDeploymentHeaders = (accessToken: string) => ({
-  Authorization: `Convex ${accessToken}`,
+// A deployment's own API takes an access token, an admin key or a deploy key under its own scheme
+export const getConvexDeploymentHeaders = (token: string) => ({
+  Authorization: `Convex ${token}`,
   Accept: "application/json"
 });
 
@@ -60,7 +66,51 @@ export const getConvexErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Unknown error";
 };
 
+// Convex starts every admin and deploy key with the deployment it belongs to: "<name>|…", where a Convex Cloud deploy
+// key's name also carries its type ("prod:<name>|…") and a self-hosted admin key's carries none
+export const getConvexAdminKeyDeployment = (adminKey: string): TConvexDeployment | undefined => {
+  const separatorIndex = adminKey.indexOf("|");
+  if (separatorIndex < 1) return undefined;
+
+  const prefix = adminKey.slice(0, separatorIndex);
+  const typeSeparatorIndex = prefix.indexOf(":");
+  if (typeSeparatorIndex === -1) return { name: prefix, type: "self-hosted" };
+
+  const name = prefix.slice(typeSeparatorIndex + 1);
+  return name ? { name, type: prefix.slice(0, typeSeparatorIndex) } : undefined;
+};
+
+export const getConvexAdminKeyDeploymentApiUrl = ({ deploymentUrl }: TConvexAdminKeyCredentials) =>
+  `${removeTrailingSlash(deploymentUrl)}/api/v1`;
+
+const validateConvexAdminKeyCredentials = async (credentials: TConvexAdminKeyCredentials) => {
+  if (!getConvexAdminKeyDeployment(credentials.adminKey)) {
+    throw new BadRequestError({
+      message:
+        "The admin key must start with the name of the deployment it belongs to, followed by '|'. Paste the whole key, as generate_admin_key.sh prints it."
+    });
+  }
+
+  try {
+    await safeRequest.get(`${getConvexAdminKeyDeploymentApiUrl(credentials)}/list_environment_variables`, {
+      headers: getConvexDeploymentHeaders(credentials.adminKey),
+      validateStatus: (status) => status === 200
+    });
+  } catch (e) {
+    if (e instanceof BadRequestError) throw e;
+    const error = getConvexErrorMessage(e);
+    logger.error({ error }, "failed to connect to a Convex deployment with an admin key");
+    throw new UnauthorizedError({
+      message: `Unable to validate connection: verify that the deployment URL is the backend's URL (the CLI's CONVEX_SELF_HOSTED_URL) and that the admin key belongs to that deployment. Convex answered: ${error}`
+    });
+  }
+
+  return credentials;
+};
+
 export const validateConvexConnectionCredentials = async (config: TConvexConnectionConfig) => {
+  if (config.method === ConvexConnectionMethod.AdminKey) return validateConvexAdminKeyCredentials(config.credentials);
+
   const { accessToken } = config.credentials;
 
   try {
@@ -111,9 +161,16 @@ const listConvexTeamDeployments = async (baseUrl: string, headers: Record<string
   );
 };
 
-export const listConvexDeployments = async ({
-  credentials
-}: Pick<TConvexConnection, "credentials">): Promise<TConvexDeployment[]> => {
+export const listConvexDeployments = async (
+  connection: DiscriminativePick<TConvexConnection, "method" | "credentials">
+): Promise<TConvexDeployment[]> => {
+  // An admin key reaches exactly one deployment, whose URL is in the connection
+  if (connection.method === ConvexConnectionMethod.AdminKey) {
+    const deployment = getConvexAdminKeyDeployment(connection.credentials.adminKey);
+    return deployment ? [deployment] : [];
+  }
+
+  const { credentials } = connection;
   const baseUrl = getConvexApiBaseUrl(credentials);
   const headers = getConvexApiHeaders(credentials.accessToken);
 
@@ -149,7 +206,7 @@ export const listConvexDeployments = async ({
 // The URL comes from Convex, answering for the connection's own token, so a sync can never send that token to a
 // host chosen in its configuration
 export const getConvexDeploymentUrl = async (
-  { credentials }: Pick<TConvexConnection, "credentials">,
+  { credentials }: { credentials: TConvexAccessTokenCredentials },
   deploymentName: string
 ) => {
   const { data } = await safeRequest.get<TConvexApiDeployment>(

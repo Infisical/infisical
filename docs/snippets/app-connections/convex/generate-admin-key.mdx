@@ -1,0 +1,19 @@
+<Steps>
+    <Step>
+        On the host that runs your self-hosted Convex backend, generate an admin key with the script in the backend's container:
+
+        ```bash
+        docker compose exec backend ./generate_admin_key.sh
+        ```
+    </Step>
+    <Step>
+        Copy the whole key the script prints, which starts with the deployment name and `|`. An admin key has full access to its deployment and doesn't expire, so store it securely.
+    </Step>
+    <Step>
+        Note the backend's URL, which your Convex project sets as `CONVEX_SELF_HOSTED_URL`.
+
+        <Note>
+            Infisical must be able to reach the backend at this URL over HTTPS, with a certificate from a public certificate authority. Infisical refuses `localhost` and private IP addresses. If you self-host Infisical and the backend runs on your private network, set [`ALLOW_INTERNAL_IP_CONNECTIONS`](/self-hosting/configuration/envars#param-allow-internal-ip-connections) to `true` on your Infisical instance.
+        </Note>
+    </Step>
+</Steps>

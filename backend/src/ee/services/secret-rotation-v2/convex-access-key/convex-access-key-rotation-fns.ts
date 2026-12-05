@@ -11,15 +11,29 @@ import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
-import { TConvexConnection } from "@app/services/app-connection/convex";
+import {
+  ConvexConnectionMethod,
+  TConvexAccessTokenCredentials,
+  TConvexConnection
+} from "@app/services/app-connection/convex";
 
 import {
   TConvexAccessKeyRotationGeneratedCredentials,
   TConvexAccessKeyRotationWithConnection
 } from "./convex-access-key-rotation-types";
 
-const getConvexApiBaseUrl = async (connection: TConvexConnection) => {
-  const baseUrl = connection.credentials.instanceUrl || "https://api.convex.dev";
+const getAccessTokenCredentials = (connection: TConvexConnection): TConvexAccessTokenCredentials => {
+  if (connection.method !== ConvexConnectionMethod.PersonalAccessToken) {
+    throw new BadRequestError({
+      message: `Convex Access Key rotation needs a Convex connection that uses a personal access token. Connection '${connection.name}' uses an admin key, which cannot create access keys.`
+    });
+  }
+
+  return connection.credentials;
+};
+
+const getConvexApiBaseUrl = async ({ instanceUrl }: TConvexAccessTokenCredentials) => {
+  const baseUrl = instanceUrl || "https://api.convex.dev";
   await blockLocalAndPrivateIpAddresses(baseUrl);
   return baseUrl;
 };
@@ -28,7 +42,8 @@ const $createAccessKey = async (
   connection: TConvexConnection,
   namePrefix: string
 ): Promise<{ accessKeyId: string; accessKey: string }> => {
-  const baseUrl = await getConvexApiBaseUrl(connection);
+  const credentials = getAccessTokenCredentials(connection);
+  const baseUrl = await getConvexApiBaseUrl(credentials);
   const name = `${namePrefix}-${Date.now()}`;
 
   try {
@@ -37,7 +52,7 @@ const $createAccessKey = async (
       { name },
       {
         headers: {
-          Authorization: `Bearer ${connection.credentials.accessToken}`,
+          Authorization: `Bearer ${credentials.accessToken}`,
           "Content-Type": "application/json"
         }
       }
@@ -57,7 +72,8 @@ const $createAccessKey = async (
 };
 
 const $deleteAccessKey = async (connection: TConvexConnection, accessKeyId: string): Promise<void> => {
-  const baseUrl = await getConvexApiBaseUrl(connection);
+  const credentials = getAccessTokenCredentials(connection);
+  const baseUrl = await getConvexApiBaseUrl(credentials);
 
   try {
     await request.post(
@@ -65,7 +81,7 @@ const $deleteAccessKey = async (connection: TConvexConnection, accessKeyId: stri
       { id: accessKeyId },
       {
         headers: {
-          Authorization: `Bearer ${connection.credentials.accessToken}`,
+          Authorization: `Bearer ${credentials.accessToken}`,
           "Content-Type": "application/json"
         }
       }
@@ -79,7 +95,7 @@ const $deleteAccessKey = async (connection: TConvexConnection, accessKeyId: stri
 };
 
 const $checkAccessKey = async (connection: TConvexConnection, accessKey: string): Promise<void> => {
-  const baseUrl = await getConvexApiBaseUrl(connection);
+  const baseUrl = await getConvexApiBaseUrl(getAccessTokenCredentials(connection));
 
   try {
     await request.get(`${baseUrl}/v1/list_personal_access_tokens`, {

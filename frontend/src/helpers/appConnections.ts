@@ -950,6 +950,8 @@ export const getAppConnectionMethodDetails = (
     case QoveryConnectionMethod.AccessToken:
     case Cloud66ConnectionMethod.AccessToken:
       return { name: "Personal Access Token", icon: KeyRoundIcon };
+    case ConvexConnectionMethod.AdminKey:
+      return { name: "Admin Key", icon: KeyRoundIcon };
     case Auth0ConnectionMethod.ClientCredentials:
     case SalesforceConnectionMethod.ClientCredentials:
       return { name: "Client Credentials", icon: ServerIcon };

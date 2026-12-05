@@ -1,10 +1,18 @@
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-import { getConvexDeploymentUrl, getConvexErrorMessage, listConvexDeployments } from "./convex-connection-fns";
-import { TConvexConnection } from "./convex-connection-types";
+import { ConvexConnectionMethod } from "./convex-connection-enums";
+import {
+  getConvexAdminKeyDeployment,
+  getConvexDeploymentUrl,
+  getConvexErrorMessage,
+  listConvexDeployments,
+  validateConvexConnectionCredentials
+} from "./convex-connection-fns";
+import { TConvexAccessTokenConnection, TConvexConnection, TConvexConnectionConfig } from "./convex-connection-types";
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
 
@@ -20,7 +28,21 @@ vi.mock("@app/lib/validator", async (importOriginal) => ({
 const BASE_URL = "https://api.convex.dev";
 const HEADERS = { Authorization: "Bearer pat-token", Accept: "application/json" };
 
-const connection = { credentials: { accessToken: "pat-token" } } as unknown as TConvexConnection;
+const connection = { credentials: { accessToken: "pat-token" } } as unknown as TConvexAccessTokenConnection;
+
+const ADMIN_KEY = "convex-self-hosted|01a2b3c4";
+const adminKeyCredentials = { deploymentUrl: "https://convex.example.com/", adminKey: ADMIN_KEY };
+const adminKeyConnection = {
+  method: ConvexConnectionMethod.AdminKey,
+  credentials: adminKeyCredentials
+} as unknown as TConvexConnection;
+const adminKeyConfig = (adminKey = ADMIN_KEY) =>
+  ({
+    app: AppConnection.Convex,
+    method: ConvexConnectionMethod.AdminKey,
+    credentials: { ...adminKeyCredentials, adminKey },
+    orgId: "org-id"
+  }) as TConvexConnectionConfig;
 
 const deployment = (name: string, kind = "cloud") => ({
   kind,
@@ -98,6 +120,67 @@ describe("listConvexDeployments", () => {
     get.mockResolvedValue({ data: [] });
 
     await expect(listConvexDeployments(connection)).resolves.toEqual([]);
+  });
+
+  it("lists the one deployment an admin key belongs to without calling Convex", async () => {
+    await expect(listConvexDeployments(adminKeyConnection)).resolves.toEqual([
+      { name: "convex-self-hosted", type: "self-hosted" }
+    ]);
+    expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("getConvexAdminKeyDeployment", () => {
+  it("reads the deployment a key starts with", () => {
+    expect(getConvexAdminKeyDeployment("my-app-prod|01abc")).toEqual({ name: "my-app-prod", type: "self-hosted" });
+    expect(getConvexAdminKeyDeployment("prod:happy-otter-123|eyJ")).toEqual({ name: "happy-otter-123", type: "prod" });
+  });
+
+  it("finds no deployment in a key without one", () => {
+    expect(getConvexAdminKeyDeployment("01abc")).toBeUndefined();
+    expect(getConvexAdminKeyDeployment("|01abc")).toBeUndefined();
+    expect(getConvexAdminKeyDeployment("prod:|01abc")).toBeUndefined();
+  });
+});
+
+describe("validateConvexConnectionCredentials with an admin key", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("lists the deployment's environment variables with the admin key", async () => {
+    get.mockResolvedValue({ data: { environmentVariables: {} } });
+
+    await expect(validateConvexConnectionCredentials(adminKeyConfig())).resolves.toEqual(adminKeyCredentials);
+    expect(get).toHaveBeenCalledTimes(1);
+    const [url, options] = get.mock.calls[0] as [string, { headers: Record<string, string> }];
+    expect(url).toBe("https://convex.example.com/api/v1/list_environment_variables");
+    expect(options.headers).toEqual({ Authorization: `Convex ${ADMIN_KEY}`, Accept: "application/json" });
+  });
+
+  it("refuses a key without its deployment name before calling Convex", async () => {
+    await expect(validateConvexConnectionCredentials(adminKeyConfig("01a2b3c4"))).rejects.toBeInstanceOf(
+      BadRequestError
+    );
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("passes on what Convex answered when it refuses the key", async () => {
+    const error = new AxiosError("Request failed with status code 401");
+    error.response = {
+      status: 401,
+      data: { code: "BadAdminKey", message: "The provided admin key was invalid for this instance" },
+      statusText: "",
+      headers: {},
+      config: { headers: {} as never }
+    };
+    get.mockRejectedValue(error);
+
+    const result = await validateConvexConnectionCredentials(adminKeyConfig()).catch((err: unknown) => err);
+    expect(result).toBeInstanceOf(UnauthorizedError);
+    expect((result as Error).message).toContain(
+      "Convex answered: The provided admin key was invalid for this instance"
+    );
   });
 });
 

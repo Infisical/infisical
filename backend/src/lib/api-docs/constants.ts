@@ -3821,7 +3821,11 @@ export const AppConnections = {
     },
     CONVEX: {
       accessToken: "The Convex deploy key or access token used to authenticate with the Convex API.",
-      instanceUrl: "The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided."
+      instanceUrl: "The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.",
+      deploymentUrl:
+        "The URL of the Convex deployment, such as the self-hosted backend's URL the Convex CLI reads from CONVEX_SELF_HOSTED_URL.",
+      adminKey:
+        "The admin key of the Convex deployment, as generate_admin_key.sh prints it. It starts with the deployment's name, followed by '|'."
     },
     HASURA_CLOUD: {
       accessToken: "The Hasura Cloud access token used to authenticate with the Hasura Cloud GraphQL API."
