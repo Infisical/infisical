@@ -1,3 +1,4 @@
+import type { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
 import {
   CertExtensionCriticality,
   CertPolicyState
@@ -59,6 +60,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
     keyAlgorithm?: Array<
       | "RSA-2048"
@@ -70,6 +72,7 @@ export type TCertificatePolicyRule = {
       | "ML-DSA-44"
       | "ML-DSA-65"
       | "ML-DSA-87"
+      | (typeof COMPOSITE_KEY_ALGORITHMS)[number]
     >;
   };
   validity?: {

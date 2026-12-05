@@ -48,15 +48,21 @@ import {
   PKI_TEXT_COLUMN_MAX_LENGTH,
   SUPPORTED_GENERAL_NAME_TYPES
 } from "../../certificate-common/certificate-constants";
-import { parseCsr } from "../../certificate-common/certificate-csr-utils";
+import { assertCsrKeyIssuable, parseCsr } from "../../certificate-common/certificate-csr-utils";
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
-import { validatePqcLicense } from "../../certificate-common/certificate-utils";
+import {
+  assertCaCanIssueKeyAlgorithm,
+  assertCompositeAlgorithmAvailable,
+  assertKeyIssuable,
+  assertSignatureOnlyKeyUsages,
+  validatePqcLicense
+} from "../../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../../certificate-common/pki-org-scope-fns";
 import { TCertificateProfileDALFactory } from "../../certificate-profile/certificate-profile-dal";
 import { TCertificateTemplateDALFactory } from "../../certificate-template/certificate-template-dal";
 import { validateCertificateDetailsAgainstTemplate } from "../../certificate-template/certificate-template-fns";
-import { extractCertificateFields } from "../../certificate/certificate-fns";
+import { extractCertificateAlgorithms, extractCertificateFields } from "../../certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "../../certificate/certificate-secret-dal";
 import {
   CertExtendedKeyUsage,
@@ -281,17 +287,14 @@ export const internalCertificateAuthorityServiceFactory = ({
   const $checkSignature = (caKeyAlg: string, requestedKeyType: string, signatureAlgorithm?: string) => {
     const isRsaCa = caKeyAlg.startsWith("RSA");
     const isEcdsaCa = caKeyAlg.startsWith("EC") || caKeyAlg.startsWith("ECDSA");
-    const isMlDsaCa = caKeyAlg.startsWith("ML-DSA");
-    const isSlhDsaCa = caKeyAlg.startsWith("SLH-DSA");
+    const isPqcCa = isPqcAlgorithm(caKeyAlg);
 
     let caSupports = "unknown";
     if (isRsaCa) caSupports = "RSA";
     else if (isEcdsaCa) caSupports = "ECDSA";
-    else if (isMlDsaCa) caSupports = "ML-DSA";
-    else if (isSlhDsaCa) caSupports = "SLH-DSA";
 
     // PQC: exact variant match required (ML-DSA-44 CA can only sign with ML-DSA-44)
-    if ((isMlDsaCa || isSlhDsaCa) && signatureAlgorithm) {
+    if (isPqcCa && signatureAlgorithm) {
       if (signatureAlgorithm !== caKeyAlg) {
         throw new BadRequestError({
           message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
@@ -436,6 +439,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     await $validatePqcLicense(keyAlgorithm, projectId);
+    assertCompositeAlgorithmAvailable(keyAlgorithm);
 
     // Enforced here rather than only in certificateAuthorityService.createCertificateAuthority: the
     // POST /cert-manager/ca route calls this method directly, so a check that only sat there was
@@ -1527,6 +1531,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     const caCertObj = new x509.X509Certificate(decryptedCaCert);
     const csrObj = parseCsr(csr);
+    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm: ca.internalCa.keyAlgorithm, csr: csrObj });
 
     // check path length constraint
     const caPathLength = caCertObj.getExtension(x509.BasicConstraintsExtension)?.pathLength;
@@ -1713,6 +1718,12 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     const parentCertObj = chainItems[1];
     const parentSerialNumber = parentCertObj.serialNumber;
+
+    assertCaCanIssueKeyAlgorithm({
+      caName: parentCertObj.subject,
+      caKeyAlgorithm: extractCertificateAlgorithms(parentCertObj).keyAlgorithm,
+      keyAlgorithm: ca.internalCa.keyAlgorithm
+    });
 
     const [parentCa] = await certificateAuthorityDAL.findWithAssociatedCa({
       [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,
@@ -2098,6 +2109,39 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     await $validatePqcLicense(effectiveKeyAlgorithm, ca.projectId);
 
+    // handle key usages
+    let selectedKeyUsages: CertKeyUsage[] = keyUsages ?? [];
+    if (keyUsages === undefined && !certificateTemplate) {
+      if (isFromProfile) {
+        selectedKeyUsages = [];
+      } else if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
+        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
+      } else {
+        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
+      }
+    }
+
+    if (keyUsages === undefined && certificateTemplate) {
+      selectedKeyUsages = (certificateTemplate.keyUsages ?? []) as CertKeyUsage[];
+    }
+
+    if (keyUsages?.length && certificateTemplate) {
+      const validKeyUsages = certificateTemplate.keyUsages || [];
+      if (keyUsages.some((keyUsage) => !validKeyUsages.includes(keyUsage))) {
+        throw new BadRequestError({
+          message: "Invalid key usage value based on template policy"
+        });
+      }
+      selectedKeyUsages = keyUsages;
+    }
+
+    assertKeyIssuable({
+      caName: ca.name,
+      caKeyAlgorithm: ca.internalCa.keyAlgorithm,
+      keyAlgorithm: effectiveKeyAlgorithm,
+      keyUsages: selectedKeyUsages
+    });
+
     const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
     const leafCryptoEngine = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;
     const leafKeys = await leafCryptoEngine.subtle.generateKey(keyGenAlg as RsaHashedKeyGenParams, true, [
@@ -2175,42 +2219,6 @@ export const internalCertificateAuthorityServiceFactory = ({
       buildAuthorityInfoAccessExtension({ caIssuerUrl, ocspResponderUrl }),
       new x509.CertificatePolicyExtension(["2.5.29.32.0"]) // anyPolicy
     ];
-
-    // handle key usages
-    let selectedKeyUsages: CertKeyUsage[] = keyUsages ?? [];
-    if (keyUsages === undefined && !certificateTemplate) {
-      if (isFromProfile) {
-        selectedKeyUsages = [];
-      } else if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
-        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
-      } else {
-        selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
-      }
-    }
-
-    if (keyUsages === undefined && certificateTemplate) {
-      selectedKeyUsages = (certificateTemplate.keyUsages ?? []) as CertKeyUsage[];
-    }
-
-    if (keyUsages?.length && certificateTemplate) {
-      const validKeyUsages = certificateTemplate.keyUsages || [];
-      if (keyUsages.some((keyUsage) => !validKeyUsages.includes(keyUsage))) {
-        throw new BadRequestError({
-          message: "Invalid key usage value based on template policy"
-        });
-      }
-      selectedKeyUsages = keyUsages;
-    }
-
-    if (isPqcAlgorithm(effectiveKeyAlgorithm)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
 
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {
@@ -2548,6 +2556,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         : signatureAlgorithmToAlgCfg(signatureAlgorithm, caKeyAlgorithm);
 
     const csrObj = new x509.Pkcs10CertificateRequest(csr);
+    await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm, csr: csrObj });
 
     const dn = extractDnParts(csrObj.subjectName);
     const cn = (commonName || dn.commonName) ?? "";
@@ -2636,15 +2645,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     // Use the CSR's actual public key algorithm (not effectiveKeyAlgorithm which defaults to the CA's algo)
-    if (isPqcAlgorithm(csrObj.publicKey.algorithm.name)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
+    assertSignatureOnlyKeyUsages(csrObj.publicKey.algorithm.name, selectedKeyUsages);
 
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {

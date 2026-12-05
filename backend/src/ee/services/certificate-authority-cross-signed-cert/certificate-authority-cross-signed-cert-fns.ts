@@ -1,12 +1,17 @@
 import * as x509 from "@peculiar/x509";
 
 import { TAssertCrossSignedCertsAllowSubCaDTO } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-types";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import {
   hasSamePublicKey,
   isSameCertificateIdentity
 } from "@app/services/certificate-authority/certificate-authority-fns";
-import { constructPemChainFromCerts, parsePemCertificateChain } from "@app/services/certificate/certificate-fns";
+import {
+  constructPemChainFromCerts,
+  extractCertificateAlgorithms,
+  parsePemCertificateChain
+} from "@app/services/certificate/certificate-fns";
 
 const formatCertificateDate = (date: Date) =>
   date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
@@ -149,6 +154,13 @@ export const validateCrossSignedCertificate = async ({
   }
 
   const [issuerCertObj] = chainCertObjs;
+  const caKeyAlgorithm = caCertObj.publicKey.algorithm.name;
+  const issuerKeyAlgorithm = issuerCertObj.publicKey.algorithm.name;
+  if (isCompositeAlgorithm(caKeyAlgorithm) && !isCompositeAlgorithm(issuerKeyAlgorithm)) {
+    throw new BadRequestError({
+      message: `A composite certificate authority can't use a cross-signed certificate from '${getCertificateLabel(issuerCertObj)}', because that issuer uses ${extractCertificateAlgorithms(issuerCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued with it would only have classical protection. Cross-sign it with a composite certificate authority instead.`
+    });
+  }
   const isSignedByIssuer =
     issuerCertObj.subject === crossSignedCertObj.issuer && (await isSignedBy(crossSignedCertObj, issuerCertObj));
   if (!isSignedByIssuer) {

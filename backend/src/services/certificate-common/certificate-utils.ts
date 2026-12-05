@@ -1,7 +1,13 @@
 import RE2 from "re2";
 
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
+import { crypto } from "@app/lib/crypto/cryptography";
+import {
+  COMPOSITE_COMBINATIONS,
+  CompositeClassicalAlgorithm,
+  isCompositeAlgorithm,
+  isPqcAlgorithm
+} from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { matchesNormalizedPattern, matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
@@ -40,6 +46,80 @@ export const validatePqcLicense = async ({
     });
   }
 };
+
+const SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES = new Set<CertKeyUsageType>([
+  CertKeyUsageType.KEY_ENCIPHERMENT,
+  CertKeyUsageType.DATA_ENCIPHERMENT,
+  CertKeyUsageType.KEY_AGREEMENT,
+  CertKeyUsageType.ENCIPHER_ONLY,
+  CertKeyUsageType.DECIPHER_ONLY
+]);
+
+export const assertSignatureOnlyKeyUsages = (
+  keyAlgorithm: string | null | undefined,
+  keyUsages: string[] | undefined
+) => {
+  if (!keyAlgorithm || !isPqcAlgorithm(keyAlgorithm)) return;
+  const requested = (keyUsages ?? []).filter((usage) =>
+    SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage))
+  );
+  if (requested.length > 0) {
+    throw new BadRequestError({
+      message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
+    });
+  }
+};
+
+export const assertCompositeAlgorithmAvailable = (algorithm: string | null | undefined) => {
+  if (
+    isCompositeAlgorithm(algorithm) &&
+    COMPOSITE_COMBINATIONS[algorithm].classical === CompositeClassicalAlgorithm.Ed25519 &&
+    crypto.isFipsModeEnabled()
+  ) {
+    throw new BadRequestError({
+      message: `${algorithm} is not available because this instance runs in FIPS mode, which does not allow Ed25519. Choose a composite algorithm that uses ECDSA or RSA.`
+    });
+  }
+};
+
+export const assertCaCanIssueKeyAlgorithm = ({
+  caName,
+  caKeyAlgorithm,
+  keyAlgorithm
+}: {
+  caName: string;
+  caKeyAlgorithm: string | null | undefined;
+  keyAlgorithm: string | null | undefined;
+}) => {
+  if (isCompositeAlgorithm(keyAlgorithm) && !isCompositeAlgorithm(caKeyAlgorithm)) {
+    throw new BadRequestError({
+      message: `Only a composite certificate authority can issue ${keyAlgorithm} keys, and certificate authority '${caName}' ${caKeyAlgorithm ? `uses ${caKeyAlgorithm}` : "is not one"}. Use a composite certificate authority or a different key algorithm.`
+    });
+  }
+};
+
+export const assertKeyIssuable = ({
+  caName,
+  caKeyAlgorithm,
+  keyAlgorithm,
+  keyUsages
+}: {
+  caName?: string;
+  caKeyAlgorithm?: string | null;
+  keyAlgorithm: string | null | undefined;
+  keyUsages?: string[];
+}) => {
+  const effectiveKeyAlgorithm =
+    keyAlgorithm || (caKeyAlgorithm && isPqcAlgorithm(caKeyAlgorithm) ? caKeyAlgorithm : undefined);
+  assertCompositeAlgorithmAvailable(effectiveKeyAlgorithm);
+  assertSignatureOnlyKeyUsages(effectiveKeyAlgorithm, keyUsages);
+  if (caName !== undefined) {
+    assertCaCanIssueKeyAlgorithm({ caName, caKeyAlgorithm, keyAlgorithm: effectiveKeyAlgorithm });
+  }
+};
+
+export const findCompositeCaSignatureAlgorithm = (caKeyAlgorithm: string | null | undefined) =>
+  isCompositeAlgorithm(caKeyAlgorithm) ? COMPOSITE_COMBINATIONS[caKeyAlgorithm].signatureAlgorithm : undefined;
 
 // Call with the request as it will actually be signed. A PQC algorithm or wildcard that only appears
 // in a CSR or a profile default is invisible until applyProfileDefaults has run.

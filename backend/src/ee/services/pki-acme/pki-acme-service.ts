@@ -25,6 +25,7 @@ import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaCapability, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
@@ -39,14 +40,19 @@ import {
 } from "@app/services/certificate-authority/certificate-issuance-queue";
 import { ACME_SAN_TYPES, CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import {
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
-import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
+import {
+  assertSignatureOnlyKeyUsages,
+  validateCertificateRequestLicense
+} from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { joinPolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -71,7 +77,7 @@ import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certi
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { assertCertificateMaterialAvailable } from "@app/services/certificate/certificate-fns";
-import { CertSubjectAlternativeNameType } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSubjectAlternativeNameType } from "@app/services/certificate/certificate-types";
 import { TAcmeEnrollmentConfigDALFactory } from "@app/services/enrollment-config/acme-enrollment-config-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
@@ -188,6 +194,7 @@ type TPkiAcmeServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateV3Service: Pick<TCertificateV3ServiceFactory, "signCertificateFromProfile">;
+  caKeySourceService: Pick<TCaKeySourceServiceFactory, "resolveCsrSignatureAlgorithm">;
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateCertificateRequest">;
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateIssuanceQueue: Pick<TCertificateIssuanceQueueFactory, "queueCertificateIssuance">;
@@ -220,6 +227,7 @@ export const pkiAcmeServiceFactory = ({
   kmsDataKeyService,
   kmsKeyService,
   certificateV3Service,
+  caKeySourceService,
   certificatePolicyService,
   certificateRequestService,
   certificateIssuanceQueue,
@@ -1327,6 +1335,18 @@ export const pkiAcmeServiceFactory = ({
 
       assertCaInProfileProject(ca, profile);
 
+      try {
+        await assertCsrKeyIssuable({
+          caName: ca.name,
+          caKeyAlgorithm: ca.internalCa?.keyAlgorithm,
+          csr: parseCsr(csr)
+        });
+      } catch (error) {
+        if (error instanceof BadRequestError) throw await $rejectCsr(`Invalid CSR: ${error.message}`);
+        await $recordFinalizeFailure(error);
+        throw error;
+      }
+
       const matchedApprovalPolicy = await matchCertificateRequestApprovalPolicy(
         { approvalPolicyService, approvalPolicyDAL },
         {
@@ -1344,11 +1364,35 @@ export const pkiAcmeServiceFactory = ({
               throw new NotFoundError({ message: "Certificate policy not found" });
             }
 
+            const extractedAlgorithms = extractAlgorithmsFromCSR(csr);
+            const csrAlgorithms = {
+              ...extractedAlgorithms,
+              signatureAlgorithm: (ca.internalCa
+                ? await caKeySourceService.resolveCsrSignatureAlgorithm({
+                    caId: ca.id,
+                    keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
+                    csrSignatureAlgorithm: extractedAlgorithms.signatureAlgorithm
+                  })
+                : extractedAlgorithms.signatureAlgorithm) as typeof extractedAlgorithms.signatureAlgorithm
+            };
+
             // The CSR's own algorithms are spread in so a profile default cannot override what the
             // key actually is, which would fail a policy the CSR itself satisfies.
+            const requestWithDefaults = applyProfileDefaults(
+              { ...certificateRequest, ...csrAlgorithms },
+              profile.defaults
+            );
+            try {
+              assertSignatureOnlyKeyUsages(csrAlgorithms.keyAlgorithm, requestWithDefaults.keyUsages);
+            } catch (error) {
+              if (error instanceof BadRequestError) {
+                throw new AcmeBadCSRError({ message: `Invalid CSR: ${error.message}` });
+              }
+              throw error;
+            }
             const validationResult = await certificatePolicyService.validateCertificateRequest(
               policy.id,
-              applyProfileDefaults({ ...certificateRequest, ...extractAlgorithmsFromCSR(csr) }, profile.defaults),
+              requestWithDefaults,
               { profileCustomExtensions: profile.defaults?.customExtensions }
             );
             if (!validationResult.isValid) {
@@ -1362,6 +1406,7 @@ export const pkiAcmeServiceFactory = ({
             return {
               approvalPolicy: matchedApprovalPolicy,
               policy,
+              csrAlgorithms,
               resolvedCustomExtensions: validationResult.resolvedCustomExtensions
             };
           })().catch(async (error: unknown) => {
@@ -1388,7 +1433,7 @@ export const pkiAcmeServiceFactory = ({
       let certIssuanceJobData: TIssueCertificateFromProfileJobData | undefined;
 
       if (approvalContext) {
-        const { approvalPolicy, policy } = approvalContext;
+        const { approvalPolicy, policy, csrAlgorithms } = approvalContext;
         const $recordApprovalFailure = async (error: unknown) => {
           if (!(error instanceof AcmeOrderNotReadyError)) await $recordFinalizeFailure(error);
           throw error;
@@ -1438,7 +1483,7 @@ export const pkiAcmeServiceFactory = ({
                       extendedKeyUsages: certificateRequest.extendedKeyUsages || null,
                       notBefore: finalizingOrder.notBefore || null,
                       notAfter: finalizingOrder.notAfter || null,
-                      ...extractAlgorithmsFromCSR(csr),
+                      ...csrAlgorithms,
                       ttl,
                       enrollmentType: EnrollmentType.ACME,
                       status: CertificateRequestStatus.PENDING_APPROVAL,

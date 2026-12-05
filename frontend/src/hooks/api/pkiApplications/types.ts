@@ -174,6 +174,7 @@ export type TPkiApplicationEnrollmentState = {
   microsoftAutoenrollmentOtherProfiles: TMicrosoftAutoenrollmentOtherProfile[];
   caType: CaType;
   microsoftAutoenrollmentUnsupportedReason: string | null;
+  scepUnsupportedReason: string | null;
   estConfigured: boolean;
   acmeConfigured: boolean;
   scepConfigured: boolean;

@@ -1,7 +1,7 @@
 import { TCertificateAuthorityWithAssociatedCa } from "@app/services/certificate-authority/certificate-authority-dal";
-import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { validateAlgorithmCompatibility } from "./certificate-issuance-utils";
+import { isSignatureAlgorithmCompatibleWithCaKey, validateAlgorithmCompatibility } from "./certificate-issuance-utils";
 
 const caWithKeyAlgorithm = (keyAlgorithm: CertKeyAlgorithm): TCertificateAuthorityWithAssociatedCa =>
   ({ internalCa: { keyAlgorithm } }) as unknown as TCertificateAuthorityWithAssociatedCa;
@@ -45,5 +45,18 @@ describe("validateAlgorithmCompatibility", () => {
       validateAlgorithmCompatibility(caWithKeyAlgorithm(CertKeyAlgorithm.RSA_2048), { algorithms: { signature: [] } })
     ).not.toThrow();
     expect(() => validateAlgorithmCompatibility(caWithKeyAlgorithm(CertKeyAlgorithm.RSA_2048), {})).not.toThrow();
+  });
+});
+
+describe("isSignatureAlgorithmCompatibleWithCaKey with composite keys", () => {
+  test("a composite CA signs only with its own composite algorithm, which an ECDSA CA cannot produce", () => {
+    const isCompatible = isSignatureAlgorithmCompatibleWithCaKey;
+    const caKey = CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512;
+
+    expect(isCompatible(CertSignatureAlgorithm.MLDSA87_ECDSA_P384_SHA512, caKey)).toBe(true);
+    expect(isCompatible(CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512, caKey)).toBe(false);
+    expect(isCompatible(CertSignatureAlgorithm.ECDSA_SHA384, caKey)).toBe(false);
+    expect(isCompatible(CertSignatureAlgorithm.ML_DSA_87, caKey)).toBe(false);
+    expect(isCompatible(CertSignatureAlgorithm.MLDSA87_ECDSA_P384_SHA512, CertKeyAlgorithm.ECDSA_P384)).toBe(false);
   });
 });

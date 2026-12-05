@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
@@ -13,11 +14,19 @@ import { TCaSigner } from "@app/services/certificate-authority/ca-signer";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { getCaCertChains, getCaSigner } from "@app/services/certificate-authority/certificate-authority-fns";
+import {
+  getCaCertChain,
+  getCaCertChains,
+  getCaSigner
+} from "@app/services/certificate-authority/certificate-authority-fns";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { getSerialNumberSpellings, isCertChainValid } from "@app/services/certificate/certificate-fns";
+import {
+  containsCompositeCertificate,
+  getSerialNumberSpellings,
+  isCertChainValid
+} from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 const RA_CERT_VALIDITY_YEARS = 10;
@@ -144,12 +153,41 @@ export const SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE: Record<CaType, boolean> = 
 export const isScepRaCaSigningSupported = (caType: CaType): boolean =>
   SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE[caType] ?? false;
 
-export const resolveCaType = async (
+export const findCaWithType = async (
   caId: string | null | undefined,
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">
-): Promise<CaType> => {
+) => {
   const ca = caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(caId) : null;
-  return (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL;
+  return { ca, caType: (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL };
+};
+
+type TScepCaChainDeps = {
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+};
+
+type TScepCa = {
+  name: string;
+  internalCa?: { keyAlgorithm?: string | null; activeCaCertId?: string | null } | null;
+};
+
+export const getScepUnsupportedReason = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  if (isCompositeAlgorithm(ca.internalCa?.keyAlgorithm)) {
+    return `SCEP enrollment can't use composite certificate authority '${ca.name}', because SCEP clients only support RSA and ECDSA. Use a certificate authority with an RSA or ECDSA key, or a different enrollment method.`;
+  }
+  if (!ca.internalCa?.activeCaCertId) return null;
+
+  const { caCert, caCertChain } = await getCaCertChain({ caCertId: ca.internalCa.activeCaCertId, ...deps });
+  return containsCompositeCertificate(caCert, caCertChain)
+    ? `SCEP enrollment can't use certificate authority '${ca.name}', because its certificate chain has a composite certificate and SCEP clients only support RSA and ECDSA. Use a certificate authority whose whole chain is RSA or ECDSA, or a different enrollment method.`
+    : null;
+};
+
+export const assertCaSupportsScep = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  const reason = await getScepUnsupportedReason(ca, deps);
+  if (reason) throw new BadRequestError({ message: reason });
 };
 
 export const resolveScepRaSigning = async ({
@@ -161,7 +199,7 @@ export const resolveScepRaSigning = async ({
   requestedSignRaWithCa?: boolean;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
 }): Promise<{ signRaWithCa: boolean; raCaSigningSupported: boolean }> => {
-  const caType = await resolveCaType(caId, certificateAuthorityDAL);
+  const { caType } = await findCaWithType(caId, certificateAuthorityDAL);
   const raCaSigningSupported = isScepRaCaSigningSupported(caType);
   if (requestedSignRaWithCa === true && !raCaSigningSupported) {
     throw new BadRequestError({

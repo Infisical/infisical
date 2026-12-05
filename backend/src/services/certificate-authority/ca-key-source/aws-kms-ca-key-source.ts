@@ -2,6 +2,7 @@ import {
   CreateAliasCommand,
   CreateKeyCommand,
   GetPublicKeyCommand,
+  KeySpec,
   KeyUsageType,
   KMSClient,
   MessageType,
@@ -18,7 +19,13 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
+import {
+  buildCompositePublicKeySpki,
+  COMPOSITE_COMBINATIONS,
+  isCompositeAlgorithm,
+  isPqcAlgorithm,
+  splitCompositePublicKeySpki
+} from "@app/lib/crypto/pqc";
 import { bufferToArrayBuffer } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
@@ -35,12 +42,14 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import {
   algorithmHashName,
+  buildCompositeExternalCaSigner,
   buildExternalCaSigner,
   buildPqcExternalCaSigner,
   createEphemeralKeyCache
 } from "../ca-signer";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import {
+  AWS_KMS_COMPOSITE_CLASSICAL_KEYS,
   AWS_KMS_KEY_SPEC_BY_ALGORITHM,
   computeMlDsaExternalMu,
   parseAwsKmsKeyArnRegion,
@@ -114,9 +123,82 @@ export const awsKmsCaKeySourceFactory = ({
     }
   };
 
+  const $releaseUnusedKey = (client: KMSClient, keyArn: string) =>
+    $scheduleKeyDeletion(client, keyArn).catch((deletionError: unknown) => {
+      logger.error(deletionError, `Failed to schedule deletion of unused AWS KMS CA key [keyArn=${keyArn}]`);
+    });
+
+  const $createSigningKey = async (client: KMSClient, keySpec: KeySpec | undefined, caName: string) => {
+    let keyArn: string | undefined;
+    try {
+      const created = await client.send(
+        new CreateKeyCommand({
+          KeySpec: keySpec,
+          KeyUsage: KeyUsageType.SIGN_VERIFY,
+          Description: `Infisical certificate authority signing key: ${caName}`,
+          Tags: [
+            { TagKey: "author", TagValue: "infisical" },
+            { TagKey: "purpose", TagValue: "certificate-authority" }
+          ]
+        })
+      );
+      keyArn = created.KeyMetadata?.Arn;
+    } catch (error) {
+      throw toAwsKmsError(error, "create the CA signing key");
+    }
+    if (!keyArn) throw new BadRequestError({ message: "AWS KMS did not return an ARN for the new signing key." });
+
+    try {
+      const { PublicKey: publicKeySpki } = await client.send(new GetPublicKeyCommand({ KeyId: keyArn }));
+      if (!publicKeySpki) {
+        throw new BadRequestError({ message: `AWS KMS did not return a public key for '${keyArn}'.` });
+      }
+      await client
+        .send(
+          new CreateAliasCommand({
+            AliasName: `alias/infisical-ca-${caName}-${alphaNumericNanoId(5)}`,
+            TargetKeyId: keyArn
+          })
+        )
+        .catch((aliasError: unknown) => {
+          logger.warn(aliasError, `Failed to create alias for AWS KMS CA key [keyArn=${keyArn}]`);
+        });
+      return { keyArn, publicKeySpki: Buffer.from(publicKeySpki) };
+    } catch (error) {
+      await $releaseUnusedKey(client, keyArn);
+      throw toAwsKmsError(error, `read the public key of '${keyArn}'`);
+    }
+  };
+
+  const $sign = async (
+    client: KMSClient,
+    keyArn: string,
+    message: Buffer,
+    messageType: MessageType,
+    signingAlgorithm: SigningAlgorithmSpec
+  ) => {
+    try {
+      const { Signature } = await client.send(
+        new SignCommand({
+          KeyId: keyArn,
+          Message: message,
+          MessageType: messageType,
+          SigningAlgorithm: signingAlgorithm
+        })
+      );
+      if (!Signature) throw new BadRequestError({ message: `AWS KMS returned no signature for '${keyArn}'.` });
+      return Buffer.from(Signature);
+    } catch (error) {
+      throw toAwsKmsError(error, `sign with '${keyArn}'`);
+    }
+  };
+
   return {
     displayName: "AWS KMS",
-    supportedKeyAlgorithms: Object.keys(AWS_KMS_KEY_SPEC_BY_ALGORITHM) as CertKeyAlgorithm[],
+    supportedKeyAlgorithms: [
+      ...(Object.keys(AWS_KMS_KEY_SPEC_BY_ALGORITHM) as CertKeyAlgorithm[]),
+      ...(Object.keys(COMPOSITE_COMBINATIONS) as CertKeyAlgorithm[])
+    ],
 
     assertCanUse: async ({ actor, projectId, input }) => {
       const { appConnectionId } = requireAwsKmsInput(input);
@@ -142,47 +224,39 @@ export const awsKmsCaKeySourceFactory = ({
 
       const client = await $getKmsClient(appConnectionId, region);
 
-      let keyArn: string | undefined;
-      try {
-        const created = await client.send(
-          new CreateKeyCommand({
-            KeySpec: AWS_KMS_KEY_SPEC_BY_ALGORITHM[keyAlgorithm],
-            KeyUsage: KeyUsageType.SIGN_VERIFY,
-            Description: `Infisical certificate authority signing key: ${caName}`,
-            Tags: [
-              { TagKey: "author", TagValue: "infisical" },
-              { TagKey: "purpose", TagValue: "certificate-authority" }
-            ]
-          })
+      if (isCompositeAlgorithm(keyAlgorithm)) {
+        const combination = COMPOSITE_COMBINATIONS[keyAlgorithm];
+        const mlDsaKey = await $createSigningKey(
+          client,
+          AWS_KMS_KEY_SPEC_BY_ALGORITHM[combination.mlDsa.algorithm],
+          caName
         );
-        keyArn = created.KeyMetadata?.Arn;
-      } catch (error) {
-        throw toAwsKmsError(error, "create the CA signing key");
-      }
-      if (!keyArn) throw new BadRequestError({ message: "AWS KMS did not return an ARN for the new signing key." });
-
-      try {
-        const { PublicKey: publicKeySpki } = await client.send(new GetPublicKeyCommand({ KeyId: keyArn }));
-        if (!publicKeySpki) {
-          throw new BadRequestError({ message: `AWS KMS did not return a public key for '${keyArn}'.` });
+        const createdKeyArns = [mlDsaKey.keyArn];
+        try {
+          const classicalKey = await $createSigningKey(
+            client,
+            AWS_KMS_COMPOSITE_CLASSICAL_KEYS[combination.classical].keySpec,
+            caName
+          );
+          createdKeyArns.push(classicalKey.keyArn);
+          return {
+            appConnectionId,
+            externalKeyId: classicalKey.keyArn,
+            postQuantumExternalKeyId: mlDsaKey.keyArn,
+            publicKeySpki: buildCompositePublicKeySpki(combination, mlDsaKey.publicKeySpki, classicalKey.publicKeySpki)
+          };
+        } catch (error) {
+          await Promise.all(createdKeyArns.map((keyArn) => $releaseUnusedKey(client, keyArn)));
+          throw error;
         }
-        await client
-          .send(
-            new CreateAliasCommand({
-              AliasName: `alias/infisical-ca-${caName}-${alphaNumericNanoId(5)}`,
-              TargetKeyId: keyArn
-            })
-          )
-          .catch((aliasError: unknown) => {
-            logger.warn(aliasError, `Failed to create alias for AWS KMS CA key [keyArn=${keyArn}]`);
-          });
-        return { appConnectionId, externalKeyId: keyArn, publicKeySpki: Buffer.from(publicKeySpki) };
-      } catch (error) {
-        await $scheduleKeyDeletion(client, keyArn).catch((deletionError: unknown) => {
-          logger.error(deletionError, `Failed to schedule deletion of unused AWS KMS CA key [keyArn=${keyArn}]`);
-        });
-        throw toAwsKmsError(error, `read the public key of '${keyArn}'`);
       }
+
+      const { keyArn, publicKeySpki } = await $createSigningKey(
+        client,
+        AWS_KMS_KEY_SPEC_BY_ALGORITHM[keyAlgorithm],
+        caName
+      );
+      return { appConnectionId, externalKeyId: keyArn, publicKeySpki };
     },
 
     buildSigner: async ({ keyAlgorithm, reference, signatureAlgorithm }) => {
@@ -193,23 +267,41 @@ export const awsKmsCaKeySourceFactory = ({
         });
       }
 
+      if (isCompositeAlgorithm(keyAlgorithm)) {
+        const { postQuantumExternalKeyId: mlDsaKeyArn } = reference;
+        if (!mlDsaKeyArn) {
+          throw new BadRequestError({
+            message: "AWS KMS-backed composite CA secret is missing the key ARN of its ML-DSA key"
+          });
+        }
+        const combination = COMPOSITE_COMBINATIONS[keyAlgorithm];
+        const { mlDsaPublicKey } = splitCompositePublicKeySpki(combination, publicKeySpki);
+        const classicalSigningAlgorithm = AWS_KMS_COMPOSITE_CLASSICAL_KEYS[combination.classical].signingAlgorithm;
+        const compositeClient = await $getKmsClient(appConnectionId, parseAwsKmsKeyArnRegion(keyArn));
+
+        return buildCompositeExternalCaSigner({
+          combination,
+          publicKeySpki,
+          ephemeralKeys,
+          signers: {
+            signMlDsa: (messageRepresentative, context) =>
+              $sign(
+                compositeClient,
+                mlDsaKeyArn,
+                computeMlDsaExternalMu(mlDsaPublicKey, messageRepresentative, Buffer.from(context, "ascii")),
+                MessageType.EXTERNAL_MU,
+                SigningAlgorithmSpec.ML_DSA_SHAKE_256
+              ),
+            signClassical: (messageRepresentative) =>
+              $sign(compositeClient, keyArn, messageRepresentative, MessageType.RAW, classicalSigningAlgorithm)
+          }
+        });
+      }
+
       let client: KMSClient | undefined;
       const sign = async (message: Buffer, messageType: MessageType, signingAlgorithm: SigningAlgorithmSpec) => {
         client ??= await $getKmsClient(appConnectionId, parseAwsKmsKeyArnRegion(keyArn));
-        try {
-          const { Signature } = await client.send(
-            new SignCommand({
-              KeyId: keyArn,
-              Message: message,
-              MessageType: messageType,
-              SigningAlgorithm: signingAlgorithm
-            })
-          );
-          if (!Signature) throw new BadRequestError({ message: `AWS KMS returned no signature for '${keyArn}'.` });
-          return bufferToArrayBuffer(Buffer.from(Signature));
-        } catch (error) {
-          throw toAwsKmsError(error, `sign with '${keyArn}'`);
-        }
+        return bufferToArrayBuffer(await $sign(client, keyArn, message, messageType, signingAlgorithm));
       };
 
       const keyAlgCfg = keyAlgorithmToAlgCfg(keyAlgorithm);
@@ -264,16 +356,22 @@ export const awsKmsCaKeySourceFactory = ({
         appConnectionId: appConnectionId ?? undefined,
         appConnectionName: appConnection?.name,
         externalKeyId: keyArn ?? undefined,
+        postQuantumExternalKeyId: reference.postQuantumExternalKeyId ?? undefined,
         region: keyArn ? parseAwsKmsKeyArnRegion(keyArn) : undefined
       };
     },
 
     prepareKeyRelease: async ({ reference }) => {
-      const { appConnectionId, externalKeyId: keyArn } = reference;
+      const { appConnectionId, externalKeyId: keyArn, postQuantumExternalKeyId: mlDsaKeyArn } = reference;
       if (!appConnectionId || !keyArn) return async () => {};
 
       const client = await $getKmsClient(appConnectionId, parseAwsKmsKeyArnRegion(keyArn));
-      return () => $scheduleKeyDeletion(client, keyArn);
+      return async () => {
+        await Promise.all([
+          $scheduleKeyDeletion(client, keyArn),
+          ...(mlDsaKeyArn ? [$scheduleKeyDeletion(client, mlDsaKeyArn)] : [])
+        ]);
+      };
     }
   };
 };

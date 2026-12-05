@@ -181,6 +181,7 @@ export type TInternalCertificateAuthority = {
     appConnectionName?: string;
     region?: string;
     externalKeyId?: string;
+    postQuantumExternalKeyId?: string;
     notAfter?: string;
     notBefore?: string;
     dn?: string;
