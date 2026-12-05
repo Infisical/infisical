@@ -11,6 +11,7 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
 import {
   CertificateApplicationAlertEvent,
@@ -91,7 +92,13 @@ export const digicertRevocationSyncQueueFactory = ({
       if (!lockedCertificate || lockedCertificate.status === CertStatus.REVOKED) return false;
       await certificateDAL.updateById(
         cert.id,
-        { status: CertStatus.REVOKED, revokedAt, revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED) },
+        {
+          status: CertStatus.REVOKED,
+          revokedAt,
+          revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED),
+          revokedByActorType: ActorType.PLATFORM,
+          revokedVia: CertificateChangeVia.CertificateAuthority
+        },
         tx
       );
       return true;

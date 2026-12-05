@@ -10708,6 +10708,28 @@ const (
 	GetCertificate200JSONResponseBodyCertificateDeletedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateDeletedByActorType = "user"
 )
 
+// Defines values for GetCertificate200JSONResponseBodyCertificateDeletedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateDeletedViaAcme                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "acme"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApi                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateDeletedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateDeletedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateDeletedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCli                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateDeletedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaEst                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateDeletedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateDeletedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMcp                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "mcp"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaScep                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaSdk                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaSlack                     GetCertificate200JSONResponseBodyCertificateDeletedVia = "slack"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaTerraform                 GetCertificate200JSONResponseBodyCertificateDeletedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaUi                        GetCertificate200JSONResponseBodyCertificateDeletedVia = "ui"
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata0RegionAfSouth1     GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region = "af-south-1"
@@ -10759,6 +10781,90 @@ const (
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata2TypeGodaddy GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type = "godaddy"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedViaAcme                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "acme"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApi                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRenewedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRenewedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRenewedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCli                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRenewedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaEst                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRenewedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRenewedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMcp                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "mcp"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaScep                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaSdk                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaSlack                     GetCertificate200JSONResponseBodyCertificateRenewedVia = "slack"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRenewedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaUi                        GetCertificate200JSONResponseBodyCertificateRenewedVia = "ui"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedViaAcme                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "acme"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApi                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRevokedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRevokedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRevokedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCli                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRevokedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaEst                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRevokedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRevokedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMcp                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "mcp"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaScep                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaSdk                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaSlack                     GetCertificate200JSONResponseBodyCertificateRevokedVia = "slack"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRevokedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaUi                        GetCertificate200JSONResponseBodyCertificateRevokedVia = "ui"
 )
 
 // Defines values for RenewCertificateJSONBody1AttributesAltNamesType.
@@ -43976,6 +44082,9 @@ type GetCertificate200JSONResponseBodyCertificateCaType string
 // GetCertificate200JSONResponseBodyCertificateDeletedByActorType defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateDeletedByActorType string
 
+// GetCertificate200JSONResponseBodyCertificateDeletedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateDeletedVia string
+
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata0 defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata0 struct {
 	Arn              string                                                                        `json:"arn"`
@@ -44016,6 +44125,18 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
 type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata struct {
 	union json.RawMessage
 }
+
+// GetCertificate200JSONResponseBodyCertificateRenewedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRenewedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedVia string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedVia string
 
 // UpdateCertificateJSONBody defines parameters for UpdateCertificate.
 type UpdateCertificateJSONBody struct {
@@ -117830,12 +117951,15 @@ type GetCertificateResponse struct {
 			// DeletedByActorId The ID of the user or machine identity that deleted this certificate.
 			DeletedByActorId *openapi_types.UUID `json:"deletedByActorId,omitempty"`
 
-			// DeletedByActorName The name of the user or machine identity that deleted this certificate, if it still exists.
+			// DeletedByActorName The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.
 			DeletedByActorName *string `json:"deletedByActorName,omitempty"`
 
-			// DeletedByActorType The type of actor that deleted this certificate: 'user' or 'identity'.
+			// DeletedByActorType Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.
 			DeletedByActorType *GetCertificate200JSONResponseBodyCertificateDeletedByActorType `json:"deletedByActorType,omitempty"`
-			DiscoveryMetadata  interface{}                                                     `json:"discoveryMetadata,omitempty"`
+
+			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.
+			DeletedVia        *GetCertificate200JSONResponseBodyCertificateDeletedVia `json:"deletedVia,omitempty"`
+			DiscoveryMetadata interface{}                                             `json:"discoveryMetadata,omitempty"`
 
 			// EnrollmentType How the certificate was enrolled (for example 'api', 'acme', 'est', 'scep' or 'microsoft-autoenrollment'), falling back to its profile's enrollment method when no request is recorded. Null for imported or discovered certificates without a CA.
 			EnrollmentType    *string   `json:"enrollmentType,omitempty"`
@@ -117872,25 +117996,52 @@ type GetCertificateResponse struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
 			} `json:"metadata,omitempty"`
-			NotAfter                 time.Time           `json:"notAfter"`
-			NotBefore                time.Time           `json:"notBefore"`
-			OrderId                  *openapi_types.UUID `json:"orderId,omitempty"`
-			PathLength               *float32            `json:"pathLength,omitempty"`
-			PkiSubscriberId          *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
-			ProfileId                *openapi_types.UUID `json:"profileId,omitempty"`
-			ProfileName              *string             `json:"profileName,omitempty"`
-			ProjectId                string              `json:"projectId"`
-			RenewBeforeDays          *float32            `json:"renewBeforeDays,omitempty"`
-			RenewalError             *string             `json:"renewalError,omitempty"`
-			RenewedByCertificateId   *openapi_types.UUID `json:"renewedByCertificateId,omitempty"`
-			RenewedFromCertificateId *openapi_types.UUID `json:"renewedFromCertificateId,omitempty"`
-			RevocationReason         *float32            `json:"revocationReason,omitempty"`
-			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
-			SerialNumber             string              `json:"serialNumber"`
-			SignatureAlgorithm       *string             `json:"signatureAlgorithm,omitempty"`
-			Source                   *string             `json:"source,omitempty"`
-			Status                   string              `json:"status"`
-			Subject                  *struct {
+			NotAfter        time.Time           `json:"notAfter"`
+			NotBefore       time.Time           `json:"notBefore"`
+			OrderId         *openapi_types.UUID `json:"orderId,omitempty"`
+			PathLength      *float32            `json:"pathLength,omitempty"`
+			PkiSubscriberId *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
+			ProfileId       *openapi_types.UUID `json:"profileId,omitempty"`
+			ProfileName     *string             `json:"profileName,omitempty"`
+			ProjectId       string              `json:"projectId"`
+			RenewBeforeDays *float32            `json:"renewBeforeDays,omitempty"`
+			RenewalError    *string             `json:"renewalError,omitempty"`
+
+			// RenewedAt When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.
+			RenewedAt *time.Time `json:"renewedAt"`
+
+			// RenewedByActorId The ID of the user or machine identity that renewed this certificate.
+			RenewedByActorId *openapi_types.UUID `json:"renewedByActorId"`
+
+			// RenewedByActorName The name of the user or machine identity that renewed this certificate, as it was when they renewed it.
+			RenewedByActorName *string `json:"renewedByActorName"`
+
+			// RenewedByActorType Who renewed this certificate: 'user' or 'identity', or 'platform' for auto-renewal. Null when this certificate hasn't been renewed, was renewed by an enrollment protocol client (see renewedVia), or was renewed before this was recorded.
+			RenewedByActorType       *GetCertificate200JSONResponseBodyCertificateRenewedByActorType `json:"renewedByActorType"`
+			RenewedByCertificateId   *openapi_types.UUID                                             `json:"renewedByCertificateId,omitempty"`
+			RenewedFromCertificateId *openapi_types.UUID                                             `json:"renewedFromCertificateId,omitempty"`
+
+			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('acme', 'est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed through the API before this was recorded.
+			RenewedVia       *GetCertificate200JSONResponseBodyCertificateRenewedVia `json:"renewedVia"`
+			RevocationReason *float32                                                `json:"revocationReason,omitempty"`
+			RevokedAt        *time.Time                                              `json:"revokedAt,omitempty"`
+
+			// RevokedByActorId The ID of the user or machine identity that revoked this certificate.
+			RevokedByActorId *openapi_types.UUID `json:"revokedByActorId,omitempty"`
+
+			// RevokedByActorName The name of the user or machine identity that revoked this certificate, as it was when they revoked it.
+			RevokedByActorName *string `json:"revokedByActorName,omitempty"`
+
+			// RevokedByActorType Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedByActorType *GetCertificate200JSONResponseBodyCertificateRevokedByActorType `json:"revokedByActorType,omitempty"`
+
+			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator', 'mcp'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedVia         *GetCertificate200JSONResponseBodyCertificateRevokedVia `json:"revokedVia,omitempty"`
+			SerialNumber       string                                                  `json:"serialNumber"`
+			SignatureAlgorithm *string                                                 `json:"signatureAlgorithm,omitempty"`
+			Source             *string                                                 `json:"source,omitempty"`
+			Status             string                                                  `json:"status"`
+			Subject            *struct {
 				CommonName         *string   `json:"commonName,omitempty"`
 				Country            *string   `json:"country,omitempty"`
 				DomainComponents   *[]string `json:"domainComponents,omitempty"`

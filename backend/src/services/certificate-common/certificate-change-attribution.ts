@@ -1,0 +1,145 @@
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { logger } from "@app/lib/logger";
+import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
+import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
+import { TUserDALFactory } from "@app/services/user/user-dal";
+
+// How a revocation, deletion or renewal reached Infisical. Stored on certificates (revokedVia, deletedVia) and
+// certificate requests (requestedVia), so a value is never renamed or reused.
+export enum CertificateChangeVia {
+  Ui = "ui",
+  Api = "api",
+  Terraform = "terraform",
+  Cli = "cli",
+  KubernetesOperator = "kubernetes-operator",
+  Sdk = "sdk",
+  Mcp = "mcp",
+  Slack = "slack",
+  ApprovalRequest = "approval-request",
+  AutoRenewal = "auto-renewal",
+  ExpiredCertificateCleanup = "expired-certificate-cleanup",
+  MicrosoftIntune = "microsoft-intune",
+  // Revoked at the certificate authority, outside Infisical, and recorded when Infisical learned of it.
+  CertificateAuthority = "certificate-authority",
+  // A certificate issued for a code signing signer that never became the signer's certificate.
+  CodeSigningCleanup = "code-signing-cleanup",
+  Acme = "acme",
+  Est = "est",
+  Scep = "scep",
+  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+}
+
+// actorId is null for the platform.
+export type TCertificateChangeAttribution = {
+  actorType: ActorType;
+  actorId: string | null;
+  via: CertificateChangeVia;
+};
+
+// The actor's name as it was when the change was made, so the record still names them after a rename or removal.
+export type TStoredCertificateChange = TCertificateChangeAttribution & { actorName: string | null };
+
+type TActorNameDeps = {
+  userDAL: Pick<TUserDALFactory, "findById">;
+  identityDAL: Pick<TIdentityDALFactory, "findById">;
+};
+
+// The client is read from the User-Agent header, which the client sets, so this names the tool that sent the
+// request rather than proving it.
+const VIA_BY_USER_AGENT_TYPE: Record<UserAgentType, CertificateChangeVia> = {
+  [UserAgentType.WEB]: CertificateChangeVia.Ui,
+  [UserAgentType.CLI]: CertificateChangeVia.Cli,
+  [UserAgentType.K8_OPERATOR]: CertificateChangeVia.KubernetesOperator,
+  [UserAgentType.TERRAFORM]: CertificateChangeVia.Terraform,
+  [UserAgentType.PYTHON_SDK]: CertificateChangeVia.Sdk,
+  [UserAgentType.NODE_SDK]: CertificateChangeVia.Sdk,
+  [UserAgentType.REMOTE_MCP]: CertificateChangeVia.Mcp,
+  [UserAgentType.SLACK]: CertificateChangeVia.Slack,
+  [UserAgentType.OTHER]: CertificateChangeVia.Api
+};
+
+export const CERTIFICATE_CHANGE_VIA_BY_ENROLLMENT_TYPE: Partial<Record<string, CertificateChangeVia>> = {
+  [EnrollmentType.ACME]: CertificateChangeVia.Acme,
+  [EnrollmentType.EST]: CertificateChangeVia.Est,
+  [EnrollmentType.SCEP]: CertificateChangeVia.Scep,
+  [EnrollmentType.MICROSOFT_AUTOENROLLMENT]: CertificateChangeVia.MicrosoftAutoenrollment
+};
+
+export const getRequestVia = (actor: TActorContext): CertificateChangeVia =>
+  VIA_BY_USER_AGENT_TYPE[actor.audit.origin().userAgentType as UserAgentType] ?? CertificateChangeVia.Api;
+
+export const attributeChangeToActor = (
+  actor: TActorContext,
+  via?: CertificateChangeVia
+): TCertificateChangeAttribution => {
+  const isMember = actor.principal.type === ActorType.USER || actor.principal.type === ActorType.IDENTITY;
+  return {
+    actorType: actor.principal.type,
+    actorId: isMember ? actor.principal.id : null,
+    via: via ?? getRequestVia(actor)
+  };
+};
+
+export const attributeChangeToPlatform = (via: CertificateChangeVia): TCertificateChangeAttribution => ({
+  actorType: ActorType.PLATFORM,
+  actorId: null,
+  via
+});
+
+// An approved action is done by the platform once the request is approved, but it is the requester's action.
+export const attributeChangeToApprovalRequester = (approvalRequest: {
+  requesterId?: string | null;
+  machineIdentityId?: string | null;
+}): TCertificateChangeAttribution => {
+  if (approvalRequest.requesterId) {
+    return {
+      actorType: ActorType.USER,
+      actorId: approvalRequest.requesterId,
+      via: CertificateChangeVia.ApprovalRequest
+    };
+  }
+  if (approvalRequest.machineIdentityId) {
+    return {
+      actorType: ActorType.IDENTITY,
+      actorId: approvalRequest.machineIdentityId,
+      via: CertificateChangeVia.ApprovalRequest
+    };
+  }
+  return attributeChangeToPlatform(CertificateChangeVia.ApprovalRequest);
+};
+
+export const resolveCertificateActorName = async (
+  { userDAL, identityDAL }: TActorNameDeps,
+  actorType?: string | null,
+  actorId?: string | null
+) => {
+  if (!actorId) return null;
+
+  if (actorType === ActorType.USER) {
+    const user = await userDAL.findById(actorId);
+    if (!user) return null;
+    return [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.username;
+  }
+
+  if (actorType === ActorType.IDENTITY) {
+    const identity = await identityDAL.findById(actorId);
+    return identity?.name ?? null;
+  }
+
+  return null;
+};
+
+// Reads outside any transaction. The name only labels the change, so failing to read it doesn't stop the change.
+export const toStoredCertificateChange = async (
+  deps: TActorNameDeps,
+  change: TCertificateChangeAttribution
+): Promise<TStoredCertificateChange> => {
+  const actorName = await resolveCertificateActorName(deps, change.actorType, change.actorId).catch((error) => {
+    logger.warn(error, `Failed to read the name of the actor changing a certificate [actorType=${change.actorType}]`);
+    return null;
+  });
+  // The columns are varchar(255).
+  return { ...change, actorName: actorName ? actorName.slice(0, 255) : null };
+};

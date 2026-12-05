@@ -10,6 +10,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
   parseExternallyIssuedCustomExtensions,
@@ -705,7 +706,19 @@ export const assertCertificateMaterialAvailable = (certificate: TDeletableCertif
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 
 export const softDeleteCertificates = async (
-  { certificateIds, actorType, actorId }: { certificateIds: string[]; actorType: string; actorId?: string | null },
+  {
+    certificateIds,
+    actorType,
+    actorId,
+    actorName,
+    via
+  }: {
+    certificateIds: string[];
+    actorType: string;
+    actorId?: string | null;
+    actorName?: string | null;
+    via: CertificateChangeVia;
+  },
   {
     certificateDAL,
     certificateBodyDAL,
@@ -727,7 +740,13 @@ export const softDeleteCertificates = async (
 
   const deletedCertificates = await certificateDAL.update(
     { $in: { id: certificateIds }, deletedAt: null },
-    { deletedAt: new Date(), deletedByActorType: actorType, deletedByActorId: actorId ?? null },
+    {
+      deletedAt: new Date(),
+      deletedByActorType: actorType,
+      deletedByActorId: actorId ?? null,
+      deletedByActorName: actorName ?? null,
+      deletedVia: via
+    },
     tx
   );
   const deletedIds = deletedCertificates.map((cert) => cert.id);

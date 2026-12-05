@@ -44,7 +44,11 @@ export const CertificateRequestsSchema = z.object({
   applicationId: z.string().uuid().nullable().optional(),
   domainComponents: z.string().nullable().optional(),
   customExtensions: z.unknown().nullable().optional(),
-  renewedFromCertificateId: z.string().uuid().nullable().optional()
+  renewedFromCertificateId: z.string().uuid().nullable().optional(),
+  requestedByActorType: z.string().nullable().optional(),
+  requestedByActorId: z.string().uuid().nullable().optional(),
+  requestedByActorName: z.string().nullable().optional(),
+  requestedVia: z.string().nullable().optional()
 });
 
 export type TCertificateRequests = z.infer<typeof CertificateRequestsSchema>;

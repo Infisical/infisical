@@ -10,7 +10,12 @@ import { TApprovalRequest } from "@app/hooks/api/approvalRequests/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaType } from "@app/hooks/api/ca/enums";
 import { getEnrollmentTypeName } from "@app/hooks/api/certificates/constants";
-import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import {
+  CertificateChangeVia,
+  CertificateIssuerKind,
+  CertSource,
+  CertStatus
+} from "@app/hooks/api/certificates/enums";
 import {
   CertificateDeletionStatus,
   TCertificateSource,
@@ -298,17 +303,70 @@ export const getCertificateDisplayStatus = (certificate: TCertificateStatusSourc
   return { status: CertStatus.ACTIVE, label: "Active", variant: "success" as const };
 };
 
-type TCertificateDeletedBySource = {
-  deletedByActorType?: ActorType | null;
-  deletedByActorName?: string | null;
+type TCertificateChange = {
+  actorType?: ActorType | null;
+  actorName?: string | null;
+  via?: CertificateChangeVia | null;
 };
 
-export const getCertificateDeletedBySummary = (certificate: TCertificateDeletedBySource) => {
-  if (certificate.deletedByActorName) return certificate.deletedByActorName;
+const CERTIFICATE_CHANGE_CLIENT_LABELS: Partial<Record<CertificateChangeVia, string>> = {
+  [CertificateChangeVia.Ui]: "UI",
+  [CertificateChangeVia.Api]: "API",
+  [CertificateChangeVia.Terraform]: "Terraform",
+  [CertificateChangeVia.Cli]: "CLI",
+  [CertificateChangeVia.Sdk]: "SDK",
+  [CertificateChangeVia.KubernetesOperator]: "Kubernetes Operator",
+  [CertificateChangeVia.Mcp]: "MCP",
+  [CertificateChangeVia.Slack]: "Slack",
+  [CertificateChangeVia.ApprovalRequest]: "approval request"
+};
 
-  if (certificate.deletedByActorType === ActorType.PLATFORM) return "Certificate cleanup";
+// Changes Infisical or an enrollment client made, which no user or machine identity asked for in Infisical.
+const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
+  Record<CertificateChangeVia, { actor: string; detail?: string }>
+> = {
+  [CertificateChangeVia.AutoRenewal]: { actor: "Auto-renewal" },
+  [CertificateChangeVia.ExpiredCertificateCleanup]: { actor: "Expired certificate cleanup" },
+  [CertificateChangeVia.MicrosoftIntune]: { actor: "Microsoft Intune" },
+  [CertificateChangeVia.CertificateAuthority]: {
+    actor: "Certificate authority",
+    detail: "Revoked outside Infisical"
+  },
+  [CertificateChangeVia.CodeSigningCleanup]: {
+    actor: "Code signing cleanup",
+    detail: "Issued for a signer that never used it"
+  },
+  [CertificateChangeVia.Acme]: { actor: "ACME client" },
+  [CertificateChangeVia.Est]: { actor: "EST client" },
+  [CertificateChangeVia.Scep]: { actor: "SCEP client" },
+  [CertificateChangeVia.MicrosoftAutoenrollment]: { actor: "Microsoft Autoenrollment" },
+  [CertificateChangeVia.ApprovalRequest]: { actor: "Approval request" }
+};
 
-  return certificate.deletedByActorType === ActorType.IDENTITY ? "A machine identity" : "A user";
+// Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for
+// changes made before Infisical recorded them.
+export const getCertificateChangeSummary = ({
+  actorType,
+  actorName,
+  via
+}: TCertificateChange): { actor: string; detail?: string } | null => {
+  if (actorType === ActorType.USER || actorType === ActorType.IDENTITY) {
+    const isIdentity = actorType === ActorType.IDENTITY;
+    const kind = isIdentity ? "Machine identity" : "User";
+    const client = via ? CERTIFICATE_CHANGE_CLIENT_LABELS[via] : undefined;
+    return {
+      actor: actorName || (isIdentity ? "A machine identity" : "A user"),
+      detail: client ? `${kind} via ${client}` : kind
+    };
+  }
+
+  const system = via ? CERTIFICATE_CHANGE_SYSTEM_LABELS[via] : undefined;
+  if (system) return system;
+
+  // Expired certificate cleanup deleted rows before deletions recorded how they happened.
+  if (actorType === ActorType.PLATFORM) return { actor: "Certificate cleanup" };
+
+  return null;
 };
 
 // An ACME server identifies the certificate to revoke by the certificate itself, which deletion removes. caType is

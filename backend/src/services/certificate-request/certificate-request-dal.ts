@@ -541,8 +541,37 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  type TCertificateRequester = Pick<
+    TCertificateRequests,
+    "requestedByActorType" | "requestedByActorId" | "requestedByActorName" | "requestedVia" | "enrollmentType"
+  >;
+
+  // Who asked for the certificate, read from the first request linked to it (the one that produced it).
+  const findRequesterOfCertificate = async (
+    certificateId: string,
+    tx?: Knex
+  ): Promise<TCertificateRequester | null> => {
+    try {
+      const row = (await (tx || db.replicaNode())(TableName.CertificateRequests)
+        .where(`${TableName.CertificateRequests}.certificateId`, certificateId)
+        .orderBy(`${TableName.CertificateRequests}.createdAt`, "asc")
+        .select(
+          `${TableName.CertificateRequests}.requestedByActorType`,
+          `${TableName.CertificateRequests}.requestedByActorId`,
+          `${TableName.CertificateRequests}.requestedByActorName`,
+          `${TableName.CertificateRequests}.requestedVia`,
+          `${TableName.CertificateRequests}.enrollmentType`
+        )
+        .first()) as TCertificateRequester | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find requester of certificate" });
+    }
+  };
+
   return {
     ...certificateRequestOrm,
+    findRequesterOfCertificate,
     findByIdWithCertificate,
     findPendingByProjectId,
     findPendingValidationByCaType,
