@@ -27,8 +27,8 @@ export type TAuthorizationCodeRecord = {
 
 export type TAuthorizationCodeIssue = Omit<TAuthorizationCodeRecord, "scopes"> & { scopes: string[] };
 
-// RFC 7636 section 4.1: the code_verifier is 43-128 characters from the unreserved set [A-Z] / [a-z] / [0-9] / "-" /
-// "." / "_" / "~". Enforcing this guarantees the verifier carries enough entropy that the challenge cannot be
+// RFC 7636 section 4.1: the code_verifier is 43-128 unreserved characters (letters, digits, "-", ".", "_" and "~").
+// Enforcing this guarantees the verifier carries enough entropy that the challenge cannot be
 // brute-forced against the token endpoint.
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 

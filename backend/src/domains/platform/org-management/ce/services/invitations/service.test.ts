@@ -54,6 +54,13 @@ afterAll(() => {
 
 const SITE = "https://app.infisical.test";
 
+const expectSignupLink = (link: string | undefined, query: string) => {
+  const prefix = `${SITE}/signupinvite?token=`;
+  expect(link?.startsWith(prefix)).toBe(true);
+  expect(link?.endsWith(query)).toBe(true);
+  expect(link?.length).toBeGreaterThan(prefix.length + query.length);
+};
+
 const TEST_INVITATION_CONFIG: TInvitationConfig = {
   siteUrl: SITE,
   isCloud: false,
@@ -189,8 +196,9 @@ describe("InvitationService.inviteToOrg", () => {
       recipients: ["bob@example.com"],
       substitutions: { inviterFirstName: "Ada", inviterUsername: "admin@corp.com", organizationName: "Corp" }
     });
-    expect((mailer.sent[0].substitutions as { callback_url: string }).callback_url).toMatch(
-      new RegExp(`^${SITE}/signupinvite\\?token=.+&to=bob%40example\\.com&organization_id=${root.id}$`)
+    expectSignupLink(
+      (mailer.sent[0].substitutions as { callback_url: string }).callback_url,
+      `&to=bob%40example.com&organization_id=${root.id}`
     );
   });
 
@@ -203,9 +211,7 @@ describe("InvitationService.inviteToOrg", () => {
 
     // Assert
     expect(signUpTokens?.map(({ email }) => email)).toEqual(["bob@example.com"]);
-    expect(signUpTokens?.[0].link).toMatch(
-      new RegExp(`^${SITE}/signupinvite\\?token=.+&to=bob@example\\.com&organization_id=${root.id}$`)
-    );
+    expectSignupLink(signUpTokens?.[0].link, `&to=bob@example.com&organization_id=${root.id}`);
   });
 
   test("should invite an existing account in the given role and answer nothing once everyone is a member", async () => {
@@ -460,7 +466,7 @@ describe("InvitationService.resendInvitation", () => {
 
     // Assert
     expect(signupToken?.email).toBe("bob@example.com");
-    expect(signupToken?.link).toMatch(new RegExp(`^${SITE}/signupinvite\\?token=.+&to=bob@example\\.com`));
+    expectSignupLink(signupToken?.link?.split("&organization_id=")[0], "&to=bob@example.com");
   });
 
   test("should mail the invitation and stamp the reminder with SMTP", async () => {
