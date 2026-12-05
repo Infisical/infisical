@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   AlertPermissionAction,
   AlertTriggerType,
   formatUtcDate,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -12,11 +12,11 @@ import {
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
 import { ProjectPermissionSecretSyncActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { assertUnrestrictedAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { resolveSecretPaths } from "@app/services/secret-folder/secret-folder-path-fns";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   SECRET_SYNC_FAILED_EVENT,
@@ -61,21 +61,10 @@ export const secretSyncAlertProviderFactory = ({
 }: TSecretSyncAlertProviderDep): TEventAlertProvider<TSecretSyncTarget> => {
   const $loadSyncsWithPath = async (syncIds: string[]): Promise<TSecretSyncWithPath[]> => {
     const syncs = await secretSyncAlertDAL.findSyncsByIds(syncIds);
-    const paths = new Map<string, string>();
-    const syncsWithFolder = syncs.filter((sync) => sync.folderId);
-    for (const [projectId, projectSyncs] of Object.entries(groupBy(syncsWithFolder, (sync) => sync.projectId))) {
-      // The path decides what a permission check allows, so it comes from the primary like the sync.
-      // eslint-disable-next-line no-await-in-loop -- a failure event names one sync, so this is one project
-      const folders = await folderDAL.findSecretPathByFolderIds(
-        projectId,
-        projectSyncs.map((sync) => sync.folderId as string),
-        undefined,
-        { readFromPrimary: true }
-      );
-      folders.forEach((folder) => {
-        if (folder?.path) paths.set(folder.id, folder.path);
-      });
-    }
+    const paths = await resolveSecretPaths(
+      folderDAL,
+      syncs.flatMap((sync) => (sync.folderId ? [{ projectId: sync.projectId, folderId: sync.folderId }] : []))
+    );
     // A sync whose folder was deleted has no environment or path, and the sync service checks its permissions
     // without them, so this does too. A sync whose folder exists but whose path cannot be resolved is left out
     // rather than treated as sitting at the root, which would check permissions against the wrong path.
@@ -89,23 +78,16 @@ export const secretSyncAlertProviderFactory = ({
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<TSecretSyncTarget[]> => {
     if (input.eventType !== SECRET_SYNC_FAILED_EVENT) return [];
 
-    const parsed = SecretSyncFailedPayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${SECRET_SYNC_FAILED_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(SecretSyncFailedPayloadSchema, SECRET_SYNC_FAILED_EVENT, input.payload);
 
     const syncs = await $loadSyncsWithPath(input.targetIds);
     return syncs
       .filter((sync) => sync.orgId === input.orgId && sync.projectId === input.projectId)
       .map((sync) => ({
         ...sync,
-        action: parsed.data.action,
-        failureMessage: parsed.data.failureMessage ?? null,
-        attemptedAt: parsed.data.attemptedAt
+        action: payload.action,
+        failureMessage: payload.failureMessage ?? null,
+        attemptedAt: payload.attemptedAt
       }));
   };
 
@@ -201,28 +183,7 @@ export const secretSyncAlertProviderFactory = ({
 
       // Listing without a sync returns the alerts of every sync in the project, so a read limited to some
       // environments, paths or connections, or narrowed by a deny rule, would expose the rest.
-      permission.assert({ action: ProjectPermissionSecretSyncActions.Read, subject: ProjectPermissionSub.SecretSyncs });
-      const readRules = permission
-        .toAbility()
-        .rulesFor(ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs);
-      const canReadEverySync =
-        readRules.some((rule) => !rule.inverted && !rule.conditions) && !readRules.some((rule) => rule.inverted);
-      if (!canReadEverySync) {
-        // Built by hand because the check above passes a partial read, and a denial is what the
-        // permission-denied audit hook records.
-        throw new PermissionDeniedError({
-          denial: {
-            action: ProjectPermissionSecretSyncActions.Read,
-            subject: ProjectPermissionSub.SecretSyncs,
-            matchedRules: readRules.map(({ action, inverted, subject, conditions }) => ({
-              action,
-              inverted,
-              subject,
-              conditions
-            }))
-          }
-        });
-      }
+      assertUnrestrictedAccess(permission, ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs);
       return;
     }
 

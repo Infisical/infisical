@@ -9,6 +9,7 @@ import {
   AlertTriggerType,
   DEFAULT_DEDUP_WINDOW_HOURS,
   MAX_DEDUP_WINDOW_HOURS,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -296,15 +297,11 @@ export const identityCredentialAlertProviderFactory = ({
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<TIdentityCredentialTarget[]> => {
     if (input.eventType !== IDENTITY_AUTH_METHOD_CHANGED_EVENT) return [];
 
-    const parsed = IdentityAuthMethodChangePayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${IDENTITY_AUTH_METHOD_CHANGED_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
-    const change = parsed.data;
+    const change = parseAlertEventPayload(
+      IdentityAuthMethodChangePayloadSchema,
+      IDENTITY_AUTH_METHOD_CHANGED_EVENT,
+      input.payload
+    );
 
     const identities = await identityCredentialAlertDAL.findIdentitiesByIds(input.targetIds, input.orgId);
     if (identities.length === 0) return [];

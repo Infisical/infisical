@@ -4,6 +4,7 @@ import { SecretType } from "@app/db/schemas";
 import {
   AlertPermissionAction,
   AlertTriggerType,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -20,6 +21,7 @@ import {
   SecretReminderDuePayloadSchema
 } from "@app/services/reminder/reminder-events";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { resolveSecretPaths } from "@app/services/secret-folder/secret-folder-path-fns";
 
 import { TSecretReminderAlertDALFactory, TSecretWithLocation } from "./secret-reminder-alert-dal";
 
@@ -58,22 +60,7 @@ export const secretReminderAlertProviderFactory = ({
 }: TSecretReminderAlertProviderDep): TEventAlertProvider<TSecretReminderTarget> => {
   const $loadSecretsWithPath = async (secretIds: string[]) => {
     const secrets = await secretReminderAlertDAL.findSecretsByIds(secretIds);
-    const paths = new Map<string, string>();
-    const folderIdsByProject = new Map<string, string[]>();
-    secrets.forEach((secret) => {
-      folderIdsByProject.set(secret.projectId, [...(folderIdsByProject.get(secret.projectId) ?? []), secret.folderId]);
-    });
-    for (const [projectId, folderIds] of folderIdsByProject) {
-      // The path decides what a permission check allows, so it comes from the primary like the secret:
-      // a replica that has not seen a new folder would otherwise leave it unresolved.
-      // eslint-disable-next-line no-await-in-loop -- reminders fire per secret, so this is one project
-      const folders = await folderDAL.findSecretPathByFolderIds(projectId, folderIds, undefined, {
-        readFromPrimary: true
-      });
-      folders.forEach((folder) => {
-        if (folder?.path) paths.set(folder.id, folder.path);
-      });
-    }
+    const paths = await resolveSecretPaths(folderDAL, secrets);
     // A secret whose path cannot be resolved is left out rather than treated as sitting at the root,
     // which would check permissions against the wrong path.
     return secrets.flatMap((secret) => {
@@ -85,14 +72,7 @@ export const secretReminderAlertProviderFactory = ({
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<TSecretReminderTarget[]> => {
     if (input.eventType !== SECRET_REMINDER_DUE_EVENT) return [];
 
-    const parsed = SecretReminderDuePayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${SECRET_REMINDER_DUE_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(SecretReminderDuePayloadSchema, SECRET_REMINDER_DUE_EVENT, input.payload);
 
     const secrets = await $loadSecretsWithPath(input.targetIds);
     return secrets
@@ -104,9 +84,9 @@ export const secretReminderAlertProviderFactory = ({
       )
       .map((secret) => ({
         ...secret,
-        note: parsed.data.note ?? null,
-        repeatDays: parsed.data.repeatDays ?? null,
-        occurrenceDate: parsed.data.occurrenceDate
+        note: payload.note ?? null,
+        repeatDays: payload.repeatDays ?? null,
+        occurrenceDate: payload.occurrenceDate
       }));
   };
 
