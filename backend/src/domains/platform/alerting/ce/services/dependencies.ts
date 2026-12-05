@@ -39,16 +39,15 @@ export type TAlertSelector =
   | { ids: string[] }
   | { resourceType: string; resourceIds: string[]; orgId?: string; projectId?: string };
 
-// An event reaches enabled Event-triggered alerts of its resource type and event that have an enabled channel created
-// at or before `occurredAt`: with a resourceId, the alerts bound to it; without one, the scope-wide alerts. A
-// projectId matches alerts of that project or of no project; without one, any project.
+// An event reaches enabled Event-triggered alerts of its resource type and event that have an enabled channel: with
+// a resourceId, the alerts bound to it; without one, the scope-wide alerts. A projectId matches alerts of that project
+// or of no project; without one, any project. The engine drops channels created after the event.
 export type TAlertEventScope = {
   orgId: string;
   projectId?: string | null;
   resourceType: string;
   resourceId?: string | null;
   eventType: string;
-  occurredAt: Date;
 };
 
 // Owns alerts and alert_channel_memberships. Never joins projects: services drop alerts whose project is pending
