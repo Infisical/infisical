@@ -1,5 +1,5 @@
 import { AlertPrincipalType, PROJECT_WIDE_PRINCIPAL_TYPES } from "../../models/enums";
-import { TChannelRecipientInput } from "../alerts/service";
+import { TChannelRecipientInput } from "../alert-channels/service";
 import { TAlertMembershipLookup, TRecipientInScope } from "../dependencies";
 
 type TPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };

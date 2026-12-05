@@ -34,6 +34,7 @@ import {
 } from "../dependencies";
 import { AlertMessageUpdateFailedEventV1 } from "../helpers/alert-events";
 import { DispatchQueue, TAlertDispatchJob } from "../helpers/dispatch-queue";
+import { dropPendingDeletion } from "../helpers/pending-deletion";
 import { recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
@@ -128,7 +129,7 @@ export class AlertDispatchService implements TAlertDispatchService {
 
   async runDispatchJob({ alertId, scheduledAt }: TAlertDispatchJob): Promise<AlertDispatchOutcome> {
     const found = await this.alertStore.findById(alertId);
-    const [alert] = found ? await this.dropPendingDeletion([found]) : [];
+    const [alert] = found ? await dropPendingDeletion(this.projectsService, [found]) : [];
     if (!alert) {
       this.metrics.recordDispatchOutcome({ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound });
       return AlertDispatchOutcome.AlertNotFound;
@@ -185,7 +186,7 @@ export class AlertDispatchService implements TAlertDispatchService {
 
   async listEnabledAlertsForEvent(scope: TAlertEventScope): Promise<Alert[]> {
     const alerts = await this.alertStore.listEnabledForEvent(scope, { readFrom: ReadFrom.Primary });
-    return this.dropPendingDeletion(alerts, ReadFrom.Primary);
+    return dropPendingDeletion(this.projectsService, alerts, ReadFrom.Primary);
   }
 
   async runAlertForEvent(alert: Alert, input: TAlertEventInput): Promise<AlertDispatchOutcome> {
@@ -230,7 +231,8 @@ export class AlertDispatchService implements TAlertDispatchService {
     const scheduledAt = this.now().toISOString();
     for (const resourceType of this.registry.resourceTypes()) {
       // eslint-disable-next-line no-await-in-loop
-      const alerts = await this.dropPendingDeletion(
+      const alerts = await dropPendingDeletion(
+        this.projectsService,
         // eslint-disable-next-line no-await-in-loop
         await this.alertStore.listEnabledScheduledByResourceType(resourceType)
       );
@@ -264,13 +266,6 @@ export class AlertDispatchService implements TAlertDispatchService {
     logger.info(
       `cron[daily-alert-processing]: pruned alert history older than ${ALERT_HISTORY_RETENTION_DAYS} days [deleted=${deleted}] [hasMore=${hasMore}]`
     );
-  }
-
-  private async dropPendingDeletion(alerts: Alert[], readFrom?: ReadFrom): Promise<Alert[]> {
-    const projectIds = [...new Set(alerts.flatMap((alert) => (alert.projectId ? [alert.projectId] : [])))];
-    if (projectIds.length === 0) return alerts;
-    const live = await this.projectsService.listLiveProjectIds(projectIds, readFrom ? { readFrom } : undefined);
-    return alerts.filter((alert) => !alert.projectId || live.has(alert.projectId));
   }
 
   // A row written by a newer release can name a type this pod has no sender for.

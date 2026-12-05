@@ -102,7 +102,7 @@ export type TAlertStore = {
     },
     options?: TReadOptions
   ): Promise<{ resourceId: string; principalId: string }[]>;
-  // Throws StateConflictError on the single-alert-per-event unique index; the services answer it with the legacy
+  // Throws StateConflictError on the single-alert-per-event unique index; the services answer it with
   // RuleViolationError "An alert for this resource and event already exists".
   create(alert: Alert): Promise<Alert>;
   // Writes every alert field and the channel list. The update trigger bumps updatedAt even when nothing changed.
@@ -227,7 +227,7 @@ export type TAlertChannelTestCooldown = {
   }): Promise<{ claimed: true } | { claimed: false; retryAfterSeconds: number }>;
 };
 
-// Frozen ids, shared with pods of the previous release (legacy PgSqlLock.AlertsPerResource).
+// Frozen ids, shared with pods of the previous release.
 export type TAlertingLocks = {
   alertsPerResource(resourceType: string, resourceId: string): Promise<void>;
 };
@@ -257,7 +257,7 @@ export type TSlackWebhookClient = {
 
 export type TPagerDutyClient = {
   // One Events API v2 event.
-  sendEvent(input: { integrationKey: string; event: Record<string, unknown> }): Promise<TDeliveryResult>;
+  sendEvent(input: { event: Record<string, unknown> }): Promise<TDeliveryResult>;
 };
 
 export type TAlertingMetrics = {

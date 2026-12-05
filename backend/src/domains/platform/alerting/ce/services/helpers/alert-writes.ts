@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
@@ -11,8 +12,12 @@ import {
   MAX_ALERTS_PER_RESOURCE,
   MAX_RECIPIENTS_PER_CHANNEL
 } from "../../models/enums";
-import { TAlertChannelService, TPreparedChannelChange } from "../alert-channels/service";
-import { TAlertChannelInput, TChannelRecipientInput, TCreateAlertInput, TUpdateAlertInput } from "../alerts/service";
+import {
+  TAlertChannelService,
+  TPreparedChannelChange,
+  TAlertChannelInput,
+  TChannelRecipientInput
+} from "../alert-channels/service";
 import {
   TAlertChannelCipher,
   TAlertChannelCiphers,
@@ -24,6 +29,30 @@ import {
 } from "../dependencies";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 import { recipientScopeOf } from "./recipient-scope";
+
+export type TCreateAlertInput = {
+  actor: TActorContext;
+  name: string;
+  description?: string | null;
+  resourceType: string;
+  resourceId?: string | null;
+  eventType: string;
+  condition?: unknown;
+  enabled?: boolean;
+  projectId?: string | null;
+  channels: TAlertChannelInput[];
+};
+
+// Undefined leaves a field as it is; channels, when given, is the alert's complete channel list.
+export type TUpdateAlertInput = {
+  actor: TActorContext;
+  alertId: string;
+  name?: string;
+  description?: string | null;
+  condition?: unknown;
+  enabled?: boolean;
+  channels?: TAlertChannelInput[];
+};
 
 // An alert write that passed every check, ready for applyAlertWritePlan inside a transaction.
 export type TAlertWritePlan =
