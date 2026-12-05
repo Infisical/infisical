@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { ChatMessage } from "../../models/chat-message";
-import { ChatPostFailure } from "../../models/enums";
+import { ChatPostFailure, SlackDirectMessageReadiness } from "../../models/enums";
 import { MicrosoftTeamsTokenKind } from "../../models/microsoft-teams-installation";
-import { SlackInstallation } from "../../models/slack-installation";
+import { SLACK_CHANNEL_BOT_SCOPES, SlackInstallation } from "../../models/slack-installation";
 import { buildWorkflowIntegrations, TEAMS_CREDENTIALS } from "../../testing/build-workflow-integrations";
 import {
   microsoftTeamsIntegration,
@@ -29,12 +29,12 @@ const slackMessage = ChatMessage.slack({ text: "Secret expiring" });
 const card = { type: "AdaptiveCard", body: [] };
 const teamsMessage = ChatMessage.microsoftTeams({ adaptiveCard: card });
 
-const seedSlack = async (h: TH, orgId: string, token: string) =>
+const seedSlack = async (h: TH, orgId: string, token: string, botScopes?: string[]) =>
   h.seed(
     slackIntegration({
       orgId,
       installation: SlackInstallation.restore({
-        ...slackInstallation().toJSON(),
+        ...slackInstallation(botScopes ? { botScopes } : {}).toJSON(),
         encryptedBotAccessToken: await h.encryptForOrg(orgId, token)
       })
     })
@@ -274,6 +274,263 @@ describe("ChatDeliveryService.update", () => {
 
     // Assert
     await expect(result).rejects.toThrow("Only a Slack message can be edited after it is posted");
+  });
+});
+
+describe("ChatDeliveryService.slackDirectMessageReadiness", () => {
+  test("should be ready for an install with the DM scopes", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-1");
+
+    // Action
+    const readiness = await h.module.chatDeliveryService.slackDirectMessageReadiness({
+      orgId,
+      integrationId: integration.id
+    });
+
+    // Assert
+    expect(readiness).toBe(SlackDirectMessageReadiness.Ready);
+  });
+
+  test("should ask for a reconnect when the instance's Slack app is set up for DMs but the install predates it", async () => {
+    // Setup
+    const h = await build({ slack: { clientId: "id", clientSecret: "secret", signingSecret: "signing" } });
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-1", SLACK_CHANNEL_BOT_SCOPES);
+
+    // Action
+    const readiness = await h.module.chatDeliveryService.slackDirectMessageReadiness({
+      orgId,
+      integrationId: integration.id
+    });
+
+    // Assert
+    expect(readiness).toBe(SlackDirectMessageReadiness.NeedsReconnect);
+  });
+
+  test("should say the instance is not set up when it has no Slack signing secret", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-1", SLACK_CHANNEL_BOT_SCOPES);
+
+    // Action
+    const readiness = await h.module.chatDeliveryService.slackDirectMessageReadiness({
+      orgId,
+      integrationId: integration.id
+    });
+
+    // Assert
+    expect(readiness).toBe(SlackDirectMessageReadiness.InstanceNotConfigured);
+  });
+
+  test("should answer null for another org's integration and for a Teams integration", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const theirs = await seedSlack(h, randomUUID(), "xoxb-1");
+    const teams = await seedTeams(h, orgId);
+
+    // Action
+    const results = await Promise.all(
+      [theirs.id, teams.id].map((integrationId) =>
+        h.module.chatDeliveryService.slackDirectMessageReadiness({ orgId, integrationId })
+      )
+    );
+
+    // Assert
+    expect(results).toEqual([null, null]);
+  });
+});
+
+describe("ChatDeliveryService.sendSlackDirectMessage", () => {
+  test("should find the Slack user by email and post in the bot's DM with them", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-dm");
+    h.slackClient.addMember("ada@example.com", "U-ada");
+
+    // Action
+    const result = await h.module.chatDeliveryService.sendSlackDirectMessage({
+      orgId,
+      integrationId: integration.id,
+      email: "ada@example.com",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({
+      status: "sent",
+      slackUserId: "U-ada",
+      message: { channelId: "DU-ada", messageId: expect.any(String) as string }
+    });
+    expect(h.slackClient.posted).toEqual([
+      {
+        botToken: "xoxb-dm",
+        channelId: "DU-ada",
+        message: { text: "Secret expiring" },
+        limits: { timeoutMs: 7000, retries: 2 }
+      }
+    ]);
+  });
+
+  test("should send nothing when no Slack user has the email", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-dm");
+
+    // Action
+    const result = await h.module.chatDeliveryService.sendSlackDirectMessage({
+      orgId,
+      integrationId: integration.id,
+      email: "nobody@example.com",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "no-slack-user" });
+    expect(h.slackClient.posted).toEqual([]);
+  });
+
+  test("should send nothing through an install without the DM scopes", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-dm", SLACK_CHANNEL_BOT_SCOPES);
+    h.slackClient.addMember("ada@example.com", "U-ada");
+
+    // Action
+    const result = await h.module.chatDeliveryService.sendSlackDirectMessage({
+      orgId,
+      integrationId: integration.id,
+      email: "ada@example.com",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "needs-reconnect" });
+    expect(h.slackClient.lookups).toEqual([]);
+  });
+
+  test("should report a revoked token as a refusal instead of throwing", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-dm");
+    h.slackClient.refuseLookups({ failure: ChatPostFailure.AuthRejected, providerError: "token_revoked" });
+
+    // Action
+    const result = await h.module.chatDeliveryService.sendSlackDirectMessage({
+      orgId,
+      integrationId: integration.id,
+      email: "ada@example.com",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({
+      status: "refused",
+      refusal: { failure: ChatPostFailure.AuthRejected, providerError: "token_revoked" }
+    });
+  });
+
+  test("should not send through another org's integration", async () => {
+    // Setup
+    const h = await build();
+    const integration = await seedSlack(h, randomUUID(), "xoxb-theirs");
+    h.slackClient.addMember("ada@example.com", "U-ada");
+
+    // Action
+    const result = await h.module.chatDeliveryService.sendSlackDirectMessage({
+      orgId: randomUUID(),
+      integrationId: integration.id,
+      email: "ada@example.com",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({ status: "integration-missing" });
+    expect(h.slackClient.posted).toEqual([]);
+  });
+});
+
+describe("ChatDeliveryService.findSlackUserByEmail", () => {
+  test("should answer found, not found, or the refusal", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-1");
+    h.slackClient.addMember("ada@example.com", "U-ada");
+    const find = (email: string) =>
+      h.module.chatDeliveryService.findSlackUserByEmail({ orgId, integrationId: integration.id, email });
+
+    // Action
+    const found = await find("ada@example.com");
+    const missing = await find("bob@example.com");
+    h.slackClient.refuseLookups({ failure: ChatPostFailure.RateLimited });
+    const refused = await find("ada@example.com");
+
+    // Assert
+    expect(found).toEqual({ status: "found", slackUserId: "U-ada" });
+    expect(missing).toEqual({ status: "not-found" });
+    expect(refused).toEqual({ status: "refused", refusal: { failure: ChatPostFailure.RateLimited } });
+  });
+});
+
+describe("ChatDeliveryService.postSlackEphemeral / openSlackModal", () => {
+  test("should reply to one user and open a modal with the decrypted bot token", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-1");
+
+    // Action
+    const replied = await h.module.chatDeliveryService.postSlackEphemeral({
+      orgId,
+      integrationId: integration.id,
+      channelId: "D1",
+      slackUserId: "U1",
+      text: "Already approved."
+    });
+    const opened = await h.module.chatDeliveryService.openSlackModal({
+      orgId,
+      integrationId: integration.id,
+      triggerId: "trigger-1",
+      view: { type: "modal" }
+    });
+
+    // Assert
+    expect([replied, opened]).toEqual([
+      { integrationMissing: false, refusal: null },
+      { integrationMissing: false, refusal: null }
+    ]);
+    expect(h.slackClient.ephemerals).toEqual([
+      { botToken: "xoxb-1", channelId: "D1", slackUserId: "U1", text: "Already approved." }
+    ]);
+    expect(h.slackClient.modals).toEqual([{ botToken: "xoxb-1", triggerId: "trigger-1", view: { type: "modal" } }]);
+  });
+
+  test("should reach nothing through another org's integration", async () => {
+    // Setup
+    const h = await build();
+    const integration = await seedSlack(h, randomUUID(), "xoxb-theirs");
+
+    // Action
+    const replied = await h.module.chatDeliveryService.postSlackEphemeral({
+      orgId: randomUUID(),
+      integrationId: integration.id,
+      channelId: "D1",
+      slackUserId: "U1",
+      text: "hi"
+    });
+
+    // Assert
+    expect(replied).toEqual({ integrationMissing: true });
+    expect(h.slackClient.ephemerals).toEqual([]);
   });
 });
 

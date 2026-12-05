@@ -1,11 +1,9 @@
 import { TApprovalRequests } from "@app/db/schemas";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -16,7 +14,7 @@ import {
   ApproverType
 } from "./approval-policy-enums";
 import { TApprovalNotification, TApprovalResource } from "./approval-policy-types";
-import { sendApprovalSlackDirectMessages, TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
+import { sendApprovalSlackDirectMessages, TApprovalSlackDmDeps } from "./slack-direct-message/approval-slack-dm-fns";
 
 const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
@@ -26,10 +24,8 @@ export type TApprovalNotificationDeps = {
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
   chatDeliveryService: Pick<TChatDeliveryService, "post">;
-  slackDirectMessageStores?: TApprovalSlackDmStores & {
-    slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-    kmsDataKeyService: TKmsDataKeyService;
-  };
+  // Leave out for an approval type that sends no Slack DMs.
+  slackDirectMessages?: TApprovalSlackDmDeps;
   eventEmitter?: Pick<TEventEmitter, "emit">;
 };
 
@@ -158,8 +154,8 @@ export const dispatchApprovalNotification = async (
     if (!content) return;
 
     const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
-    const dmStores = deps.slackDirectMessageStores;
-    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage && dmStores) {
+    const dmDeps = deps.slackDirectMessages;
+    if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage && dmDeps) {
       // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
       void sendApprovalSlackDirectMessages(
         {
@@ -172,7 +168,7 @@ export const dispatchApprovalNotification = async (
             if (closeEvent && deps.eventEmitter) await deps.eventEmitter.emit([closeEvent]);
           }
         },
-        { ...dmStores, userDAL: deps.userDAL, slackDirectMessageStores: dmStores }
+        { ...dmDeps, userDAL: deps.userDAL }
       ).catch((err: unknown) =>
         logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
       );

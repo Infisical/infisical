@@ -22,7 +22,21 @@ export class FakeSlackClient implements TSlackClient {
     limits?: TChatPostLimits;
   }[] = [];
 
+  readonly ephemerals: { botToken: string; channelId: string; slackUserId: string; text: string }[] = [];
+
+  readonly modals: { botToken: string; triggerId: string; view: Record<string, unknown> }[] = [];
+
+  readonly lookups: { botToken: string; email: string; limits?: TChatPostLimits }[] = [];
+
+  installUrls: { scopes: string[]; metadata: string }[] = [];
+
   private nextMessageId = 1700000000;
+
+  // Workspace members by email, for lookupUserByEmail.
+  private readonly slackUserIdsByEmail = new Map<string, string>();
+
+  // A refusal every lookup returns, such as a revoked token.
+  private lookupRefusal: TChatPostRefusal | null = null;
 
   // What the next OAuth callback hands to onInstall.
   nextInstall: Partial<TSlackOAuthInstall> = {};
@@ -39,8 +53,26 @@ export class FakeSlackClient implements TSlackClient {
     this.refusals.set(channelId, refusal);
   };
 
-  generateInstallUrl = async (input: { credentials: TSlackAppCredentials; metadata: string; redirectUri: string }) =>
-    `https://slack.test/install?client_id=${encodeURIComponent(input.credentials.clientId)}&redirect_uri=${encodeURIComponent(input.redirectUri)}&metadata=${encodeURIComponent(input.metadata)}`;
+  addMember = (email: string, slackUserId: string) => {
+    this.slackUserIdsByEmail.set(email, slackUserId);
+  };
+
+  refuseLookups = (refusal: TChatPostRefusal | null) => {
+    this.lookupRefusal = refusal;
+  };
+
+  // The DM channel conversations.open returns for a user.
+  static directMessageChannel = (slackUserId: string) => `D${slackUserId}`;
+
+  generateInstallUrl = async (input: {
+    credentials: TSlackAppCredentials;
+    scopes: string[];
+    metadata: string;
+    redirectUri: string;
+  }) => {
+    this.installUrls.push({ scopes: input.scopes, metadata: input.metadata });
+    return `https://slack.test/install?client_id=${encodeURIComponent(input.credentials.clientId)}&redirect_uri=${encodeURIComponent(input.redirectUri)}&metadata=${encodeURIComponent(input.metadata)}`;
+  };
 
   handleOAuthCallback = async (input: {
     credentials: TSlackAppCredentials;
@@ -60,6 +92,7 @@ export class FakeSlackClient implements TSlackClient {
       botAccessToken: "xoxb-fake",
       slackBotId: "B1",
       slackBotUserId: "UB1",
+      botScopes: [],
       ...this.nextInstall
     };
 
@@ -102,6 +135,33 @@ export class FakeSlackClient implements TSlackClient {
     const refusal = this.refusals.get(input.channelId);
     if (refusal) return refusal;
     this.updated.push(input);
+    return null;
+  };
+
+  lookupUserByEmail = async (input: { botToken: string; email: string; limits?: TChatPostLimits }) => {
+    this.lookups.push(input);
+    if (this.lookupRefusal) return { refused: this.lookupRefusal };
+    return { slackUserId: this.slackUserIdsByEmail.get(input.email) ?? null };
+  };
+
+  openDirectMessage = async (input: { botToken: string; slackUserId: string }) => ({
+    channelId: FakeSlackClient.directMessageChannel(input.slackUserId)
+  });
+
+  postEphemeral = async (input: { botToken: string; channelId: string; slackUserId: string; text: string }) => {
+    const refusal = this.refusals.get(input.channelId);
+    if (refusal) return refusal;
+    this.ephemerals.push({
+      botToken: input.botToken,
+      channelId: input.channelId,
+      slackUserId: input.slackUserId,
+      text: input.text
+    });
+    return null;
+  };
+
+  openModal = async (input: { botToken: string; triggerId: string; view: Record<string, unknown> }) => {
+    this.modals.push({ botToken: input.botToken, triggerId: input.triggerId, view: input.view });
     return null;
   };
 }

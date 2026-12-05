@@ -204,7 +204,7 @@ export const describeWorkflowIntegrationStoreContract = (name: string, setup: TS
       const integration = slackIntegration({ orgId: await newOrgId() });
       await store.create(integration);
       const loaded = await store.findById(integration.id);
-      const reinstall = slackInstallation({ teamName: "new-team-name" });
+      const reinstall = slackInstallation({ teamName: "new-team-name", botScopes: ["chat:write", "im:write"] });
       loaded?.reinstallSlack(reinstall);
 
       // Action
@@ -213,6 +213,39 @@ export const describeWorkflowIntegrationStoreContract = (name: string, setup: TS
       // Assert
       const found = await store.findById(integration.id);
       expect(found?.slackInstallation().toJSON()).toEqual(reinstall.toJSON());
+    });
+
+    test("should read an install without recorded bot scopes as having none", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const integration = slackIntegration({
+        orgId: await newOrgId(),
+        installation: slackInstallation({ botScopes: [] })
+      });
+      await store.create(integration);
+
+      // Action
+      const found = await store.findById(integration.id);
+
+      // Assert
+      expect(found?.slackInstallation().toJSON().botScopes).toEqual([]);
+      expect(found?.slackInstallation().canSendDirectMessages()).toBe(false);
+    });
+
+    test("should keep the bot scopes when the integration is renamed", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const integration = slackIntegration({ orgId: await newOrgId() });
+      await store.create(integration);
+      const loaded = await store.findById(integration.id);
+      loaded?.rename({ slug: `renamed-${integration.slug}` });
+
+      // Action
+      await store.save(loaded!);
+
+      // Assert
+      const found = await store.findById(integration.id);
+      expect(found?.slackInstallation().canSendDirectMessages()).toBe(true);
     });
 
     test("should remove a deleted integration", async () => {

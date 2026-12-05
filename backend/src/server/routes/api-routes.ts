@@ -3,9 +3,9 @@ import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
-import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
+import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
 import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
@@ -149,6 +149,7 @@ export const registerApiRoutes = async (
               workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
               slackIntegrationService: domains.workflowIntegrations.slackIntegrationService,
               microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
+              slackInteractionService: domains.workflowIntegrations.slackInteractionService,
               siteUrl: getConfig().SITE_URL
             });
           },

@@ -3706,25 +3706,31 @@ export const registerRoutes = async (
     userDAL,
     groupDAL,
     chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
-    slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL, slackIntegrationDAL, kmsDataKeyService },
+    slackDirectMessages: {
+      chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
+      approvalRequestSlackMessageDAL,
+      orgDAL,
+      kmsDataKeyService
+    },
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
   });
-  const approvalSlackInteractionService = approvalSlackInteractionServiceFactory({
-    instanceConfigService,
-    approvalRequestSlackMessageDAL,
-    approvalRequestDAL,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    userDAL,
-    orgDAL,
-    blocklistService: domains.blocklist.blocklistService,
-    actorContextService,
-    approvalPolicyService,
-    auditLogService,
-    resources: approvalResources
-  });
+  domains.workflowIntegrations.slackInteractionService.registerHandler(
+    approvalSlackInteractionServiceFactory({
+      approvalRequestSlackMessageDAL,
+      approvalRequestDAL,
+      workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+      chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
+      userDAL,
+      orgDAL,
+      blocklistService: domains.blocklist.blocklistService,
+      actorContextService,
+      approvalPolicyService,
+      auditLogService,
+      resources: approvalResources
+    })
+  );
 
   const certificateAuthorityService = certificateAuthorityServiceFactory({
     projectPermissionService,
@@ -4048,9 +4054,7 @@ export const registerRoutes = async (
     workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     approvalPolicyService,
     pamAccessApprovalResource,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    slackService,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
     userGroupMembershipDAL
   });
 
@@ -4939,7 +4943,6 @@ export const registerRoutes = async (
     cmek: cmekService,
     projectAccessNotifier,
     slack: slackService,
-    approvalSlackInteraction: approvalSlackInteractionService,
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,
     appConnection: appConnectionService,

@@ -24,6 +24,7 @@ type TJoinedRow = {
   slackAppId: string | null;
   slackBotId: string | null;
   slackBotUserId: string | null;
+  slackBotScopes: string[] | null;
   slackEncryptedBotAccessToken: Buffer | null;
   teamsTenantId: string | null;
   teamsInternalTeamsAppId: string | null;
@@ -52,6 +53,7 @@ const toModel = (row: TJoinedRow): WorkflowIntegration => {
         slackAppId: row.slackAppId as string,
         slackBotId: row.slackBotId as string,
         slackBotUserId: row.slackBotUserId as string,
+        botScopes: row.slackBotScopes ?? [],
         encryptedBotAccessToken: row.slackEncryptedBotAccessToken as Buffer
       }
     });
@@ -92,6 +94,7 @@ const joined = (knex: Knex) =>
       knex.ref("slackAppId").withSchema(TableName.SlackIntegrations),
       knex.ref("slackBotId").withSchema(TableName.SlackIntegrations),
       knex.ref("slackBotUserId").withSchema(TableName.SlackIntegrations),
+      knex.ref("botScopes").withSchema(TableName.SlackIntegrations).as("slackBotScopes"),
       knex.ref("encryptedBotAccessToken").withSchema(TableName.SlackIntegrations).as("slackEncryptedBotAccessToken"),
       knex.ref("tenantId").withSchema(TableName.MicrosoftTeamsIntegrations).as("teamsTenantId"),
       knex.ref("internalTeamsAppId").withSchema(TableName.MicrosoftTeamsIntegrations).as("teamsInternalTeamsAppId"),

@@ -27,7 +27,6 @@ export const slackIntegrationDALFactory = (db: TDbClient) => {
         .select(db.ref("description").withSchema(TableName.WorkflowIntegrations))
         .select(db.ref("integration").withSchema(TableName.WorkflowIntegrations))
         .select(db.ref("slug").withSchema(TableName.WorkflowIntegrations))
-        .select(db.ref("status").withSchema(TableName.WorkflowIntegrations))
         .where(`${TableName.WorkflowIntegrations}.id`, "=", id)
         .first();
     } catch (error) {
@@ -51,7 +50,6 @@ export const slackIntegrationDALFactory = (db: TDbClient) => {
         .select(db.ref("description").withSchema(TableName.WorkflowIntegrations))
         .select(db.ref("integration").withSchema(TableName.WorkflowIntegrations))
         .select(db.ref("slug").withSchema(TableName.WorkflowIntegrations))
-        .select(db.ref("status").withSchema(TableName.WorkflowIntegrations))
         .where(filter);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find with Workflow integration details" });

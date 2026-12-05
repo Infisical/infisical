@@ -1,7 +1,12 @@
-import crypto from "node:crypto";
-
 import { describe, expect, it, vi } from "vitest";
 
+import { ChatPostFailure } from "@app/domains/platform/workflow-integrations/ce/module";
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
+import {
+  slackInstallation,
+  slackIntegration
+} from "@app/domains/platform/workflow-integrations/ce/testing/workflow-integration-fixture";
 import { BadRequestError } from "@app/lib/errors";
 import { LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 
@@ -14,39 +19,29 @@ import {
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const postEphemeral = vi.fn();
-vi.mock("@app/services/slack/slack-app-client", () => ({
-  createSlackAppClient: vi.fn(async () => ({ chat: { postEphemeral }, views: { open: vi.fn() } }))
-}));
-
-const SIGNING_SECRET = "test-signing-secret";
 const MESSAGE_ID = "11111111-1111-4111-8111-111111111111";
 
-const sign = (body: string, timestamp: number, secret = SIGNING_SECRET) =>
-  `v0=${crypto.createHmac("sha256", secret).update(`v0:${timestamp}:${body}`).digest("hex")}`;
-
 const arrange = ({
-  signingSecret = SIGNING_SECRET,
   isActiveMember = true,
   isBlocked = false,
   allowsSlackDecisions = true,
   requestStatus = ApprovalRequestStatus.Pending,
   approveError = undefined as Error | undefined
 } = {}) => {
-  postEphemeral.mockReset();
+  const integration = slackIntegration({ orgId: "org-1", installation: slackInstallation({ teamId: "T1" }) });
+  const chatDeliveryService = new FakeChatDeliveryService();
   const approveRequest = approveError
     ? vi.fn().mockRejectedValue(approveError)
     : vi.fn().mockResolvedValue({ request: { id: "request-1", projectId: "p", status: "approved" } });
   const rejectRequest = vi.fn().mockResolvedValue({ request: { id: "request-1", projectId: "p", status: "rejected" } });
   const deps = {
-    instanceConfigService: { getSlackCredentials: vi.fn().mockResolvedValue({ signingSecret }) },
     approvalRequestSlackMessageDAL: {
       findById: vi.fn().mockResolvedValue({
         id: MESSAGE_ID,
         orgId: "org-1",
         approvalRequestId: "request-1",
         userId: "user-1",
-        workflowIntegrationId: "integration-1",
+        workflowIntegrationId: integration.id,
         slackUserId: "U1",
         slackChannelId: "D1"
       })
@@ -56,10 +51,8 @@ const arrange = ({
         .fn()
         .mockResolvedValue({ id: "request-1", type: ApprovalPolicyType.PamAccess, status: requestStatus })
     },
-    slackIntegrationDAL: {
-      findByIdWithWorkflowIntegrationDetails: vi.fn().mockResolvedValue({ orgId: "org-1", teamId: "T1" })
-    },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
+    workflowIntegrationService: new FakeWorkflowIntegrationService().add(integration),
+    chatDeliveryService,
     userDAL: { findById: vi.fn().mockResolvedValue({ id: "user-1", username: "alice", email: "alice@example.com" }) },
     orgDAL: {
       findEffectiveOrgMembership: vi.fn().mockResolvedValue(isActiveMember ? { isActive: true } : { isActive: false }),
@@ -76,19 +69,28 @@ const arrange = ({
     }
   } as unknown as TApprovalSlackInteractionServiceDep;
 
-  return { service: approvalSlackInteractionServiceFactory(deps), approveRequest, rejectRequest };
+  const replies = () => chatDeliveryService.ephemerals.map(({ text }) => text);
+  return {
+    service: approvalSlackInteractionServiceFactory(deps),
+    approveRequest,
+    rejectRequest,
+    chatDeliveryService,
+    replies
+  };
 };
 
-const approveClick = (slackUserId = "U1") =>
+const click = (action: SlackApprovalAction, { slackUserId = "U1", teamId = "T1" } = {}) =>
   `payload=${encodeURIComponent(
     JSON.stringify({
       type: "block_actions",
       user: { id: slackUserId },
-      team: { id: "T1" },
+      team: { id: teamId },
       trigger_id: "trigger",
-      actions: [{ action_id: SlackApprovalAction.Approve, value: MESSAGE_ID }]
+      actions: [{ action_id: action, value: MESSAGE_ID }]
     })
   )}`;
+
+const approveClick = (slackUserId = "U1") => click(SlackApprovalAction.Approve, { slackUserId });
 
 const denySubmit = (reason: string) =>
   `payload=${encodeURIComponent(
@@ -104,65 +106,13 @@ const denySubmit = (reason: string) =>
     })
   )}`;
 
-describe("approvalSlackInteractionService.isSignatureValid", () => {
-  const now = Math.floor(Date.now() / 1000);
-
-  it("should accept a request signed with the instance's signing secret", async () => {
-    // Setup
-    const { service } = arrange();
-
-    // Action
-    const isValid = await service.isSignatureValid({
-      rawBody: "payload=x",
-      timestamp: String(now),
-      signature: sign("payload=x", now)
-    });
-
-    // Assert
-    expect(isValid).toBe(true);
-  });
-
-  it.each([
-    ["another secret", { timestamp: now, secret: "other-secret" }],
-    ["a timestamp older than five minutes", { timestamp: now - 600, secret: SIGNING_SECRET }]
-  ])("should refuse a request signed with %s", async (_, { timestamp, secret }) => {
-    // Setup
-    const { service } = arrange();
-
-    // Action
-    const isValid = await service.isSignatureValid({
-      rawBody: "payload=x",
-      timestamp: String(timestamp),
-      signature: sign("payload=x", timestamp, secret)
-    });
-
-    // Assert
-    expect(isValid).toBe(false);
-  });
-
-  it("should refuse every request when the instance has no signing secret", async () => {
-    // Setup
-    const { service } = arrange({ signingSecret: "" });
-
-    // Action
-    const isValid = await service.isSignatureValid({
-      rawBody: "payload=x",
-      timestamp: String(now),
-      signature: sign("payload=x", now, "")
-    });
-
-    // Assert
-    expect(isValid).toBe(false);
-  });
-});
-
-describe("approvalSlackInteractionService.handleInteraction", () => {
+describe("approvalSlackInteractionService.handle", () => {
   it("should approve as the approver the DM was sent to", async () => {
     // Setup
     const { service, approveRequest } = arrange();
 
     // Action
-    await service.handleInteraction(approveClick());
+    await service.handle(approveClick());
 
     // Assert
     expect(approveRequest).toHaveBeenCalledWith(
@@ -178,10 +128,50 @@ describe("approvalSlackInteractionService.handleInteraction", () => {
     const { service, approveRequest } = arrange();
 
     // Action
-    await service.handleInteraction(approveClick("U2"));
+    await service.handle(approveClick("U2"));
 
     // Assert
     expect(approveRequest).not.toHaveBeenCalled();
+  });
+
+  it("should ignore a click from another Slack workspace", async () => {
+    // Setup
+    const { service, approveRequest } = arrange();
+
+    // Action
+    await service.handle(click(SlackApprovalAction.Approve, { teamId: "T-other" }));
+
+    // Assert
+    expect(approveRequest).not.toHaveBeenCalled();
+  });
+
+  it("should open the deny dialog in the approver's Slack", async () => {
+    // Setup
+    const { service, chatDeliveryService } = arrange();
+
+    // Action
+    await service.handle(click(SlackApprovalAction.Deny));
+
+    // Assert
+    expect(chatDeliveryService.modals).toEqual([
+      expect.objectContaining({
+        orgId: "org-1",
+        triggerId: "trigger",
+        view: expect.objectContaining({ callback_id: "approval_deny", private_metadata: MESSAGE_ID }) as unknown
+      })
+    ]);
+  });
+
+  it("should tell the approver when the deny dialog can't open", async () => {
+    // Setup
+    const { service, chatDeliveryService, replies } = arrange();
+    chatDeliveryService.refuse("trigger", { failure: ChatPostFailure.Other, providerError: "expired_trigger_id" });
+
+    // Action
+    await service.handle(click(SlackApprovalAction.Deny));
+
+    // Assert
+    expect(replies()).toContain("Couldn't open the deny dialog. Use View in Infisical to deny this request.");
   });
 
   it.each([
@@ -191,15 +181,14 @@ describe("approvalSlackInteractionService.handleInteraction", () => {
     ["a request that is already closed", { requestStatus: ApprovalRequestStatus.Approved }, "already approved"]
   ])("should refuse a click from %s and tell the approver why", async (_, setup, reply) => {
     // Setup
-    const { service, approveRequest } = arrange(setup);
+    const { service, approveRequest, replies } = arrange(setup);
 
     // Action
-    await service.handleInteraction(approveClick());
+    await service.handle(approveClick());
 
     // Assert
     expect(approveRequest).not.toHaveBeenCalled();
-    const replies = postEphemeral.mock.calls.map(([args]) => (args as { text: string }).text);
-    expect(replies.some((text) => text.includes(reply))).toBe(true);
+    expect(replies().some((text) => text.includes(reply))).toBe(true);
   });
 });
 
@@ -211,7 +200,7 @@ describe("approvalSlackInteractionService deny reason", () => {
     const { service } = arrange();
 
     // Action
-    const response = service.getImmediateResponse(denySubmit(unsafeReason));
+    const response = service.immediateResponse(denySubmit(unsafeReason));
 
     // Assert
     expect(response).toEqual({ response_action: "errors", errors: { reason: LOG_UNSAFE_TEXT_MESSAGE } });
@@ -222,7 +211,7 @@ describe("approvalSlackInteractionService deny reason", () => {
     const { service, rejectRequest } = arrange();
 
     // Action
-    await service.handleInteraction(denySubmit(unsafeReason));
+    await service.handle(denySubmit(unsafeReason));
 
     // Assert
     expect(rejectRequest).not.toHaveBeenCalled();
@@ -233,8 +222,8 @@ describe("approvalSlackInteractionService deny reason", () => {
     const { service, rejectRequest } = arrange();
 
     // Action
-    const response = service.getImmediateResponse(denySubmit("Use the replica\nnot the primary"));
-    await service.handleInteraction(denySubmit("Use the replica\nnot the primary"));
+    const response = service.immediateResponse(denySubmit("Use the replica\nnot the primary"));
+    await service.handle(denySubmit("Use the replica\nnot the primary"));
 
     // Assert
     expect(response).toBeNull();
@@ -248,14 +237,12 @@ describe("approvalSlackInteractionService deny reason", () => {
 });
 
 describe("approvalSlackInteractionService error replies", () => {
-  const replies = () => postEphemeral.mock.calls.map(([args]) => (args as { text: string }).text);
-
   it("should show the message of an error the approver can act on", async () => {
     // Setup
-    const { service } = arrange({ approveError: new BadRequestError({ message: "The account has moved" }) });
+    const { service, replies } = arrange({ approveError: new BadRequestError({ message: "The account has moved" }) });
 
     // Action
-    await service.handleInteraction(approveClick());
+    await service.handle(approveClick());
 
     // Assert
     expect(replies()).toContain("Couldn't approve this request. The account has moved");
@@ -263,10 +250,10 @@ describe("approvalSlackInteractionService error replies", () => {
 
   it("should hide the message of an unexpected error", async () => {
     // Setup
-    const { service } = arrange({ approveError: new Error("connect ECONNREFUSED 10.0.0.5:5432") });
+    const { service, replies } = arrange({ approveError: new Error("connect ECONNREFUSED 10.0.0.5:5432") });
 
     // Action
-    await service.handleInteraction(approveClick());
+    await service.handle(approveClick());
 
     // Assert
     expect(replies()).toContain("Couldn't approve this request. Something went wrong.");
