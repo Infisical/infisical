@@ -42,3 +42,28 @@
 span.nameFallback {
   max-width: calc(6 * var(--cipher-space-16));
 }
+
+.sidebar {
+  --v4-sidebar-label-rest: color-mix(in oklab, var(--cipher-ink) 50%, var(--cipher-sidebar));
+}
+
+.sidebar[data-slot="sidebar"] [data-slot="list-highlight"][data-thumb="selection"][data-target] {
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--cipher-hue-icon) 24%, transparent),
+    transparent 80%
+  );
+}
+
+.sidebar [data-sidebar-target][data-current] > svg,
+.sidebar[data-collapsed] [data-sidebar-target][data-holds-current] > svg {
+  color: var(--cipher-hue-icon);
+}
+
+.sidebar
+  [data-sidebar-target]:not([data-current], [data-holds-current], :hover)
+  > :is(svg, [aria-hidden])
+  + span,
+.sidebar [data-sidebar-target][data-child]:not([data-current], :hover) > span:first-child {
+  color: var(--v4-sidebar-label-rest);
+}
