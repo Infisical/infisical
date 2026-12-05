@@ -2,24 +2,15 @@ import { TScimTokens } from "@app/db/schemas";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { ScimToken } from "../models/scim-token";
-import { TExpiringScimToken, TScimTokenStore } from "../services/dependencies";
+import { TScimTokenStore } from "../services/dependencies";
 
 const DAY_MS = 86400 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 
-type TOrg = { name: string; adminEmails: string[] };
-
 export class InMemoryScimTokenStore implements TScimTokenStore {
   private rows: TScimTokens[] = [];
 
-  // Stands in for the org name and accepted admins the expiry listing joins.
-  private readonly orgs = new Map<string, TOrg>();
-
   constructor(private readonly now: () => number = Date.now) {}
-
-  addOrg(orgId: string, org: TOrg): void {
-    this.orgs.set(orgId, { name: org.name, adminEmails: [...org.adminEmails] });
-  }
 
   async findById(id: string): Promise<ScimToken | null> {
     if (!isUuidV4(id)) return null;
@@ -31,27 +22,16 @@ export class InMemoryScimTokenStore implements TScimTokenStore {
     return this.rows.filter((row) => row.orgId === orgId).map((row) => ScimToken.restore(row));
   }
 
-  async listExpiring({ limit, offset }: { limit: number; offset: number }): Promise<TExpiringScimToken[]> {
+  async listExpiring({ limit, offset }: { limit: number; offset: number }): Promise<ScimToken[]> {
     const now = this.now();
     return this.rows
-      .flatMap((row) => {
-        const org = this.orgs.get(row.orgId);
+      .filter((row) => {
         const expiresAt = row.createdAt.getTime() + row.ttlDays * DAY_MS;
-        const expiring = row.ttlDays > 0 && expiresAt < now + WEEK_MS && expiresAt > now;
-        if (!expiring || row.expiryNotificationSent || !org?.adminEmails.length) return [];
-        return [
-          {
-            id: row.id,
-            ttlDays: row.ttlDays,
-            description: row.description,
-            orgId: row.orgId,
-            createdAt: row.createdAt,
-            orgName: org.name,
-            adminEmails: [...org.adminEmails]
-          }
-        ];
+        return row.ttlDays > 0 && expiresAt < now + WEEK_MS && expiresAt > now && !row.expiryNotificationSent;
       })
-      .slice(offset, offset + limit);
+      .sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id)))
+      .slice(offset, offset + limit)
+      .map((row) => ScimToken.restore(row));
   }
 
   async insert(token: ScimToken): Promise<ScimToken> {

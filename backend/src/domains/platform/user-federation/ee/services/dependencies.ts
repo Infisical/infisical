@@ -70,23 +70,12 @@ export type TLdapGroupMapStore = {
   delete(input: { ldapConfigId: string; id: string }): Promise<LdapGroupMap | null>;
 };
 
-// A token about to expire, with what its notice needs: the org's name and its admins' emails.
-export type TExpiringScimToken = {
-  id: string;
-  ttlDays: number;
-  description: string;
-  orgId: string;
-  createdAt: Date;
-  orgName: string;
-  adminEmails: string[];
-};
-
 export type TScimTokenStore = {
   // Null for an id that isn't a UUID, since token ids come from the caller.
   findById(id: string, options?: TReadOptions): Promise<ScimToken | null>;
   listByOrgId(orgId: string, options?: TReadOptions): Promise<ScimToken[]>;
-  // Expiring within a week, not yet notified, with at least one accepted admin. A page, in no stable order.
-  listExpiring(page: { limit: number; offset: number }, options?: TReadOptions): Promise<TExpiringScimToken[]>;
+  // Expiring within a week and not yet notified, by id.
+  listExpiring(page: { limit: number; offset: number }, options?: TReadOptions): Promise<ScimToken[]>;
   insert(token: ScimToken): Promise<ScimToken>;
   markExpiryNotified(ids: string[]): Promise<void>;
   delete(id: string): Promise<ScimToken | null>;

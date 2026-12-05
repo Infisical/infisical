@@ -1,10 +1,10 @@
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TScimTokens } from "@app/db/schemas";
+import { TableName, TScimTokens } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { ScimToken } from "../models/scim-token";
-import { TExpiringScimToken, TScimTokenStore } from "../services/dependencies";
+import { TScimTokenStore } from "../services/dependencies";
 
 export class ScimTokenStore implements TScimTokenStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -30,46 +30,25 @@ export class ScimTokenStore implements TScimTokenStore {
     }
   }
 
-  // Reads organizations, memberships, membership_roles and users, which other domains own, for who to notify and
-  // what to call the org (declared in AGENTS.md).
   async listExpiring(
     { limit, offset }: { limit: number; offset: number },
     options?: TReadOptions
-  ): Promise<TExpiringScimToken[]> {
+  ): Promise<ScimToken[]> {
     try {
-      const db = this.connection.reader(options);
-      const rows = (await db(TableName.ScimToken)
-        .leftJoin(TableName.Organization, `${TableName.Organization}.id`, `${TableName.ScimToken}.orgId`)
-        .leftJoin(TableName.Membership, `${TableName.Membership}.scopeOrgId`, `${TableName.ScimToken}.orgId`)
-        .leftJoin(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
-        .leftJoin(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
+      const rows = (await this.connection
+        .reader(options)(TableName.ScimToken)
         .whereRaw(
           `
-          (${TableName.ScimToken}."ttlDays" > 0 AND
-          (${TableName.ScimToken}."createdAt" + INTERVAL '1 day' * ${TableName.ScimToken}."ttlDays") < NOW() + INTERVAL '7 days' AND
-          (${TableName.ScimToken}."createdAt" + INTERVAL '1 day' * ${TableName.ScimToken}."ttlDays") > NOW())
+          ("ttlDays" > 0 AND
+          ("createdAt" + INTERVAL '1 day' * "ttlDays") < NOW() + INTERVAL '7 days' AND
+          ("createdAt" + INTERVAL '1 day' * "ttlDays") > NOW())
         `
         )
-        .where(`${TableName.ScimToken}.expiryNotificationSent`, false)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.MembershipRole}.role`, OrgMembershipRole.Admin)
-        .whereNot(`${TableName.Membership}.status`, OrgMembershipStatus.Invited)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .where(`${TableName.Users}.isGhost`, false)
-        .whereNotNull(`${TableName.Users}.email`)
-        .groupBy([`${TableName.ScimToken}.id`, `${TableName.Organization}.name`])
-        .select(
-          `${TableName.ScimToken}.id`,
-          `${TableName.ScimToken}.ttlDays`,
-          `${TableName.ScimToken}.description`,
-          `${TableName.ScimToken}.orgId`,
-          `${TableName.ScimToken}.createdAt`,
-          `${TableName.Organization}.name as orgName`,
-          db.raw(`array_agg(${TableName.Users}."email") as "adminEmails"`)
-        )
+        .where("expiryNotificationSent", false)
+        .orderBy("id", "asc")
         .limit(limit)
-        .offset(offset)) as TExpiringScimToken[];
-      return rows.map((row) => ({ ...row, ttlDays: Number(row.ttlDays) }));
+        .offset(offset)) as TScimTokens[];
+      return rows.map((row) => ScimToken.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListExpiringScimTokens" });
     }

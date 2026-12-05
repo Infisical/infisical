@@ -1295,6 +1295,68 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.listUserRoleAssignmentsInOrgs contract (${name})`, () => {
+    const admin = OrgMembershipRole.Admin;
+
+    test("should list each assignment of the role on users' own org rows that are set and not invited", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser, newIdentity } = await arrange();
+      const [org, otherOrg, elsewhere] = [await newOrg(), await newOrg(), await newOrg()];
+      const [accepted, inactive, temporary, twice, inOtherOrg] = await Promise.all(
+        Array.from({ length: 5 }, () => newUser())
+      );
+      const [invited, unset, member, outside, inGroup] = await Promise.all(Array.from({ length: 5 }, () => newUser()));
+      const holds = (
+        orgId: string,
+        actor: { userId: string } | { identityId: string } | { groupId: string },
+        extra: Partial<Parameters<typeof seed.membership>[0]> = {}
+      ) =>
+        seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor,
+          status: OrgMembershipStatus.Accepted,
+          roles: [{ role: admin }],
+          ...extra
+        });
+      await holds(org, { userId: accepted });
+      await holds(org, { userId: inactive }, { isActive: false });
+      await holds(org, { userId: temporary }, { roles: [{ role: admin, temporaryAccessEndTime: new Date(0) }] });
+      await holds(
+        org,
+        { userId: twice },
+        { roles: [{ role: admin }, { role: admin, temporaryAccessEndTime: new Date(FUTURE()) }] }
+      );
+      await holds(otherOrg, { userId: inOtherOrg });
+      await holds(org, { userId: invited }, { status: OrgMembershipStatus.Invited });
+      await holds(org, { userId: unset }, { status: undefined });
+      await holds(org, { userId: member }, { roles: [{ role: OrgMembershipRole.Member }] });
+      await holds(elsewhere, { userId: outside });
+      await holds(org, { identityId: await newIdentity(org) });
+      const group = await seed.group({ orgId: org });
+      await seed.groupMember({ groupId: group.id, userId: inGroup });
+      await holds(org, { groupId: group.id });
+
+      // Action
+      const assignees = await membershipStore.listUserRoleAssignmentsInOrgs({ orgIds: [org, otherOrg], role: admin });
+
+      // Assert
+      const sort = (entries: { orgId: string; userId: string }[]) =>
+        [...entries].sort((a, b) => `${a.orgId}${a.userId}`.localeCompare(`${b.orgId}${b.userId}`));
+      expect(sort(assignees)).toEqual(
+        sort([
+          { orgId: org, userId: accepted },
+          { orgId: org, userId: inactive },
+          { orgId: org, userId: temporary },
+          { orgId: org, userId: twice },
+          { orgId: org, userId: twice },
+          { orgId: otherOrg, userId: inOtherOrg }
+        ])
+      );
+      expect(await membershipStore.listUserRoleAssignmentsInOrgs({ orgIds: [], role: admin })).toEqual([]);
+    });
+  });
+
   describe(`MembershipStore accepted user members contract (${name})`, () => {
     test("should count and page users whose own org row is accepted and active", async () => {
       // Setup

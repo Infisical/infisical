@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
+import { OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
@@ -251,10 +252,15 @@ describe("ScimService.listEvents", () => {
 });
 
 describe("ScimService.notifyExpiringTokens", () => {
+  const arrangeOrg = async (federation: ReturnType<typeof setup>, orgId = ORG_ID) => {
+    federation.organizationsService.orgNames.push({ id: orgId, name: "Acme", rootOrgId: null });
+    await federation.addOrgAdmin(orgId, { email: "admin@acme.com" });
+  };
+
   test("mails the org's admins about a token expiring within a week, once", async () => {
     // Setup
     const federation = setup();
-    federation.scimTokenStore.addOrg(ORG_ID, { name: "Acme", adminEmails: ["admin@acme.com"] });
+    await arrangeOrg(federation);
     const token = await seedToken(federation, { ttlDays: 30, ageDays: 25 });
     await seedToken(federation, { ttlDays: 30, ageDays: 1 });
     await seedToken(federation, { ttlDays: 0, ageDays: 100 });
@@ -282,10 +288,45 @@ describe("ScimService.notifyExpiringTokens", () => {
     ]);
   });
 
+  test("mails only admins whose membership is not an invitation, with an email, who are not ghosts", async () => {
+    // Setup
+    const federation = setup();
+    await arrangeOrg(federation);
+    await federation.addOrgAdmin(ORG_ID, { email: "invited@acme.com" }, OrgMembershipStatus.Invited);
+    await federation.addOrgAdmin(ORG_ID, { email: "unset@acme.com" }, null);
+    await federation.addOrgAdmin(ORG_ID, { email: "ghost@acme.com", isGhost: true });
+    await federation.addOrgAdmin(ORG_ID, { email: null });
+    await federation.addOrgAdmin(OTHER_ORG_ID, { email: "other@acme.com" });
+    await seedToken(federation, { ttlDays: 30, ageDays: 25 });
+
+    // Action
+    await federation.scimService.notifyExpiringTokens();
+
+    // Assert
+    expect(federation.mailer.sent.map(({ recipients }) => recipients)).toEqual([["admin@acme.com"]]);
+  });
+
+  test("leaves a token of an org with no admin to mail unnotified and uncounted, until one joins", async () => {
+    // Setup
+    const federation = setup();
+    federation.organizationsService.orgNames.push({ id: ORG_ID, name: "Acme", rootOrgId: null });
+    await seedToken(federation, { ttlDays: 30, ageDays: 25 });
+
+    // Action
+    const processed = await federation.scimService.notifyExpiringTokens();
+    await federation.addOrgAdmin(ORG_ID, { email: "admin@acme.com" });
+    const processedOnceAdmined = await federation.scimService.notifyExpiringTokens();
+
+    // Assert
+    expect(processed).toBe(0);
+    expect(processedOnceAdmined).toBe(1);
+    expect(federation.mailer.sent.map(({ recipients }) => recipients)).toEqual([["admin@acme.com"]]);
+  });
+
   test("leaves a token whose mail failed for the next run", async () => {
     // Setup
     const federation = setup();
-    federation.scimTokenStore.addOrg(ORG_ID, { name: "Acme", adminEmails: ["admin@acme.com"] });
+    await arrangeOrg(federation);
     await seedToken(federation, { ttlDays: 30, ageDays: 25 });
     federation.mailer.failWith = new Error("SMTP down");
 
@@ -302,7 +343,7 @@ describe("ScimService.notifyExpiringTokens", () => {
   test("notifies every expiring token across pages", async () => {
     // Setup
     const federation = setup();
-    federation.scimTokenStore.addOrg(ORG_ID, { name: "Acme", adminEmails: ["admin@acme.com"] });
+    await arrangeOrg(federation);
     await Promise.all(Array.from({ length: 501 }, () => seedToken(federation, { ttlDays: 30, ageDays: 25 })));
 
     // Action
@@ -311,6 +352,27 @@ describe("ScimService.notifyExpiringTokens", () => {
     // Assert
     expect(processed).toBe(501);
     expect(federation.mailer.sent).toHaveLength(501);
+  });
+
+  test("reaches a token past a full page of tokens of orgs with no admin to mail", async () => {
+    // Setup
+    const federation = setup();
+    await arrangeOrg(federation);
+    await Promise.all(
+      Array.from({ length: 500 }, () => seedToken(federation, { orgId: OTHER_ORG_ID, ttlDays: 30, ageDays: 25 }))
+    );
+    await seedToken(federation, { ttlDays: 30, ageDays: 25, description: "ours" });
+
+    // Action
+    const processed = await federation.scimService.notifyExpiringTokens();
+
+    // Assert
+    expect(processed).toBe(1);
+    expect(
+      federation.mailer.sent.map(
+        ({ substitutions }) => (substitutions as { tokenDescription: string }).tokenDescription
+      )
+    ).toEqual(["ours"]);
   });
 });
 

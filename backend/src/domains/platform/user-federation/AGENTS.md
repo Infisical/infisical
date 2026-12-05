@@ -21,6 +21,9 @@ import it directly.
     `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps with their groups from Access
     Control's `groupService.findGroupsByIds`, connection test), `ScimService`
     (`/scim/scim-tokens`, `/scim/scim-events`, `notifyExpiringTokens` for the daily resource notification cron,
+    which pages its own tokens by id and takes org names from Organizations' `listOrgNames`, the admins from Access
+    Control's `listUserRoleAssignmentsInOrgs` and their emails from User Accounts' `listUsersByIds`, leaving a token
+    with no admin to mail unnotified,
     `checkToken` for the auth plugin's SCIM token mode, and `recordEvent` / `within(tx).recordEvent` for legacy SCIM),
     `GithubOrgSyncService` (`/github-org-sync-config`, `/sync-all-teams`, and `syncUserGroups` for the
     select-organization route, through `githubOrgSyncSignInHook`, which `server/routes/v3/index.ts` hands User
@@ -84,10 +87,11 @@ import it directly.
   `ldap_configs`) has a foreign key to `organizations` with `ON DELETE CASCADE`, so deleting an org deletes its configs,
   tokens, events and mappings without this domain running. That stays until this domain consumes
   `OrganizationModifiedEventV1` and deletes them itself; don't add cleanup for an org delete before then.
-- **Declared exception, cross-domain reads:** `ScimTokenStore.listExpiring` joins `organizations`, `memberships`,
-  `membership_roles` and `users` for the org's name and accepted admins' emails; `ScimDirectoryStore` (ee) reads `organizations`, `memberships`,
-  `users`, `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member lists. Each read
-  moves behind its owner's service; don't add to this list.
+- **Declared exception, cross-domain reads:** only `ScimDirectoryStore` (ee), which reads `organizations`,
+  `memberships`, `users`, `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member
+  lists, because it pages memberships while filtering on `users` columns and returns `totalResults`, so composing it
+  through the owners would cost a read of every member per request. Every other store reads only the tables above;
+  don't add to this list.
 - **Frozen keys, shared with legacy code during the migration:**
   - `ExternalGroupRoleMappingLocks` (`ce/data-access/external-group-role-mapping-locks.ts`):
     `PgSqlLock.ExternalGroupOrgRoleMappingUpdate`, which the previous release takes. Replace an org's mappings under
