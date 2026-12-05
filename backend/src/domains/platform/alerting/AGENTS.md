@@ -36,13 +36,13 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 - **`start()` seals the registry, starts the `alert-dispatch` queue worker and registers the `daily-alert-processing`
   cron, and it must run after every `registerProvider` and before `domains.events.start()`**, because the consumers'
   `subscribesTo` reads the sealed registry's key sets. `register` after `seal` throws, and so does a second `start()`.
-- **`AlertingQueues` names and `TAlertDispatchJob` are frozen** (`helpers/dispatch-queue.ts`): pods of the previous
+- **`AlertingQueues` names and `TAlertDispatchJob` are frozen** (`ce/services/helpers/dispatch-queue.ts`): pods of the previous
   release share the queue during a rolling deploy, so add only optional job fields. One job per alert id at a time
   (`jobId: alert-dispatch-<alertId>`), so an alert still queued from the last run is not queued twice.
 - **Providers live with the code that owns their resource and import only `ce/module.ts`.** Tests outside the domain
   may also import the fakes in `ce/testing/` (`FakeAlertLifecycleService`, `FakeAlertRecipientService`, `buildAlerting`).
 - **Config comes in through `TAlertingConfig`** (`siteUrl`, `isCloud`, the webhook HTTP and internal IP switches);
-  nothing here calls `getConfig()`.
+  nothing here calls `getConfig()`, so tests can set each value and the domain never reads env at call time.
 
 ## Dispatch
 
@@ -72,10 +72,10 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 
 ## Channels
 
-- **A new delivery medium is a `TAlertChannelSender`** under `services/channels/<type>/`, added to
+- **A new delivery medium is a `TAlertChannelSender`** under `ce/services/channels/<type>/`, added to
   `buildAlertChannelSenders`, never a provider. `directed: true` means it addresses recipients (email) and is skipped
   without any; undirected channels carry their destination in config.
-- **`secretFields` drive redaction on read and keep-from-stored on update** (`helpers/channel-config.ts`): a secret
+- **`secretFields` drive redaction on read and keep-from-stored on update** (`ce/services/helpers/channel-config.ts`): a secret
   field left out keeps its stored value, one sent empty clears it. A sender whose config points somewhere new
   implements `assertStoredSecretsReusable`, so a stored secret is never sent to a new destination.
 - **A config that names something else the org owns implements `assertConfigInScope`**, which runs on create and
@@ -109,8 +109,8 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   `alert_unique_single_per_event` index. A provider with `supportsMultipleAlertsPerEvent` gets up to
   `MAX_ALERTS_PER_RESOURCE`, and its `resourceType` must be in that index's `NOT IN`; the count runs under
   `alertingLocks.alertsPerResource` in the insert's transaction, since the index doesn't cover it.
-- **`alertsPerResource` is a frozen lock key** (`data-access/alerting-locks.ts`): same key and hash as the
-  `PgSqlLock.AlertsPerResource` that pods of the previous release take, not `hashtextextended`. Changing it lets an
+- **`alertsPerResource` is a frozen lock key** (`ce/data-access/alerting-locks.ts`): `alerts-per-resource:<resourceType>:<resourceId>`
+  hashed with `pgAdvisoryLockHashText`, not `hashtextextended`, because pods of the previous release take that lock. Changing it lets an
   old and a new pod both pass the limit.
 - **Scope-wide alerts (`supportsScopeWideAlerts`) have no `resourceId`.** `listEnabledForEvent` matches the resource
   exactly: the bound alerts for a `resourceId`, the resource-less ones when it is null. Given a `projectId` it matches
@@ -185,7 +185,7 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
 
 ## Tests
 
-`testing/build-alerting.ts` builds the real module over in-memory stores and Access Control, with fake clients, KMS,
+`ce/testing/build-alerting.ts` builds the real module over in-memory stores and Access Control, with fake clients, KMS,
 mailer, queue and cron. The `*-store-contract.ts` files run against both the in-memory and Postgres stores
-(`data-access/*.integration-test.ts`). Code outside the domain uses `FakeAlertLifecycleService` and
+(`ce/data-access/*.integration-test.ts`). Code outside the domain uses `FakeAlertLifecycleService` and
 `FakeAlertRecipientService`.
