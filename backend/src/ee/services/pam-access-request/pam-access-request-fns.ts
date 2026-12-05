@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
-import { escapeSlackText } from "@app/services/alert/channels/alert-channel-slack-fns";
 
 import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
+import { escapeSlackMrkdwn } from "./pam-chat-messages";
 
 const SLACK_REQUEST_COLOR = "#1f6feb";
 
@@ -77,30 +77,30 @@ export const buildPamAccessRequestSlackMessage = ({
   const accessLabel = accessType === PamAccessType.Credential ? "credential access" : "access";
   const summary = `${requesterName} requested ${accessLabel} to ${accountName}`;
   const fields: Array<{ type: "mrkdwn"; text: string }> = [
-    { type: "mrkdwn", text: `*Requester:*\n${escapeSlackText(requesterName)}` },
-    { type: "mrkdwn", text: `*Account:*\n${escapeSlackText(accountName)}` },
-    ...(folderName ? [{ type: "mrkdwn" as const, text: `*Folder:*\n${escapeSlackText(folderName)}` }] : []),
+    { type: "mrkdwn", text: `*Requester:*\n${escapeSlackMrkdwn(requesterName)}` },
+    { type: "mrkdwn", text: `*Account:*\n${escapeSlackMrkdwn(accountName)}` },
+    ...(folderName ? [{ type: "mrkdwn" as const, text: `*Folder:*\n${escapeSlackMrkdwn(folderName)}` }] : []),
     {
       type: "mrkdwn",
       text: `*Access Type:*\n${accessType === PamAccessType.Credential ? "Credentials" : "Session"}`
     },
-    { type: "mrkdwn", text: `*Duration:*\n${escapeSlackText(duration)}` }
+    { type: "mrkdwn", text: `*Duration:*\n${escapeSlackMrkdwn(duration)}` }
   ];
 
   return {
-    text: escapeSlackText(summary),
+    text: escapeSlackMrkdwn(summary),
     blocks: [{ type: "header", text: { type: "plain_text", text: "PAM Access Request", emoji: true } }],
     attachments: [
       {
         color: SLACK_REQUEST_COLOR,
         blocks: [
-          { type: "section", text: { type: "mrkdwn", text: `${escapeSlackText(summary)}.` } },
+          { type: "section", text: { type: "mrkdwn", text: `${escapeSlackMrkdwn(summary)}.` } },
           { type: "section", fields },
           ...(reason
             ? [
                 {
                   type: "section" as const,
-                  text: { type: "mrkdwn" as const, text: `*Reason:*\n${escapeSlackText(reason)}` }
+                  text: { type: "mrkdwn" as const, text: `*Reason:*\n${escapeSlackMrkdwn(reason)}` }
                 }
               ]
             : []),

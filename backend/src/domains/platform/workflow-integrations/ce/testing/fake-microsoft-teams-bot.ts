@@ -8,8 +8,6 @@ export class FakeMicrosoftTeamsBot implements TMicrosoftTeamsBot {
 
   private initialized = false;
 
-  private lastOnBotAdded: ((tenantId: string) => Promise<void>) | null = null;
-
   initialize = (input: { appId: string; clientSecret: string }) => {
     this.initializations.push(input);
     this.initialized = true;
@@ -24,14 +22,8 @@ export class FakeMicrosoftTeamsBot implements TMicrosoftTeamsBot {
         message: "Unable to handle message endpoint because the Microsoft Teams bot is uninitialized"
       });
     }
-    this.lastOnBotAdded = onBotAdded;
     if (typeof request.body.tenantId === "string") {
       await onBotAdded(request.body.tenantId).catch(() => {});
     }
-  };
-
-  addBotToTenant = async (tenantId: string) => {
-    if (!this.lastOnBotAdded) throw new Error("No request was processed yet, so there is no onBotAdded to call");
-    await this.lastOnBotAdded(tenantId);
   };
 }

@@ -1,14 +1,11 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import {
-  OrgPermissionActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { WorkflowIntegrationProvider } from "../../models/enums";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import { TWorkflowIntegrationStore } from "../dependencies";
+import { assertOrgSettingsPermission } from "../helpers/integration-settings";
 
 export type TFindInOrgInput = {
   orgId: string;
@@ -37,16 +34,13 @@ export class WorkflowIntegrationService implements TWorkflowIntegrationService {
   ) {}
 
   async listByOrg({ actor }: { actor: TActorContext }): Promise<WorkflowIntegration[]> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Read);
     return this.workflowIntegrationStore.listByOrg(actor.org.id);
   }
 
   async findInOrg({ orgId, id, provider, readFrom }: TFindInOrgInput): Promise<WorkflowIntegration | null> {
     const integration = await this.workflowIntegrationStore.findById(id, { readFrom });
-    if (!integration || integration.orgId !== orgId) return null;
-    if (provider && !integration.isProvider(provider)) return null;
-    return integration;
+    return integration?.belongsTo(orgId, provider) ? integration : null;
   }
 
   async findById({
@@ -64,6 +58,6 @@ export class WorkflowIntegrationService implements TWorkflowIntegrationService {
   async listInOrg({ orgId, ids }: { orgId: string; ids: string[] }): Promise<WorkflowIntegration[]> {
     if (ids.length === 0) return [];
     const integrations = await this.workflowIntegrationStore.listByIds(ids);
-    return integrations.filter((integration) => integration.orgId === orgId);
+    return integrations.filter((integration) => integration.belongsTo(orgId));
   }
 }

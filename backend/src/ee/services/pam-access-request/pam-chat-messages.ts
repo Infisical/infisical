@@ -50,7 +50,7 @@ export type TPamChatNotification =
 
 // Escapes Slack control sequences in user-supplied text so a requester can't inject
 // mentions (<!channel>) or disguised links (<url|label>) into notification channels
-const escapeSlackMrkdwn = (text: string) =>
+export const escapeSlackMrkdwn = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const headerBlocks = (title: string) => [{ type: "header", text: { type: "plain_text", text: title, emoji: true } }];

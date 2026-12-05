@@ -1543,10 +1543,7 @@ export const projectServiceFactory = ({
       actor,
       projectId,
       integrationId,
-      provider:
-        integration === WorkflowIntegrationProvider.Slack
-          ? WorkflowIntegrationProvider.Slack
-          : WorkflowIntegrationProvider.MicrosoftTeams
+      provider: integration
     });
 
     return { id: deleted.config.toJSON().id };

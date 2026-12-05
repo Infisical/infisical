@@ -1,12 +1,13 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { MicrosoftTeamsTokenKind } from "../../models/microsoft-teams-installation";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import { TMicrosoftTeamsAppCredentials, TMicrosoftTeamsClient, TWorkflowIntegrationsStores } from "../dependencies";
+import { orgTokenCipher } from "./org-token-cipher";
 
 export type TMicrosoftTeamsAccessDeps = {
   transactionRunner: TTransactionRunner<TWorkflowIntegrationsStores>;
@@ -16,7 +17,7 @@ export type TMicrosoftTeamsAccessDeps = {
   now: () => Date;
 };
 
-export type TMicrosoftTeamsProbe =
+type TMicrosoftTeamsProbe =
   | { installed: true; internalAppId: string; graphToken: string; botToken: string }
   | { installed: false };
 
@@ -41,16 +42,13 @@ export const microsoftTeamsToken = async (
   kind: MicrosoftTeamsTokenKind
 ): Promise<string> => {
   const installation = integration.microsoftTeamsInstallation();
-  const { encryptor, decryptor } = await deps.kmsDataKeyService.createCipherPairWithDataKey({
-    type: KmsDataKey.Organization,
-    orgId: integration.orgId
-  });
+  const cipher = await orgTokenCipher(deps.kmsDataKeyService, integration.orgId);
 
   const cached = installation.cachedToken(kind, deps.now());
-  if (cached) return decryptor({ cipherTextBlob: cached }).toString();
+  if (cached) return cipher.decrypt(cached);
 
   const issued = await deps.microsoftTeamsClient.issueToken({ credentials, tenantId: installation.tenantId, kind });
-  const { cipherTextBlob } = encryptor({ plainText: Buffer.from(issued.accessToken) });
+  const cipherTextBlob = cipher.encrypt(issued.accessToken);
   await deps.transactionRunner.run(async ({ stores }) => {
     const current = await stores.workflowIntegrationStore.findByIdForUpdate(integration.id);
     if (!current) return;

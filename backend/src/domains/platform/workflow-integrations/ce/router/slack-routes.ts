@@ -10,7 +10,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { toSlackIntegrationResponse } from "./responses";
 import { TWorkflowIntegrationsRouterDeps } from "./types";
 
-export const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
+const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
   id: true,
   description: true,
   slug: true,
