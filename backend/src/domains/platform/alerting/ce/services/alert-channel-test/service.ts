@@ -23,7 +23,7 @@ import {
   TResourceAlertProvider
 } from "../dependencies";
 import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
-import { dropPendingDeletion } from "../helpers/pending-deletion";
+import { findLiveAlert } from "../helpers/pending-deletion";
 import { recipientScopeOf } from "../helpers/recipient-scope";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
 
@@ -131,13 +131,9 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     projectId: string | null
   ): Promise<string | undefined> {
     const alertId = input.alertId as string;
-    const alert = await this.alertStore.findById(alertId, { readFrom: ReadFrom.Primary });
-    const live = alert
-      ? (await dropPendingDeletion(this.projectsService, [alert], ReadFrom.Primary)).length > 0
-      : false;
+    const alert = await findLiveAlert(this.alertStore, this.projectsService, alertId, ReadFrom.Primary);
     if (
       !alert ||
-      !live ||
       alert.orgId !== input.actor.org.id ||
       alert.resourceType !== input.resourceType ||
       (alert.resourceId ?? null) !== (input.resourceId ?? null) ||
