@@ -38,6 +38,7 @@ const parseMetadata = (metadata: string | undefined): TInstallMetadata | null =>
   }
 };
 
+const slackNotFound = (id: string) => `Slack integration with ID ${id} not found`;
 export type TSlackIntegrationConfig = { siteUrl: string | undefined; isCloud: boolean };
 
 export type THandleSlackOAuthCallbackInput = {
@@ -104,7 +105,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     id: string;
     returnTo?: string;
   }): Promise<string> {
-    const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
+    const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Create);
 
     return this.installUrl(
@@ -147,7 +148,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
   }
 
   async assertCanRead({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
-    const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
+    const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Read);
     return integration;
   }
@@ -169,16 +170,16 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     slug?: string;
     description?: string;
   }): Promise<WorkflowIntegration> {
-    const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
+    const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
     return this.transactionRunner.run(({ stores }) =>
-      renameIntegration(stores, { id, slug, description, notFoundMessage: `Slack integration with ID ${id} not found` })
+      renameIntegration(stores, { id, slug, description, notFoundMessage: slackNotFound(id) })
     );
   }
 
   async delete({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
-    const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
+    const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Delete);
 
     await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.delete(id));
@@ -209,7 +210,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       await this.transactionRunner.run(async ({ stores }) => {
         const current = await stores.workflowIntegrationStore.findByIdForUpdate(reinstallId);
         if (!current?.belongsTo(metadata.orgId, WorkflowIntegrationProvider.Slack)) {
-          throw new EntityNotFoundError({ message: `Slack integration with ID ${reinstallId} not found` });
+          throw new EntityNotFoundError({ message: slackNotFound(reinstallId) });
         }
         current.reinstallSlack(installation);
         await stores.workflowIntegrationStore.save(current);

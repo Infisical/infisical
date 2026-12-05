@@ -19,9 +19,7 @@ export class FakeWorkflowIntegrationService implements TWorkflowIntegrationServi
 
   findInOrg = async ({ orgId, id, provider }: TFindInOrgInput) => {
     const integration = this.integrations.get(id);
-    if (!integration || integration.orgId !== orgId) return null;
-    if (provider && !integration.isProvider(provider)) return null;
-    return integration;
+    return integration?.belongsTo(orgId, provider) ? integration : null;
   };
 
   findById = async ({ id, provider }: { id: string; provider?: WorkflowIntegrationProvider }) => {
@@ -33,5 +31,5 @@ export class FakeWorkflowIntegrationService implements TWorkflowIntegrationServi
   listInOrg = async ({ orgId, ids }: { orgId: string; ids: string[] }) =>
     ids
       .map((id) => this.integrations.get(id))
-      .filter((integration): integration is WorkflowIntegration => integration?.orgId === orgId);
+      .filter((integration): integration is WorkflowIntegration => Boolean(integration?.belongsTo(orgId)));
 }

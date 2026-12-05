@@ -10,7 +10,7 @@ import { WorkflowIntegrationProvider } from "../../models/enums";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import { TWorkflowIntegrationsStores, TWorkflowIntegrationStore } from "../dependencies";
 
-// Integrations are org Settings.
+// There is no permission subject for integrations: they are checked as org Settings.
 export const assertOrgSettingsPermission = async (
   orgPermissionService: TOrgPermissionService,
   actor: TActorContext,
@@ -21,7 +21,7 @@ export const assertOrgSettingsPermission = async (
   permission.assert({ action, subject: OrgPermissionSubjects.Settings });
 };
 
-// Any org's integration of this provider; another provider's id reads as missing. The integration routes check the
+// Any org's integration of this provider; another provider's id reads as missing. The integration services check the
 // org afterwards with assertOrgSettingsPermission, so another org's id is refused by permission, not as missing.
 export const findIntegrationOfProvider = async (
   workflowIntegrationStore: TWorkflowIntegrationStore,

@@ -123,7 +123,7 @@ export class WorkflowIntegration {
   }
 
   belongsTo(orgId: string, provider?: WorkflowIntegrationProvider): boolean {
-    return this.orgId === orgId && (!provider || this.isProvider(provider));
+    return this.orgId === orgId && (provider === undefined || this.isProvider(provider));
   }
 
   assertProvider(provider: WorkflowIntegrationProvider): void {
