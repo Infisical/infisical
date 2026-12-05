@@ -1,13 +1,24 @@
 import { randomUUID } from "node:crypto";
 
-import { OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import {
+  Membership,
+  TGroupManagementService,
+  TGroupMembersTransaction,
+  TGroupMemberService,
+  TMembershipScope,
+  TMembershipService
+} from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
 import {
   TFederatedAccountService,
   TResolveExternalAccountInput,
+  TUserService,
+  User,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
 
@@ -16,12 +27,14 @@ import { TUserGroupChange, TUserGroupMemberships, TVerifiedEmailDomains } from "
 import { ScimGroupService } from "../services/scim-groups/service";
 import { ScimUserService } from "../services/scim-users/service";
 import { buildUserFederationEe, SITE_URL, unused } from "./build-user-federation-ee";
+import { TScimDirectoryMembership } from "./in-memory-scim-directory-store";
 
 export const SCIM_ORG_ID = "4f1d2c7e-6f0a-4c39-9c9e-0d6b8f3a1e21";
 export const SCIM_SUB_ORG_ID = "a2c4e6f8-1b3d-4e5f-8a7b-9c0d1e2f3a4b";
 
-// The SCIM services over the in-memory directory, with doubles for the domains they write through (group management,
-// group membership, org membership and federated accounts) that write the same directory state. The org has SCIM on,
+// The SCIM services over the in-memory directory, with doubles for the domains they read and write through (group
+// management, group members, memberships, users, org membership and federated accounts) over the same directory state.
+// The doubles log their reads with the directory's, a read through within() as one in the transaction. The org has SCIM on,
 // SAML as its SSO method and example.com verified.
 export const buildScim = () => {
   const federation = buildUserFederationEe();
@@ -46,7 +59,25 @@ export const buildScim = () => {
       });
     }
   };
-  const groupManagementService: Pick<TGroupManagementService, "within"> = {
+  const read = (method: string, inTransaction: boolean, options?: TReadOptions) =>
+    directory.recordRead({ method, inTransaction, readFrom: options?.readFrom });
+  const ownGroups = ({ orgId, name, id }: { orgId: string; name?: string; id?: string }) =>
+    directory.state.groups
+      .filter((group) => group.orgId === orgId)
+      .filter((group) => (name === undefined || group.name === name) && (id === undefined || group.id === id))
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((group) => ({ ...group }));
+  const groupManagementService: Pick<TGroupManagementService, "listOwnGroups" | "findOwnGroup" | "within"> = {
+    listOwnGroups: async ({ offset, limit, ...query }) => {
+      read("listOwnGroups", false);
+      const matching = ownGroups(query);
+      const start = offset > 0 ? offset : 0;
+      return { groups: matching.slice(start, limit ? start + limit : undefined), totalCount: matching.length };
+    },
+    findOwnGroup: async ({ orgId, groupId }) => {
+      read("findOwnGroup", false);
+      return ownGroups({ orgId, id: groupId })[0] ?? null;
+    },
     within: () => ({
       createGroup: async ({ orgId, name, slug, role }) => {
         assertNameFree(orgId, name);
@@ -63,9 +94,35 @@ export const buildScim = () => {
         Object.assign(group, { name, updatedAt: new Date() });
         return { ...group };
       },
-      findOwnGroup: async ({ orgId, groupId }) => directory.findGroup({ orgId, groupId }),
-      findOwnGroupByName: async ({ orgId, name }) => directory.findGroupByName({ orgId, name })
+      findOwnGroup: async ({ orgId, groupId }) => {
+        read("findOwnGroup", true);
+        return ownGroups({ orgId, id: groupId })[0] ?? null;
+      },
+      findOwnGroupByName: async ({ orgId, name }) => {
+        read("findOwnGroupByName", true);
+        return ownGroups({ orgId, name })[0] ?? null;
+      }
     })
+  };
+
+  const groupMemberService: Pick<TGroupMemberService, "within"> = {
+    within: () =>
+      Object.assign(unused<TGroupMembersTransaction>(), {
+        listUserIds: async (groupId: string) => {
+          read("listUserIds", true);
+          return directory.state.groupUsers.filter((row) => row.groupId === groupId).map((row) => row.userId);
+        }
+      })
+  };
+
+  const userService: Pick<TUserService, "listUsersByIds"> = {
+    listUsersByIds: async (userIds, options) => {
+      read("listUsersByIds", false, options);
+      const now = new Date();
+      return directory.state.users
+        .filter((user) => userIds.includes(user.id) && !user.isGhost)
+        .map((user) => User.restore({ ...user, createdAt: now, updatedAt: now }));
+    }
   };
 
   // Every add and remove, with the flags it was made with.
@@ -101,8 +158,38 @@ export const buildScim = () => {
     })
   };
 
+  const toMembership = (row: TScimDirectoryMembership) =>
+    Membership.restore({
+      id: row.id,
+      scope: AccessScope.Organization,
+      scopeOrgId: row.orgId,
+      actorUserId: row.userId,
+      status: row.status,
+      isActive: row.isActive,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      roles: []
+    });
+  const orgMemberships = (scope: TMembershipScope, matches: (row: TScimDirectoryMembership) => boolean) =>
+    directory.state.memberships
+      .filter((row) => row.orgId === scope.orgId && matches(row))
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map(toMembership);
   const membershipService = {
+    getMember: async (scope: TMembershipScope, actor: Actor, options?: TReadOptions) => {
+      read("getMember", false, options);
+      return orgMemberships(scope, (row) => row.userId === actor.id)[0] ?? null;
+    },
+    getMembersByActors: async (scope: TMembershipScope, actors: Actor[], options?: TReadOptions) => {
+      read("getMembersByActors", false, options);
+      const userIds = new Set(actors.map((actor) => actor.id));
+      return orgMemberships(scope, (row) => userIds.has(row.userId));
+    },
     within: () => ({
+      findMembersByIds: async (scope: TMembershipScope, ids: string[]) => {
+        read("findMembersByIds", true);
+        return orgMemberships(scope, (row) => ids.includes(row.id));
+      },
       changeMembership: async ({
         membershipId,
         roles
@@ -310,6 +397,7 @@ export const buildScim = () => {
       organizationsService,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
       orgMembershipService,
+      membershipService,
       verifiedEmailDomains,
       Object.assign(unused<TUsageMeteringService>(), usageMeteringService),
       federation.mailer,
@@ -323,7 +411,9 @@ export const buildScim = () => {
       organizationsService,
       Object.assign(unused<TGroupManagementService>(), groupManagementService),
       userGroupMemberships,
-      membershipService
+      membershipService,
+      Object.assign(unused<TGroupMemberService>(), groupMemberService),
+      Object.assign(unused<TUserService>(), userService)
     )
   };
 };

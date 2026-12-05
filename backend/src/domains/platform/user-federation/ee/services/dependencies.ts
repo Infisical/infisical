@@ -2,7 +2,7 @@ import type { ConnectionOptions } from "node:tls";
 
 import type { Client, ClientMetadata, Issuer } from "openid-client";
 
-import { TGroups, TOidcConfigs } from "@app/db/schemas";
+import { TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { TGroupRef } from "@app/domains/platform/access-control/ce/module";
@@ -130,7 +130,7 @@ export type TScimMember = {
   updatedAt: Date;
 };
 
-// An org membership a SCIM request names, by its id or its user.
+// A group member's org membership with the user's names, as a SCIM group read shows it.
 export type TScimOrgMembership = {
   membershipId: string;
   userId: string;
@@ -147,10 +147,9 @@ export type TScimGroupMember = { orgMembershipId: string; firstName: string | nu
 
 export type TScimMemberQuery = { orgId: string; aliasType: UserAliasType; filter?: string };
 
-export type TScimGroupQuery = { orgId: string; name?: string; id?: string };
-
-// What SCIM reads about the people and groups of an org. The tables belong to Access Control and User Accounts; this
-// is a declared cross-domain read (see ../../AGENTS.md) until they expose these reads.
+// The SCIM reads that join an org's memberships to its users: the member list, which filters and pages on users
+// columns, and a group's members with their names. The tables belong to Access Control and User Accounts; this is a
+// declared cross-domain read (see ../../AGENTS.md). Everything else SCIM reads comes from those domains' services.
 export type TScimDirectoryStore = {
   // A root org's non-ghost user members matching the SCIM filter, ordered by membership id. The filter must parse.
   listMembers(
@@ -162,29 +161,8 @@ export type TScimDirectoryStore = {
     input: { orgId: string; aliasType: UserAliasType; membershipId: string },
     options?: TReadOptions
   ): Promise<TScimMember | null>;
-  // The user's own org membership (not through a group).
-  findUserMembership(
-    input: { orgId: string; userId: string },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership | null>;
-  // The org's own groups, ordered by id so pages neither skip nor repeat.
-  listGroups(query: TScimGroupQuery & { offset: number; limit: number }, options?: TReadOptions): Promise<TGroups[]>;
-  countGroups(query: TScimGroupQuery, options?: TReadOptions): Promise<number>;
-  findGroup(input: { orgId: string; groupId: string }, options?: TReadOptions): Promise<TGroups | null>;
-  findGroupByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<TGroups | null>;
   // Members of the group, pending ones included, who hold a membership in the org, which must hold the group.
   listGroupMembersInOrg(input: { groupId: string; orgId: string }, options?: TReadOptions): Promise<TScimGroupMember[]>;
-  // Every user in the group, pending ones included.
-  listGroupUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
-  // The org's user memberships among these ids. Ids are passed to the database as given.
-  listOrgMemberships(
-    input: { orgId: string; membershipIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]>;
-  listOrgMembershipsOfUsers(
-    input: { orgId: string; userIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]>;
   // The org memberships of the group's non-ghost users who are members of the group's org, pending ones included.
   listGroupOrgMemberships(
     input: { orgId: string; groupId: string },

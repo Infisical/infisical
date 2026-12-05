@@ -7,7 +7,6 @@ import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import {
   TScimDirectoryStore,
   TScimGroupMember,
-  TScimGroupQuery,
   TScimMember,
   TScimMemberQuery,
   TScimOrgMembership
@@ -119,43 +118,6 @@ export class InMemoryScimDirectoryStore implements TScimDirectoryStore {
     return this.members({ orgId, aliasType }).find((member) => member.membershipId === membershipId) ?? null;
   }
 
-  async findUserMembership(
-    { orgId, userId }: { orgId: string; userId: string },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership | null> {
-    this.log("findUserMembership", options);
-    const membership = this.state.memberships.find((row) => row.orgId === orgId && row.userId === userId);
-    return membership ? this.toOrgMembership(membership) : null;
-  }
-
-  async listGroups(
-    { offset, limit, ...query }: TScimGroupQuery & { offset: number; limit: number },
-    options?: TReadOptions
-  ): Promise<TGroups[]> {
-    this.log("listGroups", options);
-    const start = offset > 0 ? offset : 0;
-    return this.groups(query)
-      .slice(start, limit ? start + limit : undefined)
-      .map((group) => ({ ...group }));
-  }
-
-  async countGroups(query: TScimGroupQuery, options?: TReadOptions): Promise<number> {
-    this.log("countGroups", options);
-    return this.groups(query).length;
-  }
-
-  async findGroup({ orgId, groupId }: { orgId: string; groupId: string }, options?: TReadOptions) {
-    this.log("findGroup", options);
-    const group = this.state.groups.find((row) => row.id === groupId && row.orgId === orgId);
-    return group ? { ...group } : null;
-  }
-
-  async findGroupByName({ orgId, name }: { orgId: string; name: string }, options?: TReadOptions) {
-    this.log("findGroupByName", options);
-    const group = this.state.groups.find((row) => row.name === name && row.orgId === orgId);
-    return group ? { ...group } : null;
-  }
-
   async listGroupMembersInOrg(
     { groupId, orgId }: { groupId: string; orgId: string },
     options?: TReadOptions
@@ -172,31 +134,6 @@ export class InMemoryScimDirectoryStore implements TScimDirectoryStore {
       });
   }
 
-  async listGroupUserIds(groupId: string, options?: TReadOptions): Promise<string[]> {
-    this.log("listGroupUserIds", options);
-    return this.state.groupUsers.filter((row) => row.groupId === groupId).map((row) => row.userId);
-  }
-
-  async listOrgMemberships(
-    { orgId, membershipIds }: { orgId: string; membershipIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]> {
-    this.log("listOrgMemberships", options);
-    return this.state.memberships
-      .filter((row) => row.orgId === orgId && membershipIds.includes(row.id))
-      .map((row) => this.toOrgMembership(row));
-  }
-
-  async listOrgMembershipsOfUsers(
-    { orgId, userIds }: { orgId: string; userIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]> {
-    this.log("listOrgMembershipsOfUsers", options);
-    return this.state.memberships
-      .filter((row) => row.orgId === orgId && userIds.includes(row.userId) && !this.user(row.userId)?.isGhost)
-      .map((row) => this.toOrgMembership(row));
-  }
-
   async listGroupOrgMemberships(
     { orgId, groupId }: { orgId: string; groupId: string },
     options?: TReadOptions
@@ -206,6 +143,11 @@ export class InMemoryScimDirectoryStore implements TScimDirectoryStore {
     return this.state.memberships
       .filter((row) => row.orgId === orgId && userIds.has(row.userId) && !this.user(row.userId)?.isGhost)
       .map((row) => this.toOrgMembership(row));
+  }
+
+  // The doubles of the domains SCIM reads through read this same state, and log their reads here too.
+  recordRead(read: TScimDirectoryRead) {
+    this.shared.reads.push(read);
   }
 
   snapshot(): unknown {
@@ -277,12 +219,5 @@ export class InMemoryScimDirectoryStore implements TScimDirectoryStore {
         ];
       })
       .sort((a, b) => a.membershipId.localeCompare(b.membershipId));
-  }
-
-  private groups({ orgId, name, id }: TScimGroupQuery) {
-    return this.state.groups
-      .filter((group) => group.orgId === orgId && (name === undefined || group.name === name))
-      .filter((group) => id === undefined || group.id === id)
-      .sort((a, b) => a.id.localeCompare(b.id));
   }
 }

@@ -352,6 +352,7 @@ export class UserFederationEeModule {
       organizationsService,
       federatedAccountService,
       orgMembershipService,
+      membershipService,
       verifiedEmailDomains,
       usageMeteringService,
       mailer,
@@ -365,7 +366,9 @@ export class UserFederationEeModule {
       organizationsService,
       groupManagementService,
       userGroupMemberships,
-      membershipService
+      membershipService,
+      groupMemberService,
+      userService
     );
     this.githubOrgSyncService = new GithubOrgSyncService(
       new GithubOrgSyncConfigStore(connection),

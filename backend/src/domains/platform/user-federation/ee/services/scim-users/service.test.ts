@@ -1,4 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   EntityNotFoundError,
   PermissionDeniedError,
@@ -277,6 +278,18 @@ describe("ScimUserService.createUser", () => {
     expect(user).toMatchObject({ id: membership.id, active: false });
     expect(signUp).toBeNull();
     expect(scim.mailer.sent).toEqual([]);
+  });
+
+  test("should read the membership it just provisioned from the primary", async () => {
+    // Setup
+    const scim = buildScim();
+    scim.directory.reads.length = 0;
+
+    // Action
+    await scim.scimUserService.createUser(input);
+
+    // Assert
+    expect(scim.directory.reads).toEqual([{ method: "getMember", inTransaction: false, readFrom: ReadFrom.Primary }]);
   });
 
   test("should invite a person provisioned inactive deactivated, without mail", async () => {

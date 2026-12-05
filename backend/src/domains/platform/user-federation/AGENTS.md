@@ -87,11 +87,18 @@ import it directly.
   `ldap_configs`) has a foreign key to `organizations` with `ON DELETE CASCADE`, so deleting an org deletes its configs,
   tokens, events and mappings without this domain running. That stays until this domain consumes
   `OrganizationModifiedEventV1` and deletes them itself; don't add cleanup for an org delete before then.
-- **Declared exception, cross-domain reads:** only `ScimDirectoryStore` (ee), which reads `organizations`,
-  `memberships`, `users`, `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member
-  lists, because it pages memberships while filtering on `users` columns and returns `totalResults`, so composing it
-  through the owners would cost a read of every member per request. Every other store reads only the tables above;
-  don't add to this list.
+- **Declared exception, cross-domain reads:** only `ScimDirectoryStore` (ee), and only its reads that join org
+  memberships to `users`. `listMembers`, `countMembers` and `findMember` (`organizations`, `memberships`, `users`,
+  `user_aliases`) page memberships while filtering on `users` columns and return `totalResults`, so composing them
+  through the owners would cost a read of every member per request. `listGroupMembersInOrg` and
+  `listGroupOrgMemberships` (`memberships`, `users`, `groups`, `user_group_membership`) list a whole group with its
+  members' names, so composing them would pass every member's id between two domains for each group on a page.
+  Everything else SCIM reads comes from the owner's service: groups from Access Control's `groupManagementService`
+  (`listOwnGroups`, `findOwnGroup`, `within(tx).findOwnGroup` / `findOwnGroupByName`), a group's users from
+  `groupMemberService.within(tx).listUserIds`, memberships from `membershipService` (`getMember` and
+  `getMembersByActors` on the primary after a write, `within(tx).findMembersByIds`) and names from User Accounts'
+  `userService.listUsersByIds`. Every other store reads only the tables above; don't add to this list or to these
+  methods.
 - **Frozen keys, shared with legacy code during the migration:**
   - `ExternalGroupRoleMappingLocks` (`ce/data-access/external-group-role-mapping-locks.ts`):
     `PgSqlLock.ExternalGroupOrgRoleMappingUpdate`, which the previous release takes. Replace an org's mappings under
