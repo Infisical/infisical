@@ -94,6 +94,9 @@ const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
 };
 
 const MAX_COLUMN_RULES = 100;
+// Names can contain spaces and commas, so only Enter or a pasted newline ends an entry.
+const RULE_SEPARATORS: string[] = [];
+const RULE_PASTE_DELIMITER = /\r?\n/;
 
 type TColumnMasking = { mode: PamColumnMaskingMode; rules: string[] };
 type TOutputMasking = {
@@ -201,6 +204,8 @@ export const OutputMaskingPolicyEditor = ({
                 onInputValueChange={() => setRuleValidationError(null)}
                 isError={Boolean(ruleValidationError)}
                 placeholder={shape.placeholder}
+                separators={RULE_SEPARATORS}
+                pasteDelimiter={RULE_PASTE_DELIMITER}
               />
               {ruleValidationError ? (
                 <FieldError>{ruleValidationError}</FieldError>
