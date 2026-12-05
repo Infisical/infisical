@@ -39,6 +39,8 @@ From the certificate details page, use the **Options** menu:
 | **Revoke** | Revoke with a reason code; certificate appears in CRL |
 | **Delete** | Remove the certificate and its private key. It stays in the inventory as **Deleted** |
 
+Renewing, changing auto-renewal, and editing metadata require the Operator or Admin role on the Application. Managing syncs requires the Admin role. Revoking requires the Admin role unless a [revocation policy](/documentation/platform/pki/applications/approvals#revocation) covers the certificate's profile, and deleting requires it unless a [deletion policy](/documentation/platform/pki/applications/approvals#deletion) covers the profile. When a policy applies, Operators and Admins can request the action instead. Actions your role doesn't allow are disabled, and hovering over one shows the role you need.
+
 Deleting a certificate doesn't revoke it. Revoke it first if clients should stop trusting it.
 
 If a [deletion policy](/documentation/platform/pki/applications/approvals#deletion) covers the certificate's profile, deleting the certificate creates an approval request, and Infisical doesn't delete the certificate until the request is approved.
