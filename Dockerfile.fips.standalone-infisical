@@ -164,28 +164,60 @@ RUN rm -rf node_modules/@fastify/reply-from/test node_modules/ssh2/test node_mod
 
 RUN mkdir frontend-build
 
+# OpenSSL 3.1.2 FIPS provider, built here to keep the toolchain out of the runtime image.
+FROM base AS fips-provider-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    perl \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /openssl-build
+RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
+    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.1.2.tar.gz \
+    && cd openssl-3.1.2 \
+    && ./Configure enable-fips \
+    && make \
+    && make install_fips DESTDIR=/fips-root \
+    && cd / \
+    && rm -rf /openssl-build
+
+# OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificates, installed to /opt/openssl-pqc.
+FROM base AS openssl-pqc-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    perl \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/openssl-pqc-build
+RUN wget -q https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
+    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.5.9.tar.gz \
+    && cd openssl-3.5.9 \
+    && ./Configure --prefix=/opt/openssl-pqc --openssldir=/opt/openssl-pqc/ssl no-docs \
+    && make -j"$(nproc)" \
+    && make install_sw \
+    && cd / \
+    && rm -rf /tmp/openssl-pqc-build
+
 # Production stage
 FROM base AS production
 
 # Install all required runtime packages
 ARG INFISICAL_CLI_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    autoconf \
-    automake \
-    libtool \
     wget \
-    perl \
-    libssl-dev \
     ca-certificates \
     curl \
     git \
-    python3 \
-    make \
-    g++ \
     unixodbc \
-    unixodbc-dev \
-    freetds-dev \
+    libodbccr2 \
     freetds-bin \
     tdsodbc \
     libaio1t64 \
@@ -199,17 +231,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # already installs at the candidate version. Re-check each release; a stale
     # pin holds the vulnerable version, and a withdrawn one fails the build.
     && apt-get install -y --only-upgrade \
-    libgnutls30t64=3.8.9-3+deb13u4 \
-    libc6=2.41-12+deb13u4 \
-    libc-bin=2.41-12+deb13u4 \
-    libssl3t64=3.5.7-1~deb13u3 \
+    libc6=2.41-12+deb13u5 \
+    libc-bin=2.41-12+deb13u5 \
+    libssl3t64=3.5.9-1~deb13u1 \
     dpkg=1.22.22 \
     apt=3.0.4 \
     libapt-pkg7.0=3.0.4 \
     libcap2 \
-    libnghttp2-14=1.64.0-1.1+deb13u1 \
-    libngtcp2-16=1.11.0-1+deb13u1 \
-    libngtcp2-crypto-gnutls8=1.11.0-1+deb13u1 \
     libsqlite3-0=3.46.1-7+deb13u2 \
     util-linux=2.41.5-0+deb13u1 \
     mount=2.41.5-0+deb13u1 \
@@ -224,6 +252,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libudev1=257.13-1~deb13u1 \
     sed=4.9-2+deb13u1 \
     zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    libzstd1=1.5.7+dfsg-1+deb13u1 \
+    passwd=1:4.17.4-2+deb13u1 \
+    login.defs=1:4.17.4-2+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Oracle Instant Client from parallel stage
@@ -240,31 +271,10 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # Configure ODBC in production
 RUN printf "[FreeTDS]\nDescription = FreeTDS Driver\nDriver = /usr/lib/x86_64-linux-gnu/odbc/libtdsodbc.so\nSetup = /usr/lib/x86_64-linux-gnu/odbc/libtdsS.so\nFileUsage = 1\n" > /etc/odbcinst.ini
 
-WORKDIR /openssl-build
-RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
-    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.1.2.tar.gz \
-    && cd openssl-3.1.2 \
-    && ./Configure enable-fips \
-    && make \
-    && make install_fips \
-    && cd / \
-    && rm -rf /openssl-build \
-    && apt-get clean \
+COPY --from=fips-provider-builder /fips-root/ /
+COPY --from=openssl-pqc-builder /opt/openssl-pqc /opt/openssl-pqc
+RUN apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-
-# Build OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificate support.
-# Installed to /opt/openssl-pqc so it does not conflict with the FIPS OpenSSL above.
-WORKDIR /tmp/openssl-pqc-build
-RUN wget -q https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
-    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.5.9.tar.gz \
-    && cd openssl-3.5.9 \
-    && ./Configure --prefix=/opt/openssl-pqc --openssldir=/opt/openssl-pqc/ssl no-docs \
-    && make -j"$(nproc)" \
-    && make install_sw \
-    && cd / \
-    && rm -rf /tmp/openssl-pqc-build
 
 RUN groupadd -r -g 1001 nodejs && useradd -r -u 1001 -g nodejs non-root-user
 

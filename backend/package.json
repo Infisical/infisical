@@ -86,7 +86,7 @@
     "@octokit/request-error": "^5.1.1",
     "fast-uri": "^3.1.5",
     "undici": "^7.29.0",
-    "ws": "^8.20.1",
+    "ws": "^8.23.0",
     "fast-xml-parser": "^5.7.0",
     "path-to-regexp": "^8.4.0",
     "protobufjs": "^7.6.5",
@@ -98,7 +98,7 @@
     "find-my-way": "^9.7.0",
     "body-parser": "^1.20.6",
     "shell-quote": "^1.9.0",
-    "websocket-driver": "^0.7.5",
+    "websocket-driver": "^0.8.0",
     "botbuilder": {
       "uuid": "^11.1.1"
     },
