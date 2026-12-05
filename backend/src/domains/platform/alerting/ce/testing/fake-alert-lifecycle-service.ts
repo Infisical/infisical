@@ -2,8 +2,8 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import type { Alert } from "../models/alert";
 import { AlertPrincipalType } from "../models/enums";
-import { TChannelRecipientInput } from "../services/alert-channels/service";
-import {
+import type { TChannelRecipientInput } from "../services/alert-channels/service";
+import type {
   TAlertLifecycleTransaction,
   TAlertResourceRef,
   TPreparedAlert,
