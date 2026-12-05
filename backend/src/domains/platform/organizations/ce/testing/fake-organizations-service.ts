@@ -31,6 +31,11 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findOrganization: TOrganizationsService["findOrganization"] = async (orgId) =>
     this.missing.has(orgId) ? null : { id: orgId, name: `org ${orgId}`, slug: `org-${orgId}` };
 
+  listOrganizations: TOrganizationsService["listOrganizations"] = async (orgIds) =>
+    (await Promise.all([...new Set(orgIds)].map((orgId) => this.findOrganization(orgId)))).flatMap((org) =>
+      org ? [org] : []
+    );
+
   // orgId -> row overrides for findOrganizationWithAuthMethod (rootOrgId, authEnforced, orgAuthMethod, ...).
   orgRows = new Map<string, Partial<TOrganizationWithAuthMethod>>();
 

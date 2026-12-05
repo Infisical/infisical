@@ -1,6 +1,6 @@
 import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -47,6 +47,8 @@ export type TOrganizationsService = {
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
   findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
+  // Missing orgs are left out.
+  listOrganizations(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]>;
   // A root org's row with its active SSO method ("saml", "oidc" or ""), from the replica. Null for a sub-org or a missing
   // org.
   findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
@@ -134,6 +136,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganizationBySlug(slug: string): Promise<TOrganization | null> {
     return this.organizationStore.findBySlug(slug);
+  }
+
+  listOrganizations(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]> {
+    return this.organizationStore.listByIds(unique(orgIds), options);
   }
 
   findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {

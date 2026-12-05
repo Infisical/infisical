@@ -167,6 +167,23 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(missing).toBeNull();
     });
 
+    test("should list the name and slug of the given orgs once each, leaving out missing ones", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      const [rootRow, subOrgRow] = [await organizationStore.findById(root), await organizationStore.findById(subOrg)];
+
+      // Action
+      const found = await organizationStore.listByIds([subOrg, root, subOrg, randomUUID()]);
+
+      // Assert
+      expect([...found].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+        [rootRow, subOrgRow].sort((a, b) => a!.id.localeCompare(b!.id))
+      );
+      expect(await organizationStore.listByIds([])).toEqual([]);
+    });
+
     test("should list the given orgs, roots and sub-orgs, once each and none that are missing", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();

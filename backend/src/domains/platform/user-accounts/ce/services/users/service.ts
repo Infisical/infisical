@@ -14,6 +14,7 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
+import { unique } from "@app/lib/fn";
 
 import { AccountDeletion, TAccountDeletionRecord, TDeletionOrg } from "../../models/account-deletion";
 import { ServerAdmins } from "../../models/server-admins";
@@ -118,8 +119,27 @@ export class UserService implements TUserService {
   }
 
   async listAccountsWithEmail({ userId, email }: { userId: string; email: string }) {
-    const accounts = await this.userStore.listAccountsByEmail(email, { readFrom: ReadFrom.Primary });
-    return accounts.map((account) => ({ ...account, isMyAccount: account.id === userId }));
+    const primary = { readFrom: ReadFrom.Primary };
+    const users = await this.userStore.listByEmail(email, primary);
+    const memberships = await Promise.all(
+      users.map((user) => this.membershipService.listUserOrgMemberships(user.id, primary))
+    );
+    const orgs = await this.organizationsService.listOrganizations(
+      memberships.flat().map(({ orgId }) => orgId),
+      primary
+    );
+    const orgsById = new Map(orgs.map((org) => [org.id, org]));
+    return users.map((user, index) => {
+      const account = user.toJSON();
+      const organizations = unique(
+        memberships[index].flatMap(({ orgId }) => {
+          const org = orgsById.get(orgId);
+          return org ? [{ name: org.name, slug: org.slug }] : [];
+        }),
+        ({ slug }) => slug
+      );
+      return { ...account, organizations, isMyAccount: account.id === userId };
+    });
   }
 
   recordAction({ userId, action }: { userId: string; action: string }): Promise<TUserActions> {

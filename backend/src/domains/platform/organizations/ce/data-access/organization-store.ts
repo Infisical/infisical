@@ -95,6 +95,18 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async listByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Organization)
+        .where(inList(knex, "id", orgIds, "uuid"))
+        .select("id", "name", "slug")) as TOrganization[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List orgs by ids" });
+    }
+  }
+
   async findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null> {
     try {
       const row = (await this.connection

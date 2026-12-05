@@ -79,6 +79,7 @@ export type TOrganizationAgeAndMembers = { createdAt: Date; memberCount: number 
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
+  listByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]>;
   findBySlug(slug: string, options?: TReadOptions): Promise<TOrganization | null>;
   // Includes the root org's sign-in policy.
   findActorOrg(orgId: string, options?: TReadOptions): Promise<TActorOrg | null>;
