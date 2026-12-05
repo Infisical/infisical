@@ -13,12 +13,19 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import {
+  createSerialNumber,
+  getNotAfterWithClockSkew,
+  getNotBeforeWithClockSkew,
+  keyAlgorithmToAlgCfg
+} from "@app/lib/certificates/x509-fns";
 import { getReportedCliVersion } from "@app/lib/cli-version/cli-version-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { chunkArray, groupBy } from "@app/lib/fn";
+import { issueGatewayServerCertificate } from "@app/lib/gateway-v2/gateway-certificate-fns";
 import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import {
   parseDirectAddress,
@@ -39,12 +46,6 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { assertHostNotInfisicalInfrastructure } from "@app/lib/validator/validate-host";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import {
-  createSerialNumber,
-  getNotAfterWithClockSkew,
-  getNotBeforeWithClockSkew,
-  keyAlgorithmToAlgCfg
-} from "@app/services/certificate-authority/certificate-authority-fns";
 import { constructPemChainFromCerts } from "@app/services/certificate/certificate-fns";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
@@ -63,7 +64,6 @@ import {
   TGcpAuthMethodConfig,
   TKubernetesAuthMethodConfig
 } from "../resource-auth-method/resource-auth-method-types";
-import { issueGatewayServerCertificate } from "./gateway-v2-certificate-fns";
 import { TGatewayV2DALFactory, TOfflineGateway } from "./gateway-v2-dal";
 import { emitGatewayOffline, GATEWAY_OFFLINE_BATCH_SIZE } from "./gateway-v2-events";
 import { TOrgGatewayConfigV2DALFactory } from "./org-gateway-config-v2-dal";

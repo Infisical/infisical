@@ -13,6 +13,12 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import {
+  createSerialNumber,
+  getNotAfterWithClockSkew,
+  getNotBeforeWithClockSkew,
+  keyAlgorithmToAlgCfg
+} from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -22,12 +28,6 @@ import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
-import {
-  createSerialNumber,
-  getNotAfterWithClockSkew,
-  getNotBeforeWithClockSkew,
-  keyAlgorithmToAlgCfg
-} from "@app/services/certificate-authority/certificate-authority-fns";
 import { constructPemChainFromCerts, prependCertToPemChain } from "@app/services/certificate/certificate-fns";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
