@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 export type TAlertSlackMessageRecord = {
   id: string;
   orgId: string;
-  // Null once the alert was deleted while its message still needed an update.
+  // Null once the alert was deleted; the channel's config and project are then kept in the detached fields.
   alertId: string | null;
   alertChannelId: string | null;
   workflowIntegrationId: string;
@@ -13,7 +13,6 @@ export type TAlertSlackMessageRecord = {
   targetId: string;
   // The posted message, encrypted with the channel's key, so a later edit can restate it.
   encryptedMessage: Buffer;
-  // A copy of the channel's config and project, kept when the alert is deleted so the message can still be edited.
   detachedEncryptedConfig: Buffer | null;
   detachedProjectId: string | null;
   createdAt: Date;
@@ -22,82 +21,88 @@ export type TAlertSlackMessageRecord = {
 // A Slack app message an alert posted about a target, kept so a later event (a request closing) can edit it in place.
 // Stored in alert_slack_messages and pruned after ALERT_HISTORY_RETENTION_DAYS.
 export class AlertSlackMessage {
-  private constructor(private readonly record: TAlertSlackMessageRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    readonly alertId: string | null,
+    readonly alertChannelId: string | null,
+    readonly workflowIntegrationId: string,
+    readonly slackChannelId: string,
+    readonly messageTs: string,
+    readonly resourceType: string,
+    readonly targetId: string,
+    private readonly message: Buffer,
+    private readonly detachedConfig: Buffer | null,
+    readonly detachedProjectId: string | null,
+    readonly createdAt: Date
+  ) {}
 
-  static create(
-    input: Omit<TAlertSlackMessageRecord, "id" | "detachedEncryptedConfig" | "detachedProjectId" | "createdAt">,
-    now: Date = new Date()
-  ): AlertSlackMessage {
-    return new AlertSlackMessage({
+  static create(input: {
+    orgId: string;
+    alertId: string;
+    alertChannelId: string;
+    workflowIntegrationId: string;
+    slackChannelId: string;
+    messageTs: string;
+    resourceType: string;
+    targetId: string;
+    encryptedMessage: Buffer;
+  }): AlertSlackMessage {
+    return AlertSlackMessage.restore({
       ...input,
       id: randomUUID(),
       detachedEncryptedConfig: null,
       detachedProjectId: null,
-      createdAt: now
+      createdAt: new Date()
     });
   }
 
   static restore(record: TAlertSlackMessageRecord): AlertSlackMessage {
-    return new AlertSlackMessage({ ...record });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
-  }
-
-  get alertId(): string | null {
-    return this.record.alertId;
-  }
-
-  get alertChannelId(): string | null {
-    return this.record.alertChannelId;
-  }
-
-  get workflowIntegrationId(): string {
-    return this.record.workflowIntegrationId;
-  }
-
-  get slackChannelId(): string {
-    return this.record.slackChannelId;
-  }
-
-  get messageTs(): string {
-    return this.record.messageTs;
-  }
-
-  get resourceType(): string {
-    return this.record.resourceType;
-  }
-
-  get targetId(): string {
-    return this.record.targetId;
+    return new AlertSlackMessage(
+      record.id,
+      record.orgId,
+      record.alertId,
+      record.alertChannelId,
+      record.workflowIntegrationId,
+      record.slackChannelId,
+      record.messageTs,
+      record.resourceType,
+      record.targetId,
+      Buffer.from(record.encryptedMessage),
+      record.detachedEncryptedConfig ? Buffer.from(record.detachedEncryptedConfig) : null,
+      record.detachedProjectId,
+      record.createdAt
+    );
   }
 
   get encryptedMessage(): Buffer {
-    return this.record.encryptedMessage;
+    return Buffer.from(this.message);
   }
 
   get detachedEncryptedConfig(): Buffer | null {
-    return this.record.detachedEncryptedConfig;
+    return this.detachedConfig ? Buffer.from(this.detachedConfig) : null;
   }
 
-  get detachedProjectId(): string | null {
-    return this.record.detachedProjectId;
-  }
-
-  get createdAt(): Date {
-    return this.record.createdAt;
-  }
-
+  // Its alert was deleted, and the channel's config was copied so the message can still be edited.
   isDetached(): boolean {
-    return this.record.alertId === null;
+    return this.alertId === null && this.detachedConfig !== null;
   }
 
   toJSON(): TAlertSlackMessageRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      alertId: this.alertId,
+      alertChannelId: this.alertChannelId,
+      workflowIntegrationId: this.workflowIntegrationId,
+      slackChannelId: this.slackChannelId,
+      messageTs: this.messageTs,
+      resourceType: this.resourceType,
+      targetId: this.targetId,
+      encryptedMessage: this.encryptedMessage,
+      detachedEncryptedConfig: this.detachedEncryptedConfig,
+      detachedProjectId: this.detachedProjectId,
+      createdAt: this.createdAt
+    };
   }
 }

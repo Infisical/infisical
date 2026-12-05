@@ -2,6 +2,7 @@ import { TDbClient } from "@app/db";
 import { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import type { TDomainMailer } from "@app/domains/lib/mail";
+import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -12,21 +13,34 @@ import type {
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
 import {
+  TAlertChannelStore,
+  TAlertChannelTestCooldown,
   TAlertEmailDomainLookup,
   TAlertGroupMemberLookup,
+  TAlertHistoryStore,
+  TAlertingStores,
   TAlertMembershipLookup,
   TAlertProjectLookup,
-  TAlertUserDirectory
+  TAlertSlackMessageStore,
+  TAlertStore,
+  TAlertUserDirectory,
+  TPagerDutyClient,
+  TSlackWebhookClient,
+  TWebhookClient
 } from "./services/dependencies";
 
 export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type { TAlertRecord } from "./models/alert";
-export type { TChannelRecipient } from "./models/alert-channel";
-export type { TAlertItem, TAlertPayload, TAlertSeverity } from "./models/alert-payload";
-export { AlertMessageUpdateFailedEventV1 } from "./models/alert-events";
+export { AlertChannel } from "./models/alert-channel";
+export type { TAlertChannelRecord } from "./models/alert-channel";
+export type { TChannelRecipientRecord } from "./models/channel-recipients";
+export { AlertMessageUpdateFailedEventV1 } from "./services/helpers/alert-events";
 export type {
   TAlertContext,
+  TAlertItem,
+  TAlertPayload,
+  TAlertSeverity,
   TAlertEventDefinition,
   TAlertEventRef,
   TAlertFilters,
@@ -74,9 +88,21 @@ export type TAlertingConfig = {
   allowInternalIpWebhooks: boolean;
 };
 
-export type TAlertingDeps = {
-  db: TDbClient;
-  keyStore: TDomainKeyStore;
+type TAlertingStoreAccess = {
+  transactionRunner: TTransactionRunner<TAlertingStores>;
+  // Outside a transaction: the replica on the server.
+  alertStore: TAlertStore;
+  alertChannelStore: TAlertChannelStore;
+  alertHistoryStore: TAlertHistoryStore;
+  alertSlackMessageStore: TAlertSlackMessageStore;
+  channelTestCooldown: TAlertChannelTestCooldown;
+};
+
+export type TAlertingDeps = (
+  | { db: TDbClient; keyStore: TDomainKeyStore }
+  // Tests pass in-memory stores instead.
+  | TAlertingStoreAccess
+) & {
   queue: TDomainQueue;
   cronJob: TDomainCron;
   mailer: Pick<TDomainMailer, "sendMail">;
@@ -93,4 +119,9 @@ export type TAlertingDeps = {
   groupMemberService: TAlertGroupMemberLookup;
   projectsService: TAlertProjectLookup;
   emailDomainService: TAlertEmailDomainLookup;
+  // Tests pass fakes; the server uses the real clients.
+  webhookClient?: TWebhookClient;
+  slackWebhookClient?: TSlackWebhookClient;
+  pagerDutyClient?: TPagerDutyClient;
+  now?: () => Date;
 };

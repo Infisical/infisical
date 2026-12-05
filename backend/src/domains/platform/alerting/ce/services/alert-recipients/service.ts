@@ -1,9 +1,8 @@
 import { TTransaction } from "@app/domains/lib/transactions";
 
-import { TChannelRecipient } from "../../models/alert-channel";
+import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertPrincipalType } from "../../models/enums";
-
-export type TAlertRecipient = { userId?: string; email: string; firstName?: string | null };
+import { TAlertRecipient } from "../dependencies";
 
 export type TRecipientResolveScope = { orgId: string; projectId?: string | null };
 
@@ -23,14 +22,14 @@ export type TAlertRecipientTransaction = {
 export type TAlertRecipientService = {
   // Each channel's recipients resolved to addresses, out-of-scope principals and unverified email domains dropped.
   resolveMany(
-    recipientsByChannel: Map<string, TChannelRecipient[]>,
+    recipientsByChannel: Map<string, TChannelRecipientRecord[]>,
     scope: TRecipientResolveScope
   ): Promise<Map<string, TAlertRecipient[]>>;
-  // User recipients pruneOutOfScope would drop, with the channel's org, for the sweep to hand back to it. Reads the
-  // replica under the statement timeout.
+  // User recipients pruneOutOfScope would drop, with the channel's org, for the sweep to hand back to it. Pages
+  // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out.
   findOutOfScopeUserRecipients(input: {
     limit: number;
-    statementTimeoutMs: number;
+    budgetMs: number;
   }): Promise<{ orgId: string; userId: string }[]>;
   within(tx: TTransaction): TAlertRecipientTransaction;
 };
