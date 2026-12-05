@@ -1457,6 +1457,11 @@ export const certificateAuthorityServiceFactory = ({
       return;
     }
 
+    if (caType === CaType.ACME) {
+      await acmeFns.revokeCertificate({ caId, serialNumber, reason });
+      return;
+    }
+
     throw new BadRequestError({
       message: `Certificate revocation via CA service is not supported for CA type "${caType}"`
     });

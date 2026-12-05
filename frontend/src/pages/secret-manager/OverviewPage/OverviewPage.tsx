@@ -143,6 +143,7 @@ import {
   ProjectPermissionSub,
   useProject,
   useProjectPermission,
+  useServerConfig,
   useSubscription,
   useUser
 } from "@app/context";
@@ -325,6 +326,10 @@ import {
   overviewResponsePhase,
   withOverviewTelemetry
 } from "./OverviewTelemetry";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "./useNotifyChangeRequestSubmitted";
 import { useNotifySecretsCreated } from "./useNotifySecretsCreated";
 
 export enum EntryType {
@@ -399,6 +404,19 @@ const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
 const getSecretSortValue = (orderBy: DashboardSecretsOrderBy, orderDirection: OrderByDirection) =>
   `${orderBy}:${orderDirection}`;
 
+// A commit is saved in one request so it applies all or nothing, and the server caps its creates and
+// updates separately, so a save past the cap is refused here with a message instead of a 422
+const getCommitLimitError = (
+  createCount: number,
+  updateCount: number,
+  maxSecretsPerBatchRequest?: number | null
+) =>
+  maxSecretsPerBatchRequest && Math.max(createCount, updateCount) > maxSecretsPerBatchRequest
+    ? new Error(
+        `A save can create at most ${maxSecretsPerBatchRequest} secrets and update at most ${maxSecretsPerBatchRequest} secrets. Save some of the changes first, then save the rest.`
+      )
+    : undefined;
+
 const SECRET_SORT_OPTIONS = [
   {
     label: "Name (A to Z)",
@@ -444,6 +462,9 @@ type UpgradeRequest = {
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
 
   const router = useRouter();
   const navigate = useNavigate({
@@ -1730,6 +1751,7 @@ const OverviewPageContent = () => {
       [handlePopUpOpen]
     )
   );
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { openUpgradeGate: openSharedUpgradeGate, upgradeGate } = useUpgradeGate();
   const [commitHistoryEnv, setCommitHistoryEnv] = useState<{ slug: string; name: string } | null>(
     null
@@ -1882,13 +1904,12 @@ const OverviewPageContent = () => {
     if (status === ExternalMigrationImportStatus.ApprovalRequired) {
       const pendingCount = approvalRequiredPaths?.length ?? vaultPaths.length;
 
-      createNotification({
-        type: "info",
-        text:
-          pendingCount > 1
-            ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
-            : "Secret change request created successfully. Awaiting approval."
-      });
+      notifyChangeRequestSubmitted(
+        [singleEnvSlug],
+        pendingCount > 1
+          ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
+          : "Secret change request created successfully. Awaiting approval."
+      );
     } else {
       const folderCount = importedPaths?.length ?? 0;
       const source =
@@ -2410,10 +2431,9 @@ const OverviewPageContent = () => {
     const result = await createSecretInEnvironment(env, key, value, type, comment, source);
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       notifySecretsCreated(1, type === SecretType.Shared ? [{ environment: env, key, value }] : []);
 
@@ -2459,15 +2479,17 @@ const OverviewPageContent = () => {
     const createdEnvs = envsWithOutcome(false);
 
     if (approvalEnvs.length) {
-      createNotification({
-        type: "info",
-        text:
-          environments.length === 1
-            ? "Requested change has been sent for review"
-            : `Change request submitted for ${
-                approvalEnvs.length > 1 ? "environments" : "environment"
-              }: ${approvalEnvs.join(", ")}`
-      });
+      notifyChangeRequestSubmitted(
+        approvalEnvs,
+        environments.length === 1
+          ? "Requested change has been sent for review"
+          : `Change request submitted for ${
+              approvalEnvs.length > 1 ? "environments" : "environment"
+            }: ${approvalEnvs.join(", ")}`,
+        results.map((result) =>
+          result.status === "fulfilled" ? getChangeRequestId(result.value) : undefined
+        )
+      );
     }
 
     if (createdEnvs.length) {
@@ -2632,10 +2654,9 @@ const OverviewPageContent = () => {
     );
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -2650,6 +2671,21 @@ const OverviewPageContent = () => {
     const edits = getUnsavedEdits().map((edit) => ({ edit, changes: edit.getChanges() }));
     const changes = edits.flatMap((edit) => edit.changes);
     if (!changes.length || isCommittingUnsavedEditsRef.current) return false;
+
+    const commitLimitError = [...new Set(changes.map((change) => change.environment))]
+      .map((environment) => {
+        const envChanges = changes.filter((change) => change.environment === environment);
+        return getCommitLimitError(
+          envChanges.filter((change) => change.isCreate).length,
+          envChanges.filter((change) => !change.isCreate).length,
+          maxSecretsPerBatchRequest
+        );
+      })
+      .find(Boolean);
+    if (commitLimitError) {
+      showSecretWriteErrors([{ error: commitLimitError }]);
+      return false;
+    }
 
     isCommittingUnsavedEditsRef.current = true;
     setCommittingUnsavedEdits(true);
@@ -2767,10 +2803,11 @@ const OverviewPageContent = () => {
         });
       }
       if (reviewEnvironmentNames.length > 0) {
-        createNotification({
-          type: "info",
-          text: `Change request opened for ${reviewEnvironmentNames.join(", ")}`
-        });
+        notifyChangeRequestSubmitted(
+          reviewEnvironments,
+          `Change request opened for ${reviewEnvironmentNames.join(", ")}`,
+          commits.map(({ commit }) => commit?.approval?.id)
+        );
       }
       return failedEnvironments.length < commits.length;
     } catch (error) {
@@ -2842,10 +2879,9 @@ const OverviewPageContent = () => {
       });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -3156,6 +3192,12 @@ const OverviewPageContent = () => {
         throw new Error(
           "Another save is still in progress. Wait for it to finish, then save again."
         );
+      const commitLimitError = getCommitLimitError(
+        changes.secrets.filter((change) => change.type === PendingAction.Create).length,
+        changes.secrets.filter((change) => change.type === PendingAction.Update).length,
+        maxSecretsPerBatchRequest
+      );
+      if (commitLimitError) throw commitLimitError;
       isSavingPendingRef.current = true;
       setIsSavingPending(true);
       const environment = singleVisibleEnv.slug;
@@ -3176,6 +3218,7 @@ const OverviewPageContent = () => {
         });
 
         let isApprovalRequested = false;
+        let changeRequestId: string | undefined;
         let appliedSecrets: SecretV3Raw[] = [];
         try {
           if (!isSingleChange) {
@@ -3187,6 +3230,7 @@ const OverviewPageContent = () => {
               message
             });
             isApprovalRequested = Boolean(result.approval);
+            changeRequestId = result.approval?.id;
             appliedSecrets = [...result.secrets.created, ...result.secrets.updated];
           } else if (secretChange) {
             let result: object;
@@ -3231,6 +3275,7 @@ const OverviewPageContent = () => {
               });
             }
             isApprovalRequested = "approval" in result;
+            changeRequestId = getChangeRequestId(result);
             if (secretChange.type !== PendingAction.Delete && "secret" in result)
               appliedSecrets = [result.secret as SecretV3Raw];
           } else if (folderChange.type === PendingAction.Create) {
@@ -3288,12 +3333,13 @@ const OverviewPageContent = () => {
         });
 
         if (isApprovalRequested) {
-          createNotification({
-            type: "info",
-            text: isSingleChange
+          notifyChangeRequestSubmitted(
+            [environment],
+            isSingleChange
               ? "Requested change has been sent for review"
-              : "Requested changes have been sent for review"
-          });
+              : "Requested changes have been sent for review",
+            [changeRequestId]
+          );
           return [];
         }
 
@@ -3353,7 +3399,9 @@ const OverviewPageContent = () => {
       updateFolder,
       deleteFolder,
       checkSecretsActivation,
-      notifySecretsCreated
+      notifySecretsCreated,
+      notifyChangeRequestSubmitted,
+      maxSecretsPerBatchRequest
     ]
   );
 

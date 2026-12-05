@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, TableName, TProjectKeys } from "@app/db/schemas";
+import { TableName, TProjectKeys } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
@@ -32,23 +32,26 @@ export const projectKeyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findAllProjectUserPubKeys = async (projectId: string, tx?: Knex) => {
+  // Finds the orgs' projects in the query (pending deletion included): ormify's $in would pass the 65,535 bind limit.
+  const deleteForReceiversInOrgs = async (
+    { receiverIds, orgIds }: { receiverIds: string[]; orgIds: string[] },
+    tx?: Knex
+  ) => {
+    if (!receiverIds.length || !orgIds.length) return;
     try {
-      const pubKeys = await (tx || db.replicaNode())(TableName.Membership)
-        .where(`${TableName.Membership}.scopeProjectId` as "scopeProjectId", projectId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .leftJoin(TableName.UserEncryptionKey, `${TableName.Users}.id`, `${TableName.UserEncryptionKey}.userId`)
-        .select(db.ref("userId").withSchema(TableName.Users), "publicKey");
-      return pubKeys;
+      const conn = tx || db;
+      await conn(TableName.ProjectKeys)
+        .whereIn("receiverId", receiverIds)
+        .whereIn("projectId", conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id"))
+        .delete();
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find all workspace pub keys" });
+      throw new DatabaseError({ error, name: "Delete project keys for receivers in orgs" });
     }
   };
 
   return {
     ...projectKeyOrm,
-    findAllProjectUserPubKeys,
+    deleteForReceiversInOrgs,
     findLatestProjectKey
   };
 };

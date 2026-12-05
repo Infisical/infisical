@@ -1,3 +1,4 @@
+import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorGrants, TIdentityAttributeRecord } from "./actor-grants";
@@ -14,8 +15,6 @@ export type TProjectMemberGrantsRecord = {
   attributes: TOwnedAttributeRecord[];
 };
 
-type TMemberActor = { type: ActorType.USER | ActorType.IDENTITY; id: string };
-
 // Every member's grants in one project, read at once for member listings.
 export class ProjectMemberGrants {
   private constructor(
@@ -30,17 +29,17 @@ export class ProjectMemberGrants {
     );
   }
 
-  directMembers(): { actor: TMemberActor; membership: Membership }[] {
+  directMembers(): { actor: TPrincipalActor; membership: Membership }[] {
     return this.memberships.flatMap((membership) => {
       const { actor } = membership;
-      return actor.type === "group" ? [] : [{ actor, membership }];
+      return actor.isPrincipalActor() ? [{ actor, membership }] : [];
     });
   }
 
   groupMembers(): { groupId: string; membership: Membership }[] {
     return this.memberships.flatMap((membership) => {
       const { actor } = membership;
-      return actor.type === "group" ? [{ groupId: actor.id, membership }] : [];
+      return actor.isGroup ? [{ groupId: actor.id, membership }] : [];
     });
   }
 
@@ -50,7 +49,7 @@ export class ProjectMemberGrants {
     groupIds = [],
     includeDirect = true
   }: {
-    actor: TMemberActor;
+    actor: TPrincipalActor;
     groupIds?: string[];
     includeDirect?: boolean;
   }): ActorGrants {

@@ -85,8 +85,8 @@ existing identity and feature-flag behavior during migration.
 
 ## Backend events
 
-Define backend event names and discriminated property types in
-`backend/src/services/telemetry/telemetry-types.ts`. Emit organization-scoped
+Define backend event names in `backend/src/lib/telemetry/posthog-event-types.ts` and their discriminated property
+types in `backend/src/services/telemetry/telemetry-types.ts`. Emit organization-scoped
 events with `organizationId` so the telemetry service attaches the PostHog
 organization group and refreshes its properties.
 

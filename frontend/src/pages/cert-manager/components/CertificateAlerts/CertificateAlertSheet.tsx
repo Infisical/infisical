@@ -28,7 +28,6 @@ import { useGetOrgUsers } from "@app/hooks/api";
 import {
   AlertChannelType,
   TAlert,
-  TCertificateAlertEventType,
   toChannelInput,
   useCreateAlert,
   useUpdateAlert
@@ -47,7 +46,6 @@ import {
   emptyCertificateAlertForm,
   getAlertResourceId,
   getAlertResourceType,
-  getScopeEventTypes,
   getSteps,
   STEP_FIELDS,
   TCertificateAlertForm,
@@ -65,7 +63,6 @@ type Props = {
   scope: TCertificateAlertScope;
   alert?: TAlert;
   isReadOnly?: boolean;
-  usedEventTypes: TCertificateAlertEventType[];
 };
 
 type WizardProps = Omit<Props, "isOpen"> & {
@@ -79,7 +76,6 @@ const CertificateAlertWizard = ({
   scope,
   alert,
   isReadOnly = false,
-  usedEventTypes,
   members,
   onDirtyChange
 }: WizardProps) => {
@@ -90,11 +86,7 @@ const CertificateAlertWizard = ({
   const form = useForm<TCertificateAlertForm>({
     resolver: zodResolver(certificateAlertFormSchema),
     mode: "onChange",
-    defaultValues: alert
-      ? toCertificateAlertForm(alert, members)
-      : emptyCertificateAlertForm(
-          getScopeEventTypes(scope).find((event) => !usedEventTypes.includes(event))
-        )
+    defaultValues: alert ? toCertificateAlertForm(alert, members) : emptyCertificateAlertForm()
   });
   const eventType = useWatch({ control: form.control, name: "eventType" });
   const steps = getSteps(scope, eventType);
@@ -218,12 +210,7 @@ const CertificateAlertWizard = ({
           </div>
 
           {currentStep.key === CertificateAlertStep.Details && (
-            <DetailsStep
-              form={form}
-              scope={scope}
-              isEditing={isEditing}
-              usedEventTypes={usedEventTypes}
-            />
+            <DetailsStep form={form} scope={scope} isEditing={isEditing} />
           )}
           {currentStep.key === CertificateAlertStep.Filters && (
             <FiltersStep form={form} projectId={projectId} />

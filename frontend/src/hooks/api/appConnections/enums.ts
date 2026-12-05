@@ -68,6 +68,7 @@ export enum AppConnection {
   Anthropic = "anthropic",
   OVH = "ovh",
   Devin = "devin",
+  SentinelOne = "sentinelone",
   Ona = "ona",
   DigiCert = "digicert",
   TravisCI = "travis-ci",
@@ -100,6 +101,7 @@ export enum AppConnection {
   Linear = "linear",
   Jenkins = "jenkins",
   Coolify = "coolify",
+  Buildkite = "buildkite",
   Rfc2136 = "rfc2136",
   Kubernetes = "kubernetes"
 }

@@ -47,15 +47,8 @@ export const projectKeyServiceFactory = ({
     return latestKey;
   };
 
-  const getProjectPublicKeys = async ({ actor, projectId }: TGetLatestProjectKeyDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
-    return projectKeyDAL.findAllProjectUserPubKeys(projectId);
-  };
-
   return {
     uploadProjectKeys,
-    getProjectPublicKeys,
     getLatestProjectKey
   };
 };

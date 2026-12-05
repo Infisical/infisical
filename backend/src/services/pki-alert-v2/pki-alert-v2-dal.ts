@@ -4,6 +4,7 @@ import { TDbClient } from "@app/db";
 import { TableName, TPkiAlertsV2, TPkiAlertsV2Insert, TPkiAlertsV2Update } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import {
   applyCaFilters,
@@ -382,6 +383,22 @@ export const pkiAlertV2DALFactory = (db: TDbClient) => {
   ): Promise<{ certificates: TCertificatePreview[]; total: number }> => {
     try {
       const reader = tx || (options?.readFromPrimary ? db : db.replicaNode());
+
+      // A window, when given, wins over showPreview, which lists every live certificate only without one.
+      const applyCertificateExpiryWindow = (query: Knex.QueryBuilder) => {
+        if (!options?.alertBefore && !options?.showPreview) return;
+        void query
+          .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
+          .whereNot(`${TableName.Certificate}.status`, CertStatus.REVOKED);
+        if (options.alertBefore) {
+          void query.whereRaw(
+            options.showFutureMatches
+              ? `"${TableName.Certificate}"."notAfter" > NOW() + ?::interval`
+              : `"${TableName.Certificate}"."notAfter" <= NOW() + ?::interval`,
+            [options.alertBefore]
+          );
+        }
+      };
       const isApplicationScoped = Boolean(options?.applicationId);
       const includeCAs = shouldIncludeCAs(filters) && !isApplicationScoped;
       const needsProfileJoin = requiresProfileJoin(filters);
@@ -443,28 +460,7 @@ export const pkiAlertV2DALFactory = (db: TDbClient) => {
         certCountQuery = certCountQuery.where(`${TableName.Certificate}.id`, options.certificateId);
       }
 
-      if (options?.showPreview) {
-        certCountQuery = certCountQuery
-          .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-          .whereNot(`${TableName.Certificate}.status`, "revoked");
-      } else if (options?.alertBefore) {
-        if (options.showFutureMatches) {
-          certCountQuery = certCountQuery
-            .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW() + ?::interval`, [options.alertBefore])
-            .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-            .whereNot(`${TableName.Certificate}.status`, "revoked");
-        } else if (options.showCurrentMatches) {
-          certCountQuery = certCountQuery
-            .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-            .whereRaw(`"${TableName.Certificate}"."notAfter" <= NOW() + ?::interval`, [options.alertBefore])
-            .whereNot(`${TableName.Certificate}.status`, "revoked");
-        } else {
-          certCountQuery = certCountQuery
-            .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-            .whereRaw(`"${TableName.Certificate}"."notAfter" <= NOW() + ?::interval`, [options.alertBefore])
-            .whereNot(`${TableName.Certificate}.status`, "revoked");
-        }
-      }
+      applyCertificateExpiryWindow(certCountQuery);
 
       certCountQuery = certCountQuery
         .whereNull(`${TableName.Certificate}.renewedByCertificateId`)
@@ -527,28 +523,7 @@ export const pkiAlertV2DALFactory = (db: TDbClient) => {
           certificateQuery = certificateQuery.where(`${TableName.Certificate}.id`, options.certificateId);
         }
 
-        if (options?.showPreview) {
-          certificateQuery = certificateQuery
-            .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-            .whereNot(`${TableName.Certificate}.status`, "revoked");
-        } else if (options?.alertBefore) {
-          if (options.showFutureMatches) {
-            certificateQuery = certificateQuery
-              .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW() + ?::interval`, [options.alertBefore])
-              .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-              .whereNot(`${TableName.Certificate}.status`, "revoked");
-          } else if (options.showCurrentMatches) {
-            certificateQuery = certificateQuery
-              .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-              .whereRaw(`"${TableName.Certificate}"."notAfter" <= NOW() + ?::interval`, [options.alertBefore])
-              .whereNot(`${TableName.Certificate}.status`, "revoked");
-          } else {
-            certificateQuery = certificateQuery
-              .whereRaw(`"${TableName.Certificate}"."notAfter" > NOW()`)
-              .whereRaw(`"${TableName.Certificate}"."notAfter" <= NOW() + ?::interval`, [options.alertBefore])
-              .whereNot(`${TableName.Certificate}.status`, "revoked");
-          }
-        }
+        applyCertificateExpiryWindow(certificateQuery);
 
         certificateQuery = certificateQuery
           .whereNull(`${TableName.Certificate}.renewedByCertificateId`)

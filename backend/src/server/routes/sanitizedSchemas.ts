@@ -24,6 +24,7 @@ import {
 } from "@app/ee/services/proxied-service/proxied-service-schemas";
 import { SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
+import { AutoApprovalConfigResponseSchema } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 
 // sometimes the return data must be santizied to avoid leaking important values
@@ -115,7 +116,8 @@ export const sapPubSchema = SecretApprovalPoliciesSchema.merge(
 );
 
 export const secretChangePolicyPubSchema = sapPubSchema.extend({
-  enforceOnSecretImports: z.boolean().describe(SECRET_CHANGE_POLICIES.enforceOnSecretImports)
+  enforceOnSecretImports: z.boolean().describe(SECRET_CHANGE_POLICIES.enforceOnSecretImports),
+  autoApproval: AutoApprovalConfigResponseSchema.optional().describe(SECRET_CHANGE_POLICIES.autoApproval)
 });
 
 export const SanitizedUserSchema = UsersSchema.pick({

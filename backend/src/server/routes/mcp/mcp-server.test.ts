@@ -1,7 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
+import { ProjectType } from "@app/db/schemas";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
-import { ServerBusyError } from "@app/lib/errors";
+import { BadRequestError, ServerBusyError } from "@app/lib/errors";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 
 import { createMcpServer } from "./mcp-server";
@@ -249,5 +251,322 @@ describe("MCP tools", () => {
     expect(result.isError).toBeUndefined();
     expect(secretsOrgBudget.check).toHaveBeenCalledOnce();
     expect(secretsOrgBudget.charge).toHaveBeenCalledWith(40);
+  });
+
+  test("update-environment changes the environment its slug names", async () => {
+    const updateEnvironment = vi.fn().mockResolvedValue({
+      old: { name: "Dev", slug: "dev", position: 1 },
+      environment: { id: "env-id", name: "Development", slug: "development", position: 1 }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "update-environment",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          name: "Development",
+          newEnvironmentSlug: "development"
+        }
+      },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), updateEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(updateEnvironment).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "env-id", name: "Development", slug: "development" })
+    );
+  });
+
+  // A soft-deleted environment can be restored, so an agent's mistake can be undone.
+  test("delete-environment never deletes permanently", async () => {
+    const deleteEnvironment = vi.fn().mockResolvedValue({ id: "env-id", name: "Dev", slug: "dev" });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "delete-environment", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), deleteEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(deleteEnvironment).toHaveBeenCalledWith(expect.objectContaining({ id: "env-id" }));
+    expect((deleteEnvironment.mock.calls[0][0] as { hardDelete?: boolean }).hardDelete).toBeFalsy();
+  });
+
+  test("create-secret-import imports the source into the folder it names", async () => {
+    const createImport = vi.fn().mockResolvedValue({
+      id: "import-id",
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication: false,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-secret-import",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          secretPath: "/app",
+          sourceEnvironmentSlug: "prod",
+          sourceSecretPath: "shared//"
+        }
+      },
+      { secretImport: { createImport } }
+    );
+
+    expect(createImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environment: "dev",
+        path: "/app",
+        data: { environment: "prod", path: "/shared", sourceProjectId: undefined }
+      })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      id: "import-id",
+      sourceProjectId: "project-id",
+      sourceEnvironmentSlug: "prod",
+      sourceSecretPath: "/shared",
+      position: 1,
+      isReplication: false
+    });
+  });
+
+  test("list-secret-imports hides the reserved import a replication keeps", async () => {
+    const secretImport = (id: string, isReplication: boolean, isReserved: boolean) => ({
+      id,
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication,
+      isReserved,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+    const getImports = vi
+      .fn()
+      .mockResolvedValue([secretImport("replication-id", true, false), secretImport("reserved-id", false, true)]);
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      {
+        name: "list-secret-imports",
+        arguments: { projectId: "project-id", environmentSlug: "dev", secretPath: "/app" }
+      },
+      { secretImport: { getImports } }
+    );
+
+    expect((JSON.parse(result.content[0].text) as { id: string }[]).map(({ id }) => id)).toEqual(["replication-id"]);
+  });
+});
+
+describe("list-stale-secrets", () => {
+  const callListStaleSecrets = (getSummary: ReturnType<typeof vi.fn>, createAuditLog = vi.fn()) =>
+    callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-stale-secrets", arguments: { projectId: "project-id" } },
+      {
+        insights: { getSummary },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+  test("returns the project's stale secrets and records the insights view", async () => {
+    const updatedAt = new Date("2026-06-01T00:00:00Z");
+    const getSummary = vi.fn().mockResolvedValue({
+      staleSecrets: [{ key: "DB_PASSWORD", environment: "prod", secretPath: "/app", updatedAt }],
+      totalStaleCount: 1
+    });
+    const createAuditLog = vi.fn();
+
+    const result = await callListStaleSecrets(getSummary, createAuditLog);
+
+    expect(getSummary).toHaveBeenCalledWith(
+      { projectId: "project-id", staleSecretsOffset: 0, staleSecretsLimit: 50 },
+      expect.objectContaining({ id: "user-id" })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      staleSecrets: [
+        {
+          secretKey: "DB_PASSWORD",
+          environmentSlug: "prod",
+          secretPath: "/app",
+          lastChangedAt: updatedAt.toISOString()
+        }
+      ],
+      totalStaleCount: 1
+    });
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId: "project-id" } }
+      })
+    );
+  });
+
+  test("tells the user when the organization's plan doesn't include insights", async () => {
+    const planMessage = "Failed to access insights due to plan restriction. Upgrade your plan to access insights.";
+    const getSummary = vi.fn().mockRejectedValue(new BadRequestError({ message: planMessage }));
+
+    const result = await callListStaleSecrets(getSummary);
+
+    expect(result).toEqual({ content: [{ type: "text", text: planMessage }], isError: true });
+  });
+});
+
+describe("list-audit-logs", () => {
+  const callListAuditLogs = (
+    args: Record<string, unknown>,
+    {
+      projectType = ProjectType.SecretManager,
+      listAuditLogs = vi.fn().mockResolvedValue([]),
+      createAuditLog = vi.fn()
+    }: {
+      projectType?: ProjectType;
+      listAuditLogs?: ReturnType<typeof vi.fn>;
+      createAuditLog?: ReturnType<typeof vi.fn>;
+    }
+  ) =>
+    callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-audit-logs", arguments: { projectId: "project-id", ...args } },
+      {
+        projectManagement: { getProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog, listAuditLogs }
+      }
+    );
+
+  test("lists the project's audit logs with the filters given and records the view", async () => {
+    const createdAt = new Date("2026-06-01T00:00:00Z");
+    const listAuditLogs = vi.fn().mockResolvedValue([
+      {
+        id: "log-id",
+        createdAt,
+        event: { type: EventType.UPDATE_SECRET, class: "management", metadata: { secretKey: "DB_PASSWORD" } },
+        actor: { type: "user", metadata: { email: "user@example.com" } },
+        ipAddress: "127.0.0.1",
+        userAgent: "agent",
+        userAgentType: "mcp",
+        projectName: "Project"
+      }
+    ]);
+    const createAuditLog = vi.fn();
+
+    const result = await callListAuditLogs(
+      {
+        environmentSlug: "prod",
+        secretPath: "app/",
+        secretKey: "DB_PASSWORD",
+        eventTypes: [EventType.UPDATE_SECRET],
+        startDate: "2026-05-01T00:00:00Z",
+        endDate: "2026-06-02T00:00:00Z"
+      },
+      { listAuditLogs, createAuditLog }
+    );
+
+    expect((listAuditLogs.mock.calls[0][0] as { filter: unknown }).filter).toEqual({
+      projectId: "project-id",
+      environment: "prod",
+      secretPath: "/app",
+      secretKey: "DB_PASSWORD",
+      eventType: [EventType.UPDATE_SECRET],
+      startDate: "2026-05-01T00:00:00Z",
+      endDate: "2026-06-02T00:00:00Z",
+      offset: 0,
+      limit: 20
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      startDate: "2026-05-01T00:00:00Z",
+      endDate: "2026-06-02T00:00:00Z",
+      auditLogs: [
+        {
+          id: "log-id",
+          createdAt: createdAt.toISOString(),
+          event: { type: EventType.UPDATE_SECRET, metadata: { secretKey: "DB_PASSWORD" } },
+          actor: { type: "user", metadata: { email: "user@example.com" } },
+          ipAddress: "127.0.0.1",
+          userAgent: "agent",
+          userAgentType: "mcp"
+        }
+      ]
+    });
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} } })
+    );
+  });
+
+  // The view each call records is newer than the end date, so a page read with it can't be shifted by that view.
+  test("returns the end date it read up to, for the next pages to reuse", async () => {
+    const listAuditLogs = vi.fn().mockResolvedValue([]);
+
+    const result = await callListAuditLogs({}, { listAuditLogs });
+
+    const { endDate } = JSON.parse(result.content[0].text) as { endDate: string };
+    expect(endDate).toBe((listAuditLogs.mock.calls[0][0] as { filter: { endDate: string } }).filter.endDate);
+  });
+
+  test("records the view for a page after the first too", async () => {
+    const createAuditLog = vi.fn();
+
+    await callListAuditLogs({ offset: 1 }, { createAuditLog });
+
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} } })
+    );
+  });
+
+  test.each([ProjectType.PAM, ProjectType.KMS])("refuses a %s project", async (projectType) => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs({}, { projectType, listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("only reads the audit logs of Secrets Management projects");
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  test("refuses an event type that doesn't exist", async () => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs({ eventTypes: ["not-an-event"] }, { listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not-an-event is not an audit log event type");
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { dates: { startDate: "2020-01-01T00:00:00Z" }, error: "Dates must be within 3 months" },
+    { dates: { endDate: "2020-01-01T00:00:00Z" }, error: "End date cannot be before start date" }
+  ])("checks the range with the default for the date not given ($dates)", async ({ dates, error }) => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs(dates, { listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(error);
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  test("refuses location filters with event types they don't apply to", async () => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs(
+      { environmentSlug: "prod", eventTypes: [EventType.CREATE_DYNAMIC_SECRET_LEASE] },
+      { listAuditLogs }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("only filter these secret events");
+    expect(listAuditLogs).not.toHaveBeenCalled();
   });
 });
