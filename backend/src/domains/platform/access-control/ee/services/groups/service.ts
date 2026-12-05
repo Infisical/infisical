@@ -1,16 +1,17 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { Membership } from "../../../ce/models/membership";
-import { TGroupManagementService, TGroupRoleInput, TOrgGroup } from "../../../ce/services/dependencies";
+import {
+  TGroupManagementService,
+  TGroupManagementTransaction,
+  TGroupRoleInput,
+  TOrgGroup
+} from "../../../ce/services/dependencies";
 import { TGroupStore, TGroupStores } from "../dependencies";
-
-const asRoles = ({ slug }: TGroupRoleInput) => [{ role: slug, isTemporary: false as const }];
-
-const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
-  new Map(customRoleId ? [[slug, customRoleId]] : []);
+import { asRoles, createGroup, customRoleIdsOf, GroupManagementTransaction } from "./group-management-transaction";
 
 export class GroupManagementService implements TGroupManagementService {
   constructor(
@@ -29,18 +30,7 @@ export class GroupManagementService implements TGroupManagementService {
     slug: string;
     role: TGroupRoleInput;
   }): Promise<TGroups> {
-    return this.transactionRunner.run(async ({ stores }) => {
-      const group = await stores.groupStore.insert({ orgId, name, slug });
-      await stores.membershipStore.insert(
-        Membership.create({
-          scope: { scope: AccessScope.Organization, orgId },
-          actor: Actor.group(group.id),
-          roles: asRoles(role),
-          customRoleIds: customRoleIdsOf(role)
-        })
-      );
-      return group;
-    });
+    return this.transactionRunner.run(({ stores }) => createGroup(stores, { orgId, name, slug, role }));
   }
 
   updateGroup({
@@ -75,7 +65,11 @@ export class GroupManagementService implements TGroupManagementService {
     return this.groupStore.findOrgGroup(input);
   }
 
-  listOrgGroups(orgId: string) {
-    return this.groupStore.listOrgGroups(orgId);
+  listOrgGroups(orgId: string, options?: TReadOptions) {
+    return this.groupStore.listOrgGroups(orgId, options);
+  }
+
+  within(tx: TTransaction): TGroupManagementTransaction {
+    return new GroupManagementTransaction(this.transactionRunner.within(tx));
   }
 }

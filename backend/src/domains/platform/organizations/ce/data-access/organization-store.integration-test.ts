@@ -62,6 +62,29 @@ describe("OrganizationsService organizations for License", () => {
     expect(found).toEqual([{ id: root.id, name: root.name, slug: root.slug }, null]);
   });
 
+  test("should leave ghost users out of the member count", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const member = await h.factories.user();
+    const ghost = await h.factories.user({ isGhost: true });
+    await h.db(TableName.Membership).insert(
+      [member, ghost].map((user) => ({
+        scope: AccessScope.Organization,
+        scopeOrgId: root.id,
+        actorUserId: user.id,
+        status: OrgMembershipStatus.Accepted,
+        isActive: true
+      }))
+    );
+    const store = new OrganizationStore(poolStoreConnection(h.db));
+
+    // Action
+    const found = await store.findAgeAndMemberCount(root.id);
+
+    // Assert
+    expect(found?.memberCount).toBe(1);
+  });
+
   test("should read the primary and not the replica when asked for the primary", async () => {
     // Setup
     const { root } = await orgTree();
@@ -182,11 +205,160 @@ describe("Organization stores on Postgres", () => {
         await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role });
       },
       addPamProject: async (orgId) =>
-        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id
+        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id,
+      setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
+        await h
+          .db(TableName.Organization)
+          .where({ id: orgId })
+          .update({ enforceMfa, allowedMfaMethods: allowedMfaMethods ?? null, ssoMfaTrust });
+      },
+      setSessionSettings: async (orgId, settings) => {
+        await h.db(TableName.Organization).where({ id: orgId }).update(settings);
+      }
     };
   };
 
   describeOrganizationStoreContract("postgres", postgresFixture);
+
+  test("should list an enforcing root org the user belongs to only through a group", async () => {
+    // Setup
+    const store = new OrganizationStore(poolStoreConnection(h.db, () => h.db));
+    const root = await h.factories.organization();
+    const sub = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    await h.db(TableName.Organization).where({ id: root.id }).update({ enforceMfa: true });
+    const viaGroup = await h.factories.user();
+    const stranger = await h.factories.user();
+    const [group] = await h
+      .db(TableName.Groups)
+      .insert({ orgId: sub.id, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+      .returning("*");
+    await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId: viaGroup.id, isPending: false });
+    const [membership] = await h
+      .db(TableName.Membership)
+      .insert({ scope: AccessScope.Organization, scopeOrgId: sub.id, actorGroupId: group.id, isActive: true })
+      .returning("*");
+    await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role: OrgMembershipRole.Member });
+
+    // Action
+    const throughGroup = await store.listMfaEnforcingRootOrgsForUser(viaGroup.id);
+    const outsider = await store.listMfaEnforcingRootOrgsForUser(stranger.id);
+
+    // Assert
+    expect(throughGroup.map((org) => org.id)).toEqual([root.id]);
+    expect(outsider).toEqual([]);
+  });
+
+  describe("OrganizationStore last member and last admin reads", () => {
+    const store = () => new OrganizationStore(poolStoreConnection(h.db, () => h.db));
+
+    const addMembership = async ({
+      orgId,
+      userId,
+      groupId,
+      role = OrgMembershipRole.Member,
+      isTemporary = false
+    }: {
+      orgId: string;
+      userId?: string;
+      groupId?: string;
+      role?: string;
+      isTemporary?: boolean;
+    }) => {
+      const [membership] = await h
+        .db(TableName.Membership)
+        .insert({
+          scope: AccessScope.Organization,
+          scopeOrgId: orgId,
+          actorUserId: userId ?? null,
+          actorGroupId: groupId ?? null,
+          status: userId ? OrgMembershipStatus.Accepted : null,
+          isActive: true
+        })
+        .returning("id");
+      await h.db(TableName.MembershipRole).insert({
+        membershipId: membership.id,
+        role,
+        isTemporary,
+        ...(isTemporary
+          ? { temporaryMode: "relative", temporaryRange: "1h", temporaryAccessStartTime: new Date() }
+          : {})
+      });
+    };
+
+    const newGroup = async (orgId: string, memberIds: string[]) => {
+      const [group] = await h
+        .db(TableName.Groups)
+        .insert({ orgId, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+        .returning("*");
+      if (memberIds.length) {
+        await h
+          .db(TableName.UserGroupMembership)
+          .insert(memberIds.map((userId) => ({ groupId: group.id, userId, isPending: false })));
+      }
+      await addMembership({ orgId, groupId: group.id });
+      return group.id as string;
+    };
+
+    test("should not count a ghost user as someone who can sign in", async () => {
+      // Setup
+      const org = await h.factories.organization();
+      const user = await h.factories.user();
+      const ghost = await h.factories.user({ isGhost: true });
+      await addMembership({ orgId: org.id, userId: user.id, role: OrgMembershipRole.Admin });
+      await addMembership({ orgId: org.id, userId: ghost.id, role: OrgMembershipRole.Admin });
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastMember(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([org.id]);
+    });
+
+    test("should keep an org someone else reaches through a group, and list it while the group is empty", async () => {
+      // Setup
+      const withMember = await h.factories.organization();
+      const empty = await h.factories.organization();
+      const user = await h.factories.user();
+      const other = await h.factories.user();
+      await addMembership({ orgId: withMember.id, userId: user.id });
+      await addMembership({ orgId: empty.id, userId: user.id });
+      await newGroup(withMember.id, [other.id]);
+      await newGroup(empty.id, [user.id]);
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastMember(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([empty.id]);
+    });
+
+    test("should count only permanent admin roles, on the user and on the others", async () => {
+      // Setup
+      const temporaryOwn = await h.factories.organization();
+      const temporaryOther = await h.factories.organization();
+      const user = await h.factories.user();
+      const other = await h.factories.user();
+      await addMembership({
+        orgId: temporaryOwn.id,
+        userId: user.id,
+        role: OrgMembershipRole.Admin,
+        isTemporary: true
+      });
+      await addMembership({ orgId: temporaryOther.id, userId: user.id, role: OrgMembershipRole.Admin });
+      await addMembership({
+        orgId: temporaryOther.id,
+        userId: other.id,
+        role: OrgMembershipRole.Admin,
+        isTemporary: true
+      });
+
+      // Action
+      const orgs = await store().listOrgsWhereUserIsLastAdmin(user.id);
+
+      // Assert
+      expect(orgs.map((found) => found.id)).toEqual([temporaryOther.id]);
+    });
+  });
 });
 
 describe("OrganizationsService organization names", () => {

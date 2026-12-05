@@ -31,13 +31,13 @@ SCIM userName  ==  SAML NameID emitted by the IdP  ==  UserAlias.externalId
 ```
 
 The chain works because:
-- SCIM provisioning creates `UserAlias.externalId = req.body.userName` (backend `scim-router.ts:266` → `scim-service.ts:499`).
-- Org auth method is SAML, so the alias type is SAML (`scim-service.ts:428`).
-- SAML login looks up by `userAliasDAL.findOne({ externalId: profile.nameID, orgId, aliasType: SAML })` (`saml-config-service.ts:535`).
+- SCIM provisioning creates `UserAlias.externalId = req.body.userName` (User Federation's `scim-router.ts` → `ScimUserService.createUser`, which provisions through `resolveExternalAccount`).
+- Org auth method is SAML, so the alias type is SAML (`ScimUserService.createUser`).
+- SAML login looks up the alias by `{ externalId: profile.nameID, orgId, aliasType: SAML }` through User Accounts' `federatedAccountService.findExternalAccount` (`externalId` is set in `saml-sign-in-router.ts`).
 
 With the in-house mock IdP, the test now **owns this value end-to-end**: it generates a per-run `EXTERNAL_ID` (`e2e-${runId}@infisical-e2e.test`) and passes the same string as the SCIM `userName`, the IdP `email` (which samlify uses as the SAML `NameID`), and implicitly as `UserAlias.externalId`. There's no SaaS-side configuration to drift. If `tests/scim-saml-auth.spec.ts` and `helpers/idp-client.ts` agree on the value, the chain holds.
 
-The current test still ends at `/signup/sso?token=…` rather than `/login/select-organization` — gamma routes any `userAlias.isEmailVerified = false` user through `SIGNUP_REQUIRED` (`auth-login-service.ts:322`), and SCIM hardcodes that field to `false` (`scim-service.ts:506`). The signup token JWT contains the verified identity fields. Patching the SCIM service to mark aliases verified at provisioning time would flip the redirect back to the original `/login/select-organization`; that's a separate backend change.
+The current test still ends at `/signup/sso?token=…` rather than `/login/select-organization`: gamma routes any `userAlias.isEmailVerified = false` user through `SIGNUP_REQUIRED` (User Accounts' `signInService.issueProviderSession`), and SCIM provisions with `mailboxTrust: false`, which leaves that field `false` (`ScimUserService.createUser`). The signup token JWT contains the verified identity fields. Patching the SCIM service to mark aliases verified at provisioning time would flip the redirect back to the original `/login/select-organization`; that's a separate backend change.
 
 ## Serial execution is intentional
 
@@ -76,13 +76,13 @@ If you do enable parallel workers, also ensure the IdP `/saml-idp/identity` flow
 These external dependencies have to stay in sync — if you change the backend or the Worker, the test breaks silently. Worth grepping for after any change in these areas:
 
 - **SCIM endpoint URL** (`backend/src/ee/routes/v1/scim-router.ts`, mounted at `/api/v1/scim`). `helpers/scim.ts` hardcodes `/api/v1/scim/Users` and `/api/v1/scim/Users/:id`. If the router prefix moves, update here.
-- **SAML start/ACS URLs** (routes in `backend/src/ee/routes/v1/saml-router.ts`; the ACS URL is built by `buildSamlAcsUrl` in `backend/src/ee/services/saml-config/saml-config-fns.ts`). `helpers/idp-client.ts` hardcodes `/api/v1/sso/redirect/saml2/organizations/:orgSlug` (SP-initiated) and `/api/v1/sso/saml2/:samlConfigId` (IdP-initiated ACS, built from `SAML_CONFIG_ID` in `helpers/constants.ts`). If either path moves, both consumer sites need to follow.
-- **Post-login redirect** (`saml-config-service.ts` → `auth-login-service.ts:322`). `tests/scim-saml-auth.spec.ts` asserts `/signup/sso?token=…`; if SCIM gets patched to mark aliases verified, the redirect flips to `/login/select-organization` and the assertion needs to follow.
-- **NameID-to-externalId mapping** (`saml-config-service.ts:535`). Currently `profile.nameID`. If the matching attribute changes, the identity-coupling section above becomes stale.
-- **`scimEnabled` / `orgAuthMethod` semantics** (`scim-service.ts:413, 419`). If new gating gets added (e.g. additional flags), the seed script in `backend/scripts/seed-gamma-fixtures.ts` needs to set them.
-- **Verified email domain check** (`email-domain-fns.ts:11`). SCIM POST and SAML login both require the email domain to be on the org's `email_domains` allowlist with `status='verified'`. The seed script writes one for `infisical-e2e.test`; if the test ever uses a different domain, add a row.
+- **SAML start/ACS URLs** (routes in `backend/src/domains/platform/user-federation/ee/router/saml-sign-in-router.ts`; the ACS URL is built as `acsUrl` in `backend/src/domains/platform/user-federation/ee/services/saml-sign-in/service.ts` and `saml/service.ts`). `helpers/idp-client.ts` hardcodes `/api/v1/sso/redirect/saml2/organizations/:orgSlug` (SP-initiated) and `/api/v1/sso/saml2/:samlConfigId` (IdP-initiated ACS, built from `SAML_CONFIG_ID` in `helpers/constants.ts`). If either path moves, both consumer sites need to follow.
+- **Post-login redirect** (`SamlSignInService` in `user-federation/ee/services/saml-sign-in/service.ts` → User Accounts' `signInService.issueProviderSession`). `tests/scim-saml-auth.spec.ts` asserts `/signup/sso?token=…`; if SCIM gets patched to mark aliases verified, the redirect flips to `/login/select-organization` and the assertion needs to follow.
+- **NameID-to-externalId mapping** (`saml-sign-in-router.ts`, the `externalId` of the SAML profile). Currently `profile.nameID`. If the matching attribute changes, the identity-coupling section above becomes stale.
+- **`scimEnabled` / `orgAuthMethod` semantics** (`ScimUserService.createUser`). If new gating gets added (e.g. additional flags), the seed script in `backend/scripts/seed-gamma-fixtures.ts` needs to set them.
+- **Verified email domain check** (`ScimUserService.assertEmailDomainOwned` for SCIM, `assertEmailDomainOwned` in `user-federation/ee/services/helpers/sso-sign-in.ts` for SAML, both through Organizations' `isEmailDomainOwnedBy`). SCIM POST and SAML login both require the email domain to be on the org's `email_domains` allowlist with `status='verified'`. The seed script writes one for `infisical-e2e.test`; if the test ever uses a different domain, add a row.
 - **Mock IdP cert ↔ gamma SAML config cert** must match. Seed script reads the committed cert from `e2e/fixtures/idp-cert.pem` and KMS-encrypts it into the `saml_configs` row; the Worker signs with the matching private key from `SAML_IDP_PRIVATE_KEY` (CF Secret). Rotating one requires rotating the other — see `fixtures/README.md`.
-- **passport-saml strictness** (`saml-router.ts:51-117`). Under `authProvider = keycloak-saml` (what the seed script writes), no overrides apply — passport-saml requires both Response and Assertion signed, attribute `email`/`firstName`/`lastName` present, and audience matching `appCfg.SITE_URL`. `validateInResponseTo` defaults to `"never"` in `@node-saml/node-saml` 5.x, which is why the IdP-initiated path works at all; flipping it to `"ifPresent"` or `"always"` would break IdP-initiated first. The Worker's unsolicited template omits `InResponseTo` entirely (per SAML 2.0 §3.4.1.5) so the test stays valid if that default is ever tightened. Changing the seed's `authProvider` value would change the strictness profile.
+- **passport-saml strictness** (the `MultiSamlStrategy` options in `saml-sign-in-router.ts`). Under `authProvider = keycloak-saml` (what the seed script writes), no overrides apply — passport-saml requires both Response and Assertion signed, attribute `email`/`firstName`/`lastName` present, and audience matching `appCfg.SITE_URL`. `validateInResponseTo` defaults to `"never"` in `@node-saml/node-saml` 5.x, which is why the IdP-initiated path works at all; flipping it to `"ifPresent"` or `"always"` would break IdP-initiated first. The Worker's unsolicited template omits `InResponseTo` entirely (per SAML 2.0 §3.4.1.5) so the test stays valid if that default is ever tightened. Changing the seed's `authProvider` value would change the strictness profile.
 
 ## Common pitfalls
 
@@ -100,7 +100,7 @@ These external dependencies have to stay in sync — if you change the backend o
 - CI workflow: `infrastructure` repo, `.github/workflows/infisical-deployment.yml` (the `gamma-playwright-e2e` job)
 - Seed script: [`../backend/scripts/seed-gamma-fixtures.ts`](../backend/scripts/seed-gamma-fixtures.ts)
 - Backend SCIM service: `../backend/src/ee/services/scim/`
-- Backend SAML service: `../backend/src/ee/services/saml-config/`
+- Backend SAML services: `../backend/src/domains/platform/user-federation/ee/services/{saml,saml-sign-in}/`
 - Mock IdP Worker code: `preview-environments` repo, `src/saml-idp/` (separate repo — owned independently)
 - IdP keypair provenance + rotation: [`fixtures/README.md`](fixtures/README.md)
 - Root architectural notes: [`../AGENTS.md`](../AGENTS.md), [`../backend/AGENTS.md`](../backend/AGENTS.md)

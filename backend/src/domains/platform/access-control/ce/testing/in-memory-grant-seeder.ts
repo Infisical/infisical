@@ -39,6 +39,12 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     resourceId,
     actor,
     isActive = true,
+    status,
+    lastLoginAuthMethod,
+    inviteEmail,
+    lastInvitedAt,
+    createdAt,
+    updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
     const now = new Date();
@@ -53,8 +59,12 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
       actorIdentityId: "identityId" in actor ? actor.identityId : null,
       actorGroupId: "groupId" in actor ? actor.groupId : null,
       isActive,
-      createdAt: now,
-      updatedAt: now
+      ...(status ? { status } : {}),
+      ...(lastLoginAuthMethod ? { lastLoginAuthMethod } : {}),
+      ...(inviteEmail ? { inviteEmail } : {}),
+      ...(lastInvitedAt ? { lastInvitedAt } : {}),
+      createdAt: createdAt ?? now,
+      updatedAt: updatedAt ?? now
     };
     this.store.rows.memberships.set(membership.id, membership);
     const assignments = roles.map(({ role, customRoleId, temporaryAccessEndTime }): TMembershipRoles => {

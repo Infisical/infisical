@@ -140,14 +140,11 @@ export const registerCertManagerAccessUsersRouter = async (server: FastifyZodPro
       const projectId = req.internalCertManagerProjectId;
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
+      await server.services.invitation.inviteToOrg({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Organization, orgId: req.actor.orgId },
-        data: {
-          roles: [{ isTemporary: false, role: OrgMembershipRole.NoAccess }],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+        usernames: usernamesAndEmails,
+        role: OrgMembershipRole.NoAccess,
+        skipUsersWithOrgAccess: true
       });
 
       const { memberships } = await server.services.membershipUser.createMembership({

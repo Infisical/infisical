@@ -13,8 +13,9 @@ import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/em
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
+// Untyped: the sign-in cases pass loosely typed inputs.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 const TEST_ORG_ID = seedData1.organization.id;
 const TEST_DOMAIN = "sso-signup-test.local";
@@ -43,7 +44,7 @@ describe("Auth SSO Signup V3", () => {
   test("SAML login for new user returns SIGNUP_REQUIRED with signup token", async () => {
     const email = `sso-new-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-signup-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",
@@ -67,7 +68,7 @@ describe("Auth SSO Signup V3", () => {
   test("Email verification code is sent for new SSO user", async () => {
     const email = `sso-verify-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    await getServices().saml.samlLogin({
+    await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-email-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",
@@ -88,7 +89,7 @@ describe("Auth SSO Signup V3", () => {
   test("Complete SSO account with valid alias verification code succeeds", async () => {
     const email = `sso-complete-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-complete-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",
@@ -136,7 +137,7 @@ describe("Auth SSO Signup V3", () => {
   test("A trusted IdP MFA proof survives email verification onto the first session", async () => {
     const email = `sso-mfa-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-mfa-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",
@@ -172,7 +173,7 @@ describe("Auth SSO Signup V3", () => {
   test("Complete SSO account with wrong code fails", async () => {
     const email = `sso-wrongcode-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-wrongcode-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",

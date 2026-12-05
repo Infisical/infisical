@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { AccessScope, TableName, TGroups } from "@app/db/schemas";
 import { BadRequestError, DatabaseError } from "@app/lib/errors";
-import { buildFindFilter, ormify, selectAllTableCols, TFindFilter, TFindOpt } from "@app/lib/knex";
+import { ormify, selectAllTableCols } from "@app/lib/knex";
 import { OrderByDirection } from "@app/lib/types";
 
 import {
@@ -19,40 +19,6 @@ export type TGroupDALFactory = ReturnType<typeof groupDALFactory>;
 
 export const groupDALFactory = (db: TDbClient) => {
   const groupOrm = ormify(db, TableName.Groups);
-
-  const countGroups = async (filter: TFindFilter<TGroups>, tx?: Knex): Promise<number> => {
-    try {
-      const doc = await (tx || db.replicaNode())(TableName.Groups)
-        // eslint-disable-next-line
-        .where(buildFindFilter(filter))
-        .count({ count: "*" })
-        .first();
-
-      return Number(doc?.count ?? 0);
-    } catch (err) {
-      throw new DatabaseError({ error: err, name: "Count groups" });
-    }
-  };
-
-  const findGroups = async (filter: TFindFilter<TGroups>, { offset, limit, sort, tx }: TFindOpt<TGroups> = {}) => {
-    try {
-      const query = (tx || db.replicaNode())(TableName.Groups)
-        // eslint-disable-next-line
-        .where(buildFindFilter(filter))
-        .select(selectAllTableCols(TableName.Groups));
-
-      if (limit) void query.limit(limit);
-      if (offset && offset > 0) void query.offset(offset);
-      if (sort) {
-        void query.orderBy(sort.map(([column, order, nulls]) => ({ column: column as string, order, nulls })));
-      }
-
-      const res = await query;
-      return res;
-    } catch (err) {
-      throw new DatabaseError({ error: err, name: "Find groups" });
-    }
-  };
 
   const findByOrgId = async (orgId: string, tx?: Knex) => {
     try {
@@ -695,8 +661,6 @@ export const groupDALFactory = (db: TDbClient) => {
     ...groupOrm,
     findGroupOrgIds,
     findGroupActorsAndOrgs,
-    findGroups,
-    countGroups,
     findByOrgId,
     listAvailableGroups,
     findAllGroupPossibleUsers,

@@ -12,8 +12,9 @@ import { cleanupSamlConfig, seedSamlConfig } from "../../testUtils/saml-config";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 const smtp = () => (globalThis as unknown as { testSmtp: TTestSmtpService }).testSmtp;
+// Untyped: the sign-in cases pass loosely typed inputs.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 const TEST_ORG_ID = seedData1.organization.id;
 const TEST_DOMAIN = "sso-enforced-test.local";
@@ -23,7 +24,7 @@ describe("Auth SSO Signup V3 (SSO enforced)", () => {
 
   beforeAll(async () => {
     await seedVerifiedEmailDomain(TEST_ORG_ID, TEST_DOMAIN, getDb());
-    // samlLogin reads the org's SAML config, so seed one to keep this spec self-contained.
+    // The SAML sign-in reads the org's SAML config, so seed one to keep this spec self-contained.
     await seedSamlConfig(TEST_ORG_ID, getDb(), { authProvider: "okta-saml" });
     // When SSO is enforced, the verified domain + IdP are authoritative.
     await getDb()(TableName.Organization).where({ id: TEST_ORG_ID }).update({ authEnforced: true });
@@ -49,7 +50,7 @@ describe("Auth SSO Signup V3 (SSO enforced)", () => {
   test("SAML login for new user with SSO enforced returns a SESSION (no email verification)", async () => {
     const email = `sso-enforced-${crypto.randomUUID()}@${TEST_DOMAIN}`;
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `sso-enforced-${crypto.randomUUID()}`,
       email,
       firstName: "SSO",
@@ -106,7 +107,7 @@ describe("Auth SSO Signup V3 (SSO enforced)", () => {
 
     // A different identity (same verified domain) presents the externalId of the stale alias.
     const attackerEmail = `attacker-${crypto.randomUUID()}@${TEST_DOMAIN}`;
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId,
       email: attackerEmail,
       firstName: "Stale",
@@ -162,7 +163,7 @@ describe("Auth SSO Signup V3 (SSO enforced)", () => {
       })
       .returning("*");
 
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId,
       email, // the user's own email — matches the aliased account
       firstName: "Match",

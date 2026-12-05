@@ -108,6 +108,35 @@ describe("OrganizationsService.listUserOrganizations", () => {
   });
 });
 
+describe("OrganizationsService.findOrganizationBySlug", () => {
+  test("should find the org a slug names, and nothing for an unknown slug", async () => {
+    // Setup
+    const { service, root } = await arrange();
+
+    // Action
+    const found = await service.findOrganizationBySlug(`org-${root.id}`);
+
+    // Assert
+    expect(found).toEqual({ id: root.id, name: root.name, slug: `org-${root.id}` });
+    expect(await service.findOrganizationBySlug("missing-slug")).toBeNull();
+  });
+});
+
+describe("OrganizationsService.findOrganizationSettings", () => {
+  test("should give the org's own session and MCP settings, and nothing for a missing org", async () => {
+    // Setup
+    const { service, organizationStore, root } = await arrange();
+    organizationStore.setSessionSettings(root.id, { mcpEnabled: false, userTokenExpiration: "1d" });
+
+    // Action
+    const settings = await service.findOrganizationSettings(root.id);
+
+    // Assert
+    expect(settings).toMatchObject({ id: root.id, rootOrgId: null, mcpEnabled: false, userTokenExpiration: "1d" });
+    expect(await service.findOrganizationSettings(randomUUID())).toBeNull();
+  });
+});
+
 describe("OrganizationsService.upgradePrivilegeSystem", () => {
   test("should switch the org to the new privilege system and record who did it", async () => {
     // Setup

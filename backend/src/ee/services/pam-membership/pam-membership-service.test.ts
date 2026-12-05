@@ -5,8 +5,8 @@ import { AccessScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { resolveAliasUserIds } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { UserAliasType } from "@app/services/user-alias/user-alias-types";
 
 import { PamProductRole } from "../pam/pam-enums";
 import { pamMembershipServiceFactory } from "./pam-membership-service";
@@ -106,10 +106,17 @@ const buildService = ({
         return Promise.resolve(usersByUsername.filter((u) => $in.id!.includes(u.id)));
       })
     },
-    userAliasDAL: {
-      findBySsoExternalIds: vi.fn(
-        ({ externalIds }: { externalIds: string[]; orgIds: string[]; aliasTypes: string[] }) =>
-          Promise.resolve(aliases.filter((a) => externalIds.includes(a.externalId)))
+    federatedAccountService: {
+      queryOrgMemberAccounts: vi.fn(
+        async ({ identifiers }: { identifiers: string[]; orgId: string; rootOrgId?: string | null }) => {
+          const { userIdByIdentifier, ambiguousIdentifiers } = resolveAliasUserIds({ identifiers, aliases });
+          const resolved = new Map<string, ReturnType<typeof user>>();
+          userIdByIdentifier.forEach((userId, identifier) => {
+            const found = usersByUsername.find((candidate) => candidate.id === userId);
+            if (found) resolved.set(identifier, found);
+          });
+          return { resolved, ambiguousIdentifiers };
+        }
       )
     },
     orgDAL: {
@@ -169,11 +176,12 @@ describe("pamMembership addProductUserMembers", () => {
 
     expect(memberships).toHaveLength(1);
     expect(memberships[0].userId).toBe(member.id);
-    // The scoping arguments are the security boundary, so assert them rather than just the outcome.
-    const [[lookup]] = deps.userAliasDAL.findBySsoExternalIds.mock.calls;
-    expect(lookup.externalIds).toEqual([IDENTIFIER]);
-    expect(lookup.orgIds).toEqual([ORG_ID]);
-    expect(lookup.aliasTypes).toContain(UserAliasType.OIDC);
+    // The org scope is the security boundary, so assert it rather than just the outcome.
+    expect(deps.federatedAccountService.queryOrgMemberAccounts).toHaveBeenCalledWith({
+      identifiers: [IDENTIFIER],
+      orgId: ORG_ID,
+      rootOrgId: null
+    });
   });
 
   test("names the same person by both email and identifier without attaching them twice", async () => {

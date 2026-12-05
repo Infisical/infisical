@@ -45,9 +45,12 @@ export type {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrganizationAgeAndMembers,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow
+  TOrganizationRow,
+  TOrganizationWithAuthMethod,
+  TOrgIdAndName
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
@@ -60,6 +63,7 @@ export {
 } from "./router/organization-router";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
+export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
 
 export type TOrganizationsDeps = {
   db: TDbClient;
@@ -111,15 +115,16 @@ export class OrganizationsModule {
       this.ssoSessionService,
       new ActorOrgCache(actorOrgCacheTtlSeconds)
     );
+    const transactionRunner = new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
+      organizationStore: new OrganizationStore(singleStoreConnection(trx)),
+      billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
+      organizationLocks: new PostgresOrganizationLocks(trx),
+      locks
+    }));
     this.organizationsService = new OrganizationsService(
       organizationStore,
       new BillableActorStore(connection),
-      new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
-        organizationStore: new OrganizationStore(singleStoreConnection(trx)),
-        billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
-        organizationLocks: new PostgresOrganizationLocks(trx),
-        locks
-      })),
+      transactionRunner,
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
@@ -135,7 +140,8 @@ export class OrganizationsModule {
       licenseService,
       membershipService,
       groupService,
-      roleService
+      roleService,
+      transactionRunner
     );
     this.orgRoleService = new OrgRoleService(
       this.orgPermissionService,

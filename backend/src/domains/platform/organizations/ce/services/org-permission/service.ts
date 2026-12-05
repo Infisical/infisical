@@ -2,7 +2,7 @@ import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db
 import {
   Actor,
   ActorContextMemo,
-  TActorContext,
+  TActorContextBase,
   TActorRecord,
   TPrincipalActorKind
 } from "@app/domains/lib/actor-context";
@@ -19,7 +19,8 @@ import { OrgPermission } from "../../models/org-permission";
 import { OrgPermissionSet } from "../../models/permissions/org-permission-set";
 
 export type TGetOrgPermissionInput = {
-  actor: TActorContext;
+  // Building a permission never reads the audit configuration, so a context built outside a request will do.
+  actor: TActorContextBase;
   // Defaults to the actor's org; any other org gets refused.
   orgId?: string;
   // Rejects sub-orgs for parent-only ops and root orgs for child-only ones.

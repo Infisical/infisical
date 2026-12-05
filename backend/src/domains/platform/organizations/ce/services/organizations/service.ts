@@ -1,5 +1,6 @@
 import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -12,12 +13,17 @@ import {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
+  TOrganizationAgeAndMembers,
+  TOrganizationSettings,
+  TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
   TOrganizationStore,
   TOrganizationsStores,
+  TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgIdAndName,
   TUserOrganization
 } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
@@ -35,6 +41,30 @@ export type TOrganizationsService = {
   resolveRootOrgId(orgId: string): Promise<string>;
   // Not cached: name and slug can change.
   findOrganization(orgId: string): Promise<TOrganization | null>;
+  findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
+  // A root org's row with its active SSO method ("saml", "oidc" or ""), from the replica. Null for a sub-org or a missing
+  // org.
+  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  // The root org with this slug, as findRootOrganization reads it. Sub-orgs may reuse a root's slug and never match.
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null>;
+  // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
+  // to sign in to it. Null when it doesn't exist.
+  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  // When the org was created and how many accepted, active, non-ghost users are its direct members.
+  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
+  // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
+  findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
+  // The org's own settings, not its root's. Null when the org does not exist.
+  findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
+  // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
+  listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
+  // The root orgs nobody but the user can sign in to, which go with the account when it is deleted. Reads the primary:
+  // replica lag could hide someone who just joined.
+  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]>;
+  // The orgs and sub-orgs where the user is the only active admin. Reads the primary, so a guard sees a change just made.
+  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]>;
+  // How long the org's sessions last: its own setting, else the instance default.
+  getUserTokenExpiration(orgId: string): Promise<string>;
   // The org's root and every org under it, whichever org of the tree is given.
   listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
   // Every org on the instance, for reads that span it (self-hosted usage).
@@ -90,6 +120,50 @@ export class OrganizationsService implements TOrganizationsService {
 
   findOrganization(orgId: string): Promise<TOrganization | null> {
     return this.organizationStore.findById(orgId);
+  }
+
+  findOrganizationBySlug(slug: string): Promise<TOrganization | null> {
+    return this.organizationStore.findBySlug(slug);
+  }
+
+  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findRootWithAuthMethod(orgId);
+  }
+
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findRootBySlugWithAuthMethod(slug);
+  }
+
+  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.organizationStore.findWithAuthMethod(orgId);
+  }
+
+  findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
+    return this.organizationStore.findRootMfaSettings(orgId);
+  }
+
+  findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null> {
+    return this.organizationStore.findSettings(orgId);
+  }
+
+  listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
+    return this.organizationStore.listMfaEnforcingRootOrgsForUser(userId);
+  }
+
+  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
+    return this.organizationStore.listOrgsWhereUserIsLastMember(userId, { readFrom: ReadFrom.Primary });
+  }
+
+  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
+    return this.organizationStore.listOrgsWhereUserIsLastAdmin(userId, { readFrom: ReadFrom.Primary });
+  }
+
+  async getUserTokenExpiration(orgId: string): Promise<string> {
+    return (await this.organizationStore.findUserTokenExpiration(orgId)) ?? this.defaultUserTokenExpiration;
+  }
+
+  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
+    return this.organizationStore.findAgeAndMemberCount(orgId);
   }
 
   listOrgTreeNames(orgId: string) {

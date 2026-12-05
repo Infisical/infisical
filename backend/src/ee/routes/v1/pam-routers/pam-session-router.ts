@@ -2,6 +2,8 @@ import type WebSocket from "ws";
 import z from "zod";
 
 import { PamSessionsSchema } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { TokenType } from "@app/domains/platform/user-accounts/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { hostPattern } from "@app/ee/services/pam-account/pam-account-schemas";
 import { PamRecordingStorageBackend } from "@app/ee/services/pam-session-recording/pam-recording-enums";
@@ -15,7 +17,6 @@ import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const SanitizedSessionSchema = PamSessionsSchema.pick({
@@ -535,7 +536,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         const userId = ticketValue.slice(0, separatorIndex);
         const tokenCode = ticketValue.slice(separatorIndex + 1);
 
-        const tokenRecord = await server.services.authToken.validateTokenForUser({
+        const tokenRecord = await server.services.oneTimeToken.consume({
           type: TokenType.TOKEN_PAM_WS_TICKET,
           userId,
           code: tokenCode
@@ -581,11 +582,11 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         }
 
         if (payload.tokenVersionId && payload.accessVersion !== undefined) {
-          await server.services.authToken.validateUserSessionFreshness({
+          await server.services.session.assertSessionFresh({
             userId,
             tokenVersionId: payload.tokenVersionId,
             accessVersion: payload.accessVersion,
-            readFromPrimary: true
+            readFrom: ReadFrom.Primary
           });
         }
 
