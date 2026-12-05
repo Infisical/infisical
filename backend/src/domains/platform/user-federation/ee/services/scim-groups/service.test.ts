@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   EntityNotFoundError,
   PermissionDeniedError,
@@ -251,6 +252,44 @@ describe("ScimGroupService.createGroup", () => {
     ]);
   });
 
+  test("should read the members it added, and their names, from the primary after the commit", async () => {
+    // Setup
+    const { scim, bob } = setup();
+    scim.directory.reads.length = 0;
+
+    // Action
+    await scim.scimGroupService.createGroup({
+      orgId: SCIM_ORG_ID,
+      displayName: "Ops",
+      members: [{ value: bob.membership.id }]
+    });
+
+    // Assert
+    expect(scim.directory.reads.filter((read) => !read.inTransaction)).toEqual([
+      { method: "getMembersByActors", inTransaction: false, readFrom: ReadFrom.Primary },
+      { method: "listUsersByIds", inTransaction: false, readFrom: ReadFrom.Primary }
+    ]);
+  });
+
+  test("should leave a ghost user out of the members it shows", async () => {
+    // Setup
+    const { scim, bob } = setup();
+    const ghost = scim.seedMember({ email: "ghost@example.com", isGhost: true });
+
+    // Action
+    const result = await scim.scimGroupService.createGroup({
+      orgId: SCIM_ORG_ID,
+      displayName: "Ops",
+      members: [{ value: bob.membership.id }, { value: ghost.membership.id }]
+    });
+
+    // Assert
+    expect(result.members).toEqual([{ value: bob.membership.id, display: "Bob null" }]);
+    expect(await scim.events()).toEqual([
+      { eventType: ScimEventType.CREATE_GROUP, event: { groupName: "Ops", numberOfMembers: 1 } }
+    ]);
+  });
+
   test("should give invited members the role the org maps the group to, leaving accepted members alone", async () => {
     // Setup
     const { scim, ada } = setup();
@@ -369,7 +408,7 @@ describe("ScimGroupService.replaceGroup", () => {
     // Assert
     expect(scim.directory.reads.filter((read) => !read.inTransaction)).toEqual([]);
     expect(scim.directory.reads.map((read) => read.method)).toEqual(
-      expect.arrayContaining(["findGroup", "listOrgMemberships", "listGroupUserIds"])
+      expect.arrayContaining(["findOwnGroup", "findMembersByIds", "listUserIds"])
     );
   });
 

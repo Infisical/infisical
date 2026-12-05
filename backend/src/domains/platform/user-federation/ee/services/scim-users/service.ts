@@ -1,4 +1,5 @@
-import { OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   EntityNotFoundError,
@@ -7,6 +8,7 @@ import {
   StateConflictError
 } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
@@ -85,6 +87,7 @@ export class ScimUserService implements TScimUserService {
     private readonly organizationsService: TOrganizationsService,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
+    private readonly membershipService: TMembershipService,
     private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">,
     private readonly usageMeteringService: TUsageMeteringService,
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
@@ -202,8 +205,9 @@ export class ScimUserService implements TScimUserService {
       }
     );
     // The primary: the membership was written moments ago.
-    const membership = await this.scimDirectoryStore.findUserMembership(
-      { orgId, userId: account.id },
+    const membership = await this.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId },
+      Actor.user(account.id),
       { readFrom: ReadFrom.Primary }
     );
     if (!membership) {
@@ -239,7 +243,7 @@ export class ScimUserService implements TScimUserService {
 
     return {
       user: buildScimUser({
-        orgMembershipId: membership.membershipId,
+        orgMembershipId: membership.id,
         username: externalId,
         firstName: account.firstName,
         lastName: account.lastName,

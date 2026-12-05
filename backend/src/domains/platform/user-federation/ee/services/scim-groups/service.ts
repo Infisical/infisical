@@ -1,12 +1,19 @@
 import slugify from "@sindresorhus/slugify";
 
-import { OrgMembershipRole, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import {
+  TGroupManagementService,
+  TGroupMemberService,
+  TMembershipService
+} from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
@@ -71,6 +78,8 @@ const toMemberRefs = (members: TScimGroupMember[]) =>
     display: `${member.firstName ?? ""} ${member.lastName ?? ""}`
   }));
 
+const PRIMARY = { readFrom: ReadFrom.Primary };
+
 const toScimGroup = (group: TGroups, members: TScimGroupMemberRef[]) =>
   buildScimGroup({
     groupId: group.id,
@@ -91,7 +100,9 @@ export class ScimGroupService implements TScimGroupService {
     private readonly organizationsService: TOrganizationsService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly userGroupMemberships: Pick<TUserGroupMemberships, "within">,
-    private readonly membershipService: TMembershipService
+    private readonly membershipService: TMembershipService,
+    private readonly groupMemberService: TGroupMemberService,
+    private readonly userService: TUserService
   ) {}
 
   async listGroups({
@@ -111,11 +122,12 @@ export class ScimGroupService implements TScimGroupService {
     const parsedFilter = parseScimGroupFilter(filter);
     if (!parsedFilter) return buildScimList<TScimGroup>({ resources: [], startIndex, totalResults: 0 });
 
-    const query = { ...parsedFilter, orgId };
-    const [groups, totalResults] = await Promise.all([
-      this.scimDirectoryStore.listGroups({ ...query, offset: startIndex - 1, limit }, { readFrom: ReadFrom.Replica }),
-      this.scimDirectoryStore.countGroups(query, { readFrom: ReadFrom.Replica })
-    ]);
+    const { groups, totalCount: totalResults } = await this.groupManagementService.listOwnGroups({
+      ...parsedFilter,
+      orgId,
+      offset: startIndex - 1,
+      limit
+    });
     if (isMembersExcluded) {
       return buildScimList({ resources: groups.map((group) => toScimGroup(group, [])), startIndex, totalResults });
     }
@@ -149,9 +161,7 @@ export class ScimGroupService implements TScimGroupService {
     isMembersExcluded?: boolean;
   }): Promise<TScimGroup | Omit<TScimGroup, "members">> {
     await this.findScimOrg(orgId);
-    const group = isUuidV4(groupId)
-      ? await this.scimDirectoryStore.findGroup({ orgId, groupId }, { readFrom: ReadFrom.Replica })
-      : null;
+    const group = isUuidV4(groupId) ? await this.groupManagementService.findOwnGroup({ orgId, groupId }) : null;
     if (!group) throw groupNotFound();
 
     if (isMembersExcluded) {
@@ -195,11 +205,11 @@ export class ScimGroupService implements TScimGroupService {
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { group, addedUserIds } = await this.transactionRunner.run(async ({ stores, tx }) => {
-      if (await stores.scimDirectoryStore.findGroupByName({ orgId, name: displayName })) {
+      const groups = this.groupManagementService.within(tx);
+      if (await groups.findOwnGroupByName({ orgId, name: displayName })) {
         throw groupNameTaken(displayName, undefined);
       }
-      const created = await this.groupManagementService
-        .within(tx)
+      const created = await groups
         .createGroup({
           orgId,
           name: displayName,
@@ -213,32 +223,23 @@ export class ScimGroupService implements TScimGroupService {
       if (!members?.length) return { group: created, addedUserIds: [] };
 
       const membershipIds = members.map((member) => member.value);
-      const orgMemberships = await stores.scimDirectoryStore.listOrgMemberships({ orgId, membershipIds });
+      const orgMemberships = await this.findUserMemberships(tx, { orgId, membershipIds });
       const added = await this.userGroupMemberships.within(tx).addUsers({
         group: { id: created.id, orgId, rootOrgId, slug: created.slug },
-        userIds: orgMemberships.map((membership) => membership.userId),
+        userIds: orgMemberships.map((membership) => membership.actor.id),
         strict: false
       });
       await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: created.name, membershipIds });
       return { group: created, addedUserIds: added.map((user) => user.id) };
     });
 
-    const memberships = await this.scimDirectoryStore.listOrgMembershipsOfUsers(
-      { orgId, userIds: addedUserIds },
-      { readFrom: ReadFrom.Primary }
-    );
+    const addedMembers = await this.listMemberRefsOfUsers({ orgId, userIds: addedUserIds });
     await this.scimService.recordEvent({
       orgId,
       eventType: ScimEventType.CREATE_GROUP,
-      event: { groupName: group.name, numberOfMembers: memberships.length }
+      event: { groupName: group.name, numberOfMembers: addedMembers.length }
     });
-    return toScimGroup(
-      group,
-      memberships.map(({ membershipId, firstName, lastName }) => ({
-        value: membershipId,
-        display: `${firstName} ${lastName}`
-      }))
-    );
+    return toScimGroup(group, addedMembers);
   }
 
   async replaceGroup({
@@ -256,7 +257,7 @@ export class ScimGroupService implements TScimGroupService {
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { group, appliedMembers } = await this.transactionRunner.run(async ({ stores, tx }) => {
-      const current = await this.lockAndFindGroup(stores, { orgId, groupId });
+      const current = await this.lockAndFindGroup(stores, tx, { orgId, groupId });
       const replaced = await this.applyGroupState(stores, tx, {
         group: current,
         orgId,
@@ -293,7 +294,7 @@ export class ScimGroupService implements TScimGroupService {
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { scimGroup, appliedMembers } = await this.transactionRunner.run(async ({ stores, tx }) => {
-      const current = await this.lockAndFindGroup(stores, { orgId, groupId });
+      const current = await this.lockAndFindGroup(stores, tx, { orgId, groupId });
       const currentMembers = await stores.scimDirectoryStore.listGroupMembersInOrg({ groupId: current.id, orgId });
       const patched = applyScimPatch(
         toScimGroup(
@@ -338,13 +339,15 @@ export class ScimGroupService implements TScimGroupService {
   }
 
   // The lock comes first, so the group and its members are read after any concurrent change to them committed.
-  // eslint-disable-next-line class-methods-use-this
   private async lockAndFindGroup(
     stores: TUserFederationEeStores,
+    tx: TTransaction,
     { orgId, groupId }: { orgId: string; groupId: string }
   ) {
     await stores.scimGroupLocks.lockGroup(groupId);
-    const group = isUuidV4(groupId) ? await stores.scimDirectoryStore.findGroup({ orgId, groupId }) : null;
+    const group = isUuidV4(groupId)
+      ? await this.groupManagementService.within(tx).findOwnGroup({ orgId, groupId })
+      : null;
     if (!group) throw groupNotFound();
     return group;
   }
@@ -363,18 +366,16 @@ export class ScimGroupService implements TScimGroupService {
     }: { group: TGroups; orgId: string; rootOrgId: string; displayName: string; members: TScimGroupMemberRef[] }
   ): Promise<TGroups> {
     const membershipIds = members.map((member) => member.value);
-    const orgMemberships = membershipIds.length
-      ? await stores.scimDirectoryStore.listOrgMemberships({ orgId, membershipIds })
-      : [];
-    const wantedUserIds = new Set(orgMemberships.map((membership) => membership.userId));
-    const currentUserIds = await stores.scimDirectoryStore.listGroupUserIds(group.id);
+    const orgMemberships = membershipIds.length ? await this.findUserMemberships(tx, { orgId, membershipIds }) : [];
+    const wantedUserIds = new Set(orgMemberships.map((membership) => membership.actor.id));
+    const currentUserIds = await this.groupMemberService.within(tx).listUserIds(group.id);
     const currentUserIdSet = new Set(currentUserIds);
 
     const ref = { id: group.id, orgId, rootOrgId, slug: group.slug };
     const groupMemberships = this.userGroupMemberships.within(tx);
     const toAdd = orgMemberships
-      .filter((membership) => !currentUserIdSet.has(membership.userId))
-      .map((membership) => membership.userId);
+      .filter((membership) => !currentUserIdSet.has(membership.actor.id))
+      .map((membership) => membership.actor.id);
     if (toAdd.length) await groupMemberships.addUsers({ group: ref, userIds: toAdd, strict: false });
     const toRemove = currentUserIds.filter((userId) => !wantedUserIds.has(userId));
     if (toRemove.length) await groupMemberships.removeUsers({ group: ref, userIds: toRemove, strict: false });
@@ -405,17 +406,50 @@ export class ScimGroupService implements TScimGroupService {
     const mapping = mappings.roleFor(groupName);
     if (!mapping) return;
 
-    const invited = (await stores.scimDirectoryStore.listOrgMemberships({ orgId, membershipIds })).filter(
-      (membership) => membership.isInvited
+    const invited = (await this.findUserMemberships(tx, { orgId, membershipIds })).filter(
+      (membership) => membership.status === OrgMembershipStatus.Invited
     );
     const memberships = this.membershipService.within(tx);
     const customRoleIds = new Map(mapping.roleId ? [[mapping.role, mapping.roleId]] : []);
-    for (const { membershipId } of invited) {
+    for (const { id: membershipId } of invited) {
       // eslint-disable-next-line no-await-in-loop
       await memberships.changeMembership({
         membershipId,
         roles: { roles: [{ role: mapping.role, isTemporary: false }], customRoleIds }
       });
     }
+  }
+
+  // The org's user memberships among the ids the identity provider sent, read in the transaction. Ids that are not
+  // user memberships of the org are left out.
+  private findUserMemberships(tx: TTransaction, { orgId, membershipIds }: { orgId: string; membershipIds: string[] }) {
+    return this.membershipService
+      .within(tx)
+      .findMembersByIds({ scope: AccessScope.Organization, orgId }, membershipIds, { actorType: ActorType.USER });
+  }
+
+  // The users' own org memberships, named for SCIM, leaving out ghost users. Read from the primary, because the users
+  // were added to the group moments ago.
+  private async listMemberRefsOfUsers({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<TScimGroupMemberRef[]> {
+    const memberships = await this.membershipService.getMembersByActors(
+      { scope: AccessScope.Organization, orgId },
+      userIds.map((userId) => Actor.user(userId)),
+      PRIMARY
+    );
+    const users = await this.userService.listUsersByIds(
+      memberships.map((membership) => membership.actor.id),
+      PRIMARY
+    );
+    const usersById = new Map(users.map((user) => [user.id, user]));
+    return memberships.flatMap((membership) => {
+      const user = usersById.get(membership.actor.id);
+      return user ? [{ value: membership.id, display: `${user.firstName} ${user.lastName}` }] : [];
+    });
   }
 }

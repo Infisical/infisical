@@ -1,16 +1,14 @@
 import { Knex } from "knex";
 
-import { AccessScope, OrgMembershipStatus, TableName, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols } from "@app/lib/knex";
 import { applyScimComparison, generateKnexQueryFromScim, TScimAttributeResolver } from "@app/lib/knex/scim";
 
 import {
   TScimDirectoryStore,
   TScimGroupMember,
-  TScimGroupQuery,
   TScimMember,
   TScimMemberQuery,
   TScimOrgMembership
@@ -66,8 +64,9 @@ const toOrgMembership = (row: TOrgMembershipRow): TScimOrgMembership => ({
   updatedAt: row.updatedAt
 });
 
-// Reads the people and groups of an org the way the SCIM protocol addresses them. A declared cross-domain read of
-// memberships, users, user_aliases, groups and user_group_membership (see ../../AGENTS.md).
+// Reads an org's members and a group's members joined to their users, the way the SCIM protocol lists them. A declared
+// cross-domain read of organizations, memberships, users, user_aliases, groups and user_group_membership (see
+// ../../AGENTS.md).
 export class ScimDirectoryStore implements TScimDirectoryStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -117,70 +116,6 @@ export class ScimDirectoryStore implements TScimDirectoryStore {
     }
   }
 
-  async findUserMembership(
-    { orgId, userId }: { orgId: string; userId: string },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership | null> {
-    try {
-      const [row] = (await this.orgMemberships(this.connection.reader(options), orgId).where(
-        `${TableName.Membership}.actorUserId`,
-        userId
-      )) as TOrgMembershipRow[];
-      return row ? toOrgMembership(row) : null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindScimUserMembership" });
-    }
-  }
-
-  async listGroups(
-    { offset, limit, ...query }: TScimGroupQuery & { offset: number; limit: number },
-    options?: TReadOptions
-  ): Promise<TGroups[]> {
-    try {
-      const rows = this.groups(this.connection.reader(options), query)
-        .select(selectAllTableCols(TableName.Groups))
-        .orderBy("id", "asc");
-      if (limit) void rows.limit(limit);
-      if (offset && offset > 0) void rows.offset(offset);
-      return (await rows) as TGroups[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find groups" });
-    }
-  }
-
-  async countGroups(query: TScimGroupQuery, options?: TReadOptions): Promise<number> {
-    try {
-      const doc = (await this.groups(this.connection.reader(options), query).count({ count: "*" }).first()) as
-        | { count?: string | number }
-        | undefined;
-      return Number(doc?.count ?? 0);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count groups" });
-    }
-  }
-
-  async findGroup({ orgId, groupId }: { orgId: string; groupId: string }, options?: TReadOptions) {
-    try {
-      const row = (await this.connection.reader(options)(TableName.Groups).where({ id: groupId, orgId }).first()) as
-        | TGroups
-        | undefined;
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindScimGroup" });
-    }
-  }
-
-  async findGroupByName({ orgId, name }: { orgId: string; name: string }, options?: TReadOptions) {
-    try {
-      const row = (await this.connection.reader(options)(TableName.Groups).where({ name, orgId }).first()) as
-        | TGroups
-        | undefined;
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindScimGroupByName" });
-    }
-  }
-
   async listGroupMembersInOrg(
     { groupId, orgId }: { groupId: string; orgId: string },
     options?: TReadOptions
@@ -208,49 +143,6 @@ export class ScimDirectoryStore implements TScimDirectoryStore {
         )) as TScimGroupMember[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find group memberships by group id in org" });
-    }
-  }
-
-  async listGroupUserIds(groupId: string, options?: TReadOptions): Promise<string[]> {
-    try {
-      const rows = (await this.connection
-        .reader(options)(TableName.UserGroupMembership)
-        .where({ groupId })
-        .select("userId")) as { userId: string }[];
-      return rows.map(({ userId }) => userId);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "ListScimGroupUserIds" });
-    }
-  }
-
-  async listOrgMemberships(
-    { orgId, membershipIds }: { orgId: string; membershipIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]> {
-    if (!membershipIds.length) return [];
-    try {
-      const rows = (await this.orgMemberships(this.connection.reader(options), orgId).whereIn(
-        `${TableName.Membership}.id`,
-        membershipIds
-      )) as TOrgMembershipRow[];
-      return rows.map(toOrgMembership);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "ListScimOrgMemberships" });
-    }
-  }
-
-  async listOrgMembershipsOfUsers(
-    { orgId, userIds }: { orgId: string; userIds: string[] },
-    options?: TReadOptions
-  ): Promise<TScimOrgMembership[]> {
-    if (!userIds.length) return [];
-    try {
-      const rows = (await this.orgMemberships(this.connection.reader(options), orgId)
-        .whereIn(`${TableName.Membership}.actorUserId`, userIds)
-        .where(`${TableName.Users}.isGhost`, false)) as TOrgMembershipRow[];
-      return rows.map(toOrgMembership);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "ListScimOrgMembershipsOfUsers" });
     }
   }
 
@@ -291,15 +183,6 @@ export class ScimDirectoryStore implements TScimDirectoryStore {
         knex.ref("firstName").withSchema(TableName.Users),
         knex.ref("lastName").withSchema(TableName.Users)
       );
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private groups(knex: Knex, { orgId, name, id }: TScimGroupQuery) {
-    return knex(TableName.Groups).where({
-      orgId,
-      ...(name !== undefined && { name }),
-      ...(id !== undefined && { id })
-    });
   }
 
   // One row per membership. When the user has several aliases of the org's SSO type, the one matching the filter wins,
