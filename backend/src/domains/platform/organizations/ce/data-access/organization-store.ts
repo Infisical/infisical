@@ -1,13 +1,6 @@
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  ProjectType,
-  TableName,
-  TOrganizations
-} from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TOrganizations } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
@@ -220,20 +213,6 @@ export class OrganizationStore implements TOrganizationStore {
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find sub-organization" });
-    }
-  }
-
-  async findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null> {
-    try {
-      const row = (await this.connection
-        .reader(options)(TableName.Project)
-        .where({ orgId, type: ProjectType.PAM })
-        .orderBy("createdAt", "desc")
-        .select("id")
-        .first()) as { id: string } | undefined;
-      return row?.id ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org PAM project" });
     }
   }
 

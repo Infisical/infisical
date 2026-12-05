@@ -42,17 +42,15 @@ const arrange = async ({
 };
 
 describe("OrganizationsService.getOrganization", () => {
-  test("should give the root org with the instance's session lifetime and its newest PAM project", async () => {
+  test("should give the root org with the instance's session lifetime", async () => {
     // Setup
-    const { service, organizationStore, root, inRoot } = await arrange();
-    const pamProjectId = randomUUID();
-    organizationStore.pamProjects.set(root.id, pamProjectId);
+    const { service, root, inRoot } = await arrange();
 
     // Action
     const organization = await service.getOrganization({ actor: inRoot(), orgId: root.id });
 
     // Assert
-    expect(organization).toMatchObject({ id: root.id, userTokenExpiration: "90d", pamProjectId });
+    expect(organization).toMatchObject({ id: root.id, userTokenExpiration: "90d" });
   });
 
   test("should give the sub-org when the actor is in one", async () => {
@@ -63,7 +61,7 @@ describe("OrganizationsService.getOrganization", () => {
     const organization = await service.getOrganization({ actor: inSubOrg(), orgId: subOrg.id });
 
     // Assert
-    expect(organization).toMatchObject({ id: subOrg.id, pamProjectId: null });
+    expect(organization).toMatchObject({ id: subOrg.id });
   });
 
   test("should refuse a non-member", async () => {

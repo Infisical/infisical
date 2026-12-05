@@ -38,8 +38,6 @@ import { OrganizationsTransaction, TOrganizationsTransaction } from "./organizat
 // An org's root never changes, so cache it for the process. Capped so long-lived pods don't grow forever.
 const ROOT_ORG_CACHE_LIMIT = 10_000;
 
-export type TOrganizationDetails = TOrganizationRow & { pamProjectId: string | null };
-
 export type TOrganizationsService = {
   // Null when the org doesn't exist.
   findRootOrgId(orgId: string): Promise<string | null>;
@@ -88,7 +86,7 @@ export type TOrganizationsService = {
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // The actor's org (root or sub-org). orgId only picks the permission.
-  getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationDetails>;
+  getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
   // Root orgs only. Invitations are left out.
   listUserOrganizations(userId: string): Promise<TUserOrganization[]>;
   listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]>;
@@ -230,7 +228,7 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.renameSubOrganization(id, changes);
   }
 
-  async getOrganization({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationDetails> {
+  async getOrganization({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {
     await this.orgPermissionService.getOrgPermission({ actor, orgId });
     const { rootOrgId, id: actorOrgId } = actor.org;
 
@@ -246,8 +244,7 @@ export class OrganizationsService implements TOrganizationsService {
 
     return {
       ...organization,
-      userTokenExpiration: organization.userTokenExpiration || this.defaultUserTokenExpiration,
-      pamProjectId: await this.organizationStore.findLatestPamProjectId(organization.id)
+      userTokenExpiration: organization.userTokenExpiration || this.defaultUserTokenExpiration
     };
   }
 

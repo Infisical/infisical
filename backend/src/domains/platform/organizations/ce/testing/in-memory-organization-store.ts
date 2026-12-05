@@ -58,9 +58,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   readonly userMemberships: TInMemoryUserMembership[] = [];
 
-  // orgId -> id of its newest PAM project.
-  readonly pamProjects = new Map<string, string>();
-
   add(org: TActorOrg, slug = `org-${org.id}`): void {
     this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
   }
@@ -159,10 +156,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(subOrgId);
     return org && org.id !== org.rootOrgId && org.rootOrgId === rootOrgId ? { ...org.row } : null;
-  }
-
-  async findLatestPamProjectId(orgId: string): Promise<string | null> {
-    return this.pamProjects.get(orgId) ?? null;
   }
 
   async listByIds(orgIds: string[]): Promise<TOrganization[]> {

@@ -105,8 +105,6 @@ export type TOrganizationStore = {
   // Root orgs only: a sub-org may reuse a root org's slug, and is never returned.
   findRootRowBySlug(slug: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
-  // Newest PAM project. Reads projects, which Projects will own.
-  findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
   // Root orgs and sub-orgs alike.
   listRowsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationRow[]>;
   // The roots of the given orgs that enforce MFA, once each.
