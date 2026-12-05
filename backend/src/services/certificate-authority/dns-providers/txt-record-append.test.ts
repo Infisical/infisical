@@ -6,7 +6,8 @@ import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-conne
 import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
-import { azureDnsAppendTxtRecord } from "../acme/dns-providers/azure-dns";
+import { azureDnsAppendTxtRecord, azureDnsRemoveTxtRecord } from "../acme/dns-providers/azure-dns";
+import { TDnsRecordLockKeyStore } from "../acme/dns-providers/dns-record-lock";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsTxtRecordProviderDeps } from "./dns-txt-records";
 import { route53AppendTxtRecord } from "./route53";
 
@@ -14,6 +15,7 @@ const {
   route53Send,
   requestGet,
   requestPut,
+  requestDelete,
   cloudflareExistingRecords,
   cloudflareInsert,
   dnsMadeEasyExistingRecords,
@@ -22,6 +24,7 @@ const {
   route53Send: vi.fn(),
   requestGet: vi.fn(),
   requestPut: vi.fn(),
+  requestDelete: vi.fn(),
   cloudflareExistingRecords: vi.fn(),
   cloudflareInsert: vi.fn(),
   dnsMadeEasyExistingRecords: vi.fn(),
@@ -41,8 +44,9 @@ vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
   getAwsConnectionConfig: vi.fn(async () => ({ credentials: {}, region: "us-east-1" }))
 }));
 vi.mock("@app/lib/crypto/cryptography", () => ({ crypto: { isFipsModeEnabled: () => false } }));
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/lib/config/request", () => ({
-  request: { get: requestGet, put: requestPut },
+  request: { get: requestGet, put: requestPut, delete: requestDelete },
   createRequestClient: () => ({ get: requestGet, put: requestPut })
 }));
 vi.mock("@app/services/app-connection/cloudflare/cloudflare-connection-fns", () => ({
@@ -73,13 +77,24 @@ const appendToRoute53 = () =>
     {} as TInstanceConfigService
   );
 
-const appendToAzure = () =>
+const AZURE_ZONE_ID = "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/dnszones/example.com";
+const azureConnection = {
+  id: "azure-connection",
+  credentials: { tenantId: "t", clientId: "c", clientSecret: "s" }
+} as TAzureDnsConnection;
+const lockStub = () => {
+  const release = vi.fn().mockResolvedValue(undefined);
+  return { release, keyStore: { acquireLock: vi.fn().mockResolvedValue({ release }) } };
+};
+
+const appendToAzure = (keyStore = lockStub().keyStore) =>
   azureDnsAppendTxtRecord(
-    { credentials: { tenantId: "t", clientId: "c", clientSecret: "s" } } as TAzureDnsConnection,
-    "/subscriptions/s/resourceGroups/r/providers/Microsoft.Network/dnszones/example.com",
+    azureConnection,
+    AZURE_ZONE_ID,
     "_validation-persist",
     OUR_VALUE,
-    { signToken: vi.fn() }
+    { signToken: vi.fn() },
+    keyStore as unknown as TDnsRecordLockKeyStore
   );
 
 const upsertThrough = (provider: AcmeDnsProvider) =>
@@ -166,6 +181,21 @@ describe("TXT record append for the persistent DNS TXT record", () => {
     );
   });
 
+  test("Azure DNS holds a per-record lock while it updates the record set", async () => {
+    const { keyStore, release } = lockStub();
+    requestGet.mockResolvedValueOnce({ data: { etag: "etag-1", properties: { TXTRecords: [] } } });
+
+    await appendToAzure(keyStore);
+
+    expect(keyStore.acquireLock).toHaveBeenCalledWith(
+      [`acme-dns-record-mutex-azure-connection-${AZURE_ZONE_ID.toLowerCase()}-_validation-persist`],
+      expect.any(Number),
+      expect.anything()
+    );
+    expect(requestPut).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   test("Azure DNS creates the record set when it doesn't exist yet", async () => {
     requestGet.mockRejectedValueOnce(
       new AxiosError("Not Found", "ERR_BAD_REQUEST", undefined, undefined, { status: 404 } as AxiosResponse)
@@ -239,5 +269,74 @@ describe("TXT record append for the persistent DNS TXT record", () => {
     await appendToAzure();
 
     expect(requestPut).not.toHaveBeenCalled();
+  });
+});
+
+describe("Azure DNS ACME challenge cleanup", () => {
+  const ourRecord = { value: [OUR_VALUE.replaceAll('"', "")] };
+  const otherRecord = { value: [OTHER_VALUE.replaceAll('"', "")] };
+
+  const removeFromAzure = () =>
+    azureDnsRemoveTxtRecord(
+      azureConnection,
+      AZURE_ZONE_ID,
+      "_dmarc",
+      OUR_VALUE,
+      { signToken: vi.fn() },
+      lockStub().keyStore as unknown as TDnsRecordLockKeyStore
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("keeps the TXT values someone else wrote and removes only ours", async () => {
+    requestGet.mockResolvedValueOnce({
+      data: {
+        etag: "etag-1",
+        properties: { TTL: 300, metadata: { owner: "mail" }, TXTRecords: [otherRecord, ourRecord] }
+      }
+    });
+
+    await removeFromAzure();
+
+    expect(requestDelete).not.toHaveBeenCalled();
+    expect(requestPut).toHaveBeenCalledWith(
+      expect.any(String),
+      { properties: { metadata: { owner: "mail" }, TTL: 300, TXTRecords: [otherRecord] } },
+      expect.objectContaining({ headers: expect.objectContaining({ "If-Match": "etag-1" }) as object })
+    );
+  });
+
+  test("deletes the record set when ours was its only value", async () => {
+    requestGet.mockResolvedValueOnce({ data: { etag: "etag-1", properties: { TXTRecords: [ourRecord] } } });
+
+    await removeFromAzure();
+
+    expect(requestPut).not.toHaveBeenCalled();
+    expect(requestDelete).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: expect.objectContaining({ "If-Match": "etag-1" }) as object })
+    );
+  });
+
+  test("leaves a record set without our value untouched", async () => {
+    requestGet.mockResolvedValueOnce({ data: { properties: { TXTRecords: [otherRecord] } } });
+
+    await removeFromAzure();
+
+    expect(requestPut).not.toHaveBeenCalled();
+    expect(requestDelete).not.toHaveBeenCalled();
+  });
+
+  test("does nothing when the record set doesn't exist", async () => {
+    requestGet.mockRejectedValueOnce(
+      new AxiosError("Not Found", "ERR_BAD_REQUEST", undefined, undefined, { status: 404 } as AxiosResponse)
+    );
+
+    await removeFromAzure();
+
+    expect(requestPut).not.toHaveBeenCalled();
+    expect(requestDelete).not.toHaveBeenCalled();
   });
 });

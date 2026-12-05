@@ -13,7 +13,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -120,61 +119,6 @@ func TestCertificateAlert_Manage(t *testing.T) {
 		require.Equal(t, []uuid.UUID{kept}, certManagerAlerts(t, tn))
 	})
 
-	t.Run("should refuse another organization's read without the alert's details", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		owner, other := h.NewTenant(t), h.NewTenant(t)
-		app := pki.NewApplication(t, pki.CertManager(t, owner))
-		sink := fixture.NewWebhookSink(t, owner, webhook.Service)
-		alertID := fixture.NewCertificateExpiryAlert(t, owner.Admin, app.ID, "14d", sink.URL)
-		name := requireAlert(t, owner.Admin, alertID).JSON200.Alert.Name
-
-		// Action
-		res := readAlert(t, other.Admin, alertID)
-
-		// Assert
-		require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.NotContains(t, string(res.Body), name)
-	})
-
-	t.Run("should refuse another organization's delete and keep the alert", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		owner, other := h.NewTenant(t), h.NewTenant(t)
-		app := pki.NewApplication(t, pki.CertManager(t, owner))
-		sink := fixture.NewWebhookSink(t, owner, webhook.Service)
-		alertID := fixture.NewCertificateExpiryAlert(t, owner.Admin, app.ID, "14d", sink.URL)
-
-		// Action
-		res, err := other.Admin.API.DeleteAlertWithResponse(t.Context(), alertID)
-
-		// Assert
-		require.NoError(t, err)
-		require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		requireAlert(t, owner.Admin, alertID)
-	})
-
-	t.Run("should refuse another organization's update and keep the alert's name", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		owner, other := h.NewTenant(t), h.NewTenant(t)
-		app := pki.NewApplication(t, pki.CertManager(t, owner))
-		sink := fixture.NewWebhookSink(t, owner, webhook.Service)
-		alertID := fixture.NewCertificateExpiryAlert(t, owner.Admin, app.ID, "14d", sink.URL)
-		name := requireAlert(t, owner.Admin, alertID).JSON200.Alert.Name
-
-		// Action
-		res, err := other.Admin.API.UpdateAlertWithBodyWithResponse(t.Context(), alertID, "application/json", strings.NewReader(`{"name": "renamed"}`))
-
-		// Assert
-		require.NoError(t, err)
-		require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, name, requireAlert(t, owner.Admin, alertID).JSON200.Alert.Name)
-	})
-
 	t.Run("should refuse an application auditor's update and keep the alert's name", func(t *testing.T) {
 		t.Parallel()
 
@@ -214,16 +158,9 @@ func TestCertificateAlert_Manage(t *testing.T) {
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
 		requireAlert(t, tn.Admin, alertID)
 	})
-}
-
-func TestCertificateAlert_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
 
 	t.Run("should answer another organization's alert id with the same 404 as an unknown id", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] Another organization's alert id answers 403 naming the project, while an
-			unknown id answers 404, which tells a caller the id exists.`)
 
 		operations := []struct {
 			name string

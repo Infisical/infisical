@@ -2594,9 +2594,9 @@ export const CERTIFICATES = {
     keyAlgorithm: "The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.",
     ttl: "How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.",
     notBefore:
-      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.",
+      "When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl. Without notAfter, the certificate profile needs a default TTL, and the certificate ends that long after issuance. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     notAfter:
-      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.",
+      "When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl. Without ttl, the certificate is valid from notBefore, or from issuance, until this date. Only an internal certificate authority or a self-signed profile accepts it; an external certificate authority sets the validity dates itself.",
     basicConstraints:
       "Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.",
     isCA: "Whether the certificate is a CA certificate.",
@@ -2692,7 +2692,13 @@ export const CERTIFICATES = {
   },
   DELETE: {
     id: "The ID of the certificate to delete.",
-    serialNumber: "The serial number of the certificate to delete."
+    serialNumber: "The serial number of the certificate to delete.",
+    serialNumberRes: "The serial number of the certificate.",
+    message:
+      "A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.",
+    status:
+      "pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.",
+    approvalRequestId: "The ID of the approval request created for the deletion."
   },
   GET_CERT: {
     id: "The ID of the certificate to get the certificate body and certificate chain for.",
@@ -3728,6 +3734,10 @@ export const AppConnections = {
         "The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').",
       apiToken: "The Coolify API token used to authenticate."
     },
+    BUILDKITE: {
+      apiToken:
+        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
+    },
     QOVERY: {
       accessToken: "The project access token used to authenticate with Qovery."
     },
@@ -3759,6 +3769,11 @@ export const AppConnections = {
     },
     INCIDENT_IO: {
       apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
+    },
+    SENTINEL_ONE: {
+      instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
+      apiToken:
+        "The API token of a SentinelOne service user that can view endpoints, such as one with a custom role that has only the Endpoints > View permission at Account scope. The built-in Viewer role also works."
     },
     LINEAR: {
       apiKey:
@@ -4277,6 +4292,16 @@ export const SecretSyncs = {
       resourceName: "The name of the Coolify resource to sync secrets to.",
       scope:
         "The application variables to sync secrets to: 'production', or 'preview' for the variables Coolify gives preview deployments. Services and databases only have 'production'. Defaults to 'production'."
+    },
+    BUILDKITE: {
+      organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
+      clusterId: "The ID of the Buildkite cluster to sync secrets to.",
+      clusterName: "The name of the Buildkite cluster to sync secrets to.",
+      pipelines:
+        "The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.",
+      pipelineId:
+        "The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.",
+      pipelineName: "The name of the Buildkite pipeline. Infisical only shows it in the sync's details."
     }
   }
 };
@@ -4726,6 +4751,10 @@ export const SecretScanningDataSources = {
       "The ID of the resource to remove. Its scans, and the places its findings were found, are deleted with it. A finding found only there is deleted too."
   }),
   CONFIG: {
+    SHARED: {
+      isScanMergeCommitsEnabled:
+        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+    },
     GITLAB: {
       scope:
         "Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).",
@@ -4849,7 +4878,7 @@ export const OidcSSo = {
 export const ORG_SSO_SETTINGS = {
   orgId: "The ID of the organization the settings belong to.",
   authEnforced:
-    "Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.",
+    "Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.",
   googleSsoAuthEnforced:
     "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
   bypassOrgAuthEnabled:
@@ -5845,6 +5874,31 @@ export const AGENT_VAULT = {
       "The SHA-256 digest of the encrypted chunk, including its IV, as base64 without padding. The bucket refuses an upload with a different digest.",
     recordCount: "The number of requests recorded in the chunk.",
     decisionCounts: "How many of the chunk's requests had each outcome. Sent only by CLI versions that count them.",
+    llmUsage:
+      "The tokens of the chunk's requests to LLM providers (Anthropic and OpenAI), read by the proxy from each provider's response. Sent only by CLI versions that count them. Usage that fails validation is dropped; the chunk is still accepted.",
+    llmCalls:
+      "The chunk's LLM calls, summed per provider, model, speed, service tier, inference region and prompt band. A request counts once, under the model that answered it; a model that only ran an earlier step (a fallback or compaction step) carries tokens and no requests.",
+    llmCallCount:
+      "The calls summed into this entry, one for each step a provider ran. Sent only by CLI versions that count them; defaults to the entry's requests.",
+    llmUnknown: "The chunk's LLM requests whose tokens the proxy couldn't read, counted per provider and reason.",
+    llmProvider: "The LLM provider: `anthropic` or `openai`.",
+    llmModel: "The model, as the provider named it in its response.",
+    llmSpeed: "The speed the provider reported, such as `standard` or `fast`.",
+    llmServiceTier: "The service tier the provider reported, such as `standard`, `default` or `flex`.",
+    llmInferenceGeo: "The inference region the provider reported, such as `global` or `us`.",
+    llmPromptBand:
+      "The size of each request's prompt (input, cached and cache-write tokens together): `up_to_100k`, `up_to_200k`, `up_to_272k` or `over_272k`. Some models charge more per token above a prompt size.",
+    llmRequests: "How many requests this entry counts.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWrite5mInputTokens: "Input tokens written to the provider's prompt cache for 5 minutes.",
+    llmCacheWrite1hInputTokens: "Input tokens written to the provider's prompt cache for 1 hour.",
+    llmCacheWrite30mInputTokens: "Input tokens written to OpenAI's prompt cache for 30 minutes.",
+    llmCacheWrite12hInputTokens: "Input tokens written to OpenAI's prompt cache for 12 hours.",
+    llmWebSearchRequests: "Web searches the provider ran for these requests.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     brokeredCount: "The number of requests in the chunk the proxy added a credential, header or substituted value to.",
     passthroughCount: "The number of requests in the chunk the proxy forwarded without changing them.",
     blockedCount: "The number of requests in the chunk the proxy refused.",
@@ -5930,6 +5984,34 @@ export const AGENT_VAULT = {
     statsRequests: "Every request the proxy recorded for this session, whatever its decision.",
     statsBrokered:
       "The requests the proxy sent with a credential attached. Null when a proxy didn't report it for any of the session's logs.",
+    llmUsage:
+      "The session's requests to LLM providers (Anthropic and OpenAI) and their estimated cost, as counted by the proxy when it uploads session logs. Null when no LLM requests were recorded, for example while session logs are off or with a CLI version that doesn't count them.",
+    llmEstimatedCostUsd:
+      "The estimated cost in US dollars, at the providers' list API prices when the proxy uploaded each log. It doesn't include negotiated discounts or credits, and for a subscription such as Claude Pro or Max it is what the same usage would cost on the API. Requests with unknown usage or no list price are left out.",
+    llmModelEstimatedCostUsd:
+      "The estimated cost of this model's requests in US dollars, at list API prices. Requests with no list price are left out.",
+    llmRequests: "The number of LLM requests.",
+    llmInputTokens: "Input tokens that were not read from or written to a cache.",
+    llmOutputTokens: "Output tokens, including thinking or reasoning tokens.",
+    llmCacheReadInputTokens: "Input tokens read from the provider's prompt cache.",
+    llmCacheWriteInputTokens: "Input tokens written to the provider's prompt cache.",
+    llmWebSearchRequests: "Web searches the provider ran.",
+    llmUnpricedRequests:
+      "Requests whose model, speed, service tier or region has no list price in Infisical, so they are left out of the estimated cost. Their tokens are still counted.",
+    llmCalls:
+      "Calls this model ran, one for each step of a request. More than requests when the model ran an earlier step, such as a declined attempt before a fallback.",
+    llmUnpricedCalls:
+      "Calls this model ran whose model, speed, service tier or region has no list price in Infisical, so their tokens are left out of the estimated cost.",
+    llmUnknownRequests:
+      "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
+    llmModels: "Usage per provider and model, most expensive first.",
+    llmProvider:
+      "The LLM provider, such as `anthropic` or `openai`. `other` holds the usage past the session's limits (100 usage entries, 16 reasons).",
+    llmModel:
+      "The model, as the provider named it. Null when the provider's response didn't name one, and for the `other` entry, which holds the usage past the session's limit.",
+    llmUnknown: "Requests whose tokens the proxy couldn't read, per provider and reason.",
+    llmUnknownReason:
+      "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",
     inlineServices:
       "A service sent with this session, alongside its access bundle's services and the services from the project. Agent Vault admins only, up to 30. Each takes the same fields as a service in an access bundle, with three differences: the name is optional, every value is sent exactly as given because variables aren't available, and no field can be left to members. They belong to this session only and can't be edited. Their credentials, custom header values and substitution values are deleted when the session is revoked, or within an hour after it expires.",
     inlineServiceName:
@@ -6175,7 +6257,7 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
   conditionConnectionId:
     "The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.",
   conditionSubject:
-    "What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.",
+    "What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request, or 'device-posture' to check the requester's device (PAM access policies only).",
   conditionPrompt:
     "For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.",
   conditionContextConnectionIds:
@@ -6212,6 +6294,9 @@ export const APPROVAL_POLICY_CERT_REQUEST = {
 };
 
 export const SECRET_CHANGE_POLICIES = {
+  autoApproval:
+    "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
+  hasAutoApproval: "Whether the policy has auto-approval rules that can approve change requests without a review.",
   enforceOnSecretImports:
     "When true, imports from the same project into the folders this policy governs must respect approval policies, so changes to their values need approval. Existing imports that read their source directly are not changed and have to be recreated. Imports from other projects are not affected.",
   LIST_IMPORTS: {
@@ -6230,6 +6315,32 @@ export const SECRET_CHANGE_POLICIES = {
     sourceSecretPath: "The path of the folder the import reads its secrets from.",
     isReplication: "True when the import respects approval policies, false when it reads its source directly."
   }
+};
+
+export const SECRET_CHANGE_REQUESTS = {
+  SUBMIT_AUTO_APPROVAL: {
+    description:
+      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this; requests opened by a machine identity are never auto-approved. Each request is checked once: a call refused before the check, such as one with a malformed field value, doesn't use it, and a request no rule approved can't be submitted again. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
+    id: "The ID of the secret change request to check.",
+    autoApprovalInputs:
+      "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.",
+    approval: "The secret change request after the check.",
+    autoApprovedAt: "When a rule approved the request, or null when no rule approved it."
+  },
+  autoApproval:
+    "The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.",
+  autoApprovedAt:
+    "When a rule approved the request, or null when no rule approved it. An auto-approved request needs no reviews to be merged.",
+  canSubmitAutoApproval:
+    "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.",
+  hasFailedAutoApproval:
+    "Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.",
+  autoApprovalInputs:
+    "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.",
+  isAutoApprovalInputRequired:
+    "Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.",
+  autoApprovalInputsRequiredTogether:
+    "Whether every rule that reads a request form field reads all of autoApprovalInputs, so a rule can approve the request only when each field has a value. False when the caller can't submit the request."
 };
 
 export const HONEY_TOKENS = {

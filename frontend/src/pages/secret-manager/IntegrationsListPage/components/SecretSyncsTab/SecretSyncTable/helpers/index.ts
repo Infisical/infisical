@@ -347,6 +347,10 @@ export const getSecretSyncDestinationColValues = (secretSync: TSecretSync) => {
           ? `${COOLIFY_RESOURCE_TYPE_LABELS[destinationConfig.resourceType]} (${COOLIFY_SYNC_SCOPE_LABELS[CoolifySyncScope.Preview]})`
           : COOLIFY_RESOURCE_TYPE_LABELS[destinationConfig.resourceType];
       break;
+    case SecretSync.Buildkite:
+      primaryText = destinationConfig.clusterName;
+      secondaryText = destinationConfig.organizationSlug;
+      break;
     default:
       throw new Error(`Unhandled Destination Col Values ${destination}`);
   }

@@ -1,11 +1,15 @@
 import * as x509 from "@peculiar/x509";
+import * as asn1js from "asn1js";
+import type { KeyObject } from "crypto";
 import { Knex } from "knex";
 import forge from "node-forge";
+import * as pkijs from "pkijs";
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
@@ -209,6 +213,22 @@ export const getCertificateCredentials = async ({
   };
 };
 
+// pkijs doesn't export the PKCS#12 bag and attribute OIDs (RFC 7292)
+const PKCS12_OID = {
+  certBag: "1.2.840.113549.1.12.10.1.3",
+  pkcs8ShroudedKeyBag: "1.2.840.113549.1.12.10.1.2",
+  localKeyId: "1.2.840.113549.1.9.21",
+  friendlyName: "1.2.840.113549.1.9.20"
+} as const;
+
+// The MAC, and PBKDF2 for the key's AES-256 encryption key, stay on SHA-1 with 2048 iterations, the profile
+// Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
+const PKCS12_ITERATION_COUNT = 2048;
+// Both salts keep node-forge's length. With pkijs's own 64-byte key salt, the key Windows Server 2025 imported
+// couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
+// Remove-Item -DeleteKey with "Keyset does not exist".
+const PKCS12_SALT_BYTES = 8;
+
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
@@ -227,49 +247,115 @@ export const generatePkcs12FromCertificate = async ({
       throw new BadRequestError({ message: "Password is required for PKCS12 keystore generation" });
     }
 
-    // node-forge only builds keystores from RSA keys, and cannot read PQC keys at all
-    let keyType: string | undefined;
+    let keyObject: KeyObject | undefined;
     try {
-      keyType = crypto.nativeCrypto.createPrivateKey({
-        key: privateKey,
-        format: "pem",
-        type: "pkcs8"
-      }).asymmetricKeyType;
+      keyObject = crypto.nativeCrypto.createPrivateKey({ key: privateKey, format: "pem", type: "pkcs8" });
     } catch {
-      keyType = undefined;
+      keyObject = undefined;
     }
 
-    if (keyType !== "rsa") {
+    if (keyObject?.asymmetricKeyType !== "rsa") {
       throw new BadRequestError({
         message: "PKCS#12 export is not supported for this key type. Use PEM format instead."
       });
     }
 
-    const cert = forge.pki.certificateFromPem(certificate);
-    const key = forge.pki.privateKeyFromPem(privateKey);
-
-    const chainCerts = [];
-    if (certificateChain) {
-      const chainPems = splitPemChain(certificateChain);
-      for (const chainPem of chainPems) {
-        try {
-          const chainCert = forge.pki.certificateFromPem(chainPem);
-          chainCerts.push(chainCert);
-        } catch (error) {
-          // Skip invalid certificates in chain
-        }
+    // Each certificate goes in as the bytes Infisical stored, never re-encoded: an encoder that writes NULL parameters
+    // into an ECDSA-signed certificate's outer signature algorithm (as node-forge does) makes clients reject it
+    const certificateDers = [new crypto.nativeCrypto.X509Certificate(certificate).raw];
+    for (const chainPem of certificateChain ? splitPemChain(certificateChain) : []) {
+      try {
+        certificateDers.push(new crypto.nativeCrypto.X509Certificate(chainPem).raw);
+      } catch {
+        // Skip invalid certificates in chain
       }
     }
 
-    // Generate PKCS12 file
-    const p12Asn1 = forge.pkcs12.toPkcs12Asn1(key, [cert, ...chainCerts], password, {
-      algorithm: "aes256", // Modern AES-256 encryption
-      friendlyName: alias
+    // Importers pair the key with its certificate through localKeyId, the certificate's SHA-1 thumbprint
+    const localKeyId = crypto.nativeCrypto.createHash("sha1").update(certificateDers[0]).digest();
+    const pairingAttributes = () => [
+      new pkijs.Attribute({
+        type: PKCS12_OID.localKeyId,
+        values: [new asn1js.OctetString({ valueHex: toArrayBuffer(localKeyId) })]
+      }),
+      ...(alias
+        ? [new pkijs.Attribute({ type: PKCS12_OID.friendlyName, values: [new asn1js.BmpString({ value: alias })] })]
+        : [])
+    ];
+
+    const certificateBags = certificateDers.map(
+      (der, index) =>
+        new pkijs.SafeBag({
+          bagId: PKCS12_OID.certBag,
+          bagValue: new pkijs.CertBag({
+            certId: pkijs.id_CertBag_X509Certificate,
+            certValue: new asn1js.OctetString({ valueHex: toArrayBuffer(der) })
+          }),
+          ...(index === 0 ? { bagAttributes: pairingAttributes() } : {})
+        })
+    );
+
+    // Encrypted by node-forge rather than by pkijs, which always uses a 64-byte salt. forge turns the password into
+    // both keys, this one and the MAC's, so Infisical's .p12 import (node-forge) reads the export whatever the
+    // password. OpenSSL reads the password as UTF-8, so it can't decrypt the key when the password has characters
+    // like ä or €.
+    const encryptedKeyInfo = forge.pki.encryptPrivateKeyInfo(
+      forge.asn1.fromDer(keyObject.export({ format: "der", type: "pkcs8" }).toString("binary")),
+      password,
+      { algorithm: "aes256", saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
+    );
+    const shroudedKey = pkijs.PKCS8ShroudedKeyBag.fromBER(
+      toArrayBuffer(Buffer.from(forge.asn1.toDer(encryptedKeyInfo).getBytes(), "binary"))
+    );
+    const keyBag = new pkijs.SafeBag({
+      bagId: PKCS12_OID.pkcs8ShroudedKeyBag,
+      bagValue: shroudedKey,
+      bagAttributes: pairingAttributes()
     });
 
-    const p12Der = forge.asn1.toDer(p12Asn1).getBytes();
+    const authenticatedSafe = new pkijs.AuthenticatedSafe({
+      parsedValue: {
+        safeContents: [
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: certificateBags }) },
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: [keyBag] }) }
+        ]
+      }
+    });
+    await authenticatedSafe.makeInternalValues({ safeContents: [{}, {}] });
 
-    return Buffer.from(p12Der, "binary");
+    // pkijs's PFX.makeInternalValues would use a 64-byte salt and take the password as UTF-8, which can't carry an
+    // unpaired surrogate: its MAC would then disagree with the key above
+    const authSafeBytes = authenticatedSafe.toSchema().toBER(false);
+    const macSalt = crypto.randomBytes(PKCS12_SALT_BYTES);
+    const macKey = forge.pkcs12.generateKey(
+      password,
+      forge.util.createBuffer(macSalt.toString("binary")),
+      3,
+      PKCS12_ITERATION_COUNT,
+      20
+    );
+    const hmac = forge.hmac.create();
+    hmac.start("sha1", macKey);
+    hmac.update(Buffer.from(authSafeBytes).toString("binary"));
+    const mac = Buffer.from(hmac.digest().getBytes(), "binary");
+    const pfx = new pkijs.PFX({
+      authSafe: new pkijs.ContentInfo({
+        contentType: pkijs.ContentInfo.DATA,
+        content: new asn1js.OctetString({ valueHex: authSafeBytes })
+      }),
+      macData: new pkijs.MacData({
+        mac: new pkijs.DigestInfo({
+          digestAlgorithm: new pkijs.AlgorithmIdentifier({
+            algorithmId: pkijs.id_sha1
+          }),
+          digest: new asn1js.OctetString({ valueHex: toArrayBuffer(mac) })
+        }),
+        macSalt: new asn1js.OctetString({ valueHex: toArrayBuffer(macSalt) }),
+        iterations: PKCS12_ITERATION_COUNT
+      })
+    });
+
+    return Buffer.from(pfx.toSchema().toBER(false));
   } catch (error) {
     if (error instanceof BadRequestError) throw error;
     throw new BadRequestError({
@@ -604,6 +690,14 @@ export const assertCertificateNotDeleted = (
     message: `Certificate '${getCertificateDisplayName(certificate)}' was deleted on ${new Date(certificate.deletedAt).toISOString()}. ${consequence}`
   });
 };
+
+// An ACME server identifies the certificate to revoke by the certificate itself, and deleting a certificate removes
+// its stored body.
+export const assertAcmeCertificateNotDeleted = (certificate: TDeletableCertificate, caName: string) =>
+  assertCertificateNotDeleted(
+    certificate,
+    `Infisical no longer has the certificate that ACME CA '${caName}' needs to revoke it. Revoke it directly at the ACME server.`
+  );
 
 export const assertCertificateNotRevoked = (
   certificate: Omit<TDeletableCertificate, "deletedAt"> & { status: string; revokedAt?: Date | null }

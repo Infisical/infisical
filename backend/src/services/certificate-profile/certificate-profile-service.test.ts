@@ -6,9 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TApplicationPermissionService } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import type { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionCertificateProfileActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -1172,12 +1177,16 @@ describe("CertificateProfileService", () => {
 
       expect(result).toEqual(mockCertificates);
       expect(mockCertificateProfileDAL.findByIdWithOwnerOrgId).toHaveBeenCalledWith("profile-123");
-      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-        offset: 0,
-        limit: 20,
-        status: undefined,
-        search: undefined
-      });
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+        "profile-123",
+        {
+          offset: 0,
+          limit: 20,
+          status: undefined,
+          search: undefined
+        },
+        expect.anything()
+      );
     });
 
     it("should get profile certificates with filters", async () => {
@@ -1190,12 +1199,34 @@ describe("CertificateProfileService", () => {
         search: "example"
       });
 
-      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-        offset: 10,
-        limit: 5,
-        status: CertStatus.ACTIVE,
-        search: "example"
-      });
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+        "profile-123",
+        {
+          offset: 10,
+          limit: 5,
+          status: CertStatus.ACTIVE,
+          search: "example"
+        },
+        expect.anything()
+      );
+    });
+
+    it("should refuse an actor who can read the profile but not the project's certificates", async () => {
+      getProjectPermissionMock.mockResolvedValueOnce(
+        Permission.fromRules({
+          rules: [
+            {
+              action: ProjectPermissionCertificateProfileActions.Read,
+              subject: ProjectPermissionSub.CertificateProfiles
+            }
+          ]
+        })
+      );
+
+      await expect(service.getProfileCertificates({ ...mockActor, profileId: "profile-123" })).rejects.toThrow(
+        PermissionDeniedError
+      );
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).not.toHaveBeenCalled();
     });
 
     it("should throw NotFoundError when profile not found", async () => {
@@ -1394,12 +1425,16 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(activeCerts);
-        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-          offset: 0,
-          limit: 20,
-          status: CertStatus.ACTIVE,
-          search: undefined
-        });
+        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+          "profile-123",
+          {
+            offset: 0,
+            limit: 20,
+            status: CertStatus.ACTIVE,
+            search: undefined
+          },
+          expect.anything()
+        );
       });
 
       it("should search certificates by common name", async () => {
@@ -1426,12 +1461,16 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(searchResults);
-        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-          offset: 0,
-          limit: 20,
-          status: undefined,
-          search: "api.example"
-        });
+        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+          "profile-123",
+          {
+            offset: 0,
+            limit: 20,
+            status: undefined,
+            search: "api.example"
+          },
+          expect.anything()
+        );
       });
     });
 

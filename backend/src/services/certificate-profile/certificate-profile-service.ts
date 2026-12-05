@@ -1588,13 +1588,26 @@ export const certificateProfileServiceFactory = ({
         slug: profile.slug
       }
     });
-
-    const certificates = await certificateProfileDAL.getCertificatesByProfile(profileId, {
-      offset,
-      limit,
-      status,
-      search
+    // Profile read alone doesn't cover the certificates: list only those the inventory would show this actor.
+    permission.assert({
+      action: ProjectPermissionCertificateActions.Read,
+      subject: ProjectPermissionSub.Certificates
     });
+
+    const certificates = await certificateProfileDAL.getCertificatesByProfile(
+      profileId,
+      {
+        offset,
+        limit,
+        status,
+        search
+      },
+      getProcessedPermissionRules(
+        permission.toAbility(),
+        ProjectPermissionCertificateActions.Read,
+        ProjectPermissionSub.Certificates
+      )
+    );
 
     return certificates;
   };

@@ -25,6 +25,7 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 | `pam-membership/`                  | Product + resource membership management                                                                               |
 | `pam-project/`                     | PAM project bootstrap + resolver                                                                                       |
 | `pam-access-request/`              | PAM's face on the shared approvals system: folder config, notifications, read models, approval resource               |
+| `pam-device-posture/`              | Require Device Posture: device checks against EDR providers (SentinelOne), verification codes, enforcement            |
 | `pam-discovery/`                   | Discovery sources → staged accounts for import                                                                         |
 
 Routes: `backend/src/ee/routes/v1/pam-routers/`. DI wiring: `backend/src/server/routes/index.ts` (narrow
@@ -311,3 +312,13 @@ migration. Tracked items:
   `aiInsightsStatus`, `aiInsightsError`, `encryptedLogsBlob`.
 - **Stale Redis queue entries** in `queue-service.ts`: `pam-account-rotation`, `pam-session-ai-summary`,
   `pam-discovery-scan` (remove once all deployments have booted on the new code).
+
+## Device posture
+
+`pam-device-posture/` checks the user's device against the template's **Require Device Posture** policy, which the
+folder's `device-posture` auto-approval conditions reuse. The device is identified by the hardware serial the CLI
+reads. Every gated path (access request create in the approval resource, CLI `access`, web access tickets,
+credential reveal) calls `enforceDevicePosture` with a `deviceVerificationId`, before MFA so a CLI retry can reuse its MFA session.
+A verification is valid for 5 minutes, for one user, account and access type. A grant a device rule approved
+carries `deviceSerialNumber` in its attributes, and enforcement then requires a verification for that serial.
+The posture facts come from the provider, never from the client. Failures fail closed.

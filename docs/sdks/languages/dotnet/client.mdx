@@ -1,0 +1,94 @@
+---
+title: "Client and authentication"
+description: "Configure the .NET SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `InfisicalClient`. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Build the client's settings with `InfisicalSdkSettingsBuilder`, and pass the URL of your Infisical instance to `WithHostUri`. If you use the US region of Infisical Cloud, you can leave `WithHostUri` out.
+
+<CodeGroup>
+```csharp US Cloud
+using Infisical.Sdk;
+using Infisical.Sdk.Model;
+
+var settings = new InfisicalSdkSettingsBuilder().Build();
+var client = new InfisicalClient(settings);
+```
+
+```csharp EU Cloud
+using Infisical.Sdk;
+using Infisical.Sdk.Model;
+
+var settings = new InfisicalSdkSettingsBuilder()
+    .WithHostUri("https://eu.infisical.com")
+    .Build();
+var client = new InfisicalClient(settings);
+```
+
+```csharp Self-hosted
+using Infisical.Sdk;
+using Infisical.Sdk.Model;
+
+var settings = new InfisicalSdkSettingsBuilder()
+    .WithHostUri("<your-instance-url>")
+    .Build();
+var client = new InfisicalClient(settings);
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="hostUri" type="string" default="https://app.infisical.com">
+  The URL of your Infisical instance, passed to `WithHostUri`. If the URL has no scheme, the SDK adds `https://`.
+</ResponseField>
+
+## Log in
+
+The client logs in with one of the machine identity's [authentication methods](/documentation/platform/identities/machine-identities#authentication-methods). After the client logs in, it sends the access token it got with every request.
+
+Each `LoginAsync` method returns a `MachineIdentityCredential` with the access token in `AccessToken`, its lifetime in seconds in `ExpiresIn`, and the longest lifetime that renewals can give it in `AccessTokenMaxTTL`.
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, call `LoginAsync` again before the token expires.
+
+### Universal Auth
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method.
+
+```csharp
+await client.Auth().UniversalAuth().LoginAsync("<client-id>", "<client-secret>");
+```
+
+**Parameters:**
+
+<ResponseField name="clientId" type="string" required>
+  The machine identity's client ID.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string" required>
+  The machine identity's client secret.
+</ResponseField>
+
+### LDAP auth
+
+Log in with the credentials of an LDAP user, through the machine identity's [LDAP Auth](/documentation/platform/identities/ldap-auth/general) method.
+
+```csharp
+await client.Auth().LdapAuth().LoginAsync("<machine-identity-id>", "<username>", "<password>");
+```
+
+**Parameters:**
+
+<ResponseField name="identityId" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="username" type="string" required>
+  The LDAP user's username.
+</ResponseField>
+
+<ResponseField name="password" type="string" required>
+  The LDAP user's password.
+</ResponseField>

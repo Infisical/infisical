@@ -24,11 +24,13 @@ import {
 } from "./approval-policy-enums";
 import {
   TAutoApprovalConfig,
+  TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
   TAutoApprovalOutcome,
   TAutoApprovalPolicyResponse
 } from "./auto-approval/auto-approval-types";
+import { TCertDeletionRequest, TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   TCertRequestPolicy,
   TCertRequestPolicyConditions,
@@ -37,14 +39,7 @@ import {
   TCertRequestRequest,
   TCertRequestRequestData
 } from "./cert-request/cert-request-policy-types";
-import {
-  TCertRevocationPolicy,
-  TCertRevocationPolicyConditions,
-  TCertRevocationPolicyConstraints,
-  TCertRevocationPolicyInputs,
-  TCertRevocationRequest,
-  TCertRevocationRequestData
-} from "./cert-revocation/cert-revocation-policy-types";
+import { TCertRevocationRequest, TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import {
   TCodeSigningPolicy,
   TCodeSigningPolicyConditions,
@@ -61,6 +56,12 @@ import {
   TPamAccessRequest,
   TPamAccessRequestData
 } from "./pam-access/pam-access-policy-types";
+import {
+  TCertificateActionPolicy,
+  TCertificateActionPolicyConditions,
+  TCertificateActionPolicyConstraints,
+  TCertificateActionPolicyInputs
+} from "./pki-approvers/certificate-action-policy-types";
 import {
   TSecretAccessPolicy,
   TSecretAccessPolicyConditions,
@@ -82,25 +83,25 @@ export type TApprovalSubjectActor = Pick<TApprovalActor, "id" | "type">;
 export type TApprovalPolicy =
   | TPamAccessPolicy
   | TCertRequestPolicy
-  | TCertRevocationPolicy
+  | TCertificateActionPolicy
   | TCodeSigningPolicy
   | TSecretAccessPolicy;
 export type TApprovalPolicyInputs =
   | TPamAccessPolicyInputs
   | TCertRequestPolicyInputs
-  | TCertRevocationPolicyInputs
+  | TCertificateActionPolicyInputs
   | TCodeSigningPolicyInputs
   | TSecretAccessPolicyInputs;
 export type TApprovalPolicyConditions =
   | TPamAccessPolicyConditions
   | TCertRequestPolicyConditions
-  | TCertRevocationPolicyConditions
+  | TCertificateActionPolicyConditions
   | TCodeSigningPolicyConditions
   | TSecretAccessPolicyConditions;
 export type TApprovalPolicyConstraints =
   | TPamAccessPolicyConstraints
   | TCertRequestPolicyConstraints
-  | TCertRevocationPolicyConstraints
+  | TCertificateActionPolicyConstraints
   | TCodeSigningPolicyConstraints
   | TSecretAccessPolicyConstraints;
 
@@ -108,12 +109,14 @@ export type TApprovalRequest =
   | TPamAccessRequest
   | TCertRequestRequest
   | TCertRevocationRequest
+  | TCertDeletionRequest
   | TCodeSigningRequest
   | TSecretAccessRequest;
 export type TApprovalRequestData =
   | TPamAccessRequestData
   | TCertRequestRequestData
   | TCertRevocationRequestData
+  | TCertDeletionRequestData
   | TCodeSigningRequestData
   | TSecretChangeRequestData
   | TSecretAccessRequestData;
@@ -254,6 +257,14 @@ export type TApprovalResource<
 
   // Policies of this type can hold auto-approval rules
   supportsAutoApproval?: boolean;
+  // Their rules can check the requester's device, read through getAutoApprovalDevice
+  supportsDevicePosture?: boolean;
+  // A passed device check attached to the request, for the rules' device posture conditions
+  getAutoApprovalDevice?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActorContext;
+  }) => Promise<TAutoApprovalContext["device"]>;
   // Whether the policy's auto-approval rules may decide this request
   allowsAutoApproval?: (args: {
     projectId: string;

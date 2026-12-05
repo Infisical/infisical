@@ -72,7 +72,7 @@ These people and machine identities can revoke a session:
         client.agent_vault.sessions.revoke(session_id=session.id)
     ```
 
-    The SDK doesn't renew the client's access token. If the agent can run longer than the access token lasts, log in again before you revoke the session. See the [Python SDK reference](/sdks/languages/python#agent_vault-sessions) for every method.
+    The SDK doesn't renew the client's access token. If the agent can run longer than the access token lasts, log in again before you revoke the session. See the [Python SDK reference](/sdks/languages/python/agent-vault/overview#sessions) for every method.
   </Tab>
   <Tab title="Node.js SDK">
     Call `agentVault().sessions.revoke` with the session's ID. To revoke the session even if the agent fails, call it in a `finally` block:
@@ -91,7 +91,7 @@ These people and machine identities can revoke a session:
     }
     ```
 
-    The SDK doesn't renew the client's access token. If the agent can run longer than the access token lasts, log in again before you revoke the session. See the [Node.js SDK reference](/sdks/languages/node#agentvault-sessions) for every method.
+    The SDK doesn't renew the client's access token. If the agent can run longer than the access token lasts, log in again before you revoke the session. See the [Node.js SDK reference](/sdks/languages/node/agent-vault/overview#sessions) for every method.
   </Tab>
 </Tabs>
 

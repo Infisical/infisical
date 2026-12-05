@@ -60,7 +60,7 @@ const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
 const getPreferredCaKeyAlgorithm = (keySource: CertKeySource, keyType: CaKeyType) => {
   const options = getCaKeyAlgorithmOptions(keySource, keyType);
   return (
-    options.find(({ value }) => value === CertKeyAlgorithm.ECDSA_P256)?.value ?? options[0].value
+    options.find(({ value }) => value === CertKeyAlgorithm.ECDSA_P384)?.value ?? options[0].value
   );
 };
 

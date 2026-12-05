@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { FolderGrantCache } from "./folder-grant-cache";
 
@@ -11,7 +10,7 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), erro
 const arrange = (markerTtlSeconds?: number) => {
   let clock = Date.parse("2026-01-01T00:00:00Z");
   const cache = new FolderGrantCache(new InMemoryKeyStore(() => clock), markerTtlSeconds);
-  const actor: TGrantActor = { type: ActorType.USER, id: randomUUID() };
+  const actor: TPrincipalActor = Actor.user(randomUUID());
   const projectId = randomUUID();
   const load = (fingerprint: string) =>
     cache.getOrLoad({ actor, projectId, fingerprint: async () => fingerprint, load: async () => [] });

@@ -5,6 +5,7 @@ import { AsymmetricKeyAlgorithm } from "./types";
 
 // ML-DSA has no registered JWK representation yet, so verifiers could not read it
 const JWK_KEY_ALGORITHMS = new Set<string>([
+  AsymmetricKeyAlgorithm.RSA_2048,
   AsymmetricKeyAlgorithm.RSA_4096,
   AsymmetricKeyAlgorithm.ECC_NIST_P256,
   AsymmetricKeyAlgorithm.ECC_NIST_P384,
