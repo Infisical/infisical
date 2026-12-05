@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import { describe, expect, test, vi } from "vitest";
 
 import { AlertTriggerType } from "./models/enums";
