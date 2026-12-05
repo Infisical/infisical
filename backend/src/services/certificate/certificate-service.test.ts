@@ -1,6 +1,6 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ApplicationCertificatePermissionActions,
@@ -12,6 +12,10 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { COMPOSITE_COMBINATIONS, generateCompositeKeyPair } from "@app/lib/crypto/pqc/composite";
+import { registerPqcAlgorithms } from "@app/lib/crypto/pqc/pqc-algorithm";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { encodePkcs8, encodeSpki } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import {
   ApprovalPolicyType,
@@ -3126,5 +3130,150 @@ describe("certificate lookups by serial number", () => {
 
     expect(certificateDAL.findWithFullDetails).toHaveBeenCalledWith({ serialNumber: "0a1b2c", orgId: "org-1" });
     expect(certificateDAL.findBySerialNumberInOrg).toHaveBeenCalledWith({ orgId: "org-1", serialNumber: "0a1b2c" });
+  });
+});
+
+describe("certificateService composite ML-DSA certificates", () => {
+  const ALG = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+  const combination = COMPOSITE_COMBINATIONS["MLDSA65-ECDSA-P256-SHA512"];
+
+  beforeAll(() => {
+    registerPqcAlgorithms();
+  });
+
+  const buildCompositeCertificate = async (rawPublicKey: Buffer) => {
+    const keys = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+    const certificate = await x509.X509CertificateGenerator.create({
+      serialNumber: "0a1b2c",
+      subject: "CN=pq.example.com",
+      issuer: "CN=pq.example.com",
+      notBefore: new Date("2026-01-01"),
+      notAfter: new Date("2026-04-01"),
+      publicKey: encodeSpki(combination.oid, rawPublicKey),
+      signingKey: keys.privateKey,
+      signingAlgorithm: ALG
+    });
+    return certificate.toString("pem");
+  };
+
+  const buildClassicalCertificate = async () => {
+    const keys = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "0d0e0f",
+      name: "CN=web.example.com",
+      notBefore: new Date("2026-01-01"),
+      notAfter: new Date("2026-04-01"),
+      keys,
+      signingAlgorithm: ALG
+    });
+    return certificate.toString("pem");
+  };
+
+  describe("importCert", () => {
+    const importTx = { node: "import-tx" } as unknown as Knex;
+
+    const buildCompositeImportService = () => {
+      const certificateDAL = {
+        transaction: vi.fn().mockImplementation(async (run: (trx: Knex) => Promise<unknown>) => run(importTx)),
+        lockSerialNumber: vi.fn().mockResolvedValue(undefined),
+        find: vi.fn().mockResolvedValue([]),
+        primaryNode: vi.fn().mockReturnValue(undefined),
+        create: vi.fn().mockImplementation(async (data: Record<string, unknown>) => ({ ...data, id: "cert-2" }))
+      };
+      const deps = {
+        certificateDAL,
+        certificateBodyDAL: { create: vi.fn().mockResolvedValue({}) },
+        certificateSecretDAL: { create: vi.fn().mockResolvedValue({}) },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+        kmsKeyService: {
+          encryptWithKmsKey: vi.fn().mockResolvedValue(async ({ plainText }: { plainText: Buffer }) => ({
+            cipherTextBlob: plainText
+          }))
+        },
+        licenseService: { getPlan: vi.fn().mockResolvedValue({ isLimited: () => false }) },
+        usageMeteringService: { emit: vi.fn() },
+        projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
+        projectPermissionService: {
+          getProjectPermission: vi
+            .fn()
+            .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+        }
+      } as unknown as TDeps;
+      return { service: certificateServiceFactory(deps), certificateDAL };
+    };
+
+    it("refuses a composite private key that belongs to another composite key pair", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const otherKey = await generateCompositeKeyPair(combination);
+
+      await expect(
+        service.importCert({
+          ...actor,
+          projectId: "project-1",
+          certificatePem: await buildCompositeCertificate(certificateKey.rawPublicKey),
+          privateKeyPem: x509.PemConverter.encode(encodePkcs8(combination.oid, otherKey.rawPrivateKey), "PRIVATE KEY")
+        })
+      ).rejects.toThrow("Private key does not match certificate");
+      expect(certificateDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("stores a composite certificate imported with its own private key", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+
+      const result = await service.importCert({
+        ...actor,
+        projectId: "project-1",
+        certificatePem: await buildCompositeCertificate(certificateKey.rawPublicKey),
+        privateKeyPem: x509.PemConverter.encode(
+          encodePkcs8(combination.oid, certificateKey.rawPrivateKey),
+          "PRIVATE KEY"
+        )
+      });
+
+      expect(result.cert.id).toBe("cert-2");
+      expect(certificateDAL.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("getCertPkcs12", () => {
+    it("refuses a PKCS#12 export when the certificate chain holds a composite certificate", async () => {
+      const certificatePem = await buildClassicalCertificate();
+      const chainPem = await buildCompositeCertificate(Buffer.alloc(combination.mlDsa.publicKeyLength + 65, 4));
+      const certificateRow = { ...liveCertificate, applicationId: null };
+      const deps = {
+        certificateDAL: { findById: vi.fn().mockResolvedValue(certificateRow) },
+        resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+        projectPermissionService: {
+          getProjectPermission: vi
+            .fn()
+            .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+        },
+        projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
+        certificateBodyDAL: {
+          findOne: vi.fn().mockResolvedValue({
+            encryptedCertificate: Buffer.from(certificatePem),
+            encryptedCertificateChain: Buffer.from(chainPem)
+          })
+        },
+        certificateSecretDAL: {
+          findOne: vi.fn().mockResolvedValue({ encryptedPrivateKey: Buffer.from("not-a-real-key") })
+        },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+        kmsKeyService: {
+          decryptWithKmsKey: vi
+            .fn()
+            .mockResolvedValue(async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob)
+        }
+      } as unknown as TDeps;
+      const service = certificateServiceFactory(deps);
+
+      await expect(
+        service.getCertPkcs12({ ...actor, id: "cert-1", password: "Str0ng-Passw0rd-123!", alias: "web" })
+      ).rejects.toThrow(/PKCS#12 can't hold composite ML-DSA certificates/);
+    });
   });
 });

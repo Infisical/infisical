@@ -13,6 +13,7 @@ import {
   MicrosoftAutoenrollmentChannelBindingStatus,
   MicrosoftAutoenrollmentKeytabSource
 } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
+import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge/scep-challenge-types";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -1037,6 +1038,21 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       expect(result.microsoftAutoenrollmentUnsupportedReason).toBeNull();
     });
 
+    test("says why SCEP can't be turned on for a composite certificate authority, and has no SCEP reason for a classical one", async () => {
+      expect((await get()).scepUnsupportedReason).toBeNull();
+
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        name: "pq-root",
+        externalCa: null,
+        internalCa: { keyAlgorithm: "MLDSA87-ECDSA-P384-SHA512" }
+      });
+
+      expect((await get()).scepUnsupportedReason).toMatch(
+        /SCEP enrollment can't use composite certificate authority 'pq-root'/
+      );
+    });
+
     test("gives the reason Microsoft Autoenrollment would be refused for a profile with no default key on an elliptic curve certificate authority", async () => {
       deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
         id: "ca-id",
@@ -1234,6 +1250,28 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         })
       ).rejects.toBeInstanceOf(PermissionDeniedError);
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("setScepEnrollment", () => {
+    test("refuses to turn on SCEP for a profile whose certificate authority is composite", async () => {
+      deps.licenseService.getPlan.mockResolvedValue(Plan.restore({ ...testFeatures(), pkiScep: true }));
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        name: "pq-root",
+        externalCa: null,
+        internalCa: { keyAlgorithm: "MLDSA65-Ed25519-SHA512" }
+      });
+
+      await expect(
+        service.setScepEnrollment({
+          applicationId: APPLICATION_ID,
+          profileId: PROFILE_ID,
+          config: { challengeType: ScepChallengeType.DYNAMIC },
+          ...actor
+        })
+      ).rejects.toThrow(/SCEP enrollment can't use composite certificate authority 'pq-root'/);
+      expect(deps.pkiApplicationProfileDAL.transaction).not.toHaveBeenCalled();
     });
   });
 

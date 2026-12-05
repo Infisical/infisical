@@ -27,8 +27,12 @@ import {
 } from "@app/components/v3";
 import {
   EXTENDED_KEY_USAGES_OPTIONS,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityReason,
-  KEY_USAGES_OPTIONS
+  getRequiredKeyUsageIncompatibilityReason,
+  isCompositeAlgorithm,
+  KEY_USAGES_OPTIONS,
+  NON_SIGNING_KEY_USAGES
 } from "@app/hooks/api/certificates/constants";
 import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
 import {
@@ -212,6 +216,8 @@ type KeyUsageGridProps = {
   requiredUsages: string[];
   values: Record<string, boolean | undefined>;
   onChange: (next: Record<string, boolean>) => void;
+  blockedUsages?: string[];
+  hint?: string;
 };
 
 const KeyUsageGrid = ({
@@ -221,22 +227,25 @@ const KeyUsageGrid = ({
   options,
   requiredUsages,
   values,
-  onChange
+  onChange,
+  blockedUsages = [],
+  hint
 }: KeyUsageGridProps) => (
   <div>
     <SectionHeading title={title} description={description} />
     <div className="mt-4 grid grid-cols-2 gap-3">
       {options.map((option) => {
         const isRequired = requiredUsages.includes(option.value);
+        const isBlocked = blockedUsages.includes(option.value);
         return (
           <div key={option.value} className="flex items-center gap-3">
             <Checkbox
               id={`${idPrefix}${option.value}`}
               variant="project"
-              isChecked={isRequired || Boolean(values[option.value])}
-              isDisabled={isRequired}
+              isChecked={isRequired || (!isBlocked && Boolean(values[option.value]))}
+              isDisabled={isRequired || isBlocked}
               onCheckedChange={(checked) => {
-                if (isRequired) return;
+                if (isRequired || isBlocked) return;
                 onChange({ ...values, [option.value]: Boolean(checked) } as Record<
                   string,
                   boolean
@@ -254,6 +263,12 @@ const KeyUsageGrid = ({
         );
       })}
     </div>
+    {blockedUsages.length > 0 && (
+      <FieldDescription className="mt-3">
+        Composite keys can only sign, so encryption and key agreement usages aren&apos;t available.
+      </FieldDescription>
+    )}
+    {hint && <FieldDescription className="mt-3">{hint}</FieldDescription>}
   </div>
 );
 
@@ -266,6 +281,7 @@ type Props = {
   isExternalAdcsCa: boolean;
   caSupportsCustomExtensions: boolean;
   caKeyAlgorithm?: string | null;
+  isExternalCa: boolean;
 };
 
 const EXTERNAL_ADCS_HINT =
@@ -279,7 +295,8 @@ export const ProfileDefaultsStep = ({
   isAwsAcmPublicCa,
   isExternalAdcsCa,
   caSupportsCustomExtensions,
-  caKeyAlgorithm
+  caKeyAlgorithm,
+  isExternalCa
 }: Props) => {
   const watchedPolicyId = watch("certificatePolicyId");
   const watchedDefaultsIsCA = watch("defaults.basicConstraints.isCA") || false;
@@ -298,6 +315,12 @@ export const ProfileDefaultsStep = ({
       setValue("defaults.signatureAlgorithm", null);
     }
   }, [watchedDefaultSigAlg, caKeyAlgorithm, setValue]);
+  useEffect(() => {
+    if (!watchedDefaultKeyAlg) return;
+    if (getCaKeyIncompatibilityReason(watchedDefaultKeyAlg, caKeyAlgorithm, isExternalCa)) {
+      setValue("defaults.keyAlgorithm", null);
+    }
+  }, [watchedDefaultKeyAlg, caKeyAlgorithm, isExternalCa, setValue]);
   const watchedDefaultExtKeyUsages = watch("defaults.extendedKeyUsages") || {};
 
   const filteredKeyUsages = useMemo(
@@ -305,6 +328,29 @@ export const ProfileDefaultsStep = ({
       KEY_USAGES_OPTIONS.filter(({ value }) => policyConstraints.allowedKeyUsages.includes(value)),
     [policyConstraints.allowedKeyUsages]
   );
+
+  const blockedKeyUsages = useMemo(
+    () =>
+      watchedDefaultKeyAlg && isCompositeAlgorithm(watchedDefaultKeyAlg)
+        ? filteredKeyUsages
+            .map(({ value }) => value as string)
+            .filter(
+              (value) =>
+                NON_SIGNING_KEY_USAGES.includes(value) &&
+                !policyConstraints.requiredKeyUsages.includes(value)
+            )
+        : [],
+    [watchedDefaultKeyAlg, filteredKeyUsages, policyConstraints.requiredKeyUsages]
+  );
+
+  const needsClassicalKeyHint =
+    !watchedDefaultKeyAlg &&
+    Boolean(caKeyAlgorithm && isCompositeAlgorithm(caKeyAlgorithm)) &&
+    filteredKeyUsages.some(
+      ({ value }) =>
+        NON_SIGNING_KEY_USAGES.includes(value) &&
+        (watchedDefaultKeyUsages[value] || policyConstraints.requiredKeyUsages.includes(value))
+    );
 
   const filteredExtendedKeyUsages = useMemo(
     () =>
@@ -505,11 +551,40 @@ export const ProfileDefaultsStep = ({
                     </SelectTrigger>
                     <SelectContent position="popper">
                       <SelectItem value={NO_DEFAULT}>No default</SelectItem>
-                      {policyConstraints.allowedKeyAlgorithms.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
+                      {policyConstraints.allowedKeyAlgorithms.map((option) => {
+                        const incompatibilityReason =
+                          getRequiredKeyUsageIncompatibilityReason(
+                            option.value,
+                            policyConstraints.requiredKeyUsages
+                          ) ??
+                          getCaKeyIncompatibilityReason(option.value, caKeyAlgorithm, isExternalCa);
+
+                        const item = (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value}
+                            disabled={Boolean(incompatibilityReason)}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        );
+
+                        if (!incompatibilityReason) return item;
+
+                        return (
+                          <Tooltip key={option.value}>
+                            <TooltipTrigger asChild>
+                              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                              <span tabIndex={0} className="block">
+                                {item}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="right" className="max-w-64">
+                              {incompatibilityReason}
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
                 </FieldContent>
@@ -528,6 +603,12 @@ export const ProfileDefaultsStep = ({
           requiredUsages={policyConstraints.requiredKeyUsages}
           values={watchedDefaultKeyUsages}
           onChange={(next) => setValue("defaults.keyUsages", next)}
+          blockedUsages={blockedKeyUsages}
+          hint={
+            needsClassicalKeyHint
+              ? "Requests that use these default key usages need an RSA or ECDSA key, because composite keys can only sign."
+              : undefined
+          }
         />
       )}
 

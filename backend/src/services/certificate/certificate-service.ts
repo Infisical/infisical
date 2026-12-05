@@ -26,6 +26,12 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import {
+  doesCompositePrivateKeyMatch,
+  findCompositeCombinationForSpki,
+  importCompositePrivateKey,
+  splitCompositePublicKeySpki
+} from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
@@ -153,6 +159,7 @@ import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   CertificateThumbprintAlgorithm,
+  containsCompositeCertificate,
   extractCertificateAlgorithms,
   extractCertificateFields,
   formatFingerprint,
@@ -2678,8 +2685,40 @@ export const certificateServiceFactory = ({
       }
     }
 
+    const leafPublicKeySpki = Buffer.from(leafCert.publicKey.rawData);
+    const compositeCombination = findCompositeCombinationForSpki(leafPublicKeySpki);
+    if (compositeCombination) {
+      try {
+        splitCompositePublicKeySpki(compositeCombination, leafPublicKeySpki);
+      } catch {
+        throw new BadRequestError({
+          message: `The certificate's ${compositeCombination.algorithm} public key is malformed. Import a certificate with a valid composite key.`
+        });
+      }
+    }
+
+    if (privateKeyPem && compositeCombination) {
+      let compositeSigners;
+      try {
+        compositeSigners = importCompositePrivateKey(
+          compositeCombination,
+          Buffer.from(x509.PemConverter.decodeFirst(privateKeyPem))
+        );
+      } catch {
+        throw new BadRequestError({
+          message: `Invalid private key. Provide the certificate's unencrypted ${compositeCombination.algorithm} private key in PKCS#8 PEM format.`
+        });
+      }
+      if (
+        !compositeSigners ||
+        !(await doesCompositePrivateKeyMatch(compositeCombination, compositeSigners, leafPublicKeySpki))
+      ) {
+        throw new BadRequestError({ message: "Private key does not match certificate" });
+      }
+    }
+
     // Verify private key matches the certificate when one is provided
-    if (privateKeyPem) {
+    if (privateKeyPem && !compositeCombination) {
       let privateKey;
       try {
         privateKey = crypto.nativeCrypto.createPrivateKey(privateKeyPem);
@@ -3134,6 +3173,13 @@ export const certificateServiceFactory = ({
 
     if (!privateKey) {
       throw new BadRequestError({ message: "Certificate private key is required for PKCS12 export" });
+    }
+
+    if (containsCompositeCertificate(certificate, certificateChain)) {
+      throw new BadRequestError({
+        message:
+          "PKCS#12 can't hold composite ML-DSA certificates, and this certificate or its chain has one. Use PEM format instead."
+      });
     }
 
     const pkcs12Data = await generatePkcs12FromCertificate({

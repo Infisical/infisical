@@ -97,10 +97,17 @@ export const CaSection = () => {
     caPendingDelete?.configuration?.keySource === CertKeySource.Hsm
       ? caPendingDelete?.configuration?.externalKeyId
       : undefined;
+  const pendingDeletePostQuantumKeyId = caPendingDelete?.configuration?.postQuantumExternalKeyId;
   const pendingDeleteAwsKmsKeyArn =
     caPendingDelete?.configuration?.keySource === CertKeySource.AwsKms
       ? caPendingDelete?.configuration?.externalKeyId
       : undefined;
+  const pendingDeleteHsmKeyNote = pendingDeletePostQuantumKeyId
+    ? ` This CA's keys on the HSM (labels: ${pendingDeleteHsmKeyLabel} and ${pendingDeletePostQuantumKeyId}) are not removed automatically and will remain as orphaned keys.`
+    : ` This CA's key on the HSM (label: ${pendingDeleteHsmKeyLabel}) is not removed automatically and will remain as an orphaned key.`;
+  const pendingDeleteAwsKmsKeyNote = pendingDeletePostQuantumKeyId
+    ? ` Deleting this CA also schedules its signing keys (${pendingDeleteAwsKmsKeyArn} and ${pendingDeletePostQuantumKeyId}) for deletion in AWS KMS. You can cancel those deletions in AWS KMS within 30 days.`
+    : ` Deleting this CA also schedules its signing key (${pendingDeleteAwsKmsKeyArn}) for deletion in AWS KMS. You can cancel that deletion in AWS KMS within 30 days.`;
 
   const onRemoveCaSubmit = async (id: string) => {
     if (!currentProject?.slug) return;
@@ -166,14 +173,8 @@ export const CaSection = () => {
           (popUp?.deleteCa?.data as { dn: string })?.dn || ""
         }?`}
         description={`This action will delete other CAs and certificates below it in your CA hierarchy.${
-          pendingDeleteHsmKeyLabel
-            ? ` This CA's key on the HSM (label: ${pendingDeleteHsmKeyLabel}) is not removed automatically and will remain as an orphaned key.`
-            : ""
-        }${
-          pendingDeleteAwsKmsKeyArn
-            ? ` Deleting this CA also schedules its signing key (${pendingDeleteAwsKmsKeyArn}) for deletion in AWS KMS. You can cancel that deletion in AWS KMS within 30 days.`
-            : ""
-        }`}
+          pendingDeleteHsmKeyLabel ? pendingDeleteHsmKeyNote : ""
+        }${pendingDeleteAwsKmsKeyArn ? pendingDeleteAwsKmsKeyNote : ""}`}
         onOpenChange={(isOpen) => handlePopUpToggle("deleteCa", isOpen)}
         confirmKey="confirm"
         onConfirm={() => onRemoveCaSubmit((popUp?.deleteCa?.data as { caId: string })?.caId)}

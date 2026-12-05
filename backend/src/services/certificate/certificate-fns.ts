@@ -7,6 +7,7 @@ import * as pkijs from "pkijs";
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -522,6 +523,14 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
 
   return { keyAlgorithm, signatureAlgorithm };
 };
+
+export const containsCompositeCertificate = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap((pemText) => (pemText ? splitPemChain(pemText) : []))
+    .some((certificatePem) => {
+      const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(Buffer.from(certificatePem));
+      return isCompositeAlgorithm(keyAlgorithm) || isCompositeAlgorithm(signatureAlgorithm);
+    });
 
 /**
  * Extract certificate fields including subject attributes, fingerprints, and basic constraints.

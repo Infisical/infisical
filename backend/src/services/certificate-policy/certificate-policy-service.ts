@@ -36,6 +36,7 @@ import {
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
+import { assertCompositeAlgorithmAvailable } from "../certificate-common/certificate-utils";
 import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
@@ -796,6 +797,10 @@ export const certificatePolicyServiceFactory = ({
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
 
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
+
     // Generate slug from name and ensure it's unique within project
     if (consolidatedData.customExtensions) {
       validateCustomExtensionPolicy(consolidatedData.customExtensions);
@@ -872,6 +877,10 @@ export const certificatePolicyServiceFactory = ({
     if (consolidatedData.extendedKeyUsages) {
       validateExtendedKeyUsagePolicy(consolidatedData.extendedKeyUsages);
     }
+
+    [...(consolidatedData.algorithms?.keyAlgorithm ?? []), ...(consolidatedData.algorithms?.signature ?? [])].forEach(
+      assertCompositeAlgorithmAvailable
+    );
 
     const isChangingNames = consolidatedData.subject !== undefined || consolidatedData.sans !== undefined;
     const boundProfiles =

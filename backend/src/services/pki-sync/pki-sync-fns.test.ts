@@ -1,4 +1,12 @@
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import * as x509 from "@peculiar/x509";
+
 import { crypto } from "@app/lib/crypto/cryptography";
+import { initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncExportFormat } from "./pki-sync-export-fns";
@@ -10,8 +18,24 @@ import {
   getPkiSyncProviderCapabilities,
   listPkiSyncOptions,
   matchesCertificateNameSchema,
-  parsePkiSyncErrorMessage
+  parsePkiSyncErrorMessage,
+  PkiSyncFns
 } from "./pki-sync-fns";
+
+const { providerSyncCertificates } = vi.hoisted(() => ({ providerSyncCertificates: vi.fn() }));
+
+vi.mock("./aws-certificate-manager/aws-certificate-manager-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  awsCertificateManagerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
+vi.mock("./linux-server/linux-server-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  linuxServerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
+vi.mock("./netscaler/netscaler-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  netScalerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
 
 // A dash-stripped UUID (what {{certificateId}}, {{profileId}}, {{applicationId}} resolve to).
 const HEX = "550e8400e29b41d4a716446655440000";
@@ -411,5 +435,141 @@ describe("listPkiSyncOptions", () => {
   test("lists no unsupported formats outside FIPS mode", () => {
     vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(false);
     expect(optionFor(PkiSync.LinuxServer)).not.toHaveProperty("unsupportedExportFormats");
+  });
+});
+
+describe("PkiSyncFns.syncCertificates with composite certificates", () => {
+  const certificates: Record<string, { cert: string; privateKey: string; fullCertificateChain?: string }> = {};
+
+  let isPqcOpensslAvailable = false;
+
+  beforeAll(async () => {
+    await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
+    const { tests } = JSON.parse(
+      readFileSync(join(__dirname, "../../lib/crypto/pqc/composite/fixtures/rfc10073-vectors.json"), "utf8")
+    ) as { tests: { tcId: string; x5c: string }[] };
+    const compositeDer = Buffer.from(tests.find(({ tcId }) => tcId === "id-MLDSA44-ECDSA-P256-SHA256")!.x5c, "base64");
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    const classical = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=classical.example.com",
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+    certificates.composite = { cert: new x509.X509Certificate(compositeDer).toString("pem"), privateKey: "key" };
+    certificates.classical = { cert: classical.toString("pem"), privateKey: "key" };
+    certificates.classicalUnderCompositeRoot = {
+      cert: classical.toString("pem"),
+      privateKey: "key",
+      fullCertificateChain: certificates.composite.cert
+    };
+  });
+
+  afterAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    providerSyncCertificates.mockReset();
+  });
+
+  const syncCertificates = async (destination: PkiSync, names: string[], syncOptions: object = {}) => {
+    providerSyncCertificates.mockImplementation(async (_pkiSync, certificateMap: object) => ({
+      uploaded: Object.keys(certificateMap).length,
+      skipped: 0,
+      removed: 1
+    }));
+    const result = await PkiSyncFns.syncCertificates(
+      { destination, syncOptions } as never,
+      Object.fromEntries(names.map((name) => [name, certificates[name]])),
+      { gatewayV2Service: {} } as never
+    );
+    const [[sentPkiSync, sentCertificateMap]] = providerSyncCertificates.mock.calls as [
+      [{ syncOptions: Record<string, unknown> }, object]
+    ];
+    return { result, sentToDestination: Object.keys(sentCertificateMap), sentSyncOptions: sentPkiSync.syncOptions };
+  };
+
+  test("a destination that takes a PEM file receives the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"]);
+
+    expect(sentToDestination).toEqual(["composite", "classical"]);
+    expect(result.details?.skippedCertificates).toBeUndefined();
+  });
+
+  test("a destination that can't take composites skips the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
+      "composite",
+      "classical"
+    ]);
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result).toMatchObject({ uploaded: 1, skipped: 1 });
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["composite"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(
+      /AWS Certificate Manager doesn't support composite/
+    );
+  });
+
+  test("a destination that can't take composites skips a classical certificate whose chain has a composite CA", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
+      "classicalUnderCompositeRoot",
+      "classical"
+    ]);
+
+    expect(sentToDestination).toEqual(["classical"]);
+  });
+
+  test("Linux server with exportFormat PKCS12 skips the composite certificate with the PEM hint", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], {
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    });
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["composite"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/Use the PEM export format instead/);
+  });
+
+  test("a destination that can't take composites still runs when only composites remain", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.NetScaler, ["composite"]);
+
+    expect(sentToDestination).toEqual([]);
+    expect(result).toMatchObject({ uploaded: 0, skipped: 1 });
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/NetScaler doesn't support composite/);
+  });
+
+  test("a keystore export that skipped a composite certificate tells the destination not to remove certificates", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+
+    const skippedRun = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], syncOptions);
+    expect(skippedRun.sentSyncOptions).toEqual({ ...syncOptions, canRemoveCertificates: false });
+  });
+
+  test("a destination that never held composite certificates keeps removing certificates after skipping one", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+
+    const skippedRun = await syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classical"], syncOptions);
+    expect(skippedRun.sentSyncOptions).toEqual(syncOptions);
   });
 });

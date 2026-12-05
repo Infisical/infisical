@@ -29,6 +29,7 @@ import {
 } from "./certificate-constants";
 import { appendCustomExtensions, TResolvedCustomExtension } from "./certificate-extension-fns";
 import {
+  assertKeyIssuable,
   bufferToString,
   buildCertificateSubjectFromTemplate,
   buildSubjectAlternativeNamesFromTemplate,
@@ -181,7 +182,7 @@ export const isSignatureAlgorithmCompatibleWithCaKey = (
   signatureAlgorithm: string,
   caKeyAlgorithm: string
 ): boolean => {
-  if (signatureAlgorithm.startsWith("ML-DSA") || signatureAlgorithm.startsWith("SLH-DSA")) {
+  if (isPqcAlgorithm(signatureAlgorithm)) {
     return signatureAlgorithm === caKeyAlgorithm;
   }
 
@@ -368,19 +369,7 @@ export const generateSelfSignedCertificate = async ({
     policy?.sans
   );
 
-  if (isPqcAlgorithm(effectiveKeyAlgorithm) && certificateRequest.keyUsages?.length) {
-    const invalidForPqc = [
-      CertKeyUsageType.KEY_ENCIPHERMENT,
-      CertKeyUsageType.KEY_AGREEMENT,
-      CertKeyUsageType.DATA_ENCIPHERMENT
-    ];
-    const requested = certificateRequest.keyUsages.filter((ku) => invalidForPqc.includes(ku));
-    if (requested.length > 0) {
-      throw new BadRequestError({
-        message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-      });
-    }
-  }
+  assertKeyIssuable({ keyAlgorithm: effectiveKeyAlgorithm, keyUsages: certificateRequest.keyUsages });
 
   const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);
   const keyGenCrypto = isPqcAlgorithm(effectiveKeyAlgorithm) ? getPqcCrypto() : crypto.nativeCrypto;

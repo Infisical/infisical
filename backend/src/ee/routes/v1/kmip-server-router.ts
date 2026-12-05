@@ -2,7 +2,7 @@ import z from "zod";
 
 import { KmipServersSchema } from "@app/db/schemas";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
-import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
+import { kmipKeyAlgorithmField, kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
 import { validateAccountIds, validatePrincipalArns } from "@app/ee/services/resource-auth-method/aws-auth-validators";
 import { resourceAuthMethodAuditMetadata } from "@app/ee/services/resource-auth-method/resource-auth-method-audit-fns";
@@ -97,7 +97,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         name: slugSchema({ min: 1, max: 32, field: "name" }),
         hostnamesOrIps: kmipServerHostnamesOrIpsField,
         ttl: ttlField.optional().default("1y"),
-        keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional().default(CertKeyAlgorithm.RSA_2048),
+        keyAlgorithm: kmipKeyAlgorithmField.optional().default(CertKeyAlgorithm.RSA_2048),
         authMethod: SettableAuthMethodInputSchema
       }),
       response: {
@@ -223,7 +223,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
           .nullable()
           .optional()
           .describe("Validity period of the server certificate. Pass null to clear a custom TTL and use the default."),
-        keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).optional(),
+        keyAlgorithm: kmipKeyAlgorithmField.optional(),
         authMethod: SettableAuthMethodInputSchema.optional()
       }),
       response: {

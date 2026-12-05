@@ -100,6 +100,7 @@ import {
 import { TCertificateQuotaDeps } from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
 import {
+  assertKeyIssuable,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
   normalizeDateForApi,
@@ -1796,6 +1797,13 @@ export const certificateRenewalServiceFactory = ({
             algorithms?: { signature?: string[] };
           });
         }
+
+        assertKeyIssuable({
+          caName: ca?.name,
+          caKeyAlgorithm: ca?.internalCa?.keyAlgorithm,
+          keyAlgorithm: effectiveKeyAlgorithm,
+          keyUsages: certificateRequest.keyUsages
+        });
 
         const approvalSnapshot = buildRenewalApprovalSnapshot({
           certificateRequest,

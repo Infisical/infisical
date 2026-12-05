@@ -2,6 +2,7 @@ import * as x509 from "@peculiar/x509";
 
 import {
   certKeyAlgorithms,
+  dropNonSigningKeyUsages,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { CertificateRenewalKeySource } from "@app/hooks/api/certificates/enums";
@@ -245,7 +246,11 @@ export const buildRenewalRequestAttributes = ({
     : {
         ttl: formData.ttl,
         keyUsages: withRequiredUsages(
-          formData.keyUsages as Record<string, boolean>,
+          dropNonSigningKeyUsages(
+            formData.keyAlgorithm,
+            formData.keyUsages as Record<string, boolean>,
+            constraints.requiredKeyUsages
+          ),
           constraints.requiredKeyUsages
         ),
         extendedKeyUsages: withRequiredUsages(
