@@ -40,7 +40,8 @@ const pgTypes = {
 const MAX_ROWS = 1000;
 const MAX_NOTICES = 50;
 // The gateway's exact row limit wording. A prefix alone isn't enough, since the user's SQL can RAISE any text.
-const GATEWAY_ROW_LIMIT_NOTICE = /^Infisical: returned \d{1,10} (rows and held back the rest|of \d{1,20} rows) \(Max Rows Returned\)$/;
+const GATEWAY_ROW_LIMIT_NOTICE =
+  /^Infisical: returned \d{1,10} (rows and held back the rest|of \d{1,20} rows) \(Max Rows Returned\)$/;
 const FIRST_BATCH_ROWS = 10;
 const MAX_BATCH_ROWS = 250;
 
