@@ -19,6 +19,7 @@ type ValueRequest = {
   path: string;
   key: string;
   version: number;
+  id: string;
   isOverride?: boolean;
 };
 type Waiter = { keys: string[]; resolve: (values: LoadedValues) => void };
@@ -40,10 +41,18 @@ const toRequest = (secret: Secret, isOverride?: boolean): ValueRequest => ({
   path: secret.path,
   key: secret.name,
   version: secret.version,
+  id: secret.id,
   isOverride
 });
 const keyOf = (request: ValueRequest) =>
-  valueKey(request.environment, request.path, request.key, request.isOverride, request.version);
+  valueKey(
+    request.environment,
+    request.path,
+    request.key,
+    request.isOverride,
+    request.version,
+    request.id
+  );
 const needsFetch = (secret: Secret, isOverride?: boolean) =>
   isOverride ? secret.override !== undefined : secret.value.status === "loading";
 

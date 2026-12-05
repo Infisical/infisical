@@ -55,6 +55,8 @@ import {
   normalizeCopyPath
 } from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.utils";
 
+import { useValueLoader } from "../../bridge/values";
+import { type LoadedValues, valueKey } from "../../bridge/view-model";
 import { readableValue, type Resource, type Secret } from "../../secrets-model";
 import { childPath, folderExists, Gate } from "../flows/shared";
 import { useManagedBlock } from "../row-actions/permissions";
@@ -80,6 +82,15 @@ const toSource = (secret: Secret): CopySecretsSource => ({
   isHoneyToken: Boolean(secret.honeyToken)
 });
 
+const valueOfSource = (source: Secret, loadedValues: LoadedValues) => {
+  const loaded =
+    readableValue(source) ??
+    loadedValues[
+      valueKey(source.environment, source.path, source.name, false, source.version, source.id)
+    ];
+  return typeof loaded === "string" ? loaded : undefined;
+};
+
 const copyLocally = ({
   current,
   project,
@@ -87,7 +98,8 @@ const copyLocally = ({
   folderSteps,
   requestGroups,
   attributes,
-  shouldOverwrite
+  shouldOverwrite,
+  loadedValues
 }: {
   current: Resource[];
   project: string;
@@ -96,6 +108,7 @@ const copyLocally = ({
   requestGroups: CopySecretsRequestGroup[];
   attributes: CopySecretsAttributes;
   shouldOverwrite: boolean;
+  loadedValues: LoadedValues;
 }) => {
   const next = [...current];
   const timestamp = new Date().toISOString();
@@ -156,7 +169,7 @@ const copyLocally = ({
     sources.forEach((source) => {
       const index = findExisting(source.name);
       const existing = next[index];
-      const sourceValue = chunk.includeValues ? readableValue(source) : undefined;
+      const sourceValue = chunk.includeValues ? valueOfSource(source, loadedValues) : undefined;
       if (existing?.kind === "secret") {
         const patched: Secret = {
           ...existing,
@@ -219,6 +232,7 @@ function CopySecretsSession({
 }: Props & { invocation: CopySecretsInvocation }) {
   const { project } = scope;
   const blockFor = useManagedBlock(project);
+  const loader = useValueLoader();
   const environments = scope.environments.map(({ value, label }) => ({
     id: value,
     name: label,
@@ -409,7 +423,7 @@ function CopySecretsSession({
     );
   })();
 
-  const copySecrets = ({
+  const copySecrets = async ({
     shouldOverwrite: overwriteExisting,
     skippedSecretIds = []
   }: {
@@ -424,6 +438,24 @@ function CopySecretsSession({
         secretIds: group.secretIds.filter((id) => !skippedIds.has(id))
       }))
       .filter(({ secretIds }) => secretIds.length > 0);
+    const valueSources = resources.filter(
+      (resource): resource is Secret =>
+        resource.kind === "secret" &&
+        copyRequestGroups.some(
+          (group) => group.includeValues && group.secretIds.includes(resource.id)
+        )
+    );
+    const loadedValues = await loader.ensure(valueSources);
+    const unavailable = valueSources.find(
+      (source) => valueOfSource(source, loadedValues) === undefined
+    );
+    if (unavailable) {
+      onToast("bad", {
+        title: `Could not read ${unavailable.name}`,
+        description: "Nothing was copied."
+      });
+      return;
+    }
     const run = (current: Resource[]) =>
       copyLocally({
         current,
@@ -432,7 +464,8 @@ function CopySecretsSession({
         folderSteps: destinationFolderSteps,
         requestGroups: copyRequestGroups,
         attributes,
-        shouldOverwrite: overwriteExisting
+        shouldOverwrite: overwriteExisting,
+        loadedValues
       });
     const result = run([...resources]);
     if (result.error) {
