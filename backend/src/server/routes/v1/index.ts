@@ -2,9 +2,9 @@ import type { TDomains } from "@app/domains/domains";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
   registerIncidentContactRouter,
+  registerOrganizationRouter,
   registerOrgGroupMembershipRouter
 } from "@app/domains/platform/org-management/ce/module";
-import { registerOrganizationRouter } from "@app/domains/platform/organizations/ce/module";
 import {
   registerOrgAdminProjectRouter,
   registerProjectRouter as registerProjectManagementRouter,

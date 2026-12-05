@@ -29,6 +29,11 @@ export type { TIncidentContactsService } from "./services/incident-contacts/serv
 export type { TInvitationService, TInviteLink, TResentMembership } from "./services/invitations/service";
 export type { TOrgRoleService } from "./services/org-roles/service";
 export { registerIncidentContactRouter } from "./router/incident-contact-router";
+export {
+  registerOrganizationRouter,
+  registerOrganizationV2Router,
+  registerUserOrganizationsRouter
+} from "./router/organization-router";
 export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
 
 export type TOrgManagementDeps = {
