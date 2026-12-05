@@ -3,7 +3,10 @@ import { isAxiosError } from "axios";
 
 import { envConfig } from "@app/config/env";
 import { apiRequest } from "@app/config/request";
-import { resolveCertManagerProjectId } from "@app/helpers/certManagerActiveProject";
+import {
+  getTabCertManagerProjectId,
+  resolveCertManagerProjectId
+} from "@app/helpers/certManagerActiveProject";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { useGetServerConfig } from "@app/hooks/api/admin/queries";
 import { useRemoveAssumeProjectPrivilege } from "@app/hooks/api/assumePrivileges/mutations";
@@ -112,11 +115,13 @@ export const shellLive: ShellAdapter = {
         state.data && projects
           ? {
               ...state.data,
-              viewingProjectId: resolveCertManagerProjectId({
-                orgId,
-                activeProjectId: state.data.activeProjectId,
-                memberProjectIds: projects.map((project) => project.id)
-              })
+              viewingProjectId:
+                getTabCertManagerProjectId() ??
+                resolveCertManagerProjectId({
+                  orgId,
+                  activeProjectId: state.data.activeProjectId,
+                  memberProjectIds: projects.map((project) => project.id)
+                })
             }
           : undefined,
       isPending: state.isPending || !projects,
