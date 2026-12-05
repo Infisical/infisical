@@ -1,13 +1,20 @@
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
-import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
-import { buildOrganizations } from "../../testing/build-organizations";
+import { InMemoryIncidentContactStore } from "../../testing/in-memory-incident-contact-store";
+import { IncidentContactsService } from "./service";
 
 const arrange = async (role: string = OrgMembershipRole.Admin) => {
   const accessControl = buildAccessControl();
-  const { organizationStore, incidentContactsService } = buildOrganizations(accessControl);
+  const { organizationStore, orgPermissionService } = buildOrganizations(accessControl);
+  const incidentContactsService = new IncidentContactsService(orgPermissionService, new InMemoryIncidentContactStore());
   const root = actorOrg();
   const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
   organizationStore.add(root);

@@ -1,9 +1,7 @@
-import { InMemoryOrganizationStore } from "@app/domains/platform/organizations/ce/testing/in-memory-organization-store";
+import { TSubOrganization, TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
+import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 
-import { SubOrganization, TSubOrganizationRecord } from "../models/sub-organization";
-import { TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
-
-const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[number]): TSubOrganizationRecord => ({
+const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[number]): TSubOrganization => ({
   id: row.id,
   name: row.name,
   slug: row.slug,
@@ -17,18 +15,18 @@ const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[numbe
 export class InMemorySubOrgStore implements TSubOrgStore {
   constructor(private readonly organizationStore: InMemoryOrganizationStore) {}
 
-  private rows(): TSubOrganizationRecord[] {
+  private rows(): TSubOrganization[] {
     return this.organizationStore.subOrgRows().map(toRecord);
   }
 
   async findInRoot({ rootOrgId, id }: { rootOrgId: string; id: string }) {
     const row = this.rows().find((r) => r.id === id && r.rootOrgId === rootOrgId);
-    return row ? SubOrganization.restore(row) : null;
+    return row ?? null;
   }
 
   async findByParentAndSlug({ parentOrgId, slug }: { parentOrgId: string; slug: string }) {
     const row = this.rows().find((r) => r.parentOrgId === parentOrgId && r.slug === slug);
-    return row ? SubOrganization.restore(row) : null;
+    return row ?? null;
   }
 
   async list({ rootOrgId, search, limit = 25, offset = 0 }: TSubOrgListQuery) {
@@ -37,7 +35,7 @@ export class InMemorySubOrgStore implements TSubOrgStore {
       .filter((row) => !search || row.name.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name));
     return {
-      subOrgs: all.slice(offset, offset + limit).map((row) => SubOrganization.restore(row)),
+      subOrgs: all.slice(offset, offset + limit),
       totalCount: all.length
     };
   }

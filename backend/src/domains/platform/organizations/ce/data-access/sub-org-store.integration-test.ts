@@ -5,7 +5,7 @@ import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { OrganizationStore } from "../../ce/data-access/organization-store";
+import { OrganizationStore } from "./organization-store";
 import { SubOrgStore } from "./sub-org-store";
 
 describe("SubOrgStore on Postgres", () => {
@@ -50,7 +50,7 @@ describe("SubOrgStore on Postgres", () => {
     expect(accessible.subOrgs.map((org) => org.id).sort()).toEqual([direct.id, viaGroup.id].sort());
     expect(accessible.totalCount).toBe(2);
     expect(all.totalCount).toBe(3);
-    expect(all.subOrgs.map((org) => org.toJSON().name)).toEqual(["Direct", "Unreachable", "Via group"]);
+    expect(all.subOrgs.map((org) => org.name)).toEqual(["Direct", "Unreachable", "Via group"]);
     expect(unreachable.parentOrgId).toBe(root.id);
   });
 

@@ -508,6 +508,8 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `Permission` base (`can`, `assert`), `RuleSet` (rule order) and `Grant`.
 - Organizations: `orgPermissionService.getOrgPermission({ actor })`; org actions and subjects in
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
+- Org Management (`domains/platform/org-management`): org roles, incident contacts, groups and sub-orgs, the admin
+  plane above Organizations. Read `src/domains/platform/org-management/AGENTS.md` before changing any of them.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
   `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read

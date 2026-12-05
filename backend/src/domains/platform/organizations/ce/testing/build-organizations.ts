@@ -16,14 +16,13 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ActorOrgCache } from "../data-access/actor-org-cache";
 import { ActorContextService } from "../services/actor-context/service";
 import { TOrganizationsStores } from "../services/dependencies";
-import { IncidentContactsService } from "../services/incident-contacts/service";
 import { OrgMembershipService } from "../services/org-membership/service";
 import { OrgPermissionService } from "../services/org-permission/service";
 import { OrganizationsService } from "../services/organizations/service";
 import { SsoSessionService } from "../services/sso-session/service";
-import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store";
 import { InMemoryOrganizationLocks } from "./in-memory-organization-locks";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
+import { InMemorySubOrgStore } from "./in-memory-sub-org-store";
 
 // Real services over the given Access Control, orgs in memory (`organizationStore.add`). `orgMembershipService` needs
 // membershipService and groupService, `organizationsService` needs membershipService. No billable actor counts: seat
@@ -87,6 +86,7 @@ export const buildOrganizations = ({
     ? new OrganizationsService(
         organizationStore,
         billableActorStore,
+        new InMemorySubOrgStore(organizationStore),
         transactionRunner,
         membershipService,
         eventEmitterService,
@@ -94,18 +94,14 @@ export const buildOrganizations = ({
         "90d"
       )
     : undefined;
-  const incidentContactStore = new InMemoryIncidentContactStore();
-  const incidentContactsService = new IncidentContactsService(orgPermissionService, incidentContactStore);
   return {
     organizationStore,
     organizationLocks,
     machineIdentitySeats,
-    incidentContactStore,
     orgPermissionService,
     ssoSessionService,
     actorContextService,
     orgMembershipService,
-    organizationsService,
-    incidentContactsService
+    organizationsService
   };
 };

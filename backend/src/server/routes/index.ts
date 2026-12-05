@@ -1440,7 +1440,7 @@ export const registerRoutes = async (
   });
 
   const subOrgService = subOrgServiceFactory({
-    subOrgService: domains.organizationsEe.subOrgService,
+    subOrgService: domains.orgManagementEe.subOrgService,
     usageMeteringService,
     membershipDAL,
     membershipRoleDAL,

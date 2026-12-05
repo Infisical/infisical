@@ -24,7 +24,10 @@ import {
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
   TOrgIdAndName,
-  TUserOrganization
+  TUserOrganization,
+  TSubOrganization,
+  TSubOrgListQuery,
+  TSubOrgStore
 } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
 import { OrganizationsTransaction, TOrganizationsTransaction } from "./organizations-transaction";
@@ -73,6 +76,10 @@ export type TOrganizationsService = {
   // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
   getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TIdentityOwnership[]>;
+  // Sub-orgs of a root. Null when it doesn't exist under that root.
+  findSubOrganization(input: { rootOrgId: string; id: string }): Promise<TSubOrganization | null>;
+  findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
+  listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // The actor's org (root or sub-org). orgId only picks the permission.
@@ -93,6 +100,7 @@ export class OrganizationsService implements TOrganizationsService {
   constructor(
     private readonly organizationStore: TOrganizationStore,
     private readonly billableActorStore: TBillableActorStore,
+    private readonly subOrgStore: TSubOrgStore,
     private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>,
     private readonly membershipService: TMembershipService,
     private readonly eventEmitterService: TEventEmitterService,
@@ -184,6 +192,18 @@ export class OrganizationsService implements TOrganizationsService {
 
   getBillableIdentityOwnershipBreakdown(orgId: string | null) {
     return this.billableActorStore.getBillableIdentityOwnershipBreakdown(orgId);
+  }
+
+  findSubOrganization(input: { rootOrgId: string; id: string }) {
+    return this.subOrgStore.findInRoot(input);
+  }
+
+  findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }) {
+    return this.subOrgStore.findByParentAndSlug(input);
+  }
+
+  listSubOrganizations(query: TSubOrgListQuery) {
+    return this.subOrgStore.list(query);
   }
 
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {

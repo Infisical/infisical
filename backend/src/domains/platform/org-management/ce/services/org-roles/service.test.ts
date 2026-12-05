@@ -4,10 +4,14 @@ import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
-import { OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
-import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
-import { buildOrganizations } from "../../testing/build-organizations";
 import { TExternalGroupRoleMappingStore } from "../dependencies";
 import { OrgRoleService } from "./service";
 

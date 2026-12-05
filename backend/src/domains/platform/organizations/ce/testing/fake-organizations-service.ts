@@ -160,6 +160,12 @@ export class FakeOrganizationsService implements TOrganizationsService {
     throw new Error("FakeOrganizationsService.upgradePrivilegeSystem not configured");
   };
 
+  findSubOrganization: TOrganizationsService["findSubOrganization"] = async () => null;
+
+  findSubOrganizationBySlug: TOrganizationsService["findSubOrganizationBySlug"] = async () => null;
+
+  listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
+
   renameSubOrganization: TOrganizationsService["renameSubOrganization"] = async () => {
     throw new Error("FakeOrganizationsService does not rename sub-organizations");
   };

@@ -10,7 +10,7 @@ import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { TOrganizationsRouterDeps } from "./types";
+import { TOrgGroupMembershipRouterDeps } from "./types";
 
 const orgGroupMembershipRoleSchema = z.object({
   id: z.string(),
@@ -41,7 +41,7 @@ const orgGroupMembershipSchema = z.object({
 // Mounted at /api/v1/organizations. Unlink (DELETE) stays in the legacy router, which runs its cleanup in one tx.
 export const registerOrgGroupMembershipRouter = async (
   server: FastifyZodProvider,
-  { orgMembershipService, auditLogRecorderService }: TOrganizationsRouterDeps
+  { orgMembershipService, auditLogRecorderService }: TOrgGroupMembershipRouterDeps
 ) => {
   server.route({
     method: "GET",

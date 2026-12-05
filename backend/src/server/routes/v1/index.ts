@@ -1,9 +1,10 @@
 import type { TDomains } from "@app/domains/domains";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
-  registerOrganizationRouter,
+  registerIncidentContactRouter,
   registerOrgGroupMembershipRouter
-} from "@app/domains/platform/organizations/ce/module";
+} from "@app/domains/platform/org-management/ce/module";
+import { registerOrganizationRouter } from "@app/domains/platform/organizations/ce/module";
 import {
   registerOrgAdminProjectRouter,
   registerProjectRouter as registerProjectManagementRouter,
@@ -186,8 +187,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         auditLogRecorderService: domains.auditLog.auditLogRecorderService
       });
       await orgRouter.register(registerOrganizationRouter, {
-        organizationsService: domains.organizations.organizationsService,
-        incidentContactsService: domains.organizations.incidentContactsService
+        organizationsService: domains.organizations.organizationsService
+      });
+      await orgRouter.register(registerIncidentContactRouter, {
+        incidentContactsService: domains.orgManagement.incidentContactsService
       });
       await orgRouter.register(registerOrgAiConfigRouter);
       await orgRouter.register(registerOrgIdentityRouter);

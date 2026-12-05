@@ -13,7 +13,6 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
-import { InMemorySubOrgStore } from "../../testing/in-memory-sub-org-store";
 import { SubOrgService } from "./service";
 
 const arrange = async ({
@@ -29,13 +28,11 @@ const arrange = async ({
   const root = actorOrg();
   organizationStore.add(root);
   licenseService.setPlan(root.id, { subOrganization: subOrgs });
-  const store = new InMemorySubOrgStore(organizationStore);
   const service = new SubOrgService(
     orgPermissionService,
     actorContextService,
     licenseService,
     accessControl.membershipService,
-    store,
     organizationsService!
   );
   const userId = randomUUID();

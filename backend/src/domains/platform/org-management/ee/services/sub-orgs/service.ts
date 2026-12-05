@@ -16,7 +16,6 @@ import {
 import { OrderByDirection } from "@app/lib/types";
 
 import { SubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
-import { TSubOrgStore } from "../dependencies";
 
 export enum SubOrgOrderBy {
   Name = "name"
@@ -86,14 +85,23 @@ export class SubOrgService implements TSubOrgService {
     private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
-    private readonly subOrgStore: TSubOrgStore,
     // Sub-orgs are rows of `organizations`, so writes go through here.
     private readonly organizationsService: TOrganizationsService
   ) {}
 
+  private async findSubOrg(rootOrgId: string, id: string) {
+    const record = await this.organizationsService.findSubOrganization({ rootOrgId, id });
+    return record ? SubOrganization.restore(record) : null;
+  }
+
+  private async findSubOrgBySlug(input: { parentOrgId: string; slug: string }) {
+    const record = await this.organizationsService.findSubOrganizationBySlug(input);
+    return record ? SubOrganization.restore(record) : null;
+  }
+
   async listSubOrgs({ actor, filter }: TListSubOrgsInput) {
     await this.orgPermissionService.getOrgPermission({ actor: await this.rootOrgActor(actor) });
-    const { subOrgs, totalCount } = await this.subOrgStore.list({
+    const { subOrgs, totalCount } = await this.organizationsService.listSubOrganizations({
       rootOrgId: actor.org.rootOrgId,
       accessibleTo: filter.isAccessible ? { actorType: actor.principal.type, actorId: actor.principal.id } : undefined,
       search: filter.search,
@@ -102,7 +110,7 @@ export class SubOrgService implements TSubOrgService {
       limit: filter.limit,
       offset: filter.offset
     });
-    return { organizations: subOrgs.map((subOrg) => subOrg.toJSON()), totalCount };
+    return { organizations: subOrgs, totalCount };
   }
 
   async updateSubOrg({
@@ -116,16 +124,14 @@ export class SubOrgService implements TSubOrgService {
     name?: string;
     slug?: string;
   }): Promise<TSubOrganizationRecord> {
-    const subOrg = await this.subOrgStore.findInRoot({ rootOrgId: actor.org.rootOrgId, id: subOrgId });
+    const subOrg = await this.findSubOrg(actor.org.rootOrgId, subOrgId);
     if (!subOrg) throw notFound();
 
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.Edit);
 
     const changes = subOrg.rename({ name, slug });
     if (changes.slug !== undefined) {
-      subOrg.assertSlugFree(
-        await this.subOrgStore.findByParentAndSlug({ parentOrgId: subOrg.parentOrgId, slug: changes.slug })
-      );
+      subOrg.assertSlugFree(await this.findSubOrgBySlug({ parentOrgId: subOrg.parentOrgId, slug: changes.slug }));
     }
     if (!Object.keys(changes).length) return subOrg.toJSON();
     const renamed = await this.organizationsService.renameSubOrganization(subOrgId, changes);
@@ -138,7 +144,7 @@ export class SubOrgService implements TSubOrgService {
       actor,
       "Sub-organization feature is not available. Please upgrade your instance to Infisical's Enterprise plan."
     );
-    const subOrg = await this.subOrgStore.findInRoot({ rootOrgId: actor.org.rootOrgId, id: subOrgId });
+    const subOrg = await this.findSubOrg(actor.org.rootOrgId, subOrgId);
     if (!subOrg) throw notFound();
 
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.DirectAccess);
@@ -174,14 +180,12 @@ export class SubOrgService implements TSubOrgService {
       "Sub-organization creation failed. Please upgrade your instance to Infisical's Enterprise plan."
     );
     const subOrg = SubOrganization.create({ name, slug, parent: actor.org });
-    subOrg.assertSlugFree(
-      await this.subOrgStore.findByParentAndSlug({ parentOrgId: subOrg.parentOrgId, slug: subOrg.slug })
-    );
+    subOrg.assertSlugFree(await this.findSubOrgBySlug({ parentOrgId: subOrg.parentOrgId, slug: subOrg.slug }));
     return subOrg;
   }
 
   async authorizeDelete({ actor, subOrgId }: { actor: TActorContext; subOrgId: string }) {
-    const subOrg = await this.subOrgStore.findInRoot({ rootOrgId: actor.org.rootOrgId, id: subOrgId });
+    const subOrg = await this.findSubOrg(actor.org.rootOrgId, subOrgId);
     if (!subOrg) throw notFound();
     await this.assertAllowed(await this.rootOrgActor(actor), OrgPermissionSubOrgActions.Delete);
     return subOrg.toJSON();

@@ -7,14 +7,11 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 
-import { SubOrganization, TSubOrganizationRecord } from "../models/sub-organization";
-import { TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
+import { TSubOrganization, TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
 
 const COLUMNS = ["id", "name", "slug", "rootOrgId", "parentOrgId", "createdAt", "updatedAt"].map(
   (column) => `${TableName.Organization}.${column}`
 );
-
-const restore = (row: TSubOrganizationRecord) => SubOrganization.restore(row);
 
 export class SubOrgStore implements TSubOrgStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -22,10 +19,10 @@ export class SubOrgStore implements TSubOrgStore {
   async findInRoot(
     { rootOrgId, id }: { rootOrgId: string; id: string },
     options?: TReadOptions
-  ): Promise<SubOrganization | null> {
+  ): Promise<TSubOrganization | null> {
     try {
       const row = await this.connection.reader(options)(TableName.Organization).where({ rootOrgId, id }).first(COLUMNS);
-      return row ? restore(row as unknown as TSubOrganizationRecord) : null;
+      return (row as unknown as TSubOrganization | undefined) ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindSubOrg" });
     }
@@ -34,13 +31,13 @@ export class SubOrgStore implements TSubOrgStore {
   async findByParentAndSlug(
     { parentOrgId, slug }: { parentOrgId: string; slug: string },
     options?: TReadOptions
-  ): Promise<SubOrganization | null> {
+  ): Promise<TSubOrganization | null> {
     try {
       const row = await this.connection
         .reader(options)(TableName.Organization)
         .where({ parentOrgId, slug })
         .first(COLUMNS);
-      return row ? restore(row as unknown as TSubOrganizationRecord) : null;
+      return (row as unknown as TSubOrganization | undefined) ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindSubOrgBySlug" });
     }
@@ -57,7 +54,7 @@ export class SubOrgStore implements TSubOrgStore {
       offset = 0
     }: TSubOrgListQuery,
     options?: TReadOptions
-  ): Promise<{ subOrgs: SubOrganization[]; totalCount: number }> {
+  ): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }> {
     try {
       const knex = this.connection.reader(options);
       const query = knex(TableName.Organization).where(`${TableName.Organization}.rootOrgId`, rootOrgId);
@@ -95,9 +92,9 @@ export class SubOrgStore implements TSubOrgStore {
           .select(COLUMNS)
           .orderBy(`${TableName.Organization}.${orderBy}`, orderDirection)
           .limit(limit)
-          .offset(offset) as unknown as Promise<TSubOrganizationRecord[]>
+          .offset(offset) as unknown as Promise<TSubOrganization[]>
       ]);
-      return { subOrgs: rows.map(restore), totalCount: toCount(total?.count) };
+      return { subOrgs: rows, totalCount: toCount(total?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "ListSubOrgs" });
     }

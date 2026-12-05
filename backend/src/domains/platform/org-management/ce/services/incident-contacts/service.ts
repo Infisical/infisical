@@ -1,11 +1,14 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  OrgPermissionActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 
 import { TIncidentContact } from "../../models/incident-contact";
-import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { TIncidentContactStore } from "../dependencies";
-import { TOrgPermissionService } from "../org-permission/service";
 
 export type TIncidentContactsInput = { actor: TActorContext; orgId: string };
 
