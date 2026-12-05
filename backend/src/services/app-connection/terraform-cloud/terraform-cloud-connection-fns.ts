@@ -2,6 +2,7 @@ import { AxiosError, AxiosResponse } from "axios";
 
 import { request } from "@app/lib/config/request";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -21,16 +22,35 @@ const terraformCloudHeaders = (apiToken: string) => ({
   "Content-Type": "application/vnd.api+json"
 });
 
+export const TERRAFORM_CLOUD_MAX_PAGES = 50;
+
 // HCP Terraform paginates JSON:API collections with `links.next` set to the next page URL.
 const fetchAllPages = async <T>(url: string, headers: Record<string, string>): Promise<T[]> => {
-  let results: T[] = [];
+  const results: T[] = [];
+  const visitedUrls = new Set<string>();
   let nextUrl: string | null = url;
 
-  while (nextUrl) {
+  while (nextUrl && visitedUrls.size < TERRAFORM_CLOUD_MAX_PAGES) {
+    if (visitedUrls.has(nextUrl)) {
+      logger.warn(
+        { pagesFetched: visitedUrls.size },
+        "HCP Terraform returned a repeated next page link; stopped paging"
+      );
+      return results;
+    }
+    visitedUrls.add(nextUrl);
+
     // eslint-disable-next-line no-await-in-loop
     const res: AxiosResponse<{ data: T[]; links?: { next?: string } }> = await request.get(nextUrl, { headers });
-    results = results.concat(res.data.data);
+    results.push(...res.data.data);
     nextUrl = res.data.links?.next || null;
+  }
+
+  if (nextUrl) {
+    logger.warn(
+      { pagesFetched: visitedUrls.size, itemsFetched: results.length },
+      `Stopped listing HCP Terraform resources after ${TERRAFORM_CLOUD_MAX_PAGES} pages; some results were not returned`
+    );
   }
 
   return results;

@@ -89,7 +89,9 @@ Infisical uses the connection's token to create and revoke team tokens. That tok
 
         - **Organization**: The HCP Terraform organization that owns the team (you can't change it after you create the rotation)
         - **Team**: The team the tokens belong to (you can't change it after you create the rotation)
-        - **Description Prefix** (optional): A prefix for each generated token's description. Infisical appends `-infisical-` and a timestamp so each rotated token is distinct. Leave it empty to use `infisical-` and the timestamp.
+        - **Description Prefix** (optional): A prefix for each generated token's description
+
+        Infisical appends `-infisical-` and a timestamp to the prefix so each rotated token is distinct. Without a prefix, the description is `infisical-` followed by the timestamp.
 
         Then select **Continue**.
     </Step>
