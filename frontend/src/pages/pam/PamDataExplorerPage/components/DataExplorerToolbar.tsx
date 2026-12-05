@@ -37,6 +37,7 @@ type DataExplorerToolbarProps = {
   pageRowCount: number;
   offset: number;
   pageSize: number;
+  rowLimitNotice: string | null;
   onOffsetChange: (offset: number) => void;
   onPageSizeChange: (size: number) => void;
   executionTimeMs: number | null;
@@ -65,6 +66,7 @@ export const DataExplorerToolbar = ({
   onDeleteSelected,
   totalCount,
   pageRowCount,
+  rowLimitNotice,
   offset,
   pageSize,
   onOffsetChange,
@@ -79,11 +81,18 @@ export const DataExplorerToolbar = ({
   hasData,
   dialect
 }: DataExplorerToolbarProps) => {
+  // Max Rows Returned can cut a page short, so page by the rows that actually came back.
+  const isRowLimited = rowLimitNotice !== null && pageRowCount > 0;
+  const pageStep = isRowLimited ? pageRowCount : pageSize;
   const rangeEnd =
-    totalCount === null ? offset + pageRowCount : Math.min(offset + pageSize, totalCount);
+    totalCount === null || isRowLimited
+      ? offset + pageRowCount
+      : Math.min(offset + pageSize, totalCount);
   const rangeStart = rangeEnd <= offset ? 0 : offset + 1;
-  const isLastPage =
-    totalCount === null ? pageRowCount < pageSize : offset + pageSize >= totalCount;
+  let isLastPage: boolean;
+  if (isRowLimited) isLastPage = totalCount !== null && rangeEnd >= totalCount;
+  else if (totalCount === null) isLastPage = pageRowCount < pageSize;
+  else isLastPage = offset + pageSize >= totalCount;
 
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus belongs to the toolbar's controls
@@ -158,7 +167,7 @@ export const DataExplorerToolbar = ({
           variant="ghost"
           size="xs"
           disabled={offset <= 0}
-          onClick={() => onOffsetChange(Math.max(0, offset - pageSize))}
+          onClick={() => onOffsetChange(Math.max(0, offset - pageStep))}
           className="size-7 p-0"
         >
           <ChevronLeftIcon className="size-3.5" />
@@ -177,7 +186,7 @@ export const DataExplorerToolbar = ({
           variant="ghost"
           size="xs"
           disabled={isLastPage}
-          onClick={() => onOffsetChange(offset + pageSize)}
+          onClick={() => onOffsetChange(offset + pageStep)}
           className="size-7 p-0"
         >
           <ChevronRightIcon className="size-3.5" />
