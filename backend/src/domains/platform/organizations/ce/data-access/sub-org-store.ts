@@ -1,13 +1,10 @@
-import { Knex } from "knex";
-
-import { AccessScope, TableName } from "@app/db/schemas";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { ActorType } from "@app/lib/auth/actor-types";
+import { TableName } from "@app/db/schemas";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 
-import { TSubOrganization, TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
+import { TSubOrganization, TSubOrgStoreListQuery, TSubOrgStore } from "../services/dependencies";
 
 const COLUMNS = ["id", "name", "slug", "rootOrgId", "parentOrgId", "createdAt", "updatedAt"].map(
   (column) => `${TableName.Organization}.${column}`
@@ -46,43 +43,19 @@ export class SubOrgStore implements TSubOrgStore {
   async list(
     {
       rootOrgId,
-      accessibleTo,
+      orgIds,
       search,
       orderBy = "name",
       orderDirection = OrderByDirection.ASC,
       limit = 25,
       offset = 0
-    }: TSubOrgListQuery,
+    }: TSubOrgStoreListQuery,
     options?: TReadOptions
   ): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }> {
     try {
       const knex = this.connection.reader(options);
       const query = knex(TableName.Organization).where(`${TableName.Organization}.rootOrgId`, rootOrgId);
-      if (accessibleTo) {
-        const { actorType, actorId } = accessibleTo;
-        const isUser = actorType === ActorType.USER;
-        const actorGroupIds = (
-          isUser
-            ? knex(TableName.UserGroupMembership).where("userId", actorId).select("groupId")
-            : knex(TableName.IdentityGroupMembership).where("identityId", actorId).select("groupId")
-        ) as Knex.QueryBuilder;
-        const accessibleOrgIds = knex(TableName.Membership)
-          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-          .whereIn(
-            `${TableName.Membership}.scopeOrgId`,
-            knex(TableName.Organization).where("rootOrgId", rootOrgId).select("id")
-          )
-          .andWhere((qb) => {
-            void qb
-              .where(
-                isUser ? `${TableName.Membership}.actorUserId` : `${TableName.Membership}.actorIdentityId`,
-                actorId
-              )
-              .orWhereIn(`${TableName.Membership}.actorGroupId`, actorGroupIds);
-          })
-          .select(`${TableName.Membership}.scopeOrgId`);
-        void query.whereIn(`${TableName.Organization}.id`, accessibleOrgIds);
-      }
+      if (orgIds) void query.where(inList(knex, `${TableName.Organization}.id`, orgIds, "uuid"));
       if (search) void query.whereILike(`${TableName.Organization}.name`, `%${sanitizeSqlLikeString(search)}%`);
 
       const [total, rows] = await Promise.all([

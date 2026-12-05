@@ -177,6 +177,11 @@ export type TSubOrgListQuery = {
   offset?: number;
 };
 
+export type TSubOrgStoreListQuery = Omit<TSubOrgListQuery, "accessibleTo"> & {
+  // Only these orgs. Ids outside the root never match.
+  orgIds?: string[];
+};
+
 // Read-only. OrganizationStore writes sub-org rows.
 export type TSubOrgStore = {
   findInRoot(input: { rootOrgId: string; id: string }, options?: TReadOptions): Promise<TSubOrganization | null>;
@@ -184,5 +189,8 @@ export type TSubOrgStore = {
     input: { parentOrgId: string; slug: string },
     options?: TReadOptions
   ): Promise<TSubOrganization | null>;
-  list(query: TSubOrgListQuery, options?: TReadOptions): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
+  list(
+    query: TSubOrgStoreListQuery,
+    options?: TReadOptions
+  ): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
 };

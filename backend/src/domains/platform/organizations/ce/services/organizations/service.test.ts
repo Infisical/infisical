@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
 import { buildOrganizations } from "../../testing/build-organizations";
@@ -31,6 +32,7 @@ const arrange = async ({
   return {
     service: organizationsService,
     organizationStore,
+    seed: accessControl.seed,
     root,
     subOrg,
     principal,
@@ -105,6 +107,34 @@ describe("OrganizationsService.listUserOrganizations", () => {
     expect(organizations.map((organization) => [organization.id, organization.userRole])).toEqual([
       [root.id, OrgMembershipRole.Admin]
     ]);
+  });
+});
+
+describe("OrganizationsService.listSubOrganizations", () => {
+  test("should list only the sub-orgs the user reaches directly or through a group", async () => {
+    // Setup
+    const { service, organizationStore, seed, root, subOrg, principal } = await arrange();
+    const [viaGroup, unreachable] = [
+      actorOrg({ name: "via group", rootOrgId: root.id, parentOrgId: root.id }),
+      actorOrg({ name: "unreachable", rootOrgId: root.id, parentOrgId: root.id })
+    ];
+    organizationStore.add(viaGroup);
+    organizationStore.add(unreachable);
+    const group = await seed.group({ orgId: root.id });
+    await seed.groupMember({ groupId: group.id, userId: principal.id });
+    await seed.membership({ scope: AccessScope.Organization, orgId: viaGroup.id, actor: { groupId: group.id } });
+
+    // Action
+    const accessible = await service.listSubOrganizations({
+      rootOrgId: root.id,
+      accessibleTo: { actorType: ActorType.USER, actorId: principal.id }
+    });
+    const all = await service.listSubOrganizations({ rootOrgId: root.id });
+
+    // Assert
+    expect(accessible.subOrgs.map((org) => org.id).sort()).toEqual([subOrg.id, viaGroup.id].sort());
+    expect(accessible.totalCount).toBe(2);
+    expect(all.totalCount).toBe(3);
   });
 });
 
