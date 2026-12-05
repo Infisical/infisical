@@ -159,7 +159,7 @@ import it directly.
     options go to `pinTarget` without `buildTlsOptions`, so no new certificate error appears on that path.
   - `OidcClient` (`discoverIssuer`, `secureIssuer`, `createClient`): every request openid-client makes is checked
     when it connects, not only when the config is saved. Keep the two agents without keep-alive.
-  - `GithubClient` (`assertOrganizationReadable`, `assertStoredTokenUsable`, `validateToken`, `listTeams`,
+  - `GithubClient` (`assertOrganizationReadable`, `assertStoredTokenUsable`, `listTeams`,
     `listUserTeams`): owns GitHub's cursors and the messages for a refused token, so callers never match on a status.
   - Errors: only what the legacy code built as a `BadRequestError` is a `RuleViolationError` (same 400, same message).
     A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot

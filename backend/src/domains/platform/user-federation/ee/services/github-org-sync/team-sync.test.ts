@@ -15,7 +15,6 @@ const github = vi.hoisted(() => ({ userTeams: [] as string[], orgTeams: [] as { 
 const githubClient = {
   assertOrganizationReadable: vi.fn().mockResolvedValue(undefined),
   assertStoredTokenUsable: vi.fn().mockResolvedValue(undefined),
-  validateToken: vi.fn(),
   listUserTeams: async () => ({
     login: "gh-user",
     teams: github.userTeams.map((name) => ({ name, description: "" }))

@@ -9,7 +9,6 @@ import { retryWithBackoff } from "@app/lib/retry";
 import {
   TGithubAccess,
   TGithubClient,
-  TGithubOrganizationInfo,
   TGithubTeam,
   TGithubTeamMember,
   TGithubUserTeams
@@ -192,57 +191,6 @@ export class GithubClient implements TGithubClient {
     } catch (error) {
       throw new RuleViolationError({
         message: "Stored GitHub access token is invalid or expired. Please set a new token.",
-        cause: error
-      });
-    }
-  }
-
-  async validateToken({ accessToken, organizationName }: TGithubAccess): Promise<TGithubOrganizationInfo> {
-    try {
-      const { data: org } = await this.apis.rest(accessToken, TOKEN_CHECK_TIMEOUT_MS).rest.orgs.get({
-        org: organizationName
-      });
-
-      await this.apis
-        .paginatingGraphql(accessToken, TOKEN_CHECK_TIMEOUT_MS)
-        .graphql(`query($org: String!) { organization(login: $org) { id name } }`, {
-          org: organizationName
-        });
-
-      return {
-        id: org.id,
-        login: org.login,
-        name: org.name || org.login,
-        publicRepos: org.public_repos,
-        privateRepos: org.owned_private_repos || 0
-      };
-    } catch (error) {
-      logger.error(error, `GitHub token validation failed for org ${organizationName}`);
-
-      const statusCode = statusOf(error);
-      if (statusCode) {
-        if (statusCode === 401) {
-          throw new RuleViolationError({
-            message: "GitHub access token is invalid or expired.",
-            cause: error
-          });
-        }
-        if (statusCode === 403) {
-          throw new RuleViolationError({
-            message: teamAccessDeniedMessage(organizationName),
-            cause: error
-          });
-        }
-        if (statusCode === 404) {
-          throw new RuleViolationError({
-            message: `Organization '${organizationName}' not found or access token does not have access to it.`,
-            cause: error
-          });
-        }
-      }
-
-      throw new RuleViolationError({
-        message: `GitHub token validation failed: ${(error as Error).message}`,
         cause: error
       });
     }

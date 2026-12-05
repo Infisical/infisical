@@ -46,7 +46,7 @@ export type TEmailDomainService = {
   findVerifiedDomainOrgId(domain: string): Promise<string | null>;
 };
 
-export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
+const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
   const { verificationMethod, verificationCode, verificationRecordName, ...record } = domain.toJSON();
   return {
     ...record,
