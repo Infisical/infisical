@@ -1402,7 +1402,7 @@ export const secretSyncQueueFactory = ({
 
       // eslint-disable-next-line no-await-in-loop -- see above
       const existingSyncIds = new Set(await secretSyncDAL.findExistingIds(resourceIds.filter(isUuidV4)));
-      const orphanedSyncIds = resourceIds.filter((resourceId) => !existingSyncIds.has(resourceId));
+      const orphanedSyncIds = resourceIds.filter((resourceId) => !existingSyncIds.has(resourceId.toLowerCase()));
       if (orphanedSyncIds.length) {
         // eslint-disable-next-line no-await-in-loop -- see above
         await alertLifecycleService.deleteAlertsForDeletedResources({

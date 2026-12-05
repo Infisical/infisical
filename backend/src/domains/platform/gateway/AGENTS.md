@@ -57,7 +57,7 @@ The cron reads candidates from the replica, then claims them in batches of `GATE
 own short transaction: `claimOfflineAlerts` re-checks the due rule on the primary, stamps `healthAlertedAt` under a
 local `statement_timeout`, and the batch's event is emitted in the same transaction. The re-check is what stops an
 overlapping run or a lagging replica from alerting twice. Never emit the event outside this claim: event alerts are not
-deduped. The batch size is PagerDuty's per-run cap, because the alert engine drops targets past a channel's cap and a
+deduped. The batch size is PagerDuty's per-run cap, because alert dispatch drops targets past a channel's cap and a
 claimed gateway is not alerted again this outage.
 
 The in-app bell goes to org admins after the claims commit. It is best-effort: a failed send is logged, not retried.

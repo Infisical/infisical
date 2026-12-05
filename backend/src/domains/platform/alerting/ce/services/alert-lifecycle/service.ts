@@ -23,7 +23,6 @@ import { TAlertProviderRegistry } from "../provider-registry/registry";
 import {
   AlertLifecycleTransaction,
   TAlertLifecycleTransaction,
-  TAlertResourceRef,
   toPrepared,
   TPreparedAlert,
   TRecipientsForResourcesInput
@@ -70,9 +69,7 @@ export type TAlertLifecycleService = {
   prepareAlertForResource(input: TPrepareAlertForResourceInput): Promise<TPreparedAlert>;
   prepareAlertForNewResource(input: TPrepareAlertForNewResourceInput): Promise<TPreparedAlert>;
   prepareDefaultAlert(input: TPrepareDefaultAlertInput): Promise<TPreparedAlert>;
-  // Each in a transaction of its own.
-  deleteAlertsForResource(input: TAlertResourceRef & { orgId: string; projectId?: string }): Promise<number>;
-  deleteAlertsForDeletedResource(input: TAlertResourceRef): Promise<number>;
+  // In a transaction of its own.
   deleteAlertsForDeletedResources(input: { resourceType: string; resourceIds: string[] }): Promise<number>;
   // A page of the resource ids alerts of this type are bound to, in order. An owner pages to the end to find the ones
   // it deleted.
@@ -97,7 +94,7 @@ export class AlertLifecycleService implements TAlertLifecycleService {
     private readonly registry: TAlertProviderRegistry,
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: TAlertChannelService,
-    private readonly alertRecipientService: Pick<TAlertRecipientService, "filterInScope" | "within">
+    private readonly alertRecipientService: Pick<TAlertRecipientService, "filterInScope">
   ) {
     this.writeDeps = { registry, ciphers, alertStore, alertChannelService };
   }
@@ -216,14 +213,6 @@ export class AlertLifecycleService implements TAlertLifecycleService {
     });
   }
 
-  deleteAlertsForResource(input: TAlertResourceRef & { orgId: string; projectId?: string }): Promise<number> {
-    return this.transactionRunner.run(({ tx }) => this.within(tx).deleteAlertsForResource(input));
-  }
-
-  deleteAlertsForDeletedResource(input: TAlertResourceRef): Promise<number> {
-    return this.transactionRunner.run(({ tx }) => this.within(tx).deleteAlertsForDeletedResource(input));
-  }
-
   async deleteAlertsForDeletedResources(input: { resourceType: string; resourceIds: string[] }): Promise<number> {
     if (input.resourceIds.length === 0) return 0;
     return this.transactionRunner.run(({ tx }) => this.within(tx).deleteAlertsForDeletedResources(input));
@@ -247,10 +236,6 @@ export class AlertLifecycleService implements TAlertLifecycleService {
   }
 
   within(tx: TTransaction): TAlertLifecycleTransaction {
-    return new AlertLifecycleTransaction(
-      this.transactionRunner.within(tx),
-      this.alertChannelService,
-      this.alertRecipientService.within(tx)
-    );
+    return new AlertLifecycleTransaction(this.transactionRunner.within(tx), this.alertChannelService);
   }
 }

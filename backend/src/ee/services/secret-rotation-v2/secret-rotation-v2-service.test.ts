@@ -175,7 +175,10 @@ const createService = ({
         ...Object.assign(stored, data)
       })),
       deleteById: vi.fn(async () => rotation(stored.rotationStatus, type)),
-      findExistingIds: vi.fn(async (ids: string[]) => ids.filter((id) => existingRotationIds.has(id)))
+      // Postgres compares uuids case-insensitively and returns them lowercase.
+      findExistingIds: vi.fn(async (ids: string[]) =>
+        ids.map((id) => id.toLowerCase()).filter((id) => existingRotationIds.has(id))
+      )
     },
     eventEmitter: {
       emit: vi.fn<(events: { type: string; data: Record<string, unknown> }[], tx?: unknown) => Promise<void>>(
@@ -510,6 +513,19 @@ describe("rotation alert cleanup", () => {
     expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
       { resourceType: "secret.rotation", resourceIds: ["deleted-1"] }
     ]);
+  });
+
+  test("the orphan sweep keeps an alert that names a live rotation in uppercase", async () => {
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
+    });
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId.toUpperCase()]);
+
+    await service.reapOrphanedRotationAlerts();
+
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
   });
 
   test("the orphan sweep deletes nothing when no rotation alert is orphaned", async () => {

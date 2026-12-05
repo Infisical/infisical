@@ -61,7 +61,7 @@ const setup = async () => {
     });
   return { ids, now, scan };
 };
-
+// The facts Alerting's listDeliveredTargets returns for both channels of the alert: the
 // The facts Alerting's listDeliveredTargets returns for both channels of the alert in the legacy e2e spec: the
 // certificate delivered on both an hour ago is inside the window, the one delivered on both two days ago is not, and the
 // ones delivered on one channel, or failed on the other, are not delivered on every channel.

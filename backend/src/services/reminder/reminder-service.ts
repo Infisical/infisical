@@ -294,7 +294,7 @@ export const reminderServiceFactory = ({
       if (resourceIds.length === 0) return;
 
       const existingSecretIds = new Set(await secretV2BridgeDAL.findExistingIds(resourceIds.filter(isUuidV4)));
-      const orphanedSecretIds = resourceIds.filter((resourceId) => !existingSecretIds.has(resourceId));
+      const orphanedSecretIds = resourceIds.filter((resourceId) => !existingSecretIds.has(resourceId.toLowerCase()));
       if (orphanedSecretIds.length) {
         await alertLifecycleService.deleteAlertsForDeletedResources({
           resourceType: SECRET_REMINDER_RESOURCE_TYPE,
