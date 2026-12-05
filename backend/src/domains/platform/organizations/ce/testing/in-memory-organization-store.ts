@@ -198,19 +198,10 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     });
   }
 
-  async countJoinedRootOrgsCreatedBy(userId: string): Promise<number> {
-    return [...this.orgs.values()].filter(
-      (org) =>
-        org.rootOrgId === org.id &&
-        org.row.createdByUserId === userId &&
-        this.userMemberships.some(
-          (membership) =>
-            membership.orgId === org.id &&
-            membership.userId === userId &&
-            membership.isActive &&
-            membership.status === OrgMembershipStatus.Accepted
-        )
-    ).length;
+  async listRootOrgIdsCreatedBy(userId: string): Promise<string[]> {
+    return [...this.orgs.values()]
+      .filter((org) => org.rootOrgId === org.id && org.row.createdByUserId === userId)
+      .map((org) => org.id);
   }
 
   // orgId -> the MFA settings changed from the defaults; set on a root org.

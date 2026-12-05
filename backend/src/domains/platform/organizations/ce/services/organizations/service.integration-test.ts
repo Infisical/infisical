@@ -261,8 +261,8 @@ describe("OrganizationsService.listSubOrganizations on Postgres", () => {
     const root = await h.factories.organization();
     const otherRoot = await h.factories.organization();
     const user = await h.factories.user();
-    const [direct, viaGroup, invited, unreachable] = await Promise.all(
-      ["Direct", "Via group", "Invited", "Unreachable"].map((name) =>
+    const [direct, viaGroup, invited, identityOnly] = await Promise.all(
+      ["Direct", "Via group", "Invited", "Identity only"].map((name) =>
         h.factories.organization({ name, rootOrgId: root.id, parentOrgId: root.id })
       )
     );
@@ -282,14 +282,12 @@ describe("OrganizationsService.listSubOrganizations on Postgres", () => {
       .db(TableName.Membership)
       .insert({ scope: AccessScope.Organization, scopeOrgId: viaGroup.id, actorGroupId: group.id, isActive: true });
     const [identity] = await h.db(TableName.Identity).insert({ name: "machine", orgId: root.id }).returning("*");
-    await h
-      .db(TableName.Membership)
-      .insert({
-        scope: AccessScope.Organization,
-        scopeOrgId: unreachable.id,
-        actorIdentityId: identity.id,
-        isActive: true
-      });
+    await h.db(TableName.Membership).insert({
+      scope: AccessScope.Organization,
+      scopeOrgId: identityOnly.id,
+      actorIdentityId: identity.id,
+      isActive: true
+    });
 
     // Action
     const forUser = await organizationsService.listSubOrganizations({
@@ -306,7 +304,7 @@ describe("OrganizationsService.listSubOrganizations on Postgres", () => {
     // Assert
     expect(forUser.totalCount).toBe(3);
     expect(forUser.subOrgs.map((org) => org.id)).toEqual([direct.id, invited.id]);
-    expect(forIdentity.subOrgs.map((org) => org.id)).toEqual([unreachable.id]);
+    expect(forIdentity.subOrgs.map((org) => org.id)).toEqual([identityOnly.id]);
     expect(all.totalCount).toBe(4);
   });
 });
