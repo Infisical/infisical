@@ -187,7 +187,7 @@ export type TAlertHistoryStore = {
     alertIds: string[],
     options?: TReadOptions
   ): Promise<{ alertId: string; triggeredAt: Date; status: AlertRunStatus }[]>;
-  // One batch of the oldest entries before `before`, under the caller's statement timeout. Returns how many.
+  // One batch of the oldest entries before `before`, under a 30 second statement timeout. Returns how many.
   deleteBatchOlderThan(before: Date, limit: number): Promise<number>;
 };
 
@@ -244,7 +244,7 @@ export type TAlertingStores = {
 // Clients
 
 // How one HTTP delivery ended. `error` is a message an admin can read.
-export type TDeliveryResult = { success: true } | { success: false; error: string };
+export type TDeliveryResult = { success: true } | { success: false; error: string; statusCode?: number };
 
 export type TWebhookClient = {
   // POSTs the body with the headers given. SSRF checked; http:// and private addresses only where the instance allows.
