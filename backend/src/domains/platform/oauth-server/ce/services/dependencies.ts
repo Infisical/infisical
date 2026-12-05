@@ -54,13 +54,10 @@ export type TOauthAuthorizationRow = {
   username: string;
   firstName: string | null;
   lastName: string | null;
-  // An accepted, active membership in the row's org, direct or through a group, where a direct one decides over the
-  // groups: the rule every token's membership check applies. A removed member's row is still listed.
-  isOrgMember: boolean;
 };
 
-// Over `oauth_authorizations`, one row per session, which cascades with the session and the org. Reads join
-// `auth_token_sessions` and `users` (User Accounts') and `memberships` and `user_group_membership` (Access Control's).
+// Over `oauth_authorizations`, one row per session, which cascades with the session and the org. Only `findByOrg`
+// reads another domain's tables: it joins `auth_token_sessions` and `users` (User Accounts') to order, search and page.
 export type TOauthAuthorizationStore = {
   insert(authorization: OauthAuthorization): Promise<void>;
   // Leaves a session's existing row alone. False when the session or org is gone, so the caller can refuse instead of
@@ -75,7 +72,7 @@ export type TOauthAuthorizationStore = {
   findOneInOrg(
     query: { orgId: string; sessionId: string; resource: OauthAuthorizationResource },
     options?: TReadOptions
-  ): Promise<TOauthAuthorizationRow | null>;
+  ): Promise<OauthAuthorization | null>;
   // Those of the sessions that have a row, whatever its org or resource. Takes a page of ids, not an unbounded list.
   listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]>;
 };

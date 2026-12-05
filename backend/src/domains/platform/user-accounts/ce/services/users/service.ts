@@ -35,7 +35,7 @@ const SIGN_IN_USER_PAGE_SIZE = 100;
 export type TUserService = {
   getProfile(userId: string): Promise<TUserProfile>;
   // Null when the user doesn't exist.
-  findUser(userId: string): Promise<User | null>;
+  findUser(userId: string, options?: TReadOptions): Promise<User | null>;
   // Missing and ghost users are left out.
   listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
   // Case sensitive, as usernames are stored. Null when nobody holds it.
@@ -92,8 +92,8 @@ export class UserService implements TUserService {
     return { ...profile, encryptionVersion: 2 };
   }
 
-  findUser(userId: string): Promise<User | null> {
-    return this.userStore.findById(userId);
+  findUser(userId: string, options?: TReadOptions): Promise<User | null> {
+    return this.userStore.findById(userId, options);
   }
 
   listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]> {

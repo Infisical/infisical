@@ -266,6 +266,32 @@ export class InMemoryMembershipStore implements TMembershipStore {
     };
   }
 
+  async findUsersWithActiveOrgMembership({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Set<string>> {
+    const { memberships, userGroupMembers } = this.grantStore.rows;
+    const orgRows = [...memberships.values()].filter(
+      (membership) =>
+        membership.scope === AccessScope.Organization &&
+        membership.scopeOrgId === orgId &&
+        (!membership.status || membership.status === OrgMembershipStatus.Accepted)
+    );
+    return new Set(
+      userIds.filter((userId) => {
+        const direct = orgRows.find((row) => row.actorUserId === userId);
+        if (direct) return direct.isActive;
+        const groupIds = [...userGroupMembers.values()]
+          .filter((member) => member.userId === userId)
+          .map((member) => member.groupId);
+        return orgRows.some((row) => row.isActive && row.actorGroupId && groupIds.includes(row.actorGroupId));
+      })
+    );
+  }
+
   async findActorsWithOrgAccess({
     orgId,
     userIds,

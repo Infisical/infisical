@@ -175,6 +175,8 @@ export type TOauthAuthorizationService = {
 
 const SESSION_PAGE_SIZE = 100;
 
+const PRIMARY = { readFrom: ReadFrom.Primary };
+
 const mcpTurnedOffFor = (orgName: string) =>
   `MCP access is turned off for the organization ${orgName}. An organization admin can turn it back on in Organization Settings.`;
 
@@ -187,19 +189,16 @@ type TDelegatedRefreshPayload = TVerifiedRefreshToken["decodedToken"] & { aud?: 
 const sessionEnded = () =>
   new AuthenticationRefusedError({ name: "InvalidToken", message: "This session is no longer valid. Sign in again." });
 
-const toMcpConnection = ({
-  sessionUserAgent,
-  scopes,
-  userId,
-  email,
-  username,
-  firstName,
-  lastName,
-  ...connection
-}: TOauthAuthorizationRow): TMcpConnection => ({
+// `isOrgMember` is listed either way: a removed member's tokens stop working, but their sessions survive and work again
+// if they are added back, so an admin has to be able to see and revoke them.
+const toMcpConnection = (
+  { sessionUserAgent, scopes, userId, email, username, firstName, lastName, ...connection }: TOauthAuthorizationRow,
+  isOrgMember: boolean
+): TMcpConnection => ({
   ...connection,
   clientId: AuthorizationClient.clientIdFromSessionUserAgent(sessionUserAgent),
   scopes: scopes ?? [],
+  isOrgMember,
   user: { id: userId, email, username, firstName, lastName }
 });
 
@@ -580,10 +579,19 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     // up would show the revoked one again.
     const { authorizations, totalCount } = await this.oauthAuthorizationStore.findByOrg(
       { orgId: actor.org.id, resource: OauthAuthorizationResource.Mcp, search, offset, limit },
-      { readFrom: ReadFrom.Primary }
+      PRIMARY
+    );
+    const members = await this.membershipService.findUsersWithActiveOrgMembership(
+      { orgId: actor.org.id, userIds: [...new Set(authorizations.map(({ userId }) => userId))] },
+      PRIMARY
     );
 
-    return { connections: authorizations.map(toMcpConnection), totalCount };
+    return {
+      connections: authorizations.map((authorization) =>
+        toMcpConnection(authorization, members.has(authorization.userId))
+      ),
+      totalCount
+    };
   }
 
   async revokeMcpConnection({
@@ -595,18 +603,46 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
   }): Promise<TMcpConnection> {
     await this.assertMcpConnectionPermission(actor);
 
-    // From the primary, so a connection made a moment ago can be revoked.
-    const connection = await this.oauthAuthorizationStore.findOneInOrg(
-      { orgId: actor.org.id, sessionId: connectionId, resource: OauthAuthorizationResource.Mcp },
-      { readFrom: ReadFrom.Primary }
-    );
+    const connection = await this.findMcpConnection(actor.org.id, connectionId);
     // Deleting the session revokes the connection, and its row goes with it. Missing and revoked a moment ago look the
     // same, so a repeated revoke is a 404 rather than a second audit entry.
-    if (!connection || !(await this.sessionService.revokeSession({ id: connection.id, userId: connection.userId }))) {
+    if (!connection || !(await this.sessionService.revokeSession({ id: connection.id, userId: connection.user.id }))) {
       throw new EntityNotFoundError({ message: `MCP connection with ID '${connectionId}' not found` });
     }
 
-    return toMcpConnection(connection);
+    return connection;
+  }
+
+  // From the primary, so a connection made a moment ago can be revoked.
+  private async findMcpConnection(orgId: string, sessionId: string): Promise<TMcpConnection | null> {
+    const authorization = await this.oauthAuthorizationStore.findOneInOrg(
+      { orgId, sessionId, resource: OauthAuthorizationResource.Mcp },
+      PRIMARY
+    );
+    const session = authorization ? await this.sessionService.findSessionById(sessionId, PRIMARY) : null;
+    if (!authorization || !session) return null;
+    const [user, members] = await Promise.all([
+      this.userService.findUser(session.userId, PRIMARY),
+      this.membershipService.findUsersWithActiveOrgMembership({ orgId, userIds: [session.userId] }, PRIMARY)
+    ]);
+    if (!user) return null;
+    const { clientName, scopes } = authorization.toJSON();
+    return toMcpConnection(
+      {
+        id: session.id,
+        clientName,
+        scopes,
+        sessionUserAgent: session.userAgent,
+        createdAt: session.createdAt,
+        lastUsedAt: session.lastUsed,
+        userId: user.id,
+        email: user.email,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName
+      },
+      members.has(user.id)
+    );
   }
 
   // An MCP connection keeps its session to itself, so revoking the connection can't also end another grant that reused
@@ -619,7 +655,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       // eslint-disable-next-line no-await-in-loop
       const recordedIds = await this.oauthAuthorizationStore.listRecordedSessionIds(
         sessions.map(({ id }) => id),
-        { readFrom: ReadFrom.Primary }
+        PRIMARY
       );
       const recorded = new Set(recordedIds);
       const shared = sessions.find(({ id }) => !recorded.has(id));

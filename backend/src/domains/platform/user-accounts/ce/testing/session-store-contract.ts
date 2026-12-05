@@ -48,11 +48,16 @@ export const describeSessionStoreContract = (name: string, setup: () => Promise<
       const byId = await sessionStore.findById({ id: inserted.id, userId });
       const byDevice = await sessionStore.findByDevice(device(userId));
       const otherUser = await sessionStore.findById({ id: inserted.id, userId: randomUUID() });
+      const byIdAlone = await sessionStore.findByIdForAnyUser(inserted.id);
+      const missing = await sessionStore.findByIdForAnyUser(randomUUID());
 
       // Assert
       expect(inserted.accessVersion).toBe(1);
       expect(inserted.refreshVersion).toBe(1);
       expect(byId?.id).toBe(inserted.id);
+      expect(byIdAlone?.toJSON()).toEqual(byId?.toJSON());
+      expect(byIdAlone?.createdAt).toBeInstanceOf(Date);
+      expect(missing).toBeNull();
       expect(byDevice?.id).toBe(inserted.id);
       expect(otherUser).toBeNull();
     });

@@ -456,6 +456,26 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findUsersWithActiveOrgMembership(
+    { orgId, userIds }: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    try {
+      return await MembershipStore.activeOrgActors(
+        this.connection.reader(options),
+        orgId,
+        userIds,
+        "actorUserId",
+        "user",
+        {
+          acceptedOrUnset: true
+        }
+      );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find users with active org membership" });
+    }
+  }
+
   async findActorsWithOrgAccess(
     { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
@@ -1077,15 +1097,24 @@ export class MembershipStore implements TMembershipStore {
     orgId: string,
     ids: string[],
     actorColumn: "actorUserId" | "actorIdentityId",
-    kind: "user" | "identity"
+    kind: "user" | "identity",
+    { acceptedOrUnset = false }: { acceptedOrUnset?: boolean } = {}
   ): Promise<Set<string>> {
     if (!ids.length) return new Set();
     const groupTable = kind === "user" ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
     const groupActorColumn = kind === "user" ? "userId" : "identityId";
-    const orgRows = () =>
-      knex(TableName.Membership)
+    const orgRows = () => {
+      const rows = knex(TableName.Membership)
         .where(`${TableName.Membership}.scope`, AccessScope.Organization)
         .where(`${TableName.Membership}.scopeOrgId`, orgId);
+      return acceptedOrUnset
+        ? rows.where((qb) => {
+            void qb
+              .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+              .orWhereNull(`${TableName.Membership}.status`);
+          })
+        : rows;
+    };
 
     const direct = (await orgRows()
       .whereIn(`${TableName.Membership}.${actorColumn}`, ids)

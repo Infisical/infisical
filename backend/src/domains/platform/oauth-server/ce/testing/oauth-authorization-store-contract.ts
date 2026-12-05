@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { OrgMembershipStatus } from "@app/db/schemas";
-
 import { AuthorizationClient } from "../models/authorization-client";
 import { OauthAuthorization, OauthAuthorizationResource } from "../models/oauth-authorization";
 import { TOauthAuthorizationStore } from "../services/dependencies";
@@ -14,12 +12,6 @@ export type TAuthorizationTestUser = {
   lastName?: string | null;
 };
 
-export type TAuthorizationTestMembership = {
-  isActive?: boolean;
-  status?: OrgMembershipStatus;
-  viaGroup?: boolean;
-};
-
 // The rows a recorded grant joins belong to other domains, so each backend creates them its own way.
 export type TOauthAuthorizationStoreFixture = {
   oauthAuthorizationStore: TOauthAuthorizationStore;
@@ -27,10 +19,7 @@ export type TOauthAuthorizationStoreFixture = {
   newUser: (user?: TAuthorizationTestUser) => Promise<string>;
   newSession: (userId: string, session?: { clientId?: string; lastUsed?: Date }) => Promise<string>;
   deleteSession: (sessionId: string) => Promise<void>;
-  addMember: (orgId: string, userId: string, membership?: TAuthorizationTestMembership) => Promise<void>;
 };
-
-type TMemoryMembership = { orgId: string; userId: string; direct: boolean; isActive: boolean; status: string | null };
 
 export const inMemoryOauthAuthorizationStoreFixture = async (): Promise<TOauthAuthorizationStoreFixture> => {
   const orgs = new Set<string>();
@@ -39,26 +28,12 @@ export const inMemoryOauthAuthorizationStoreFixture = async (): Promise<TOauthAu
     { id: string; email: string | null; username: string; firstName: string | null; lastName: string | null }
   >();
   const sessions = new Map<string, { userId: string; userAgent: string | null; createdAt: Date; lastUsed: Date }>();
-  const memberships: TMemoryMembership[] = [];
-
-  // A direct membership decides over the groups, as Postgres's CASE does.
-  const isOrgMember = async (orgId: string, userId: string) => {
-    const reaching = memberships.filter(
-      (membership) =>
-        membership.orgId === orgId &&
-        membership.userId === userId &&
-        (membership.status === OrgMembershipStatus.Accepted || membership.status === null)
-    );
-    const direct = reaching.filter((membership) => membership.direct);
-    return (direct.length ? direct : reaching).some((membership) => membership.isActive);
-  };
 
   return {
     oauthAuthorizationStore: new InMemoryOauthAuthorizationStore({
       findSession: async (sessionId) => sessions.get(sessionId) ?? null,
       findUser: async (userId) => users.get(userId) ?? null,
-      orgExists: async (orgId) => orgs.has(orgId),
-      isOrgMember
+      orgExists: async (orgId) => orgs.has(orgId)
     }),
     newOrg: async () => {
       const id = randomUUID();
@@ -90,13 +65,6 @@ export const inMemoryOauthAuthorizationStoreFixture = async (): Promise<TOauthAu
     },
     deleteSession: async (sessionId) => {
       sessions.delete(sessionId);
-    },
-    addMember: async (
-      orgId,
-      userId,
-      { isActive = true, status = OrgMembershipStatus.Accepted, viaGroup = false } = {}
-    ) => {
-      memberships.push({ orgId, userId, direct: !viaGroup, isActive, status });
     }
   };
 };
@@ -121,12 +89,11 @@ export const describeOauthAuthorizationStoreContract = (
   setup: () => Promise<TOauthAuthorizationStoreFixture>
 ) => {
   describe(`OauthAuthorizationStore contract: ${name}`, () => {
-    test("should record a grant and find it in its org with its session and user", async () => {
+    test("should record a grant, find it in its org, and list it with its session and user", async () => {
       // Setup
-      const { oauthAuthorizationStore, newOrg, newUser, newSession, addMember } = await setup();
+      const { oauthAuthorizationStore, newOrg, newUser, newSession } = await setup();
       const [orgId, otherOrgId] = await Promise.all([newOrg(), newOrg()]);
       const userId = await newUser({ email: "ava@example.com", username: "ava", firstName: "Ava", lastName: "Chen" });
-      await addMember(orgId, userId);
       const sessionId = await newSession(userId, { clientId: "https://claude.example.com/oauth/metadata.json" });
       await oauthAuthorizationStore.insert(mcpAuthorization(sessionId, orgId, { scopes: ["secrets:read"] }));
 
@@ -141,9 +108,19 @@ export const describeOauthAuthorizationStoreContract = (
         sessionId,
         resource: OauthAuthorizationResource.Mcp
       });
+      const {
+        authorizations: [listed]
+      } = await oauthAuthorizationStore.findByOrg({ orgId, ...page });
 
       // Assert
-      expect(found).toMatchObject({
+      expect(found?.toJSON()).toEqual({
+        sessionId,
+        orgId,
+        clientName: "Claude",
+        scopes: ["secrets:read"],
+        resource: OauthAuthorizationResource.Mcp
+      });
+      expect(listed).toEqual({
         id: sessionId,
         clientName: "Claude",
         scopes: ["secrets:read"],
@@ -153,10 +130,9 @@ export const describeOauthAuthorizationStoreContract = (
         username: "ava",
         firstName: "Ava",
         lastName: "Chen",
-        isOrgMember: true
+        createdAt: expect.any(Date) as unknown,
+        lastUsedAt: expect.any(Date) as unknown
       });
-      expect(found?.createdAt).toBeInstanceOf(Date);
-      expect(found?.lastUsedAt).toBeInstanceOf(Date);
       expect(inOtherOrg).toBeNull();
     });
 
@@ -175,7 +151,9 @@ export const describeOauthAuthorizationStoreContract = (
       // Assert
       expect(isRecorded).toBe(true);
       expect(
-        await oauthAuthorizationStore.findOneInOrg({ orgId, sessionId, resource: OauthAuthorizationResource.Mcp })
+        (
+          await oauthAuthorizationStore.findOneInOrg({ orgId, sessionId, resource: OauthAuthorizationResource.Mcp })
+        )?.toJSON()
       ).toMatchObject({ clientName: "Claude" });
     });
 
@@ -328,37 +306,6 @@ export const describeOauthAuthorizationStoreContract = (
 
       // Assert
       expect(totalCount).toBe(0);
-    });
-
-    test.each([
-      { case: "an active direct member", memberships: [{}], expected: true },
-      { case: "a deactivated direct member", memberships: [{ isActive: false }], expected: false },
-      { case: "an invited member", memberships: [{ status: OrgMembershipStatus.Invited }], expected: false },
-      { case: "a member through a group", memberships: [{ viaGroup: true }], expected: true },
-      {
-        case: "a deactivated direct member who is also in a group",
-        memberships: [{ isActive: false }, { viaGroup: true }],
-        expected: false
-      },
-      { case: "someone removed from the org", memberships: [], expected: false }
-    ])("should report whether the user is still a member: $case", async ({ memberships, expected }) => {
-      // Setup
-      const { oauthAuthorizationStore, newOrg, newUser, newSession, addMember } = await setup();
-      const orgId = await newOrg();
-      const userId = await newUser();
-      await memberships.reduce<Promise<void>>(
-        (previous, membership) => previous.then(() => addMember(orgId, userId, membership)),
-        Promise.resolve()
-      );
-      const sessionId = await newSession(userId);
-      await oauthAuthorizationStore.insert(mcpAuthorization(sessionId, orgId));
-
-      // Action
-      const { authorizations } = await oauthAuthorizationStore.findByOrg({ orgId, ...page });
-
-      // Assert
-      expect(authorizations).toHaveLength(1);
-      expect(authorizations[0].isOrgMember).toBe(expected);
     });
   });
 };

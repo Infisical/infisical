@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
+import { TableName } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner } from "@app/domains/lib/transactions";
@@ -44,26 +44,6 @@ describe("OauthAuthorizationStore", () => {
     },
     deleteSession: async (sessionId) => {
       await h.db(TableName.AuthTokenSession).where({ id: sessionId }).del();
-    },
-    addMember: async (
-      orgId,
-      userId,
-      { isActive = true, status = OrgMembershipStatus.Accepted, viaGroup = false } = {}
-    ) => {
-      if (!viaGroup) {
-        await h
-          .db(TableName.Membership)
-          .insert({ scope: AccessScope.Organization, scopeOrgId: orgId, actorUserId: userId, status, isActive });
-        return;
-      }
-      const [group] = (await h
-        .db(TableName.Groups)
-        .insert({ orgId, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
-        .returning("id")) as { id: string }[];
-      await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId, isPending: false });
-      await h
-        .db(TableName.Membership)
-        .insert({ scope: AccessScope.Organization, scopeOrgId: orgId, actorGroupId: group.id, status, isActive });
     }
   }));
 

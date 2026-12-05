@@ -33,6 +33,17 @@ export class SessionStore implements TSessionStore {
     }
   }
 
+  async findByIdForAnyUser(id: string, options?: TReadOptions): Promise<Session | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.AuthTokenSession).where({ id }).first()) as
+        | TAuthTokenSessions
+        | undefined;
+      return row ? Session.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindTokenSessionById" });
+    }
+  }
+
   async findByDevice({ userId, ip, userAgent }: TSessionDevice, options?: TReadOptions): Promise<Session | null> {
     try {
       const row = (await this.connection

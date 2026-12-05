@@ -61,12 +61,15 @@ outside `src/domains` reach it.
   error class. Every `return` in the handler's `try` must be awaited.
 - **Owned tables:** `oauth_clients`, through `OauthClientStore`, and `oauth_authorizations`, through
   `OauthAuthorizationStore` (`insert`; `insertIfMissing`, which returns false when the session or org is gone;
-  `findByOrg`; `findOneInOrg`). The rows cascade from `auth_token_sessions` and `organizations`. Its reads are a
-  declared read of Accounts' `auth_token_sessions` and `users` (the connection's user, client ID and last use) and of
-  Access Control's `memberships` and `user_group_membership` (`isOrgMember`, direct or through a group, active and
-  accepted), so the list is one query; keep the `isOrgMember` expression in step with Access Control's membership
-  rule. In memory, `InMemoryOauthAuthorizationStore` reads those through the `TOauthAuthorizationJoins` lookups that
-  `build-oauth-server.ts` wires to the other domains' in-memory stores.
+  `findByOrg`; `findOneInOrg`; `listRecordedSessionIds`). The rows cascade from `auth_token_sessions` and
+  `organizations`. **Declared exception:** `findByOrg` joins Accounts' `auth_token_sessions` and `users`, because the
+  connections list orders by the session's last use and searches the user's names and the client ID with a total, so
+  composing it through User Accounts would read every connection of the org per request. Every other read takes its
+  own rows only: `revokeMcpConnection` reads the session through `sessionService.findSessionById` and the user through
+  `userService.findUser`, and both the list and the revoke take `isOrgMember` from Access Control's
+  `membershipService.findUsersWithActiveOrgMembership` for the page's users; never join `memberships` here. In memory,
+  `InMemoryOauthAuthorizationStore` reads the sessions and users through the `TOauthAuthorizationJoins` lookups that
+  `build-oauth-server.ts` wires to User Accounts' in-memory stores.
   A client save writes only the columns its change touches (`saveConfiguration`, `saveSecret`): an admin rotating a
   secret while another edits the redirect URIs must not undo each other, and a contract case proves each. Never add a
   whole-row save. `oauth_clients` cascades from `organizations`, so deleting an org deletes its clients without this

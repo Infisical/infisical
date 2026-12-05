@@ -1,5 +1,5 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
-import { Actor, ActorContextMemo } from "@app/domains/lib/actor-context";
+import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
@@ -58,12 +58,7 @@ export const buildOauthServer = ({
           }
         : null;
     },
-    orgExists: async (orgId) => Boolean(await organizationStore.findById(orgId)),
-    isOrgMember: async (orgId, userId) =>
-      Boolean(
-        (await accessControl.membershipService.findEffectiveOrgMembership({ actor: Actor.user(userId), orgId }))
-          ?.isActive
-      )
+    orgExists: async (orgId) => Boolean(await organizationStore.findById(orgId))
   });
   // Consent creates a session and records it in one transaction, so a rollback restores both.
   const transactionRunner = new InMemoryTransactionRunner<TOauthServerStores>(

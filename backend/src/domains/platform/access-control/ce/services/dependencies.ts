@@ -167,6 +167,12 @@ export type TMembershipStore = {
     input: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Of these users, those whose org row with status accepted or unset is active: their own such row decides, and
+  // without one any active such group row does. Pass a page of ids, not an unbounded list.
+  findUsersWithActiveOrgMembership(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>>;
   // Direct or through a group, any status. This is what the org-access reconcile keeps.
   findActorsWithOrgAccess(
     input: { orgId: string; userIds: string[]; identityIds: string[] },
