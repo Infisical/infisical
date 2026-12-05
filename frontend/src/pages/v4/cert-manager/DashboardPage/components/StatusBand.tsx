@@ -1,5 +1,5 @@
-import { Grid } from "@infisical/cipher/ui/layout";
-import { StatCard, type StatCardProps } from "@infisical/cipher/ui/stat-card";
+import { StatCard, type StatCardProps, StatGroup } from "@infisical/cipher/ui/stat-card";
+import { StatCardChart, type StatCardChartProps } from "@infisical/cipher/ui/stat-card-chart";
 import { useParams } from "@tanstack/react-router";
 import { BanIcon } from "lucide-react";
 
@@ -8,16 +8,6 @@ import type { TDashboardStats } from "@app/hooks/api/certificates/types";
 import type { TCertStatusHistory } from "../../../data/certificates/status-history.mock";
 import { v4Path } from "../../../links";
 import { formatShare, type InventoryFilters } from "./dashboard.utils";
-import { HalftoneSparkline } from "./HalftoneSparkline";
-
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 });
-
-const formatValue = (value: number) =>
-  value < 1_000_000 ? (
-    value.toLocaleString()
-  ) : (
-    <span title={value.toLocaleString()}>{compact.format(value)}</span>
-  );
 
 const inventory = v4Path("/organizations/$orgId/cert-manager/inventory");
 
@@ -28,21 +18,21 @@ const metrics: {
   label: string;
   icon: StatCardProps["icon"];
   tone?: StatCardProps["tone"];
-  color: string;
+  chartTone: NonNullable<StatCardChartProps["tone"]>;
   filters?: InventoryFilters;
 }[] = [
   {
     key: "total",
     label: "Total certificates",
     icon: "cert",
-    color: "var(--cipher-hue-icon, var(--chart-1))"
+    chartTone: "hue"
   },
   {
     key: "active",
     label: "Active",
     icon: "check-c",
     tone: "ok",
-    color: "var(--cipher-ok)",
+    chartTone: "ok",
     filters: { filterStatus: "active" }
   },
   {
@@ -50,7 +40,7 @@ const metrics: {
     label: "Expiring soon",
     icon: "clock",
     tone: "warn",
-    color: "var(--cipher-warn)",
+    chartTone: "warn",
     filters: { filterStatus: "active", filterExpiresDays: "30" }
   },
   {
@@ -58,24 +48,24 @@ const metrics: {
     label: "Expired",
     icon: "alert-c",
     tone: "bad",
-    color: "var(--cipher-bad)",
+    chartTone: "bad",
     filters: { filterStatus: "expired" }
   },
   {
     key: "revoked",
     label: "Revoked",
     icon: BanIcon,
-    color: "var(--cipher-text2)",
+    chartTone: "neutral",
     filters: { filterStatus: "revoked" }
   }
 ];
 
 export const StatusBandLoading = () => (
-  <Grid gap={16}>
+  <StatGroup>
     {metrics.map((metric) => (
       <StatCard key={metric.key} label={metric.label} value="" loading />
     ))}
-  </Grid>
+  </StatGroup>
 );
 
 export const StatusBand = ({
@@ -90,7 +80,7 @@ export const StatusBand = ({
   const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
   const { total } = stats.totals;
   return (
-    <Grid gap={16}>
+    <StatGroup>
       {metrics.map((metric) => {
         const value = stats.totals[metric.key];
         const series = history?.periods.map((period) => period[metric.key]);
@@ -99,7 +89,8 @@ export const StatusBand = ({
           <StatCard
             key={metric.key}
             label={metric.label}
-            value={formatValue(value)}
+            value={value}
+            format={value < 1_000_000 ? "full" : "compact"}
             icon={metric.icon}
             tone={value > 0 ? metric.tone : undefined}
             link={{ to: inventory, params: { orgId }, search: metric.filters }}
@@ -114,10 +105,12 @@ export const StatusBand = ({
             }
             chart={
               series?.some((point) => point > 0) ? (
-                <HalftoneSparkline
+                <StatCardChart
                   data={series}
                   label={`${metric.label} over 30 days`}
-                  color={metric.color}
+                  tone={metric.chartTone}
+                  fill="halftone"
+                  domain="fit"
                 />
               ) : undefined
             }
@@ -125,6 +118,6 @@ export const StatusBand = ({
           />
         );
       })}
-    </Grid>
+    </StatGroup>
   );
 };

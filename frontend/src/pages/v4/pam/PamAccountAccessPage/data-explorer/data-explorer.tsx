@@ -332,41 +332,12 @@ export const DataExplorer = ({
                       <TabsTrigger
                         key={tab.id}
                         value={tab.id}
-                        aria-keyshortcuts="Delete Backspace"
                         aria-describedby={closeHintId}
                         className={tab.isDead ? styles.deadTab : undefined}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Delete" && event.key !== "Backspace") return;
-                          event.preventDefault();
-                          requestCloseTab(tab);
-                        }}
-                        onMouseDown={(event) => {
-                          if (event.button === 1) event.preventDefault();
-                        }}
-                        onAuxClick={(event) => {
-                          if (event.button === 1) requestCloseTab(tab);
-                        }}
+                        onClose={() => requestCloseTab(tab)}
                       >
                         <Icon icon={tab.kind === "browse" ? TableIcon : TerminalSquareIcon} />
                         {tab.title}
-                        <span
-                          aria-hidden
-                          className={styles.tabClose}
-                          onPointerDown={(event) => {
-                            event.stopPropagation();
-                            event.preventDefault();
-                          }}
-                          onMouseDown={(event) => {
-                            event.stopPropagation();
-                            event.preventDefault();
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            requestCloseTab(tab);
-                          }}
-                        >
-                          <Icon name="x" />
-                        </span>
                       </TabsTrigger>
                     ))}
                   </TabsList>

@@ -30,12 +30,7 @@ import { enrollmentLabel } from "../InventoryPage/inventory-filters";
 import { AlgorithmReadiness } from "./components/AlgorithmReadiness";
 import { AttentionList } from "./components/AttentionList";
 import { CodeSigningSection } from "./components/CodeSigningSection";
-import {
-  type InventoryFilters,
-  MAX_DONUT_SEGMENTS,
-  otherColor,
-  palette
-} from "./components/dashboard.utils";
+import type { InventoryFilters } from "./components/dashboard.utils";
 import { DonutCard, type DonutSlice } from "./components/DonutCard";
 import { StatusBand, StatusBandLoading } from "./components/StatusBand";
 import { TrendCard } from "./components/TrendCard";
@@ -45,28 +40,15 @@ const foldTail = (
   data: TDashboardDistribution[],
   format: (label: string) => string,
   filtersOf: (entry: TDashboardDistribution) => InventoryFilters | undefined
-): DonutSlice[] => {
-  const sorted = data.filter((entry) => entry.count > 0).sort((a, b) => b.count - a.count);
-  const head =
-    sorted.length <= MAX_DONUT_SEGMENTS ? sorted : sorted.slice(0, MAX_DONUT_SEGMENTS - 1);
-  const tail = sorted.slice(head.length);
-  const slices: DonutSlice[] = head.map((entry, index) => ({
-    label: format(entry.label),
-    count: entry.count,
-    color: palette[index % palette.length],
-    filters: filtersOf(entry)
-  }));
-  if (!tail.length) return slices;
-  return [
-    ...slices,
-    {
-      label: "Other",
-      hint: `${tail.length} more`,
-      count: tail.reduce((sum, entry) => sum + entry.count, 0),
-      color: otherColor
-    }
-  ];
-};
+): DonutSlice[] =>
+  data
+    .filter((entry) => entry.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .map((entry) => ({
+      label: format(entry.label),
+      count: entry.count,
+      filters: filtersOf(entry)
+    }));
 
 const algorithmName = (label: string) =>
   (certKeyAlgorithmToNameMap as Record<string, string>)[label] ?? label.replace(/_/g, " ");
@@ -154,6 +136,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
               <Grid gap={16} columns={2}>
                 <DonutCard
                   title="By enrollment method"
+                  label="Enrollment method"
                   slices={foldTail(
                     stats.distributions.byEnrollmentMethod,
                     (label) => (enrollmentLabel as Record<string, string>)[label] ?? label,
@@ -163,12 +146,14 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
                 />
                 <DonutCard
                   title="By algorithm"
+                  label="Algorithm"
                   slices={foldTail(stats.distributions.byAlgorithm, algorithmName, (entry) =>
                     entry.label === "Unknown" ? undefined : { filterKeyAlgorithm: entry.label }
                   )}
                 />
                 <DonutCard
                   title="By issuing CA"
+                  label="Issuing CA"
                   slices={foldTail(
                     stats.distributions.byCA,
                     (label) => label,
@@ -177,6 +162,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
                 />
                 <DonutCard
                   title="By time to expiry"
+                  label="Time to expiry"
                   emptyTitle="No expiration data"
                   slices={expirationSlices(stats)}
                 />
@@ -189,7 +175,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
                   Post-quantum readiness
                 </Heading>
                 <Grid gap={16} columns={2}>
-                  <DonutCard title="PQC readiness" slices={pqcSlices(stats)}>
+                  <DonutCard title="PQC readiness" label="Algorithm type" slices={pqcSlices(stats)}>
                     <AlgorithmReadiness stats={stats} />
                   </DonutCard>
                   <TrendCard

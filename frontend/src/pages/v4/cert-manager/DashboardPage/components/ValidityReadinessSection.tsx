@@ -53,22 +53,19 @@ const validityBuckets = [
   {
     bucket: ">=200d",
     label: "200 days or more",
-    hint: "Non-compliant (exceeds current limit)",
     color: "var(--cipher-bad)"
   },
   {
     bucket: "100-199d",
     label: "100 to 199 days",
-    hint: "Compliant until Mar 2027",
     color: "var(--cipher-warn)"
   },
   {
     bucket: "48-99d",
     label: "48 to 99 days",
-    hint: "Compliant until Mar 2029",
     color: "var(--cipher-info)"
   },
-  { bucket: "<=47d", label: "47 days or less", hint: "Fully compliant", color: "var(--cipher-ok)" }
+  { bucket: "<=47d", label: "47 days or less", color: "var(--cipher-ok)" }
 ];
 
 const renewalConfig = {
@@ -351,10 +348,9 @@ export const ValidityReadinessSection = ({
         />
         <DonutCard
           title="TLS certificates by validity period"
-          stacked
+          label="Validity period"
           slices={validityBuckets.map((entry) => ({
             label: entry.label,
-            hint: entry.hint,
             color: entry.color,
             count: buckets.get(entry.bucket) ?? 0
           }))}

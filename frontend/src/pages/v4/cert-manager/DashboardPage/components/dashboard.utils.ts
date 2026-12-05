@@ -14,16 +14,6 @@ export const ranges = [
   { label: "6M", value: "6m", days: 180 }
 ];
 
-export const palette = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)"
-];
-
-export const otherColor = "var(--cipher-faint)";
-
 export const MAX_DONUT_SEGMENTS = 6;
 
 export const formatShare = (count: number, total: number) => {
