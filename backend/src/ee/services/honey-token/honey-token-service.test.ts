@@ -11,7 +11,7 @@ import { honeyTokenServiceFactory } from "./honey-token-service";
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const findProjectAdminUserIds = vi.fn();
-vi.mock("@app/services/alert/alert-principal-scope-fns", () => ({
+vi.mock("@app/services/membership/org-access-fns", () => ({
   findProjectAdminUserIds: (...args: unknown[]) => findProjectAdminUserIds(...args) as unknown
 }));
 
