@@ -285,6 +285,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
               isAccessRevoked: z.boolean(),
               isSourceMissing: z.boolean().optional(),
               isReplicationRunning: z.boolean().optional(),
+              hasNestedImports: z.boolean().optional(),
               importedSecretCount: z.number().int().optional()
             })
             .array()

@@ -211,6 +211,7 @@ export const buildResources = ({
         replicationRunning: entry.isReplicationRunning,
         sourceMissing: entry.isSourceMissing,
         importedCount: entry.importedSecretCount,
+        hasNestedImports: entry.hasNestedImports,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt
       })
