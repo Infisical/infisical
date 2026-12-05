@@ -1659,7 +1659,11 @@ export const secretV2BridgeServiceFactory = ({
           }),
         userId: expandPersonalOverrides ? actor.principal.id : undefined,
         onSecretExpanded: collectReferencedSecrets,
-        abortSignal
+        abortSignal,
+        actorOrgId: actor.org.id,
+        orgDAL,
+        projectFolderGrantDAL,
+        kmsDataKeyService
       });
 
       const importedSecrets = await fnSecretsV2FromImports({
@@ -3309,7 +3313,11 @@ export const secretV2BridgeServiceFactory = ({
           secretDAL,
           secretImportDAL,
           folderDAL,
-          canReadImportedSecret: canExpandValue
+          canReadImportedSecret: canExpandValue,
+          actorOrgId: actor.org.id,
+          orgDAL,
+          projectFolderGrantDAL,
+          kmsDataKeyService
         })
       },
       crossProjectSecretDAL: secretDAL,

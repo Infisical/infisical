@@ -5,6 +5,7 @@ import RE2 from "re2";
 
 import { SecretType, TableName, TSecretFolders, TSecretImports, TSecretsV2, TSecretVersionsV2 } from "@app/db/schemas";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
@@ -19,7 +20,9 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
+import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
+import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
 import { TReminderMove } from "../reminder/reminder-types";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -1483,79 +1486,161 @@ type TCreateFetchFolderSecretsWithImportsArg = {
     secretKey: string,
     secretTagSlugs: string[]
   ) => boolean;
+  // Cross-project folder imports follow the same rules as fnSecretsV2FromImports: the org must allow sharing,
+  // this project must hold a folder grant, and the value must be decrypted with the source project's key.
+  // Without these dependencies a cross-project import is skipped rather than read under the wrong project.
+  projectFolderGrantDAL?: Pick<TProjectFolderGrantDALFactory, "find">;
+  orgDAL?: Pick<TOrgDALFactory, "findOrgById">;
+  actorOrgId?: string;
+  kmsDataKeyService?: TKmsDataKeyService;
 };
 
-// Returns a function that fetches direct secrets for a folder merged with its
-// one-level-deep imported secrets. Direct secrets take priority over imports.
+// Returns a function that fetches direct secrets for a folder merged with its imported secrets. Direct secrets
+// take priority over imports. Each branch gets its own ancestor set, so a folder reached through two siblings of
+// a diamond is still resolved through both, while genuine cycles still stop.
 export const createFetchFolderSecretsWithImports = ({
   projectId,
   secretDAL,
   secretImportDAL,
   folderDAL,
-  canReadImportedSecret
+  canReadImportedSecret,
+  projectFolderGrantDAL,
+  orgDAL,
+  actorOrgId,
+  kmsDataKeyService
 }: TCreateFetchFolderSecretsWithImportsArg) => {
-  type ImportRow = Omit<TSecretImports, "importEnv"> & { importEnv: { id: string; slug: string; name: string } };
+  type ImportRow = Omit<TSecretImports, "importEnv"> & {
+    importEnv: { id: string; slug: string; name: string; projectId?: string };
+  };
   type SecretRow = Awaited<ReturnType<TCreateFetchFolderSecretsWithImportsArg["secretDAL"]["findByFolderId"]>>[number];
+  // A cross-project row carries the value decrypted with its own project's key. The reference expander reads
+  // it instead of decrypting encryptedValue with the importing project's key.
+  type FetchedSecretRow = SecretRow & { decryptedValue?: string };
   type FolderCoordinates = { environment: string; secretPath: string };
+  type ResolvedImport = {
+    folderCoordinates: FolderCoordinates;
+    sourceProjectId: string;
+    reportedCoordinates: FolderCoordinates;
+    isCrossProject: boolean;
+  };
 
-  const isReadableAt = ({ environment, secretPath }: FolderCoordinates, secret: SecretRow) =>
+  const isReadableAt = ({ environment, secretPath }: FolderCoordinates, secret: FetchedSecretRow) =>
     !canReadImportedSecret ||
     canReadImportedSecret(environment, secretPath, secret.key, secret.tags?.map((tag) => tag.slug) ?? []);
 
+  let crossProjectSharingAllowed: boolean | undefined;
+  const isCrossProjectSharingAllowed = async () => {
+    if (!actorOrgId || !orgDAL) return false;
+    if (crossProjectSharingAllowed === undefined) {
+      const org = await orgDAL.findOrgById(actorOrgId);
+      crossProjectSharingAllowed = org?.allowCrossProjectSecretSharing ?? false;
+    }
+    return crossProjectSharingAllowed;
+  };
+
+  const hasFolderGrant = async (sourceProjectId: string, sourceFolderId: string) => {
+    if (!projectFolderGrantDAL || !(await isCrossProjectSharingAllowed())) return false;
+    const grants = await projectFolderGrantDAL.find({ sourceProjectId, sourceFolderId, targetProjectId: projectId });
+    return grants.length > 0;
+  };
+
+  const sourceDecryptors = new Map<string, ((value?: Buffer | null) => string) | undefined>();
+  const getSourceDecryptor = async (sourceProjectId: string) => {
+    if (!kmsDataKeyService || sourceDecryptors.has(sourceProjectId)) return sourceDecryptors.get(sourceProjectId);
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.SecretManager,
+      projectId: sourceProjectId
+    });
+    const sourceDecryptor = (value?: Buffer | null) => (value ? decryptor({ cipherTextBlob: value }).toString() : "");
+    sourceDecryptors.set(sourceProjectId, sourceDecryptor);
+    return sourceDecryptor;
+  };
+
+  const resolveImports = async (folderId: string, folderProjectId: string): Promise<ResolvedImport[]> => {
+    const rawImports = (await secretImportDAL.findByFolderIds([folderId])) as ImportRow[];
+    return Promise.all(
+      rawImports.map(async (imp) => {
+        const coordinates = { environment: imp.importEnv.slug, secretPath: imp.importPath };
+        // A reserved replication row points at a reserved folder in this project. The row it references only
+        // supplies the source coordinates users see and that access checks use; the approved values stay in the
+        // reserved folder, so the lookup keeps this row's own storage coordinates.
+        let reportedCoordinates = coordinates;
+        if (imp.isReserved) {
+          const match = RESERVED_REPLICATION_IMPORT_REGEX.exec(imp.importPath);
+          if (match) {
+            const [referenced] = (await secretImportDAL.findByIds([match[1]])) as ImportRow[];
+            if (referenced) {
+              reportedCoordinates = { environment: referenced.importEnv.slug, secretPath: referenced.importPath };
+            }
+          }
+        }
+        const sourceProjectId = imp.importEnv.projectId ?? folderProjectId;
+        return {
+          folderCoordinates: coordinates,
+          sourceProjectId,
+          reportedCoordinates,
+          // Replication is not supported across projects, so a reserved row is never treated as one.
+          isCrossProject: !imp.isReserved && sourceProjectId !== projectId
+        };
+      })
+    );
+  };
+
   const recursiveFetch = async (
     folderId: string,
-    // The coordinates of the folder these rows come from, present only for an imported folder. The folder the
-    // caller asked for is undefined: the caller has already checked its own secrets.
+    // Where these rows are reported as living, for permission checks. Undefined only for the folder the caller
+    // asked for, whose own secrets it has already checked.
     importedFrom: FolderCoordinates | undefined,
+    folderProjectId: string,
     userIdArg: string | undefined,
-    visitedFolderIds: Set<string>
-  ): Promise<SecretRow[]> => {
-    if (visitedFolderIds.has(folderId)) return [];
-    visitedFolderIds.add(folderId);
+    ancestorFolderIds: Set<string>
+  ): Promise<FetchedSecretRow[]> => {
+    // Copy per branch: a set shared between siblings treats a folder reached twice on separate branches as a
+    // cycle, making the result depend on which sibling happened to get there first.
+    const branchFolderIds = new Set(ancestorFolderIds);
+    if (branchFolderIds.has(folderId)) return [];
+    branchFolderIds.add(folderId);
 
-    const directSecrets = await secretDAL.findByFolderId({ folderId, userId: userIdArg });
+    const isCrossProjectFolder = folderProjectId !== projectId;
+    // A foreign folder is only usable when this project holds a grant for it. Its own imports are skipped just
+    // as fnSecretsV2FromImports skips them; only this project's folders are followed further.
+    if (isCrossProjectFolder && !(await hasFolderGrant(folderProjectId, folderId))) return [];
+    const sourceDecrypt = isCrossProjectFolder ? await getSourceDecryptor(folderProjectId) : undefined;
+    if (isCrossProjectFolder && !sourceDecrypt) return [];
+
+    const fetchedSecrets = await secretDAL.findByFolderId({ folderId, userId: userIdArg });
+    const directSecrets: FetchedSecretRow[] = sourceDecrypt
+      ? fetchedSecrets.map((secret) => ({ ...secret, decryptedValue: sourceDecrypt(secret.encryptedValue) }))
+      : fetchedSecrets;
+    if (isCrossProjectFolder) {
+      return importedFrom ? directSecrets.filter((secret) => isReadableAt(importedFrom, secret)) : directSecrets;
+    }
+
     const readableDirectSecrets = importedFrom
       ? directSecrets.filter((secret) => isReadableAt(importedFrom, secret))
       : directSecrets;
-    const rawImports = (await secretImportDAL.findByFolderIds([folderId])) as ImportRow[];
-    if (!rawImports.length) return readableDirectSecrets;
-
-    const reservedIds: string[] = [];
-    for (const imp of rawImports) {
-      if (imp.isReserved) {
-        const match = RESERVED_REPLICATION_IMPORT_REGEX.exec(imp.importPath);
-        if (match) reservedIds.push(match[1]);
-      }
-    }
-    let activeImports: ImportRow[] = rawImports;
-    if (reservedIds.length) {
-      const referenced = (await secretImportDAL.findByIds(reservedIds)) as ImportRow[];
-      const detailMap = new Map(referenced.map((r) => [r.id, { importPath: r.importPath, importEnv: r.importEnv }]));
-      activeImports = rawImports.map((imp) => {
-        if (!imp.isReserved) return imp;
-        const match = RESERVED_REPLICATION_IMPORT_REGEX.exec(imp.importPath);
-        if (!match) return imp;
-        const details = detailMap.get(match[1]);
-        return details ? { ...imp, importPath: details.importPath, importEnv: details.importEnv } : imp;
-      });
-    }
+    const resolvedImports = await resolveImports(folderId, folderProjectId);
+    if (!resolvedImports.length) return readableDirectSecrets;
 
     const importedFolders = await Promise.all(
-      activeImports.map((i) => folderDAL.findBySecretPath(projectId, i.importEnv.slug, i.importPath))
+      resolvedImports.map(({ folderCoordinates, sourceProjectId }) =>
+        folderDAL.findBySecretPath(sourceProjectId, folderCoordinates.environment, folderCoordinates.secretPath)
+      )
     );
     const importedSecretArrays = await Promise.all(
-      activeImports.map((imported, index) => {
+      resolvedImports.map((imported, index) => {
         const importedFolder = importedFolders[index];
-        if (!importedFolder) return Promise.resolve<SecretRow[]>([]);
+        if (!importedFolder) return Promise.resolve<FetchedSecretRow[]>([]);
         return recursiveFetch(
           importedFolder.id,
-          { environment: imported.importEnv.slug, secretPath: imported.importPath },
+          imported.reportedCoordinates,
+          imported.sourceProjectId,
           userIdArg,
-          visitedFolderIds
+          branchFolderIds
         );
       })
     );
-    const importedMerged = new Map<string, SecretRow>(importedSecretArrays.flat().map((s) => [s.key, s]));
+    const importedMerged = new Map<string, FetchedSecretRow>(importedSecretArrays.flat().map((s) => [s.key, s]));
     // Merge the filtered rows here too: an imported folder that has imports of its own still must not hand
     // back a secret the reader cannot read where it lives.
     readableDirectSecrets.forEach((s) => importedMerged.set(s.key, s));
@@ -1563,7 +1648,7 @@ export const createFetchFolderSecretsWithImports = ({
   };
 
   return (args: { folderId: string; userId?: string }) =>
-    recursiveFetch(args.folderId, undefined, args.userId, new Set());
+    recursiveFetch(args.folderId, undefined, projectId, args.userId, new Set());
 };
 
 type TCreateRelativeImportExpanderArg = {
@@ -1578,6 +1663,10 @@ type TCreateRelativeImportExpanderArg = {
   userId?: string;
   onSecretExpanded?: Parameters<typeof expandSecretReferencesFactory>[0]["onSecretExpanded"];
   abortSignal?: AbortSignal;
+  projectFolderGrantDAL?: Pick<TProjectFolderGrantDALFactory, "find">;
+  orgDAL?: Pick<TOrgDALFactory, "findOrgById">;
+  actorOrgId?: string;
+  kmsDataKeyService?: TKmsDataKeyService;
 };
 
 export const createRelativeImportExpander = ({
@@ -1591,7 +1680,11 @@ export const createRelativeImportExpander = ({
   canExpandValue,
   userId,
   onSecretExpanded,
-  abortSignal
+  abortSignal,
+  projectFolderGrantDAL,
+  orgDAL,
+  actorOrgId,
+  kmsDataKeyService
 }: TCreateRelativeImportExpanderArg): {
   expandImportedSecretReferences: (inputSecret: {
     value?: string;
@@ -1607,7 +1700,11 @@ export const createRelativeImportExpander = ({
     secretDAL,
     secretImportDAL,
     folderDAL,
-    canReadImportedSecret: canExpandValue
+    canReadImportedSecret: canExpandValue,
+    projectFolderGrantDAL,
+    orgDAL,
+    actorOrgId,
+    kmsDataKeyService
   });
 
   const getRelativeExpander = (sourceEnvironment: string, sourcePath: string) => {
