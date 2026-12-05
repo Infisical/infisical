@@ -327,7 +327,14 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
     const emails = useMemberEmails();
     return {
       isPending: false,
-      mutateAsync: async ({ id, projectId: _projectId, environments, approvers, ...dto }) => {
+      mutateAsync: async ({
+        id,
+        projectId: _projectId,
+        environments,
+        approvers,
+        autoApproval: _autoApproval,
+        ...dto
+      }) => {
         const current = store.get().change.find((policy) => policy.id === id);
         if (!current) throw new Error("Policy not found");
         const slugs = environments ?? current.environments.map((env) => env.slug);

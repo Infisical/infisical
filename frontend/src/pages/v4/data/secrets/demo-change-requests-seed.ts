@@ -55,6 +55,8 @@ const policy = (
   allowedSelfApprovals: false,
   bypassForMachineIdentities: false,
   enforceOnSecretImports: false,
+  isAutoApprovalInputRequired: false,
+  autoApprovalInputsRequiredTogether: false,
   approvers: [approver(CHANGE_REQUEST_SELF), approver(marcus)],
   bypassers: [],
   ...extra
@@ -199,6 +201,9 @@ const request = (
     committerUser: isIdentity ? null : committer,
     committerIdentity: isIdentity ? committer : null,
     conflicts: [],
+    canSubmitAutoApproval: false,
+    hasFailedAutoApproval: false,
+    autoApprovalInputs: [],
     commits: commitsOf(slug, environment, path, changes),
     ...rest
   };
