@@ -64,7 +64,7 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
   `server.services`: their services, and `auditLogRecorderService`, on which they record `req.actor` with the Audit
   Log domain's `EventType` after the service call returns.
 - **`GET /slack/:id/alert-count` belongs to Alerting** (`registerAlertSlackIntegrationRouter` in its
-  `router/alerting-router.ts`, mounted under the same prefix in `api-routes.ts`): the count is Alerting's data, and it
+  `ce/router/alerting-router.ts`, mounted under the same prefix in `api-routes.ts`): the count is Alerting's data, and it
   asks this domain only for the read check (`slackIntegrationService.assertCanRead`).
 
 ## Declared exceptions
