@@ -635,14 +635,14 @@ describe("AlertDispatchService.runAlert", () => {
     expect(h.scheduledCalls[0].alreadyAlerted?.channelIds).toEqual([channels[0].id, channels[2].id]);
   });
 
-  test("reads the channels from the primary on a scheduled run", async () => {
+  test("reads the channels from the replica on a scheduled run, as the daily load should", async () => {
     const h = buildHarness({ targets: [{ id: "t1" }] });
     const { alert } = await h.seed([{}]);
     const spy = vi.spyOn(h.stores.alertChannelStore, "listByAlertId");
 
     await h.service.runAlert(alert, { asOf: new Date() });
 
-    expect(spy).toHaveBeenCalledWith(alert.id, { readFrom: ReadFrom.Primary });
+    expect(spy).toHaveBeenCalledWith(alert.id);
   });
 
   test("leaves the event id off history for scheduled runs", async () => {
@@ -940,7 +940,7 @@ describe("AlertDispatchService.runDispatchJob", () => {
     expect(outcome).toBe(AlertDispatchOutcome.AlertNotFound);
     expect(h.metrics).toEqual([{ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound }]);
     expect(h.sends).toHaveLength(0);
-    expect(h.projectLookups).toEqual([{ ids: [projectId], options: { readFrom: ReadFrom.Primary } }]);
+    expect(h.projectLookups).toEqual([{ ids: [projectId], options: undefined }]);
   });
 
   test("reads a disabled alert as AlertDisabled under its own resource type", async () => {
