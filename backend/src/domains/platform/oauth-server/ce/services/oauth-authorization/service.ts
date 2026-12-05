@@ -19,7 +19,9 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   MfaPolicy,
+  Session,
   TFederatedAccountService,
+  TSessionDevice,
   TSessionService,
   TUserService,
   TVerifiedRefreshToken,
@@ -171,6 +173,8 @@ export type TOauthAuthorizationService = {
   revokeMcpConnection(input: { actor: TActorContext; connectionId: string }): Promise<TMcpConnection>;
 };
 
+const SESSION_PAGE_SIZE = 100;
+
 const mcpTurnedOffFor = (orgName: string) =>
   `MCP access is turned off for the organization ${orgName}. An organization admin can turn it back on in Organization Settings.`;
 
@@ -297,7 +301,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
           );
           return created;
         })
-      : await this.sessionService.findOrCreateSession(device, { skipMcpSessions: true });
+      : await this.findOrCreateSharedSession(device);
 
     const code = AuthorizationCode.issue({
       clientId: client.clientId,
@@ -501,10 +505,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       });
     }
 
-    const session = await this.sessionService.findOrCreateSession(
-      { userId: user.id, ip, userAgent: client.sessionUserAgent },
-      { skipMcpSessions: true }
-    );
+    const session = await this.findOrCreateSharedSession({ userId: user.id, ip, userAgent: client.sessionUserAgent });
 
     // The client was read off a replica; a rotation or a withdrawn grant committed meanwhile must still stop this token.
     const current = await this.oauthClientStore.findForUpdate(client.id);
@@ -606,6 +607,26 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     }
 
     return toMcpConnection(connection);
+  }
+
+  // An MCP connection keeps its session to itself, so revoking the connection can't also end another grant that reused
+  // it. The sessions come off a replica; one seen there committed with its row, so the rows are read from the primary.
+  private async findOrCreateSharedSession(device: TSessionDevice): Promise<Session> {
+    let afterId: string | undefined;
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop
+      const sessions = await this.sessionService.pageSessionsByDevice(device, { afterId, limit: SESSION_PAGE_SIZE });
+      // eslint-disable-next-line no-await-in-loop
+      const recordedIds = await this.oauthAuthorizationStore.listRecordedSessionIds(
+        sessions.map(({ id }) => id),
+        { readFrom: ReadFrom.Primary }
+      );
+      const recorded = new Set(recordedIds);
+      const shared = sessions.find(({ id }) => !recorded.has(id));
+      if (shared) return shared;
+      if (sessions.length < SESSION_PAGE_SIZE) return this.sessionService.createSession(device);
+      afterId = sessions[sessions.length - 1].id;
+    }
   }
 
   private async assertMcpConnectionPermission(actor: TActorContext): Promise<void> {

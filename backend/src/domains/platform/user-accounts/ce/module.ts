@@ -121,6 +121,7 @@ export type {
   TEmailDomainOwnership,
   TGoogleSsoLogins,
   TManagedEmailPolicy,
+  TSessionDevice,
   TSsoEnforcedDomains,
   TUserAccount,
   TUserAccountsDependents,

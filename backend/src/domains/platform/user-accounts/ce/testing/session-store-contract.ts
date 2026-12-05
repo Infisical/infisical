@@ -11,23 +11,16 @@ export type TSessionStoreFixture = {
   oneTimeTokenStore: TOneTimeTokenStore;
   newUser: () => Promise<string>;
   newOrg: () => Promise<string>;
-  // What the OAuth Server writes for an MCP connection's session (an `oauth_authorizations` row).
-  recordMcpSession: (sessionId: string) => Promise<void>;
   setLastUsed: (sessionId: string, lastUsed: Date) => Promise<void>;
 };
 
 export const inMemorySessionStoreFixture = async (): Promise<TSessionStoreFixture> => {
   const sessionStore = new InMemorySessionStore();
-  const mcpSessionIds = new Set<string>();
-  sessionStore.linkMcpSessions((sessionId) => mcpSessionIds.has(sessionId));
   return {
     sessionStore,
     oneTimeTokenStore: new InMemoryOneTimeTokenStore(),
     newUser: async () => randomUUID(),
     newOrg: async () => randomUUID(),
-    recordMcpSession: async (sessionId) => {
-      mcpSessionIds.add(sessionId);
-    },
     setLastUsed: async (sessionId, lastUsed) => sessionStore.touch(sessionId, lastUsed)
   };
 };
@@ -64,20 +57,23 @@ export const describeSessionStoreContract = (name: string, setup: () => Promise<
       expect(otherUser).toBeNull();
     });
 
-    test("should pass over a session recorded as an MCP connection only when asked to skip them", async () => {
+    test("should page a device's sessions by id, leaving out other devices", async () => {
       // Setup
-      const { sessionStore, newUser, recordMcpSession } = await setup();
+      const { sessionStore, newUser } = await setup();
       const userId = await newUser();
-      const session = await sessionStore.insert(device(userId));
-      await recordMcpSession(session.id);
+      const sessions = await Promise.all([1, 2, 3].map(() => sessionStore.insert(device(userId))));
+      await sessionStore.insert(device(userId, "other agent"));
+      await sessionStore.insert({ ...device(userId), ip: "10.0.0.1" });
+      await sessionStore.insert(device(await newUser()));
+      const ids = sessions.map(({ id }) => id).sort();
 
       // Action
-      const skipping = await sessionStore.findByDevice({ ...device(userId), skipMcpSessions: true });
-      const notSkipping = await sessionStore.findByDevice(device(userId));
+      const first = await sessionStore.pageByDevice(device(userId), { limit: 2 });
+      const second = await sessionStore.pageByDevice(device(userId), { afterId: first[1].id, limit: 2 });
 
       // Assert
-      expect(skipping).toBeNull();
-      expect(notSkipping?.id).toBe(session.id);
+      expect(first.map(({ id }) => id)).toEqual(ids.slice(0, 2));
+      expect(second.map(({ id }) => id)).toEqual(ids.slice(2));
     });
 
     test("should mark a session used only when it was last used before the cutoff", async () => {

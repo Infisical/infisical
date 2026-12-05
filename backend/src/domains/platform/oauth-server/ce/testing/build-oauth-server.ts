@@ -65,7 +65,6 @@ export const buildOauthServer = ({
           ?.isActive
       )
   });
-  accounts.sessionStore.linkMcpSessions((sessionId) => oauthAuthorizationStore.hasSession(sessionId));
   // Consent creates a session and records it in one transaction, so a rollback restores both.
   const transactionRunner = new InMemoryTransactionRunner<TOauthServerStores>(
     {

@@ -811,34 +811,22 @@ describe("SessionService.markSessionUsed", () => {
   });
 });
 
-describe("SessionService reusing a session", () => {
+describe("SessionService.pageSessionsByDevice", () => {
   const device = (userId: string) => ({ userId, ip: "203.0.113.1", userAgent: "Infisical OAuth - registered-client" });
 
-  test("should skip a session recorded as an MCP connection when told to", async () => {
+  test("should page the device's sessions by id", async () => {
     // Setup
-    const { sessionService, sessionStore, user } = arrange();
-    const mcpSession = await sessionService.createSession(device(user.id));
-    sessionStore.linkMcpSessions((sessionId) => sessionId === mcpSession.id);
+    const { sessionService, user } = arrange();
+    const sessions = await Promise.all([1, 2, 3].map(() => sessionService.createSession(device(user.id))));
+    await sessionService.createSession({ ...device(user.id), userAgent: "browser" });
+    const ids = sessions.map(({ id }) => id).sort();
 
     // Action
-    const skipping = await sessionService.findOrCreateSession(device(user.id), { skipMcpSessions: true });
+    const first = await sessionService.pageSessionsByDevice(device(user.id), { limit: 2 });
+    const second = await sessionService.pageSessionsByDevice(device(user.id), { afterId: first[1].id, limit: 2 });
 
     // Assert
-    expect(skipping.id).not.toBe(mcpSession.id);
-    expect(await sessionService.listSessions(user.id)).toHaveLength(2);
-  });
-
-  test("should look sessions up as before for every other login", async () => {
-    // Setup
-    const { sessionService, sessionStore, user } = arrange();
-    const mcpSession = await sessionService.createSession(device(user.id));
-    sessionStore.linkMcpSessions((sessionId) => sessionId === mcpSession.id);
-
-    // Action
-    const found = await sessionService.findOrCreateSession(device(user.id));
-
-    // Assert
-    expect(found.id).toBe(mcpSession.id);
+    expect([...first, ...second].map(({ id }) => id)).toEqual(ids);
   });
 });
 

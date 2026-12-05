@@ -237,8 +237,13 @@ export type TSessionDevice = { userId: string; ip: string; userAgent: string };
 
 export type TSessionStore = {
   findById(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
-  // `skipMcpSessions` passes over sessions the OAuth Server recorded as an MCP connection in `oauth_authorizations`.
-  findByDevice(query: TSessionDevice & { skipMcpSessions?: boolean }, options?: TReadOptions): Promise<Session | null>;
+  findByDevice(device: TSessionDevice, options?: TReadOptions): Promise<Session | null>;
+  // By id, after `afterId` when given.
+  pageByDevice(
+    device: TSessionDevice,
+    page: { afterId?: string; limit: number },
+    options?: TReadOptions
+  ): Promise<Session[]>;
   // Most recently used first.
   listByUser(userId: string, options?: TReadOptions): Promise<Session[]>;
   insert(device: TSessionDevice): Promise<Session>;

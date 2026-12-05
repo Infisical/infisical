@@ -96,9 +96,9 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
     return row ?? null;
   }
 
-  // Whether the session has a row, as the session store's MCP skip asks.
-  hasSession(sessionId: string): boolean {
-    return this.rows.some((row) => row.sessionId === sessionId);
+  async listRecordedSessionIds(sessionIds: string[]): Promise<string[]> {
+    const wanted = new Set(sessionIds);
+    return this.rows.filter((row) => wanted.has(row.sessionId)).map((row) => row.sessionId);
   }
 
   snapshot(): unknown {

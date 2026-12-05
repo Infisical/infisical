@@ -59,9 +59,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   entries are read from the key store primary. Sessions never join a caller's transaction: a caller revokes or
   creates them after its own commit. The one exception is `within(tx)` (`TSessionTransaction`, only `createSession`),
   which the OAuth Server uses to create an MCP connection's session in the transaction that records its
-  `oauth_authorizations` row; it takes no lock and makes no network call. `findOrCreateSession` with
-  `skipMcpSessions` (the OAuth Server's REST consent and token exchange) skips sessions that have such a row, a
-  declared read of the OAuth Server's `oauth_authorizations` in `SessionStore.findByDevice`.
+  `oauth_authorizations` row; it takes no lock and makes no network call. `pageSessionsByDevice` lists a device's
+  sessions by id for the OAuth Server's REST consent and token exchange, which pass over the ones it recorded as MCP
+  connections themselves; never read `oauth_authorizations` here.
   `authenticateAccessToken` returns `sessionLastUsed` from the row it already read, and `markSessionUsed` (each MCP
   tool call) writes `lastUsed` only when it is more than `SESSION_LAST_USED_RESOLUTION_MS` (5 minutes) old, as a
   conditional update, so most calls cost no query. `revokeSession` returns whether a row was deleted. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the

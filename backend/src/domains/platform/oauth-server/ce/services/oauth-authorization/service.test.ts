@@ -679,9 +679,9 @@ describe("OauthAuthorizationService.exchangeSubjectToken", () => {
     // Setup
     const { exchange, exchangeClient, oauthClientService, adminActor, sessionService, sessionStore, user } =
       await arrangeExchange();
-    const findOrCreateSession = sessionService.findOrCreateSession.bind(sessionService);
-    vi.spyOn(sessionService, "findOrCreateSession").mockImplementation(async (device) => {
-      const session = await findOrCreateSession(device);
+    const createSession = sessionService.createSession.bind(sessionService);
+    vi.spyOn(sessionService, "createSession").mockImplementation(async (device) => {
+      const session = await createSession(device);
       await oauthClientService.rotateClientSecret({ actor: adminActor, clientDbId: exchangeClient.id });
       return session;
     });
@@ -852,6 +852,30 @@ describe("OauthAuthorizationService recording MCP connections", () => {
     const sessions = await sessionStore.listByUser(user.id);
     expect(sessions).toHaveLength(2);
     expect((await recordedFor(context)).map(({ id }) => id)).toEqual([mcpSession.id]);
+  });
+
+  test("should reuse a REST session that comes after more than a page of the device's MCP sessions", async () => {
+    // Setup
+    const context = await arrange();
+    const { oauthAuthorizationService, consent, sessionStore, user } = context;
+    await oauthAuthorizationService.authorizeConsent(consent());
+    const lastId = "ffffffff-ffff-4fff-bfff-ffffffffffff";
+    sessionStore.restore((sessionStore.snapshot() as { id: string }[]).map((row) => ({ ...row, id: lastId })));
+    await Array.from({ length: 101 }).reduce<Promise<unknown>>(
+      (previous) =>
+        previous.then(() =>
+          oauthAuthorizationService.authorizeConsent(consent({ scope: "secrets:describe", resource: MCP_RESOURCE }))
+        ),
+      Promise.resolve()
+    );
+
+    // Action
+    await oauthAuthorizationService.authorizeConsent(consent());
+
+    // Assert
+    const sessions = await sessionStore.listByUser(user.id);
+    expect(sessions).toHaveLength(102);
+    expect(sessions.filter(({ id }) => id === lastId)).toHaveLength(1);
   });
 
   test("should record nothing more when an MCP code is exchanged, since its consent already did", async () => {
