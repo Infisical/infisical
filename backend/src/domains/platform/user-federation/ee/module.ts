@@ -313,7 +313,8 @@ export class UserFederationEeModule {
       metrics,
       this.ldapClient,
       transactionRunner,
-      orgSsoSettingsService
+      orgSsoSettingsService,
+      groupService
     );
     this.ldapSignInService = new LdapSignInService(
       ldapConfigStore,

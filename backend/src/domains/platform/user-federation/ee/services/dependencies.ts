@@ -65,7 +65,6 @@ export type TLdapGroupMapWithGroup = {
 
 export type TLdapGroupMapStore = {
   listByConfigId(ldapConfigId: string, options?: TReadOptions): Promise<LdapGroupMap[]>;
-  listWithGroupsByConfigId(ldapConfigId: string, options?: TReadOptions): Promise<TLdapGroupMapWithGroup[]>;
   // Null when the config already maps that CN to that group.
   insert(map: LdapGroupMap): Promise<LdapGroupMap | null>;
   delete(input: { ldapConfigId: string; id: string }): Promise<LdapGroupMap | null>;

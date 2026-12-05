@@ -672,7 +672,7 @@ describe("LdapService.listGroupMaps", () => {
     // Setup
     const federation = setup();
     const config = await seedConfig(federation);
-    federation.ldapGroupMapStore.addGroup({ id: "group-id", name: "Engineers", slug: "engineers" });
+    federation.orgGroups.push({ id: "group-id", orgId: ORG_ID, name: "Engineers", slug: "engineers" });
     const map = await federation.ldapGroupMapStore.insert(
       LdapGroupMap.create({ ldapConfigId: config.id, ldapGroupCN: "engineers", groupId: "group-id" })
     );
@@ -689,6 +689,25 @@ describe("LdapService.listGroupMaps", () => {
         group: { id: "group-id", name: "Engineers", slug: "engineers" }
       }
     ]);
+  });
+
+  test("leaves out a map whose group is gone", async () => {
+    // Setup
+    const federation = setup();
+    const config = await seedConfig(federation);
+    federation.orgGroups.push({ id: "group-id", orgId: ORG_ID, name: "Engineers", slug: "engineers" });
+    await federation.ldapGroupMapStore.insert(
+      LdapGroupMap.create({ ldapConfigId: config.id, ldapGroupCN: "engineers", groupId: "group-id" })
+    );
+    await federation.ldapGroupMapStore.insert(
+      LdapGroupMap.create({ ldapConfigId: config.id, ldapGroupCN: "admins", groupId: "deleted-group-id" })
+    );
+
+    // Action
+    const maps = await federation.ldapService.listGroupMaps({ actor, ldapConfigId: config.id });
+
+    // Assert
+    expect(maps.map(({ ldapGroupCN }) => ldapGroupCN)).toEqual(["engineers"]);
   });
 
   test("answers not found for another org's config", async () => {

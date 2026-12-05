@@ -18,7 +18,8 @@ import it directly.
     Accounts"), `ExternalGroupRoleMappingsService` (`/scim/group-org-role-mappings`), `SocialSignInService` (Google,
     GitHub and GitLab sign-in, `/sso` with `social-sign-in-router.ts`).
   - ee: `SamlService` (`/sso/saml/config`, deprecated `/sso/config`), `OidcService` (`/sso/oidc/config`),
-    `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps, connection test), `ScimService`
+    `LdapService` (`/sso/ldap/config` and deprecated `/ldap/config`, group maps with their groups from Access
+    Control's `groupService.findGroupsByIds`, connection test), `ScimService`
     (`/scim/scim-tokens`, `/scim/scim-events`, `notifyExpiringTokens` for the daily resource notification cron,
     `checkToken` for the auth plugin's SCIM token mode, and `recordEvent` / `within(tx).recordEvent` for legacy SCIM),
     `GithubOrgSyncService` (`/github-org-sync-config`, `/sync-all-teams`, and `syncUserGroups` for the
@@ -84,8 +85,7 @@ import it directly.
   tokens, events and mappings without this domain running. That stays until this domain consumes
   `OrganizationModifiedEventV1` and deletes them itself; don't add cleanup for an org delete before then.
 - **Declared exception, cross-domain reads:** `ScimTokenStore.listExpiring` joins `organizations`, `memberships`,
-  `membership_roles` and `users` for the org's name and accepted admins' emails; `LdapGroupMapStore.listWithGroupsByConfigId`
-  joins `groups` for each map's group name and slug; `ScimDirectoryStore` (ee) reads `organizations`, `memberships`,
+  `membership_roles` and `users` for the org's name and accepted admins' emails; `ScimDirectoryStore` (ee) reads `organizations`, `memberships`,
   `users`, `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member lists. Each read
   moves behind its owner's service; don't add to this list.
 - **Frozen keys, shared with legacy code during the migration:**

@@ -18,17 +18,13 @@ export const inMemoryLdapGroupMapStoreFixture = async (): Promise<TLdapGroupMapS
   return {
     ldapGroupMapStore,
     newConfig: async () => ({ orgId: randomUUID(), ldapConfigId: randomUUID() }),
-    newGroup: async (_orgId, slug) => {
-      const group = { id: randomUUID(), name: slug, slug };
-      ldapGroupMapStore.addGroup(group);
-      return group;
-    }
+    newGroup: async (_orgId, slug) => ({ id: randomUUID(), name: slug, slug })
   };
 };
 
 export const describeLdapGroupMapStoreContract = (name: string, setup: () => Promise<TLdapGroupMapStoreFixture>) => {
   describe(`LdapGroupMapStore contract: ${name}`, () => {
-    test("should list a config's maps, alone and with their groups, and none of another config's", async () => {
+    test("should list a config's maps and none of another config's", async () => {
       // Setup
       const { ldapGroupMapStore, newConfig, newGroup } = await setup();
       const { orgId, ldapConfigId } = await newConfig();
@@ -44,11 +40,9 @@ export const describeLdapGroupMapStoreContract = (name: string, setup: () => Pro
 
       // Action
       const maps = await ldapGroupMapStore.listByConfigId(ldapConfigId);
-      const withGroups = await ldapGroupMapStore.listWithGroupsByConfigId(ldapConfigId);
 
       // Assert
       expect(maps.map((entry) => entry.toJSON())).toEqual([map?.toJSON()]);
-      expect(withGroups).toEqual([{ id: map?.id, ldapConfigId, ldapGroupCN: "Engineers", group: engineering }]);
     });
 
     test("should insert nothing when the CN is already mapped to that group", async () => {

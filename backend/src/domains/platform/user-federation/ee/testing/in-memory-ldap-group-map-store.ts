@@ -1,33 +1,13 @@
 import { TLdapGroupMaps } from "@app/db/schemas";
 
 import { LdapGroupMap } from "../models/ldap-group-map";
-import { TLdapGroupMapStore, TLdapGroupMapWithGroup } from "../services/dependencies";
-
-type TGroup = { id: string; name: string; slug: string };
+import { TLdapGroupMapStore } from "../services/dependencies";
 
 export class InMemoryLdapGroupMapStore implements TLdapGroupMapStore {
   private rows: TLdapGroupMaps[] = [];
 
-  // Stands in for the `groups` rows the listing joins; a map whose group is missing isn't listed, as with the join.
-  private readonly groups = new Map<string, TGroup>();
-
-  addGroup(group: TGroup): void {
-    this.groups.set(group.id, { ...group });
-  }
-
   async listByConfigId(ldapConfigId: string): Promise<LdapGroupMap[]> {
     return this.rows.filter((row) => row.ldapConfigId === ldapConfigId).map((row) => LdapGroupMap.restore(row));
-  }
-
-  async listWithGroupsByConfigId(ldapConfigId: string): Promise<TLdapGroupMapWithGroup[]> {
-    return this.rows
-      .filter((row) => row.ldapConfigId === ldapConfigId && this.groups.has(row.groupId))
-      .map(({ id, ldapGroupCN, groupId }) => ({
-        id,
-        ldapConfigId,
-        ldapGroupCN,
-        group: { ...(this.groups.get(groupId) as TGroup) }
-      }));
   }
 
   async insert(map: LdapGroupMap): Promise<LdapGroupMap | null> {
