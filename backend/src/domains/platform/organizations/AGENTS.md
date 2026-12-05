@@ -1,6 +1,8 @@
 # Organizations domain
 
-What every request and every domain needs about orgs.
+What every request and every domain needs about orgs (Org Core): the org container and its membership rules. The
+org admin plane (org roles, incident contacts, groups, sub-orgs) is Org Management (`../org-management/AGENTS.md`),
+built after this domain; something another domain needs stays here.
 
 - **Org permission:** `orgPermissionService.getOrgPermission({ actor, orgId?, scope? })` returns an `OrgPermission`
   built from the actor's org roles and privileges (`OrgRoles`: built-in roles as defined in
@@ -74,24 +76,16 @@ What every request and every domain needs about orgs.
   other domains' cleanup first and keeps the transaction for the user-deletion path's last-member check. Seat sync,
   usage events and the new session after a delete wait for commit and stay with the caller.
 - **The org's own reads and settings:** `organizationsService` (also the request's org with its PAM project, the
-  user's org lists, the privilege-system upgrade) and `incidentContactsService`. Each write is one statement, so no
-  transaction.
+  user's org lists, the privilege-system upgrade, the sub-org reads Org Management's `subOrgService` builds on). Each
+  write is one statement, so no transaction.
 - **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
-  `/:organizationId`, the incident contacts under `/:organizationId/incidentContactOrg`,
-  `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`; the response schemas
-  live in `router/organization-schemas.ts`. `router/org-group-membership-router.ts` serves list, link, read and update
-  of org group memberships under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy
-  router because
-  `detachGroupFromOrg` runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert
-  recipients, PAM sessions); it removes the group's org and project rows through
-  `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
+  `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`;
+  the response schemas live in `router/organization-schemas.ts`. The legacy unlink of an org group (DELETE)
+  runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
+  sessions) and removes the group's org and project rows through `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
   takes an invite status and address. Audit logs go through the Audit Log domain's
   `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
-- **Org roles:** `orgRoleService` (ce) decides an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
-  root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and lists the
-  built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
-  also answers `GET /api/v1/organization/permissions`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
   - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete, and `findManagedEmailReason` (User
     Accounts' `TManagedEmailPolicy`: SCIM on in any of the user's orgs, or the address on a domain an SSO-enforcing
@@ -104,16 +98,9 @@ What every request and every domain needs about orgs.
     SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
     Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
     whether the IdP profile sync may move an address.
-  - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
-    member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
-  - `subOrgService`: list, rename, join, plus `authorizeCreate`/`authorizeDelete` and `within(tx).createSubOrg` for
-    legacy `sub-org-service`, which keeps create (product bootstraps in its transaction) and delete (org deletion).
-    Sub-orgs are checked against the root org, so a request made inside a sub-org builds a root-org actor first.
-- **EE routers** (`ee/router/`): email domains, org roles and permissions, groups (POST, GET, GET /:id, PATCH) and
-  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which
-  passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`) over the legacy telemetry service;
-  routes send `PostHogEventTypes` directly. Group delete, group members and sub-org create and delete stay in the
-  legacy routers.
+- **EE router** (`ee/router/email-domain-router.ts`), mounted from `server/routes/v1/organizations-ee-routers.ts`,
+  which passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`); routes send
+  `PostHogEventTypes` directly.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
   License counts the seat meters from it. Its billable actor reads of `users` and `identities` stay here until Machine
   Identities owns identities, so seats keep one count under one lock.
@@ -123,14 +110,14 @@ What every request and every domain needs about orgs.
   `identities`, which no domain owns yet. Don't add to this list. Its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each read moves behind its owner's
   service. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
-  `EmailDomainStore.listOrgManagementFlags`) and `external_group_org_role_mappings` (User Federation's).
+  `EmailDomainStore.listOrgManagementFlags`).
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
   `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move
   to User Federation (see `../user-federation/AGENTS.md`). The `organizations` foreign keys that cascade an org delete
   into User Federation's tables stay until it consumes `OrganizationModifiedEventV1`. Sub-org rows are written only
   through `organizationsService` (`within(tx).createSubOrganization`, `renameSubOrganization`), which uses
-  `OrganizationStore`; `ee/data-access/sub-org-store.ts` only reads them.
+  `OrganizationStore`; `ce/data-access/sub-org-store.ts` only reads them.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.

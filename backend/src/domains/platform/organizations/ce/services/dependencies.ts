@@ -2,14 +2,25 @@ import { TOrganizations } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { OrderByDirection } from "@app/lib/types";
 
-import { TIncidentContact } from "../models/incident-contact";
 import { Organization } from "../models/organization";
 
 // projectId is null when the identity is org-owned.
 export type TIdentityOwnership = { orgId: string; projectId: string | null; count: number };
 
 export type TOrganization = { id: string; name: string; slug: string };
+
+export type TSubOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  rootOrgId: string;
+  parentOrgId: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // What a root org's MFA settings say, for User Accounts' sign-in and step-up rules.
 export type TOrgMfaSettings = {
@@ -124,14 +135,6 @@ export type TOrganizationStore = {
   ): Promise<TOrganizationRow | null>;
 };
 
-export type TIncidentContactStore = {
-  listByOrg(orgId: string, options?: TReadOptions): Promise<TIncidentContact[]>;
-  findByEmail(orgId: string, email: string, options?: TReadOptions): Promise<TIncidentContact | null>;
-  insert(contact: { orgId: string; email: string }): Promise<TIncidentContact>;
-  // Null when the org has no contact with that id.
-  deleteById(orgId: string, id: string): Promise<TIncidentContact | null>;
-};
-
 // Frozen keys a legacy writer may still take; see data-access/organization-locks.ts.
 export type TOrganizationLocks = {
   // Doesn't wait: false when another transaction holds it.
@@ -143,11 +146,6 @@ export type TOrganizationLocks = {
 // Per process and short-lived, for actors the org's sign-in policy never applies to.
 export type TActorOrgCache = {
   getOrLoad(orgId: string, load: () => Promise<TActorOrg | null>): Promise<TActorOrg | null>;
-};
-
-// Read-only (User Federation's), so a mapped role isn't deleted from under it.
-export type TExternalGroupRoleMappingStore = {
-  isRoleMapped(input: { orgId: string; roleId: string }, options?: TReadOptions): Promise<boolean>;
 };
 
 // Null orgId = whole instance.
@@ -165,4 +163,26 @@ export type TOrganizationsStores = {
   billableActorStore: TBillableActorStore;
   organizationLocks: TOrganizationLocks;
   locks: TStoreLocks;
+};
+
+export type TSubOrgListQuery = {
+  rootOrgId: string;
+  // Only sub-orgs the actor is a member of, directly or through a group.
+  accessibleTo?: { actorType: ActorType; actorId: string };
+  // Case-insensitive match on the name.
+  search?: string;
+  orderBy?: string;
+  orderDirection?: OrderByDirection;
+  limit?: number;
+  offset?: number;
+};
+
+// Read-only. OrganizationStore writes sub-org rows.
+export type TSubOrgStore = {
+  findInRoot(input: { rootOrgId: string; id: string }, options?: TReadOptions): Promise<TSubOrganization | null>;
+  findByParentAndSlug(
+    input: { parentOrgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TSubOrganization | null>;
+  list(query: TSubOrgListQuery, options?: TReadOptions): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
 };

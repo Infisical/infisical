@@ -13,16 +13,13 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { ActorOrgCache } from "./data-access/actor-org-cache";
 import { BillableActorStore } from "./data-access/billable-actor-store";
-import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
-import { IncidentContactStore } from "./data-access/incident-contact-store";
 import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
+import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
 import { TOrganizationsStores } from "./services/dependencies";
-import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
-import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
@@ -39,7 +36,6 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
-export type { TOrgRoleService } from "./services/org-roles/service";
 export type { TOrgMembershipService } from "./services/org-membership/service";
 export type {
   TIdentityOwnership,
@@ -50,12 +46,13 @@ export type {
   TOrganizationPage,
   TOrganizationRow,
   TOrganizationWithAuthMethod,
-  TOrgIdAndName
+  TOrgIdAndName,
+  TSubOrganization,
+  TSubOrgListQuery
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
 export { sanitizedOrganizationSchema } from "./router/organization-schemas";
-export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
 export {
   registerOrganizationRouter,
   registerOrganizationV2Router,
@@ -91,10 +88,6 @@ export class OrganizationsModule {
 
   readonly orgMembershipService: TOrgMembershipService;
 
-  readonly incidentContactsService: TIncidentContactsService;
-
-  readonly orgRoleService: TOrgRoleService;
-
   constructor({
     db,
     actorGrantsService,
@@ -124,15 +117,12 @@ export class OrganizationsModule {
     this.organizationsService = new OrganizationsService(
       organizationStore,
       new BillableActorStore(connection),
+      new SubOrgStore(connection),
       transactionRunner,
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
       defaultUserTokenExpiration
-    );
-    this.incidentContactsService = new IncidentContactsService(
-      this.orgPermissionService,
-      new IncidentContactStore(connection)
     );
     this.orgMembershipService = new OrgMembershipService(
       this.orgPermissionService,
@@ -142,12 +132,6 @@ export class OrganizationsModule {
       groupService,
       roleService,
       transactionRunner
-    );
-    this.orgRoleService = new OrgRoleService(
-      this.orgPermissionService,
-      licenseService,
-      roleService,
-      new ExternalGroupRoleMappingStore(connection)
     );
   }
 }

@@ -2,13 +2,17 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgLevel,
+  OrgPermissionActions,
+  OrgPermissionSubjects,
+  OrgRoles,
+  TBuiltInOrgRole,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
-import { OrgLevel } from "../../models/org-level";
-import { OrgRoles, TBuiltInOrgRole } from "../../models/org-roles";
-import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { TExternalGroupRoleMappingStore } from "../dependencies";
-import { TOrgPermissionService } from "../org-permission/service";
 
 export type TOrgRoleView = {
   id: string;

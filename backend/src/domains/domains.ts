@@ -30,6 +30,8 @@ import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { OauthServerModule } from "./platform/oauth-server/ce/module";
+import { OrgManagementModule } from "./platform/org-management/ce/module";
+import { OrgManagementEeModule } from "./platform/org-management/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
@@ -158,13 +160,14 @@ export const startStandaloneKmsCore = async ({
 };
 
 // EE routers are re-exported here: code outside a domain never imports ee/.
+export { registerEmailDomainRouter } from "./platform/organizations/ee/module";
+export type { TEmailDomainService } from "./platform/organizations/ee/module";
 export {
-  registerEmailDomainRouter,
   registerOrgGroupRouter,
   registerOrgRoleRouter,
   registerSubOrgRouter
-} from "./platform/organizations/ee/module";
-export type { TEmailDomainService, TSubOrgService } from "./platform/organizations/ee/module";
+} from "./platform/org-management/ee/module";
+export type { TSubOrgService } from "./platform/org-management/ee/module";
 
 export {
   InfisicalProjectTemplate,
@@ -309,10 +312,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
     licenseService: license.licenseService,
-    groupManagementService: accessControlEe.groupManagementService,
-    actorContextService: organizations.actorContextService,
-    membershipService: accessControl.membershipService,
-    organizationsService
+    membershipService: accessControl.membershipService
   });
   const userAccounts = new UserAccountsModule({
     db: deps.db,
@@ -504,6 +504,22 @@ export const createDomains = async (deps: TDomainDeps) => {
     isCloud: deps.envConfig.isCloud
   });
 
+  // The org admin plane, built last among the platform domains it orchestrates. Nothing depends on it.
+  const orgManagement = new OrgManagementModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    licenseService: license.licenseService,
+    roleService: accessControl.roleService
+  });
+  const orgManagementEe = new OrgManagementEeModule({
+    orgPermissionService: organizations.orgPermissionService,
+    licenseService: license.licenseService,
+    groupManagementService: accessControlEe.groupManagementService,
+    actorContextService: organizations.actorContextService,
+    membershipService: accessControl.membershipService,
+    organizationsService
+  });
+
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.
   const billing = new BillingEeModule({
     orgPermissionService: organizations.orgPermissionService,
@@ -582,6 +598,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigCore,
     organizations,
     organizationsEe,
+    orgManagement,
+    orgManagementEe,
     userAccounts,
     userAccountsEe,
     userFederation,

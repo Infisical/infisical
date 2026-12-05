@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 
 import { Organization } from "../models/organization";
-import { TIncidentContactStore, TOrganizationStore } from "../services/dependencies";
+import { TOrganizationStore } from "../services/dependencies";
 import { actorOrg } from "./actor-context-fixture";
-import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 
 export type TNewOrgInput = { rootOrgId?: string; shouldUseNewPrivilegeSystem?: boolean };
@@ -21,7 +20,6 @@ export type TUserMembershipInput = {
 // Users, memberships and projects aren't owned by these stores, so each backend creates its own.
 export type TOrganizationStoreFixture = {
   organizationStore: TOrganizationStore;
-  incidentContactStore: TIncidentContactStore;
   newOrg: (input?: TNewOrgInput) => Promise<string>;
   newUser: () => Promise<string>;
   addUserMembership: (input: TUserMembershipInput) => Promise<void>;
@@ -37,7 +35,6 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
   const organizationStore = new InMemoryOrganizationStore();
   return {
     organizationStore,
-    incidentContactStore: new InMemoryIncidentContactStore(),
     newOrg: async ({ rootOrgId, shouldUseNewPrivilegeSystem = true } = {}) => {
       const org = actorOrg({
         shouldUseNewPrivilegeSystem,
@@ -555,31 +552,6 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       // Assert
       expect(found).toBe(projectId);
       expect(none).toBeNull();
-    });
-  });
-
-  describe(`IncidentContactStore contract: ${name}`, () => {
-    test("should keep each org's contacts to itself", async () => {
-      // Setup
-      const { incidentContactStore, newOrg } = await setup();
-      const orgId = await newOrg();
-      const otherOrgId = await newOrg();
-      const contact = await incidentContactStore.insert({ orgId, email: "sec@acme.com" });
-      await incidentContactStore.insert({ orgId: otherOrgId, email: "sec@acme.com" });
-
-      // Action
-      const listed = await incidentContactStore.listByOrg(orgId);
-      const found = await incidentContactStore.findByEmail(orgId, "sec@acme.com");
-      const deletedElsewhere = await incidentContactStore.deleteById(otherOrgId, contact.id);
-      const deleted = await incidentContactStore.deleteById(orgId, contact.id);
-
-      // Assert
-      expect(listed.map((row) => row.id)).toEqual([contact.id]);
-      expect(found?.id).toBe(contact.id);
-      expect(deletedElsewhere).toBeNull();
-      expect(deleted?.email).toBe("sec@acme.com");
-      expect(await incidentContactStore.listByOrg(orgId)).toEqual([]);
-      expect(await incidentContactStore.listByOrg(otherOrgId)).toHaveLength(1);
     });
   });
 };

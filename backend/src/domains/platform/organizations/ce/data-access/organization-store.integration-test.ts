@@ -8,7 +8,6 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { describeOrganizationStoreContract, TOrganizationStoreFixture } from "../testing/organization-store-contract";
-import { IncidentContactStore } from "./incident-contact-store";
 import { OrganizationStore } from "./organization-store";
 
 describe("OrganizationsService organizations for License", () => {
@@ -182,7 +181,6 @@ describe("Organization stores on Postgres", () => {
     const connection = poolStoreConnection(h.db, () => h.db);
     return {
       organizationStore: new OrganizationStore(connection),
-      incidentContactStore: new IncidentContactStore(connection),
       newOrg: async ({ rootOrgId, shouldUseNewPrivilegeSystem = true } = {}) =>
         (
           await h.factories.organization({

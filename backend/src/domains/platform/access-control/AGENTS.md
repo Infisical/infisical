@@ -38,7 +38,7 @@ permission from what Access Control returns.
   custom role follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules
   JSON-encoded twice, the form stored roles were checked in, so don't change the encoding), and no delete
   while a membership role uses it (the assignment foreign key catches one added after the count). Who may manage
-  roles, the RBAC plan and built-in roles belong to the owner (Organizations' `OrgRoleService`, Project Management's
+  roles, the RBAC plan and built-in roles belong to the owner (Org Management's `OrgRoleService`, Project Management's
   `ProjectRoleService`). A new project copies its template's roles as stored with `Role.copyStored` and
   `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,

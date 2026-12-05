@@ -600,6 +600,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -690,6 +696,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
@@ -807,6 +819,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -916,6 +934,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
@@ -1032,6 +1056,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1136,6 +1166,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
@@ -1249,6 +1285,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1338,6 +1380,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1400,6 +1448,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
@@ -1595,6 +1649,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1714,6 +1774,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -1828,6 +1894,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
@@ -1949,6 +2021,12 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/domains/platform/oauth-server/**"
                 ],
                 "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
@@ -2039,6 +2117,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               },
               {
                 "group": [
