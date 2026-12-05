@@ -136,7 +136,7 @@ const ruleError = (shape: TColumnRuleShape, rule: string, existing: string[]) =>
   }
   const segments = rule.split(".");
   const fits = shape.exact ? segments.length === shape.segments : segments.length >= shape.segments;
-  if (!fits || segments.some((segment) => !segment)) {
+  if (!fits || segments.some((segment) => !segment || segment.trim() !== segment)) {
     return `Use the form ${shape.format}`;
   }
   return null;
