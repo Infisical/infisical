@@ -223,7 +223,7 @@ export class AlertDispatchService implements TAlertDispatchService {
   }
 
   listDeliveredTargets(input: { alertId: string; channelIds: string[]; since: Date }): Promise<TDeliveredTarget[]> {
-    return this.alertHistoryStore.listDeliveredTargets(input, { readFrom: ReadFrom.Primary });
+    return this.alertHistoryStore.listDeliveredTargets(input);
   }
 
   private async enqueueEnabledAlerts(): Promise<void> {

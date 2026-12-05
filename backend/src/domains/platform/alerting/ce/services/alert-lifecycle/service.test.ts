@@ -13,7 +13,6 @@ import { AlertChannelType, AlertPrincipalType, AlertTriggerType } from "../../mo
 import { alert as alertRecord, alertChannel } from "../../testing/alert-fixture";
 import { buildAlertChannelServiceFixture, OPENED_EVENT, testAlertProvider } from "../../testing/alert-services-fixture";
 import { TAlertChannelInput, TChannelRecipientInput } from "../alert-channels/service";
-import { TAlertRecipientTransaction } from "../alert-recipients/alert-recipient-transaction";
 import { TResourceAlertProvider } from "../dependencies";
 import { TPreparedAlert } from "./alert-lifecycle-transaction";
 import { AlertLifecycleService, TPrepareAlertForResourceInput } from "./service";
@@ -29,19 +28,12 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}) => {
   const { provider, calls } = testAlertProvider(RESOURCE_TYPE, overrides);
   fixture.registry.register(provider);
 
-  const filtered: { scope: unknown; recipients: TChannelRecipientInput[]; inTransaction: boolean }[] = [];
-  const recipientTransaction = {
-    filterInScope: async (scope: unknown, recipients: TChannelRecipientInput[]) => {
-      filtered.push({ scope, recipients, inTransaction: true });
-      return recipients.slice(1);
-    }
-  } as unknown as TAlertRecipientTransaction;
+  const filtered: { scope: unknown; recipients: TChannelRecipientInput[] }[] = [];
   const alertRecipientService = {
     filterInScope: async (scope: unknown, recipients: TChannelRecipientInput[]) => {
-      filtered.push({ scope, recipients, inTransaction: false });
+      filtered.push({ scope, recipients });
       return recipients.slice(1);
-    },
-    within: () => recipientTransaction
+    }
   };
 
   const lifecycle = new AlertLifecycleService(
@@ -369,10 +361,9 @@ describe("reaping alerts", () => {
     const ctx = setup();
     const { alertId, channelId } = await storeSlackAlert(ctx, "resource-1");
 
-    const deleted = await ctx.lifecycle.deleteAlertsForDeletedResource({
-      resourceType: RESOURCE_TYPE,
-      resourceId: "resource-1"
-    });
+    const deleted = await ctx.inTransaction((tx) =>
+      tx.deleteAlertsForDeletedResource({ resourceType: RESOURCE_TYPE, resourceId: "resource-1" })
+    );
 
     expect(deleted).toBe(1);
     expect(ctx.alerts()).toHaveLength(0);
@@ -387,20 +378,24 @@ describe("reaping alerts", () => {
     const theirs = await storeSlackAlert(ctx, "resource-1", otherOrg);
 
     expect(
-      await ctx.lifecycle.deleteAlertsForResource({
-        resourceType: RESOURCE_TYPE,
-        resourceId: "resource-1",
-        orgId: ORG_ID,
-        projectId: randomUUID()
-      })
+      await ctx.inTransaction((tx) =>
+        tx.deleteAlertsForResource({
+          resourceType: RESOURCE_TYPE,
+          resourceId: "resource-1",
+          orgId: ORG_ID,
+          projectId: randomUUID()
+        })
+      )
     ).toBe(0);
     expect(
-      await ctx.lifecycle.deleteAlertsForResource({
-        resourceType: RESOURCE_TYPE,
-        resourceId: "resource-1",
-        orgId: ORG_ID,
-        projectId: PROJECT_ID
-      })
+      await ctx.inTransaction((tx) =>
+        tx.deleteAlertsForResource({
+          resourceType: RESOURCE_TYPE,
+          resourceId: "resource-1",
+          orgId: ORG_ID,
+          projectId: PROJECT_ID
+        })
+      )
     ).toBe(1);
 
     expect(ctx.alerts().map((a) => a.id)).toEqual([theirs.alertId]);
@@ -527,9 +522,6 @@ describe("reads for the owning product", () => {
     expect(await ctx.lifecycle.listRecipientsForResources(recipientsInput)).toEqual([
       { resourceId: "resource-1", principalId: ctx.userId }
     ]);
-    expect(await ctx.inTransaction((tx) => tx.listResourceIds({ resourceType: RESOURCE_TYPE, limit: 10 }))).toEqual([
-      "resource-1"
-    ]);
     expect(await ctx.inTransaction((tx) => tx.listRecipientsForResources(recipientsInput))).toEqual([
       { resourceId: "resource-1", principalId: ctx.userId }
     ]);
@@ -539,7 +531,7 @@ describe("reads for the owning product", () => {
     expect(locked.map((a) => a.resourceId)).toEqual(["resource-1"]);
   });
 
-  test("filters recipients through the recipient service, on the pool or in the transaction", async () => {
+  test("filters recipients through the recipient service", async () => {
     const ctx = setup();
     const recipients = [
       { principalType: AlertPrincipalType.User, principalId: "a" },
@@ -548,7 +540,6 @@ describe("reads for the owning product", () => {
     const scope = { orgId: ORG_ID, projectId: PROJECT_ID };
 
     expect(await ctx.lifecycle.filterRecipientsInScope(scope, recipients)).toEqual([recipients[1]]);
-    expect(await ctx.inTransaction((tx) => tx.filterRecipientsInScope(scope, recipients))).toEqual([recipients[1]]);
-    expect(ctx.filtered.map((call) => call.inTransaction)).toEqual([false, true]);
+    expect(ctx.filtered).toEqual([{ scope, recipients }]);
   });
 });

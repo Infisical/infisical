@@ -324,7 +324,7 @@ export type TAlertMembershipLookup = Pick<
   TMembershipService,
   "findPrincipalsInAlertScope" | "findUsersWithAlertOrgAccess" | "findPrincipalsStillReaching" | "listMembers"
 > & {
-  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsInAlertScope" | "findPrincipalsStillReaching">;
+  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsStillReaching">;
 };
 
 // Pending members included.

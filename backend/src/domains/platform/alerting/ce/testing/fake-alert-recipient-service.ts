@@ -50,8 +50,13 @@ export class FakeAlertRecipientService implements TAlertRecipientService {
     return this.outOfScopeUserRecipients.slice(0, input.limit);
   };
 
-  filterInScope = (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) =>
-    this.view(null).filterInScope(scope, recipients);
+  filterInScope = async (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) => {
+    this.scopeFilters.push({ transaction: null, scope, recipients });
+    return recipients.filter(
+      (recipient) =>
+        !(recipient.principalType === AlertPrincipalType.User && this.outOfScopeUserIds.has(recipient.principalId))
+    );
+  };
 
   within = (tx: TTransaction): TAlertRecipientTransaction => this.view(tx);
 
@@ -69,13 +74,6 @@ export class FakeAlertRecipientService implements TAlertRecipientService {
         return async () => {
           this.finalizedGroupCleanups.push({ ...context, groupId });
         };
-      },
-      filterInScope: async (scope, recipients) => {
-        this.scopeFilters.push({ ...context, scope, recipients });
-        return recipients.filter(
-          (recipient) =>
-            !(recipient.principalType === AlertPrincipalType.User && this.outOfScopeUserIds.has(recipient.principalId))
-        );
       }
     };
   }
