@@ -1,9 +1,13 @@
-import { RequestAlreadyProcessedException } from "@aws-sdk/client-acm-pca";
+import { KeyObject } from "node:crypto";
+
+import { RequestAlreadyProcessedException, RequestInProgressException } from "@aws-sdk/client-acm-pca";
+import * as x509 from "@peculiar/x509";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { CrlReason } from "@app/services/certificate/certificate-types";
+import { ExternalCaPendingError } from "@app/services/certificate-common/certificate-request-errors";
+import { CertKeyAlgorithm, CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { AwsPcaCertificateAuthorityFns } from "./aws-pca-certificate-authority-fns";
@@ -18,7 +22,9 @@ vi.mock("@aws-sdk/client-acm-pca", async (importOriginal) => {
   };
 });
 
-vi.mock("@app/lib/crypto/cryptography", () => ({ crypto: { isFipsModeEnabled: () => false } }));
+vi.mock("@app/lib/crypto/cryptography", async () => ({
+  crypto: { isFipsModeEnabled: () => false, nativeCrypto: await import("node:crypto") }
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/app-connection-fns", () => ({
   decryptAppConnection: vi.fn().mockResolvedValue({})
@@ -33,6 +39,16 @@ type TCreateArgs = Parameters<ReturnType<typeof AwsPcaCertificateAuthorityFns>["
 
 const buildFns = () =>
   AwsPcaCertificateAuthorityFns({
+    kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+    kmsKeyService: {
+      encryptWithKmsKey: vi.fn().mockResolvedValue(async () => ({ cipherTextBlob: Buffer.from("encrypted") }))
+    },
+    certificateDAL: {
+      transaction: vi.fn((work: (tx: object) => Promise<void>) => work({})),
+      create: vi.fn().mockResolvedValue({ id: "certificate-1" })
+    },
+    certificateBodyDAL: { create: vi.fn() },
+    certificateSecretDAL: { create: vi.fn() },
     appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
@@ -157,5 +173,100 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
     send.mockRejectedValue(awsError("AccessDeniedException", { $fault: "client", $metadata: { httpStatusCode: 403 } }));
 
     await expect(runSetup()).rejects.toBeInstanceOf(BadRequestError);
+  });
+});
+
+describe("AWS PCA orderCertificate while AWS is still issuing", () => {
+  const CERTIFICATE_ARN = "arn:aws:acm-pca:us-east-1:111122223333:certificate-authority/example/certificate/abc";
+  const ECDSA = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+
+  beforeEach(() => {
+    send.mockReset();
+  });
+
+  const commandsSent = () => send.mock.calls.map(([command]) => (command as object).constructor.name);
+
+  const answerAws = (getCertificate: () => Promise<unknown>) =>
+    send.mockImplementation(async (command: object) => {
+      switch (command.constructor.name) {
+        case "DescribeCertificateAuthorityCommand":
+          return { CertificateAuthority: { CertificateAuthorityConfiguration: { KeyAlgorithm: "EC_prime256v1" } } };
+        case "IssueCertificateCommand":
+          return { CertificateArn: CERTIFICATE_ARN };
+        default:
+          return getCertificate();
+      }
+    });
+
+  const inProgress = () => Promise.reject(new RequestInProgressException({ message: "in progress", $metadata: {} }));
+
+  const generateKeyPem = async () => {
+    const keys = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
+    return { keys, pem: KeyObject.from(keys.privateKey).export({ format: "pem", type: "pkcs8" }) as string };
+  };
+
+  const certificateFor = async (keys: CryptoKeyPair) =>
+    (
+      await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: "01",
+        name: "CN=web.example.com",
+        notBefore: new Date(Date.now() - 60_000),
+        notAfter: new Date(Date.now() + 86_400_000),
+        keys,
+        signingAlgorithm: ECDSA
+      })
+    ).toString("pem");
+
+  const order = (extra: Partial<Parameters<ReturnType<typeof AwsPcaCertificateAuthorityFns>["orderCertificate"]>[0]>) =>
+    buildFns().orderCertificate({
+      caId: CA_ID,
+      idempotencyKey: "request-1",
+      commonName: "web.example.com",
+      validity: { ttl: "1d" },
+      keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+      isRenewal: false,
+      ...extra
+    } as Parameters<ReturnType<typeof AwsPcaCertificateAuthorityFns>["orderCertificate"]>[0]);
+
+  it("saves the key before IssueCertificate and the ARN after it, then reports pending instead of sleeping", async () => {
+    answerAws(inProgress);
+    const saves: { submission: object; commandsBefore: string[] }[] = [];
+    const onSubmitted = vi.fn(async (submission: object) => {
+      saves.push({ submission, commandsBefore: commandsSent() });
+    });
+
+    const result = order({ onSubmitted });
+
+    await expect(result).rejects.toBeInstanceOf(ExternalCaPendingError);
+    await expect(result).rejects.toThrow(
+      `Waiting for AWS Private CA to issue the certificate (ARN: ${CERTIFICATE_ARN})`
+    );
+    expect(Object.keys(saves[0].submission)).toEqual(["privateKey"]);
+    expect(saves[0].commandsBefore).not.toContain("IssueCertificateCommand");
+    expect(saves[1].submission).toEqual({ certificateArn: CERTIFICATE_ARN });
+  });
+
+  it("resumes from the saved ARN without issuing again and stores the certificate with the saved key", async () => {
+    const { keys, pem } = await generateKeyPem();
+    const certificate = await certificateFor(keys);
+    answerAws(async () => ({ Certificate: certificate, CertificateChain: "" }));
+
+    const result = await order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: pem } });
+
+    expect(result.privateKey).toBe(pem);
+    expect(commandsSent()).toEqual(["GetCertificateCommand"]);
+    expect(
+      (send.mock.calls[0][0] as { input: { CertificateAuthorityArn: string } }).input.CertificateAuthorityArn
+    ).toBe("arn:aws:acm-pca:us-east-1:111122223333:certificate-authority/example");
+  });
+
+  it("fails with a readable message when the certificate AWS returns carries another key", async () => {
+    const [saved, other] = await Promise.all([generateKeyPem(), generateKeyPem()]);
+    const certificate = await certificateFor(other.keys);
+    answerAws(async () => ({ Certificate: certificate, CertificateChain: "" }));
+
+    await expect(order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: saved.pem } })).rejects.toThrow(
+      `AWS Private CA 'private-aws' returned a certificate for ${CERTIFICATE_ARN} whose public key doesn't match this request's key.`
+    );
   });
 });

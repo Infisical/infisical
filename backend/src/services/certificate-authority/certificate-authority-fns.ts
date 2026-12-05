@@ -309,6 +309,29 @@ export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
   }
 };
 
+export const importKeyPairFromPrivateKeyPem = async (
+  privateKeyPem: string,
+  alg: ReturnType<typeof keyAlgorithmToAlgCfg>
+) => {
+  const privateKeyObject = crypto.nativeCrypto.createPrivateKey(privateKeyPem);
+  return {
+    privateKey: await crypto.nativeCrypto.subtle.importKey(
+      "pkcs8",
+      privateKeyObject.export({ format: "der", type: "pkcs8" }),
+      alg,
+      true,
+      ["sign"]
+    ),
+    publicKey: await crypto.nativeCrypto.subtle.importKey(
+      "spki",
+      crypto.nativeCrypto.createPublicKey(privateKeyObject).export({ format: "der", type: "spki" }),
+      alg,
+      true,
+      ["verify"]
+    )
+  };
+};
+
 // The hash is the part after the first "-", so only spellings without a hyphen can reach this map.
 const SIGNATURE_HASHES: Record<string, string> = {
   SHA1: "SHA-1",
