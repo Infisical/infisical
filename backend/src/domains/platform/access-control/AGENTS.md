@@ -123,7 +123,9 @@ permission from what Access Control returns.
 - **Membership reads other domains compose with** instead of joining `memberships`: `listOrgMembershipsReaching`
   (every org row an actor holds, directly or through a group; Organizations' org lists, MFA orgs and sub-org
   `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
-  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner), and in a caller's transaction
+  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
+  `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
+  notices), and in a caller's transaction
   `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit) and `findUsersWithAnyMembership` (the orphan
   sweep). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
   membership in the org.

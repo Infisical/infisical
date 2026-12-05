@@ -58,6 +58,9 @@ export class FakeMembershipService implements TMembershipService {
   listOrgsWhereUserIsLastRoleHolder = (input: { userId: string; role: string }) =>
     this.access.membershipService.listOrgsWhereUserIsLastRoleHolder(input);
 
+  listUserRoleAssignmentsInOrgs = (input: { orgIds: string[]; role: string }) =>
+    this.access.membershipService.listUserRoleAssignmentsInOrgs(input);
+
   countAcceptedUserMembers = (orgId: string) => this.access.membershipService.countAcceptedUserMembers(orgId);
 
   pageAcceptedUserMemberIds = (input: TUserIdPage & { orgId: string }) =>

@@ -17,7 +17,7 @@ import {
   TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
+import { TFederatedAccountService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import type { TEnvConfig } from "@app/lib/config/env";
 
 import { ExternalGroupRoleMappingStore } from "../ce/data-access/external-group-role-mapping-store";
@@ -161,6 +161,7 @@ export type TUserFederationEeDeps = {
   groupMemberService: TGroupMemberService;
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
+  userService: TUserService;
   orgMembershipService: TOrgMembershipService;
   userGroupMemberships: TUserGroupMemberships;
 };
@@ -210,6 +211,7 @@ export class UserFederationEeModule {
     groupMemberService,
     instanceConfigService,
     federatedAccountService,
+    userService,
     orgMembershipService,
     userGroupMemberships
   }: TUserFederationEeDeps) {
@@ -339,7 +341,10 @@ export class UserFederationEeModule {
       orgPermissionService,
       licenseService,
       mailer,
-      { authSecret: envConfig.AUTH_SECRET, siteUrl: envConfig.SITE_URL }
+      { authSecret: envConfig.AUTH_SECRET, siteUrl: envConfig.SITE_URL },
+      organizationsService,
+      membershipService,
+      userService
     );
     const scimDirectoryStore = new ScimDirectoryStore(connection);
     this.scimUserService = new ScimUserService(

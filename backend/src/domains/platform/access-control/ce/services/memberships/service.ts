@@ -14,6 +14,7 @@ import {
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
+  TOrgRoleAssignee,
   TReachingOrgMembership,
   TRoleOwner,
   TUserIdPage,
@@ -100,6 +101,12 @@ export type TMembershipService = {
   // The orgs where the user's own active, not invited org row holds the role permanently and no other user's active org
   // row, whatever its status, does. The owner names the role.
   listOrgsWhereUserIsLastRoleHolder(input: { userId: string; role: string }, options?: TReadOptions): Promise<string[]>;
+  // One entry per assignment of the role (temporary or expired included) on a user's own org row in these orgs whose
+  // status is set and not invited, active or not. Groups are not followed. The owner names the role.
+  listUserRoleAssignmentsInOrgs(
+    input: { orgIds: string[]; role: string },
+    options?: TReadOptions
+  ): Promise<TOrgRoleAssignee[]>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string): Promise<number>;
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }): Promise<string[]>;
@@ -172,6 +179,13 @@ export class MembershipService implements TMembershipService {
     options?: TReadOptions
   ): Promise<string[]> {
     return this.membershipStore.listOrgsWhereUserIsLastRoleHolder(input, options);
+  }
+
+  listUserRoleAssignmentsInOrgs(
+    input: { orgIds: string[]; role: string },
+    options?: TReadOptions
+  ): Promise<TOrgRoleAssignee[]> {
+    return this.membershipStore.listUserRoleAssignmentsInOrgs(input, options);
   }
 
   countAcceptedUserMembers(orgId: string): Promise<number> {

@@ -6,26 +6,16 @@ import { InMemoryScimTokenStore } from "./in-memory-scim-token-store";
 
 const DAY_MS = 86400 * 1000;
 
-// The expiry listing names the org and mails its accepted admins, so each backend makes those its own way.
+// Tokens belong to an org, which each backend makes its own way.
 export type TScimTokenStoreFixture = {
   scimTokenStore: TScimTokenStore;
   newOrg: () => Promise<string>;
-  newOrgWithAdmin: () => Promise<{ orgId: string; orgName: string; adminEmail: string }>;
 };
 
-export const inMemoryScimTokenStoreFixture = async (): Promise<TScimTokenStoreFixture> => {
-  const scimTokenStore = new InMemoryScimTokenStore();
-  return {
-    scimTokenStore,
-    newOrg: async () => randomUUID(),
-    newOrgWithAdmin: async () => {
-      const orgId = randomUUID();
-      const org = { orgId, orgName: `org-${orgId}`, adminEmail: `${orgId}@example.com` };
-      scimTokenStore.addOrg(orgId, { name: org.orgName, adminEmails: [org.adminEmail] });
-      return org;
-    }
-  };
-};
+export const inMemoryScimTokenStoreFixture = async (): Promise<TScimTokenStoreFixture> => ({
+  scimTokenStore: new InMemoryScimTokenStore(),
+  newOrg: async () => randomUUID()
+});
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
 
@@ -60,11 +50,10 @@ export const describeScimTokenStoreContract = (name: string, setup: () => Promis
       expect(missing).toBeNull();
     });
 
-    test("should list tokens expiring within a week, not yet notified, of orgs with an admin", async () => {
+    test("should list tokens expiring within a week and not yet notified", async () => {
       // Setup
-      const { scimTokenStore, newOrg, newOrgWithAdmin } = await setup();
-      const { orgId, orgName, adminEmail } = await newOrgWithAdmin();
-      const noAdminOrgId = await newOrg();
+      const { scimTokenStore, newOrg } = await setup();
+      const orgId = await newOrg();
       const expiring = await scimTokenStore.insert(
         ScimToken.create({ orgId, description: "expiring", ttlDays: 30 }, daysAgo(27))
       );
@@ -75,27 +64,37 @@ export const describeScimTokenStoreContract = (name: string, setup: () => Promis
       await scimTokenStore.insert(ScimToken.create({ orgId, description: "later", ttlDays: 30 }, daysAgo(1)));
       await scimTokenStore.insert(ScimToken.create({ orgId, description: "expired", ttlDays: 30 }, daysAgo(31)));
       await scimTokenStore.insert(ScimToken.create({ orgId, description: "forever", ttlDays: 0 }, daysAgo(400)));
-      await scimTokenStore.insert(
-        ScimToken.create({ orgId: noAdminOrgId, description: "no admin", ttlDays: 30 }, daysAgo(27))
-      );
 
       // Action
       const listed = await scimTokenStore.listExpiring({ limit: 100, offset: 0 });
 
       // Assert
-      const ours = listed.filter((entry) => entry.orgId === orgId || entry.orgId === noAdminOrgId);
-      expect(ours).toEqual([
-        {
-          id: expiring.id,
-          ttlDays: 30,
-          description: "expiring",
-          orgId,
-          createdAt: expiring.createdAt,
-          orgName,
-          adminEmails: [adminEmail]
-        }
+      expect(listed.filter((entry) => entry.orgId === orgId).map((entry) => entry.toJSON())).toEqual([
+        expiring.toJSON()
       ]);
       expect((await scimTokenStore.findById(notified.id))?.isExpiryNotified).toBe(true);
+    });
+
+    test("should page expiring tokens by id", async () => {
+      // Setup
+      const { scimTokenStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const tokens = await Promise.all(
+        [1, 2, 3].map(() =>
+          scimTokenStore.insert(ScimToken.create({ orgId, description: "x", ttlDays: 30 }, daysAgo(27)))
+        )
+      );
+      const ours = new Set(tokens.map(({ id }) => id));
+
+      // Action
+      const listed = await scimTokenStore.listExpiring({ limit: 10_000, offset: 0 });
+      const offsetBy = await scimTokenStore.listExpiring({ limit: 10_000, offset: 1 });
+
+      // Assert
+      const ids = listed.map(({ id }) => id);
+      expect(ids).toEqual([...ids].sort());
+      expect(ids.filter((id) => ours.has(id))).toEqual([...ours].sort());
+      expect(offsetBy.map(({ id }) => id)).toEqual(ids.slice(1));
     });
 
     test("should return the deleted token, and null for one already gone", async () => {

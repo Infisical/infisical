@@ -417,6 +417,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupMemberService: accessControl.groupMemberService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     federatedAccountService: userAccounts.federatedAccountService,
+    userService: userAccounts.userService,
     orgMembershipService: organizations.orgMembershipService,
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });

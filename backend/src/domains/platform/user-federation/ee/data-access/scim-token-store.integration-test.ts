@@ -9,12 +9,6 @@ describe("ScimTokenStore", () => {
 
   describeScimTokenStoreContract("postgres", async () => ({
     scimTokenStore: new ScimTokenStore(poolStoreConnection(h.db, () => h.db)),
-    newOrg: async () => (await h.factories.organization()).id,
-    newOrgWithAdmin: async () => {
-      const org = await h.factories.organization();
-      const admin = await h.factories.user();
-      await h.factories.orgMembership({ orgId: org.id, userId: admin.id });
-      return { orgId: org.id, orgName: org.name, adminEmail: admin.email as string };
-    }
+    newOrg: async () => (await h.factories.organization()).id
   }));
 });

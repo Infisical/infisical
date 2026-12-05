@@ -203,6 +203,20 @@ describe("UserService.findUser", () => {
   });
 });
 
+describe("UserService.listUsersByIds", () => {
+  test("should list the users by id, leaving out ghosts and ids that don't exist", async () => {
+    // Setup
+    const { userService, userStore, me } = await arrange();
+    const ghost = userStore.add({ isGhost: true });
+
+    // Action
+    const users = await userService.listUsersByIds([me.id, ghost.id, "00000000-0000-0000-0000-000000000000"]);
+
+    // Assert
+    expect(users.map(({ id }) => id)).toEqual([me.id]);
+  });
+});
+
 // Orgs in the org store and memberships in Access Control, which both the deletion reads and the login check use.
 const arrangeDeletion = async () => {
   const accessControl = buildAccessControl();

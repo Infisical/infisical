@@ -19,7 +19,8 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   LDAP and password rules live on the `User` model), the accounts sharing the user's email, user actions (find, then
   insert in one transaction, so a repeat returns the first record), the user's groups in the actor's org, and the
   username lookups and email verification Org Management's invitations call (`findUserByUsername`,
-  `listUsersByUsernames`, `markEmailVerified`). Project
+  `listUsersByUsernames`, `markEmailVerified`), and `listUsersByIds` (ghosts left out) for domains that hold user
+  ids from another owner. Project
   favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
   `membershipService`; don't read `memberships` here. `userService` is no longer on `server.services`: the legacy
   routes that needed it for MFA now call the MFA services below.

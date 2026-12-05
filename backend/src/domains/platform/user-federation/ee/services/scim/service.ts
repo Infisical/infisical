@@ -1,15 +1,18 @@
-import { OrganizationActionScope, TScimEvents, TScimTokens } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole, TScimEvents, TScimTokens } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
+  TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
@@ -61,6 +64,9 @@ export type TScimService = {
 
 const NOTIFY_BATCH_SIZE = 500;
 
+// The listing skips past tokens marked notified a moment ago, which a lagging replica would mail again.
+const PRIMARY = { readFrom: ReadFrom.Primary };
+
 const DAY_MS = 86400 * 1000;
 
 export class ScimService implements TScimService {
@@ -71,7 +77,10 @@ export class ScimService implements TScimService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
-    private readonly config: TScimConfig
+    private readonly config: TScimConfig,
+    private readonly organizationsService: Pick<TOrganizationsService, "listOrgNames">,
+    private readonly membershipService: Pick<TMembershipService, "listUserRoleAssignmentsInOrgs">,
+    private readonly userService: Pick<TUserService, "listUsersByIds">
   ) {}
 
   async createToken({
@@ -152,27 +161,32 @@ export class ScimService implements TScimService {
     let offset = 0;
 
     for (;;) {
-      // The primary, so the tokens just marked notified have left the next page; a lagging replica would mail them again.
       // eslint-disable-next-line no-await-in-loop
-      const tokens = await this.scimTokenStore.listExpiring(
-        { limit: NOTIFY_BATCH_SIZE, offset },
-        { readFrom: ReadFrom.Primary }
-      );
+      const tokens = await this.scimTokenStore.listExpiring({ limit: NOTIFY_BATCH_SIZE, offset }, PRIMARY);
       if (tokens.length === 0) break;
+
+      const orgIds = [...new Set(tokens.map(({ orgId }) => orgId))];
+      // eslint-disable-next-line no-await-in-loop
+      const [adminEmails, orgNames] = await Promise.all([
+        this.listAdminEmails(orgIds),
+        this.organizationsService.listOrgNames(orgIds, PRIMARY)
+      ]);
+      const orgNameById = new Map(orgNames.map(({ id, name }) => [id, name]));
+      // A token whose org has no admin to mail is left unnotified, so a later run mails the admin it gains.
+      const notifiable = tokens.filter((token) => adminEmails.has(token.orgId));
 
       // eslint-disable-next-line no-await-in-loop
       const notified = await Promise.all(
-        tokens.map(async (token) => {
-          if (token.adminEmails.length === 0) return token.id;
+        notifiable.map(async (token) => {
           try {
             const createdOn = new Date(token.createdAt);
             await this.mailer.sendMail({
-              recipients: token.adminEmails,
+              recipients: adminEmails.get(token.orgId) as string[],
               subjectLine: "SCIM Token Expiry Notice",
               template: SmtpTemplates.ScimTokenExpired,
               substitutions: {
                 tokenDescription: token.description,
-                orgName: token.orgName,
+                orgName: orgNameById.get(token.orgId),
                 url: `${this.config.siteUrl}/organizations/${token.orgId}/settings?selectedTab=provisioning-settings`,
                 createdOn,
                 expiringOn: new Date(createdOn.getTime() + token.ttlDays * DAY_MS)
@@ -189,8 +203,8 @@ export class ScimService implements TScimService {
       // eslint-disable-next-line no-await-in-loop
       await this.scimTokenStore.markExpiryNotified(notifiedIds);
 
-      processedCount += tokens.length;
-      // Notified tokens leave the listing, so only the ones whose mail failed are skipped past.
+      processedCount += notifiable.length;
+      // Notified tokens leave the listing, so only the ones left unnotified are skipped past.
       offset += tokens.length - notifiedIds.length;
     }
 
@@ -216,6 +230,22 @@ export class ScimService implements TScimService {
           await stores.scimEventStore.insert(ScimEvent.create(input));
         })
     };
+  }
+
+  // The emails of each org's admins whose membership is not an invitation, by org. An org with none is left out.
+  private async listAdminEmails(orgIds: string[]): Promise<Map<string, string[]>> {
+    const assignments = await this.membershipService.listUserRoleAssignmentsInOrgs(
+      { orgIds, role: OrgMembershipRole.Admin },
+      PRIMARY
+    );
+    const users = await this.userService.listUsersByIds([...new Set(assignments.map(({ userId }) => userId))], PRIMARY);
+    const emailById = new Map(users.flatMap(({ id, email }) => (email !== null ? [[id, email] as const] : [])));
+    const emails = new Map<string, string[]>();
+    assignments.forEach(({ orgId, userId }) => {
+      const email = emailById.get(userId);
+      if (email !== undefined) emails.set(orgId, [...(emails.get(orgId) ?? []), email]);
+    });
+    return emails;
   }
 
   private async assertAllowed(actor: TActorContext, orgId: string, action: OrgPermissionActions): Promise<void> {

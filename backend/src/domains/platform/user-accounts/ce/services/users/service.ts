@@ -36,6 +36,8 @@ export type TUserService = {
   getProfile(userId: string): Promise<TUserProfile>;
   // Null when the user doesn't exist.
   findUser(userId: string): Promise<User | null>;
+  // Missing and ghost users are left out.
+  listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]>;
   // Case sensitive, as usernames are stored. Null when nobody holds it.
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null>;
   // The users holding these exact usernames.
@@ -92,6 +94,10 @@ export class UserService implements TUserService {
 
   findUser(userId: string): Promise<User | null> {
     return this.userStore.findById(userId);
+  }
+
+  listUsersByIds(userIds: string[], options?: TReadOptions): Promise<User[]> {
+    return this.userStore.listByIds(userIds, options);
   }
 
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null> {

@@ -30,6 +30,7 @@ import {
   TOrgActors,
   TProjectResourceActors,
   TReachableProjectsPage,
+  TOrgRoleAssignee,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserOrgMembership
@@ -727,6 +728,30 @@ export class MembershipStore implements TMembershipStore {
       return rows.map((row) => row.scopeOrgId);
     } catch (error) {
       throw new DatabaseError({ error, name: "List orgs where user is last role holder" });
+    }
+  }
+
+  async listUserRoleAssignmentsInOrgs(
+    { orgIds, role }: { orgIds: string[]; role: string },
+    options?: TReadOptions
+  ): Promise<TOrgRoleAssignee[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Membership)
+        .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(inList(knex, `${TableName.Membership}.scopeOrgId`, orgIds, "uuid"))
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .whereNotNull(`${TableName.Membership}.status`)
+        .whereNot(`${TableName.Membership}.status`, OrgMembershipStatus.Invited)
+        .where(`${TableName.MembershipRole}.role`, role)
+        .select(
+          knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+          knex.ref("actorUserId").withSchema(TableName.Membership).as("userId")
+        )) as TOrgRoleAssignee[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user role assignments in orgs" });
     }
   }
 

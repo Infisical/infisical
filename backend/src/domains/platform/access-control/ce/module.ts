@@ -82,6 +82,7 @@ export type {
   TAdminCountScope,
   TDueInvitation,
   TOrgActors,
+  TOrgRoleAssignee,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserIdPage,

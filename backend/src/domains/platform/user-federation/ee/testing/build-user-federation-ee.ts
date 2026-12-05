@@ -1,13 +1,16 @@
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsersInsert } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { ActorPermission, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
+import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { orgAdminPermissions } from "@app/domains/platform/organizations/ce/module";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
+import { InMemoryUserStore } from "@app/domains/platform/user-accounts/ce/testing/in-memory-user-store";
 
 import { buildUserFederation } from "../../ce/testing/build-user-federation";
 import {
@@ -145,6 +148,26 @@ export const buildUserFederationEe = () => {
     findGroupsByIds: async ({ ids }: { ids: string[] }) =>
       orgGroups.filter((group) => ids.includes(group.id)).map((group) => ({ ...group }))
   };
+  // The accounts in User Accounts and their org rows in Access Control that SCIM token expiry notices go to.
+  const membershipService = new FakeMembershipService();
+  const userStore = new InMemoryUserStore();
+  const userService = { listUsersByIds: (userIds: string[]) => userStore.listByIds(userIds) };
+  const addOrgAdmin = async (
+    orgId: string,
+    user: Partial<TUsersInsert> = {},
+    // Null leaves the membership's status unset.
+    status: OrgMembershipStatus | null = OrgMembershipStatus.Accepted
+  ) => {
+    const row = userStore.add(user);
+    await membershipService.access.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId: row.id },
+      status: status ?? undefined,
+      roles: [{ role: OrgMembershipRole.Admin }]
+    });
+    return row;
+  };
   // Binds while `connects` is true and finds the groups a test lists, recording each server and search.
   const directory = {
     connects: true,
@@ -222,6 +245,7 @@ export const buildUserFederationEe = () => {
     encryptFor,
     ssoMethodService,
     orgGroups,
+    addOrgAdmin,
     ldapClient,
     github,
     subjectTokens,
@@ -270,7 +294,10 @@ export const buildUserFederationEe = () => {
       orgPermissionService,
       licenseService,
       mailer,
-      { authSecret: AUTH_SECRET, siteUrl: SITE_URL }
+      { authSecret: AUTH_SECRET, siteUrl: SITE_URL },
+      organizationsService,
+      membershipService,
+      userService
     ),
     // The team sync's collaborators are faked in its own test (team-sync.test.ts); these cover the config CRUD.
     githubOrgSyncService: new GithubOrgSyncService(
