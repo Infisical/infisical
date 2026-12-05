@@ -141,6 +141,10 @@ export const buildUserFederationEe = () => {
   const groupManagementService = Object.assign(unused<TGroupManagementService>(), {
     listOrgGroups: async () => orgGroups.map((group) => ({ ...group })) as never
   });
+  const groupService = {
+    findGroupsByIds: async ({ ids }: { ids: string[] }) =>
+      orgGroups.filter((group) => ids.includes(group.id)).map((group) => ({ ...group }))
+  };
   // Binds while `connects` is true and finds the groups a test lists, recording each server and search.
   const directory = {
     connects: true,
@@ -256,7 +260,8 @@ export const buildUserFederationEe = () => {
       recorder,
       ldapClient,
       transactionRunner,
-      federation.orgSsoSettingsService
+      federation.orgSsoSettingsService,
+      groupService
     ),
     scimService: new ScimService(
       scimTokenStore,

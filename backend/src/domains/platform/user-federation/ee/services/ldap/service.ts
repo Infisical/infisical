@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
+import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -134,7 +134,8 @@ export class LdapService implements TLdapService {
     private readonly metrics: TSsoConfigMetrics,
     private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly orgSsoSettingsService: TOrgSsoSettingsService
+    private readonly orgSsoSettingsService: TOrgSsoSettingsService,
+    private readonly groupService: Pick<TGroupService, "findGroupsByIds">
   ) {}
 
   async getConfig(actor: TActorContext): Promise<TLdapConfigView> {
@@ -334,7 +335,13 @@ export class LdapService implements TLdapService {
 
     const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId });
     if (!config) throw configInOrgNotFound(ldapConfigId, orgId);
-    return this.ldapGroupMapStore.listWithGroupsByConfigId(config.id);
+    const maps = (await this.ldapGroupMapStore.listByConfigId(config.id)).map((map) => map.toJSON());
+    const groups = await this.groupService.findGroupsByIds({ ids: [...new Set(maps.map(({ groupId }) => groupId))] });
+    const groupById = new Map(groups.map(({ id, name, slug }) => [id, { id, name, slug }]));
+    return maps.flatMap(({ id, ldapGroupCN, groupId }) => {
+      const group = groupById.get(groupId);
+      return group ? [{ id, ldapConfigId: config.id, ldapGroupCN, group }] : [];
+    });
   }
 
   async createGroupMap({
