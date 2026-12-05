@@ -1,4 +1,4 @@
-import { ProjectMembershipRole, TAuthTokens } from "@app/db/schemas";
+import { TAuthTokens } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
 // Stored values: rows written by older pods use them.
@@ -14,22 +14,6 @@ export enum TokenType {
   TOKEN_WEBAUTHN_SESSION = "webauthnSession",
   TOKEN_PAM_WS_TICKET = "pamWsTicket"
 }
-
-export enum TokenMetadataType {
-  InviteToProjects = "projects-invite"
-}
-
-export type TTokenInviteToProjectsMetadataPayload = {
-  projectIds: string[];
-  projectRoleSlug: ProjectMembershipRole;
-  userId: string;
-  orgId: string;
-};
-
-export type TTokenMetadata = {
-  type: TokenMetadataType.InviteToProjects;
-  payload: TTokenInviteToProjectsMetadataPayload;
-};
 
 // A code the user types is six digits; a code that travels in a link is random hex of this many bytes.
 export type TOneTimeCodeFormat = { kind: "six-digit" } | { kind: "hex"; bytes: number };

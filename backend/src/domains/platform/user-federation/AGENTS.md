@@ -77,12 +77,12 @@ import it directly.
   `OrganizationModifiedEventV1` and deletes them itself; don't add cleanup for an org delete before then.
 - **Declared exception, cross-domain reads:** `ScimTokenStore.listExpiring` joins `organizations`, `memberships`,
   `membership_roles` and `users` for the org's name and accepted admins' emails; `LdapGroupMapStore.listWithGroupsByConfigId`
-  joins `groups` for each map's group name and slug; `ScimDirectoryStore` (ee) reads `memberships`, `users`,
-  `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member lists. Each moves behind
-  the owner's service once it exists.
+  joins `groups` for each map's group name and slug; `ScimDirectoryStore` (ee) reads `organizations`, `memberships`,
+  `users`, `user_aliases`, `groups` and `user_group_membership` for the SCIM filter, paging and member lists. Each read
+  moves behind its owner's service; don't add to this list.
 - **Frozen keys, shared with legacy code during the migration:**
   - `ExternalGroupRoleMappingLocks` (`ce/data-access/external-group-role-mapping-locks.ts`):
-    `PgSqlLock.ExternalGroupOrgRoleMappingUpdate`, which the legacy mapping DAL takes. Replace an org's mappings under
+    `PgSqlLock.ExternalGroupOrgRoleMappingUpdate`, which the previous release takes. Replace an org's mappings under
     it, with `current` read in the same transaction; `ExternalGroupRoleMappings.assertUnchangedSince` is the
     compare-and-swap.
   - `ScimGroupLocks` (`ee/data-access/scim-group-locks.ts`): `PgSqlLock.ScimGroupUpdate`, which the previous

@@ -18,7 +18,7 @@ import { FakeSubjectTokenVerifier } from "./fake-subject-token-verifier";
 import { InMemoryOauthAuthorizationStore } from "./in-memory-oauth-authorization-store";
 import { InMemoryOauthClientStore } from "./in-memory-oauth-client-store";
 
-export const TEST_OAUTH_SERVER_CONFIG: TOauthAuthorizationServiceConfig = {
+const TEST_OAUTH_SERVER_CONFIG: TOauthAuthorizationServiceConfig = {
   siteUrl: "https://app.example.com",
   accessTokenLifetime: "1d",
   refreshTokenLifetime: "90d"

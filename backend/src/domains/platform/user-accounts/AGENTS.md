@@ -7,11 +7,11 @@ admin's user list. Completing an account stays in legacy `auth-signup-service.ts
 Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `SocialSignInService`; see its
 `AGENTS.md`) and provision accounts only through the federated account port below.
 
-- **Owned tables:** `users`, `user_actions`, `user_secret_activation`, `auth_token_sessions`, `auth_tokens`,
-  `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
+- **Owned tables:** `users`, `user_encryption_keys`, `user_actions`, `user_secret_activation`, `auth_token_sessions`,
+  `auth_tokens`, `totp_configs`, `webauthn_credentials`, `user_mfa_recovery_codes`, `signup_onboarding_responses`
   (`OnboardingResponseStore`), and `user_aliases` (`UserAlias` model, `UserAliasStore`). SCIM user update, replace
-  and delete (`scim-user-change-service.ts`) and `org-fns.ts` still write aliases through `userAliasDAL` until their
-  phases; every sign-in and the SCIM user create write them through the port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
+  and delete (`scim-user-change-service.ts`) and `org-fns.ts` still write aliases through `userAliasDAL`; every
+  sign-in and the SCIM user create write them through the port. `UserStore` writes only the columns a change touches (`saveName`, `saveAuthMethods`, `savePassword`,
   `savePasswordSetup`, `saveEmail`, `saveSignupCompletion`, `saveProviderVerification`, `saveServerAdmin`): legacy code still writes the rest of the row,
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
@@ -76,7 +76,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   markers in the key store, which are keyed by the login session (`tokenVersionId`), never by user alone.
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
   on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
-  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, PAM, the v2 `mfa-router`) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
+  settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, PAM) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain
   error kinds (`EntityNotFoundError`, `RuleViolationError`), never the legacy error classes. A `SESSION_MFA_REQUIRED`
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.
   Tests build everything with `testing/arrange-mfa.ts` (`arrangeMfa`, `arrangeMfaScenario`); the stores have contract
@@ -197,9 +197,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`, and
   Organizations' `organization-store` and `billable-actor-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
-- **Deferred legacy writers of `users`:** `user-dal.ts` callers in SSO group sync, SCIM and super-admin (`adminSignUp`
+- **Deferred legacy writers of `users`:** `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
   and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
   `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org
-  through `orgService.createOrganization` in the same transaction. Each moves with its phase, and its `user-dal.ts`
-  methods go with its last caller.
+  through `orgService.createOrganization` in the same transaction. Each `user-dal.ts` method goes with its last
+  caller.

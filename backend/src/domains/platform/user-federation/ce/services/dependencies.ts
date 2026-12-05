@@ -14,7 +14,6 @@ export type TOrgSsoSettingsStore = {
   findByOrgIdForUpdate(orgId: string): Promise<OrgSsoSettings | null>;
   // authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled and ssoMfaTrust.
   saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null>;
-  saveScimEnabled(settings: OrgSsoSettings): Promise<void>;
   // authEnforced and scimEnabled, after the active SSO config changed or went.
   saveEnforcementDisabled(settings: OrgSsoSettings): Promise<void>;
   saveGoogleSsoLastUsed(settings: OrgSsoSettings): Promise<void>;
@@ -34,7 +33,7 @@ export type TExternalGroupRoleMappingStore = {
   renameGroup(input: { orgId: string; from: string; to: string }): Promise<void>;
 };
 
-// Frozen keys a legacy writer may still take; see data-access/external-group-role-mapping-locks.ts.
+// Frozen keys the previous release takes during a rolling deploy; see data-access/external-group-role-mapping-locks.ts.
 export type TExternalGroupRoleMappingLocks = {
   // Serializes replacing an org's mappings, until the transaction ends.
   lockOrgMappings(orgId: string): Promise<void>;

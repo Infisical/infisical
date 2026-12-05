@@ -46,8 +46,8 @@ What every request and every domain needs about orgs.
     `orgMembershipService.within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
     org, a user updating itself, with legacy error classes) is passed in as a callback (`assertIdentity`,
     `assertTarget`) and runs at a fixed point between the org's own checks. Keep that order: clients rely on which
-    refusal comes first. When User Accounts and Machine Identities move, they become the callers and the callbacks
-    move with them. A user's org exit is written by `within(tx).removeUsers` (the org row under the keep-an-admin
+    refusal comes first. When the legacy org member update and removal paths and Machine Identities move, they become
+    the callers and the callbacks move with them. A user's org exit is written by `within(tx).removeUsers` (the org row under the keep-an-admin
     rule, the self-removal refusal, the sub-org rows, the org's own groups); legacy `deleteOrgMembershipsFn` only adds
     the aliases and project access around it.
   - Sign-ins that provision an account (SSO, social sign-in) and invitations add users through `addUserMember`, in its
@@ -100,9 +100,9 @@ What every request and every domain needs about orgs.
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which pods of the previous
     release still take. The admin console (`superAdminService`) assigns and deletes through
     `assignEmailDomainAsInstanceAdmin` and `deleteEmailDomainAsInstanceAdmin`, which check no org permission or org
-    plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
-    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves, except
-    `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
+    plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy
+    SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
+    Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
     whether the IdP profile sync may move an address.
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
@@ -115,14 +115,15 @@ What every request and every domain needs about orgs.
   routes send `PostHogEventTypes` directly. Group delete, group members and sub-org create and delete stay in the
   legacy routers.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
-  License counts the seat meters from it. The billable actor reads move to User Accounts and Machine Identities when
-  those own users and identities.
-- **Declared exception:** it reads tables other domains own (`projects`, Projects; `memberships`, Access Control)
-  or no domain owns yet (`users`, `identities`, `user_group_membership`, `identity_group_membership`, and
-  `saml_configs`/`oidc_configs`/`ldap_configs` for an org's `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
-  those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
-  domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
-  email domain) and `external_group_org_role_mappings` (User Federation's).
+  License counts the seat meters from it. Its billable actor reads of `users` and `identities` stay here until Machine
+  Identities owns identities, so seats keep one count under one lock.
+- **Declared exception:** it reads tables other domains own: `projects` (Projects); `memberships`,
+  `membership_roles`, `groups`, `user_group_membership` and `identity_group_membership` (Access Control); `users`
+  (User Accounts); `saml_configs`/`oidc_configs`/`ldap_configs` for an org's `orgAuthMethod` (User Federation); and
+  `identities`, which no domain owns yet. Don't add to this list. Its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
+  those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each read moves behind its owner's
+  service. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
+  `EmailDomainStore.listOrgManagementFlags`) and `external_group_org_role_mappings` (User Federation's).
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
   `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move

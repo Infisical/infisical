@@ -35,8 +35,6 @@ export type TMfaActivation = { user: TUsers; recoveryCodes: string[] };
 export type TMfaFactorService = {
   // The strongest first; email counts when the account has an address and SMTP can deliver to it.
   getEnrolledMethods(user: TMfaUserRef): Promise<MfaMethod[]>;
-  // A method can be selected only once the user has set that factor up.
-  assertMethodConfigured(userId: string, method: MfaMethod): Promise<void>;
   // Enables MFA with a fresh recovery code set, returned once. Email needs no enrollment, so this doubles as first-time
   // setup; the other methods must already be configured.
   activateMfa(input: { userId: string; selectedMfaMethod?: MfaMethod }): Promise<TMfaActivation>;
@@ -99,7 +97,8 @@ export class MfaFactorService implements TMfaFactorService {
     return priority.filter((_, index) => configured[index]);
   }
 
-  async assertMethodConfigured(userId: string, method: MfaMethod): Promise<void> {
+  // A method can be selected only once the user has set that factor up.
+  private async assertMethodConfigured(userId: string, method: MfaMethod): Promise<void> {
     if (method === MfaMethod.EMAIL) {
       if (!this.config.isSmtpConfigured) {
         throw new RuleViolationError({

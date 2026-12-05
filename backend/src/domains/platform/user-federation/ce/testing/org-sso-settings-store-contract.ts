@@ -11,6 +11,8 @@ import { InMemoryOrgSsoSettingsStore } from "./in-memory-org-sso-settings-store"
 export type TOrgSsoSettingsStoreFixture = {
   orgSsoSettingsStore: TOrgSsoSettingsStore;
   newOrg: () => Promise<string>;
+  // Writes scimEnabled the way the legacy org update does, outside the store.
+  setScimEnabled: (orgId: string, scimEnabled: boolean) => Promise<void>;
 };
 
 export const inMemoryOrgSsoSettingsStoreFixture = async (): Promise<TOrgSsoSettingsStoreFixture> => {
@@ -21,7 +23,8 @@ export const inMemoryOrgSsoSettingsStoreFixture = async (): Promise<TOrgSsoSetti
       const orgId = randomUUID();
       orgSsoSettingsStore.addOrg(orgId);
       return orgId;
-    }
+    },
+    setScimEnabled: async (orgId, scimEnabled) => orgSsoSettingsStore.setScimEnabled(orgId, scimEnabled)
   };
 };
 
@@ -56,12 +59,10 @@ export const describeOrgSsoSettingsStoreContract = (
 
     test("should save the sign-in settings without undoing a SCIM change made since they were read", async () => {
       // Setup
-      const { orgSsoSettingsStore, newOrg } = await setup();
+      const { orgSsoSettingsStore, newOrg, setScimEnabled } = await setup();
       const orgId = await newOrg();
       const settings = (await orgSsoSettingsStore.findByOrgId(orgId))!;
-      const scimChange = (await orgSsoSettingsStore.findByOrgId(orgId))!;
-      scimChange.changeScim(true, usedSaml);
-      await orgSsoSettingsStore.saveScimEnabled(scimChange);
+      await setScimEnabled(orgId, true);
       settings.changeSignInSettings(
         { authEnforced: true, bypassOrgAuthEnabled: true, ssoMfaTrust: SsoMfaTrust.Signal },
         usedSaml
@@ -81,13 +82,12 @@ export const describeOrgSsoSettingsStoreContract = (
 
     test("should turn enforcement and SCIM off, leaving the other settings", async () => {
       // Setup
-      const { orgSsoSettingsStore, newOrg } = await setup();
+      const { orgSsoSettingsStore, newOrg, setScimEnabled } = await setup();
       const orgId = await newOrg();
+      await setScimEnabled(orgId, true);
       const settings = (await orgSsoSettingsStore.findByOrgId(orgId))!;
       settings.changeSignInSettings({ authEnforced: true, bypassOrgAuthEnabled: true }, usedSaml);
-      settings.changeScim(true, usedSaml);
       await orgSsoSettingsStore.saveSignInSettings(settings);
-      await orgSsoSettingsStore.saveScimEnabled(settings);
       settings.disableEnforcement();
 
       // Action

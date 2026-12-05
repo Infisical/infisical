@@ -93,7 +93,7 @@ const orgMembershipNotGiven = new Proxy({} as TOrgMembershipService, {
   }
 });
 
-export const TEST_INVITATION_CONFIG: TInvitationConfig = {
+const TEST_INVITATION_CONFIG: TInvitationConfig = {
   siteUrl: "https://app.infisical.test",
   isCloud: false,
   isSmtpConfigured: true,
@@ -102,7 +102,7 @@ export const TEST_INVITATION_CONFIG: TInvitationConfig = {
 };
 
 // What User Federation registers: an OIDC config refusing the emails of these "orgId:domain" pairs.
-export class FakeSsoDirectory implements TSsoDirectory {
+class FakeSsoDirectory implements TSsoDirectory {
   readonly refusedDomains = new Set<string>();
 
   readonly groupSyncOrgs = new Set<string>();
@@ -122,14 +122,14 @@ const ssoSessionNotGiven = new Proxy({} as TSsoSessionService, {
   }
 });
 
-export const TEST_SIGNUP_CONFIG: TSignupConfig = {
+const TEST_SIGNUP_CONFIG: TSignupConfig = {
   siteUrl: "https://app.infisical.test",
   isCloud: false,
   authSecret: TEST_AUTH_SECRET,
   signupTokenLifetime: "15m"
 };
 
-export const TEST_SIGN_IN_CONFIG: TSignInConfig = {
+const TEST_SIGN_IN_CONFIG: TSignInConfig = {
   authSecret: TEST_AUTH_SECRET,
   accessTokenLifetime: "1d",
   refreshTokenLifetime: "90d",

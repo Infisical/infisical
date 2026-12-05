@@ -1,6 +1,6 @@
 import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupMemberService, TGroupRef } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 
@@ -54,7 +54,7 @@ export class UserGroupMembershipTransaction implements TUserGroupMembershipTrans
       if (strict && added.length < users.length) {
         throw new RuleViolationError({ message: `User(s) are already part of the group ${group.slug}` });
       }
-      return this.changed(group, users, added);
+      return this.changed(tx, group, users, added);
     });
   }
 
@@ -69,15 +69,18 @@ export class UserGroupMembershipTransaction implements TUserGroupMembershipTrans
       if (strict && removed.length < users.length) {
         throw new PermissionDeniedError({ message: `User(s) are not part of the group ${group.slug}` });
       }
-      return this.changed(group, users, removed);
+      return this.changed(tx, group, users, removed);
     });
   }
 
-  private changed(group: TUserGroupRef, users: User[], members: { actor: { id: string } }[]): User[] {
+  private changed(tx: TTransaction, group: TUserGroupRef, users: User[], members: { actor: { id: string } }[]): User[] {
     if (!members.length) return [];
-    // Users may now be in, or have left, a secret-manager or PAM project through this group.
-    this.usageMeteringService.emit(group.orgId, Meter.SecretIdentities);
-    this.usageMeteringService.emit(group.orgId, Meter.PamIdentities);
+    // Users may now be in, or have left, a secret-manager or PAM project through this group. The recount reads
+    // committed rows, so queue it only once the change is in.
+    tx.afterCommit(async () => {
+      this.usageMeteringService.emit(group.orgId, Meter.SecretIdentities);
+      this.usageMeteringService.emit(group.orgId, Meter.PamIdentities);
+    });
     const changedIds = new Set(members.map(({ actor }) => actor.id));
     return users.filter((user) => changedIds.has(user.id));
   }

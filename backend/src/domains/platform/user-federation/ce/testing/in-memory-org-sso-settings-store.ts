@@ -36,8 +36,9 @@ export class InMemoryOrgSsoSettingsStore implements TOrgSsoSettingsStore {
     return row ? OrgSsoSettings.restore(row) : null;
   }
 
-  async saveScimEnabled(settings: OrgSsoSettings): Promise<void> {
-    this.update(settings.orgId, { scimEnabled: settings.isScimEnabled });
+  // The legacy org update writes scimEnabled outside this store.
+  setScimEnabled(orgId: string, scimEnabled: boolean): void {
+    this.update(orgId, { scimEnabled });
   }
 
   async saveEnforcementDisabled(settings: OrgSsoSettings): Promise<void> {

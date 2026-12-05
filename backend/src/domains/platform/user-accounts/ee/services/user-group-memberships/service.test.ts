@@ -401,4 +401,24 @@ describe("UserGroupMembershipService.within", () => {
     expect(usageMeteringService.emitted).toEqual([]);
     expect(emittedTypes()).toEqual([]);
   });
+
+  test("should meter the org only once the caller's transaction commits", async () => {
+    // Setup
+    const { service, groupRef, orgUser, members, inTransaction, usageMeteringService } = await arrange();
+    const user = await orgUser();
+    let meteredBeforeCommit: unknown[] = [];
+
+    // Action
+    const rolledBack = inTransaction(async (tx) => {
+      await service.within(tx).addUsers({ group: groupRef, userIds: [user.id], strict: true });
+      meteredBeforeCommit = [...usageMeteringService.emitted];
+      throw new Error("caller failed after the add");
+    });
+
+    // Assert
+    await expect(rolledBack).rejects.toThrow("caller failed after the add");
+    expect(meteredBeforeCommit).toEqual([]);
+    expect(usageMeteringService.emitted).toEqual([]);
+    expect(await members([user.id])).toEqual([]);
+  });
 });

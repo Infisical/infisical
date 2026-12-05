@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 
+import { TableName } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { SsoMfaTrust } from "@app/services/auth/auth-type";
@@ -25,7 +26,10 @@ describe("OrgSsoSettingsStore", () => {
 
   describeOrgSsoSettingsStoreContract("postgres", async () => ({
     orgSsoSettingsStore: new OrgSsoSettingsStore(poolStoreConnection(h.db, () => h.db)),
-    newOrg: async () => (await h.factories.organization()).id
+    newOrg: async () => (await h.factories.organization()).id,
+    setScimEnabled: async (orgId, scimEnabled) => {
+      await h.db(TableName.Organization).where({ id: orgId }).update({ scimEnabled });
+    }
   }));
 
   test("should keep a change saved while another waited on the row lock", async () => {
