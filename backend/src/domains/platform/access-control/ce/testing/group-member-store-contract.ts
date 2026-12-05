@@ -212,5 +212,50 @@ export const describeGroupMemberStoreContract = (name: string, setup: () => Prom
       // Assert
       expect(userIds).toEqual([]);
     });
+
+    test("should list each group's users, pending ones included, with no key for a group without users", async () => {
+      // Setup
+      const { groupMemberStore, seed, group, orgId, newUser, newIdentity } = await arrange();
+      const [otherGroup, emptyGroup, unaskedGroup] = [
+        await seed.group({ orgId }),
+        await seed.group({ orgId }),
+        await seed.group({ orgId })
+      ];
+      const [accepted, pending, inBoth, unasked] = [await newUser(), await newUser(), await newUser(), await newUser()];
+      await groupMemberStore.insert([
+        GroupMember.create({ groupId: group.id, actor: Actor.user(accepted), isPending: false }),
+        GroupMember.create({ groupId: group.id, actor: Actor.user(pending), isPending: true }),
+        GroupMember.create({ groupId: group.id, actor: Actor.user(inBoth), isPending: false }),
+        GroupMember.create({ groupId: otherGroup.id, actor: Actor.user(inBoth), isPending: false }),
+        GroupMember.create({
+          groupId: otherGroup.id,
+          actor: Actor.identity(await newIdentity(orgId)),
+          isPending: false
+        }),
+        GroupMember.create({ groupId: unaskedGroup.id, actor: Actor.user(unasked), isPending: false })
+      ]);
+
+      // Action
+      const byGroup = await groupMemberStore.listUserIdsByGroupIds([group.id, otherGroup.id, emptyGroup.id, group.id]);
+
+      // Assert
+      expect(new Set(byGroup.keys())).toEqual(new Set([group.id, otherGroup.id]));
+      expect([...(byGroup.get(group.id) ?? [])].sort()).toEqual([accepted, pending, inBoth].sort());
+      expect(byGroup.get(otherGroup.id)).toEqual([inBoth]);
+    });
+
+    test("should list nothing for no groups", async () => {
+      // Setup
+      const { groupMemberStore, group, newUser } = await arrange();
+      await groupMemberStore.insert([
+        GroupMember.create({ groupId: group.id, actor: Actor.user(await newUser()), isPending: false })
+      ]);
+
+      // Action
+      const byGroup = await groupMemberStore.listUserIdsByGroupIds([]);
+
+      // Assert
+      expect(byGroup.size).toBe(0);
+    });
   });
 };

@@ -15,6 +15,9 @@ import {
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
+  TPrincipalIds,
+  TPrincipalReach,
+  TPrincipalScope,
   TReachingOrgMembership,
   TRoleOwner,
   TUserIdPage,
@@ -32,6 +35,12 @@ import {
   TRemoveMembersResult
 } from "./membership-writes";
 import { MembershipsTransaction, TMembershipsTransaction } from "./memberships-transaction";
+import {
+  findPrincipalsInAlertScope,
+  findUsersWithAlertOrgAccess,
+  TAlertScopeInput,
+  TUserAccountState
+} from "./principal-scope-reads";
 
 // Passed in by the scope owner: Access Control never reads the plan.
 export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: boolean };
@@ -135,6 +144,25 @@ export type TMembershipService = {
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
+  // Alerting's send-time org check, stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must
+  // be active and accepted; without one (a ghost's own row is ignored), an account that finished signup in an active
+  // group holding one, judged as findUsersWithActiveOrgAccess does. The caller loads the accounts from User Accounts.
+  // Reads the replica unless options say otherwise.
+  findUsersWithAlertOrgAccess(
+    orgId: string,
+    accounts: TUserAccountState[],
+    options?: TReadOptions
+  ): Promise<Set<string>>;
+  // Per scope, the principals that still reach it: a user's own org row in any state, and at a project its own
+  // project row or a non-pending group path; a group is the org's own, or holds a project row. Alerting prunes
+  // recipients on it. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless
+  // options say otherwise.
+  findPrincipalsStillReaching(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Alerting's rule for who may receive an alert: users with their own active, accepted org row, then at a project those with a project row of their own or through any group they are in (pending
+  // included), and groups with a project row. Roles and temporary access are not read, so a row whose roles all
+  // expired still counts. A project pending deletion reaches no one. Callers leave out ghost users. Reads the replica
+  // unless options say otherwise.
+  findPrincipalsInAlertScope(input: TAlertScopeInput, options?: TReadOptions): Promise<TPrincipalIds>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -273,6 +301,30 @@ export class MembershipService implements TMembershipService {
   async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
+  }
+
+  findUsersWithAlertOrgAccess(
+    orgId: string,
+    accounts: TUserAccountState[],
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    return findUsersWithAlertOrgAccess({ membershipStore: this.membershipStore }, { orgId, accounts }, options);
+  }
+
+  async findPrincipalsStillReaching(
+    { scopes }: { scopes: TPrincipalScope[] },
+    options?: TReadOptions
+  ): Promise<TPrincipalReach[]> {
+    if (!scopes.length) return [];
+    return this.membershipStore.findPrincipalsStillReaching(scopes, options);
+  }
+
+  findPrincipalsInAlertScope(input: TAlertScopeInput, options?: TReadOptions): Promise<TPrincipalIds> {
+    return findPrincipalsInAlertScope(
+      { membershipStore: this.membershipStore, grantStore: this.grantStore },
+      input,
+      options
+    );
   }
 
   async resolveRoles({

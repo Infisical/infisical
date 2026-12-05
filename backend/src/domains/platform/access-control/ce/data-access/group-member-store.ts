@@ -34,6 +34,16 @@ const memberColumns = (knex: Knex, kind: TGroupMemberKind) => [
 const toMember = (kind: TGroupMemberKind, { id, groupId, actorId, isPending }: TMemberRow) =>
   GroupMember.restore({ id, groupId, actor: { type: kind, id: actorId }, isPending });
 
+const groupUserIds = (rows: { groupId: string; userId: string }[]) => {
+  const byGroup = new Map<string, string[]>();
+  rows.forEach(({ groupId, userId }) => {
+    const userIds = byGroup.get(groupId);
+    if (userIds) userIds.push(userId);
+    else byGroup.set(groupId, [userId]);
+  });
+  return byGroup;
+};
+
 export class GroupMemberStore implements TGroupMemberStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -84,6 +94,19 @@ export class GroupMemberStore implements TGroupMemberStore {
       return rows.map(({ userId }) => userId);
     } catch (error) {
       throw new DatabaseError({ error, name: "List group user ids" });
+    }
+  }
+
+  async listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>> {
+    if (!groupIds.length) return new Map();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.UserGroupMembership)
+        .where(inList(knex, "groupId", [...new Set(groupIds)], "uuid"))
+        .select("groupId", "userId")) as { groupId: string; userId: string }[];
+      return groupUserIds(rows);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List group user ids by group ids" });
     }
   }
 

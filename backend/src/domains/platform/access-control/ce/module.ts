@@ -68,6 +68,7 @@ export type {
   TResolveMembershipRolesInput
 } from "./services/memberships/service";
 export type { TMembershipsTransaction } from "./services/memberships/memberships-transaction";
+export type { TAlertScopeInput, TUserAccountState } from "./services/memberships/principal-scope-reads";
 export type {
   TAddMembersInput,
   TAddMembersResult,
@@ -83,6 +84,9 @@ export type {
   TDueInvitation,
   TOrgActors,
   TOrgRoleAssignee,
+  TPrincipalIds,
+  TPrincipalReach,
+  TPrincipalScope,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserIdPage,
