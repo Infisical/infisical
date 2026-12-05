@@ -15,7 +15,7 @@ import { AlertMessageOutcome, TAlertMessageResolution } from "../alert-types";
 
 const MAX_ITEMS_DISPLAYED = 2;
 
-export const escapeSlackText = (value: string): string =>
+const escapeSlackText = (value: string): string =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const SEVERITY_COLOR: Record<TAlertSeverity, string> = {

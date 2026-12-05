@@ -34,6 +34,7 @@ import { orgTokenCipher } from "../helpers/org-token-cipher";
 
 const BOT_NOT_INSTALLED_MESSAGE = "Microsoft Teams bot is not installed in the configured Microsoft Teams Tenant";
 
+const teamsNotFound = (id: string) => `Microsoft Teams integration with ID ${id} not found`;
 export type TCompleteMicrosoftTeamsIntegrationInput = {
   actor: TActorContext;
   tenantId: string;
@@ -155,7 +156,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     slug?: string;
     description?: string;
   }): Promise<WorkflowIntegration> {
-    const integration = await this.findTeams(id, `Microsoft Teams integration with ID ${id} not found`);
+    const integration = await this.findTeams(id, teamsNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
     return this.transactionRunner.run(({ stores }) =>
@@ -163,13 +164,13 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
         id,
         slug,
         description,
-        notFoundMessage: `Microsoft Teams integration with ID ${id} not found`
+        notFoundMessage: teamsNotFound(id)
       })
     );
   }
 
   async delete({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
-    const integration = await this.findTeams(id, `Microsoft Teams integration with ID ${id} not found`);
+    const integration = await this.findTeams(id, teamsNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Delete);
 
     await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.delete(id));
@@ -177,7 +178,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
   }
 
   async checkInstallationStatus({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
-    const integration = await this.findTeams(id, `Microsoft Teams integration with ID ${id} not found`);
+    const integration = await this.findTeams(id, teamsNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
     const credentials = await configuredMicrosoftTeamsCredentials(this.instanceConfigService);
@@ -185,7 +186,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
 
     const status = await this.transactionRunner.run(async ({ stores }) => {
       const current = await stores.workflowIntegrationStore.findByIdForUpdate(id);
-      if (!current) throw new EntityNotFoundError({ message: `Microsoft Teams integration with ID ${id} not found` });
+      if (!current) throw new EntityNotFoundError({ message: teamsNotFound(id) });
       if (probe.installed && !current.isInstalled()) current.markInstalled();
       else if (!probe.installed && current.isInstalled()) current.markPending();
       else return current;
@@ -204,7 +205,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     actor: TActorContext;
     id: string;
   }): Promise<{ integration: WorkflowIntegration; teams: TMicrosoftTeamsTeam[] }> {
-    const integration = await this.findTeams(id, `Microsoft Teams integration with ID ${id} not found`);
+    const integration = await this.findTeams(id, teamsNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Read);
 
     if (!this.microsoftTeamsBot.isInitialized()) {
