@@ -36,7 +36,13 @@ vi.mock("@app/lib/config/env", async (importOriginal) => {
   return { ...actual, getConfig: () => appConfig };
 });
 
-vi.mock("@app/lib/validator", () => ({ safeRequest: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
+vi.mock("@app/lib/validator", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/validator")>();
+  return {
+    buildUrlForValidatedHost: actual.buildUrlForValidatedHost,
+    safeRequest: { get: vi.fn(), put: vi.fn(), delete: vi.fn() }
+  };
+});
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -351,6 +357,79 @@ describe("ConsulProvider", () => {
     expect(mockedDelete).toHaveBeenCalledTimes(2);
     expectRequestOptions(optionsOf(mockedDelete, 0), { allowPrivateIps: true });
     expectRequestOptions(optionsOf(mockedDelete, 1), { allowPrivateIps: true });
+  });
+
+  describe("requests go to the addresses the host check approved", () => {
+    const useRealHostCheck = async () => {
+      const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+      mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
+      return actual;
+    };
+
+    const expectPinned = (url: unknown, options: TRequestOptions, address: string, path: string) => {
+      expect(url).toBe(`https://${address}:8501${path}`);
+      expect(options.servername).toBe("consul.example.com");
+      expect(options.headers.Host).toBe("consul.example.com:8501");
+    };
+
+    test("pins every request to the checked IP when DYNAMIC_SECRET_ALLOW_INTERNAL_IP is on", async () => {
+      await useRealHostCheck();
+      appConfig.DYNAMIC_SECRET_ALLOW_INTERNAL_IP = true;
+      dnsAnswers.set("consul.example.com", ["10.0.0.5"]);
+
+      await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+      await ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" });
+
+      expectPinned(mockedGet.mock.calls[0][0], optionsOf(mockedGet), "10.0.0.5", "/v1/acl/token/self");
+      expectRequestOptions(optionsOf(mockedGet), { allowPrivateIps: true });
+      expectPinned(mockedDelete.mock.calls[0][0], optionsOf(mockedDelete), "10.0.0.5", "/v1/acl/token/accessor-1");
+      expectRequestOptions(optionsOf(mockedDelete), { allowPrivateIps: true });
+    });
+
+    test("a second DNS answer cannot change the target within an operation", async () => {
+      const actual = await useRealHostCheck();
+      appConfig.DYNAMIC_SECRET_ALLOW_INTERNAL_IP = true;
+      dnsAnswers.set("consul.example.com", ["10.0.0.5"]);
+      // Answer differently as soon as the check has run, as a rebinding DNS server would.
+      mockedVerifyHost.mockImplementation(async (args) => {
+        const checked = await actual.verifyHostInputValidity(args);
+        dnsAnswers.set("consul.example.com", ["127.0.0.1"]);
+        return checked;
+      });
+      mockedPut.mockResolvedValueOnce(response({ AccessorID: "accessor-incomplete" }));
+
+      await expect(ConsulProvider().create(createArgs(Date.now() + 3_600_000))).rejects.toThrow(BadRequestError);
+
+      expect(mockedVerifyHost).toHaveBeenCalledTimes(1);
+      expectPinned(mockedPut.mock.calls[0][0], optionsOf(mockedPut, 0, 2), "10.0.0.5", "/v1/acl/token");
+      // The cleanup delete reuses the address checked for this operation.
+      expectPinned(
+        mockedDelete.mock.calls[0][0],
+        optionsOf(mockedDelete),
+        "10.0.0.5",
+        "/v1/acl/token/accessor-incomplete"
+      );
+    });
+
+    test("brackets a checked IPv6 address in the request URL", async () => {
+      await useRealHostCheck();
+      appConfig.DYNAMIC_SECRET_ALLOW_INTERNAL_IP = true;
+      dnsAnswers.set("consul.example.com", ["fd00::10"]);
+
+      await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+
+      expectPinned(mockedGet.mock.calls[0][0], optionsOf(mockedGet), "[fd00::10]", "/v1/acl/token/self");
+    });
+
+    test("pins to the checked public IP and lets safeRequest check it again by default", async () => {
+      await useRealHostCheck();
+      dnsAnswers.set("consul.example.com", ["93.184.216.34"]);
+
+      await ConsulProvider().validateConnection(inputs, { projectId: "proj-1" });
+
+      expectPinned(mockedGet.mock.calls[0][0], optionsOf(mockedGet), "93.184.216.34", "/v1/acl/token/self");
+      expectRequestOptions(optionsOf(mockedGet), { allowPrivateIps: false });
+    });
   });
 
   test("reports a private address that safeRequest refuses", async () => {
