@@ -4,6 +4,7 @@ import {
   AlertPermissionAction,
   AlertTriggerType,
   formatUtcDate,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -53,23 +54,20 @@ export const auditLogStreamAlertProviderFactory = ({
     `${getConfig().SITE_URL}/organizations/${alert.orgId}/audit-logs?selectedTab=streams`;
 
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<TAuditLogStreamTarget[]> => {
-    const parsed = AuditLogStreamDeliveryFailedPayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(
+      AuditLogStreamDeliveryFailedPayloadSchema,
+      AUDIT_LOG_STREAM_DELIVERY_FAILED_EVENT,
+      input.payload
+    );
 
     const streams = await auditLogStreamAlertDAL.findStreamsByIds(input.targetIds, input.orgId);
 
     return streams.map((stream) => ({
       streamId: stream.id,
       provider: stream.provider,
-      errorMessage: parsed.data.errorMessage,
-      droppedCount: parsed.data.droppedCount,
-      failingSince: parsed.data.failingSince
+      errorMessage: payload.errorMessage,
+      droppedCount: payload.droppedCount,
+      failingSince: payload.failingSince
     }));
   };
 

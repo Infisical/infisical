@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   AlertPermissionAction,
   AlertTriggerType,
   formatUtcDate,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -12,7 +12,7 @@ import {
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
 import { ProjectPermissionSecretRotationActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { assertUnrestrictedAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   SECRET_ROTATION_FAILED_EVENT,
@@ -22,8 +22,8 @@ import {
 import { SECRET_ROTATION_NAME_MAP } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { resolveSecretPaths } from "@app/services/secret-folder/secret-folder-path-fns";
 
 import { TSecretRotationAlertDALFactory, TSecretRotationWithLocation } from "./secret-rotation-alert-dal";
 
@@ -49,20 +49,7 @@ export const secretRotationAlertProviderFactory = ({
 }: TSecretRotationAlertProviderDep): TEventAlertProvider<TSecretRotationTarget> => {
   const $loadRotationsWithPath = async (rotationIds: string[]) => {
     const rotations = await secretRotationAlertDAL.findRotationsByIds(rotationIds);
-    const paths = new Map<string, string>();
-    for (const [projectId, projectRotations] of Object.entries(groupBy(rotations, (rotation) => rotation.projectId))) {
-      // The path decides what a permission check allows, so it comes from the primary like the rotation.
-      // eslint-disable-next-line no-await-in-loop -- a failure event names one rotation, so this is one project
-      const folders = await folderDAL.findSecretPathByFolderIds(
-        projectId,
-        projectRotations.map((rotation) => rotation.folderId),
-        undefined,
-        { readFromPrimary: true }
-      );
-      folders.forEach((folder) => {
-        if (folder?.path) paths.set(folder.id, folder.path);
-      });
-    }
+    const paths = await resolveSecretPaths(folderDAL, rotations);
     // A rotation whose path cannot be resolved is left out rather than treated as sitting at the root,
     // which would check permissions against the wrong path.
     return rotations.flatMap((rotation) => {
@@ -74,19 +61,16 @@ export const secretRotationAlertProviderFactory = ({
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<TSecretRotationTarget[]> => {
     if (input.eventType !== SECRET_ROTATION_FAILED_EVENT) return [];
 
-    const parsed = SecretRotationFailedPayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${SECRET_ROTATION_FAILED_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(
+      SecretRotationFailedPayloadSchema,
+      SECRET_ROTATION_FAILED_EVENT,
+      input.payload
+    );
 
     const rotations = await $loadRotationsWithPath(input.targetIds);
     return rotations
       .filter((rotation) => rotation.orgId === input.orgId && rotation.projectId === input.projectId)
-      .map((rotation) => ({ ...rotation, attemptedAt: parsed.data.attemptedAt }));
+      .map((rotation) => ({ ...rotation, attemptedAt: payload.attemptedAt }));
   };
 
   const buildViewUrl = async (alert: TAlertContext): Promise<string> => {
@@ -182,31 +166,11 @@ export const secretRotationAlertProviderFactory = ({
 
       // Listing without a rotation returns the alerts of every rotation in the project, so a read limited
       // to some environments or paths, or narrowed by a deny rule, would expose the rest.
-      permission.assert({
-        action: ProjectPermissionSecretRotationActions.Read,
-        subject: ProjectPermissionSub.SecretRotation
-      });
-      const readRules = permission
-        .toAbility()
-        .rulesFor(ProjectPermissionSecretRotationActions.Read, ProjectPermissionSub.SecretRotation);
-      const canReadEveryRotation =
-        readRules.some((rule) => !rule.inverted && !rule.conditions) && !readRules.some((rule) => rule.inverted);
-      if (!canReadEveryRotation) {
-        // Built by hand because the check above passes a partial read, and a denial is what the
-        // permission-denied audit hook records.
-        throw new PermissionDeniedError({
-          denial: {
-            action: ProjectPermissionSecretRotationActions.Read,
-            subject: ProjectPermissionSub.SecretRotation,
-            matchedRules: readRules.map(({ action, inverted, subject, conditions }) => ({
-              action,
-              inverted,
-              subject,
-              conditions
-            }))
-          }
-        });
-      }
+      assertUnrestrictedAccess(
+        permission,
+        ProjectPermissionSecretRotationActions.Read,
+        ProjectPermissionSub.SecretRotation
+      );
       return;
     }
 
