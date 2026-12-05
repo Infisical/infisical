@@ -219,7 +219,6 @@ export type {
   TLdapLoginConfig,
   TLdapServer,
   TOidcClient,
-  TSamlConfigView,
   TScimService,
   TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";

@@ -97,6 +97,9 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
   await server.register(passport.initialize());
   await server.register(passport.secureSession());
 
+  // Passport resolves the config in getLdapPassportOpts and needs it again in the verify callback of the same request.
+  const ldapConfigOfRequest = new WeakMap<object, TLdapLoginConfig>();
+
   const getLdapPassportOpts = (req: FastifyRequest, done: any) => {
     const { organizationSlug } = req.body as {
       organizationSlug: string;
@@ -105,7 +108,7 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
     process.nextTick(async () => {
       try {
         const { opts, ldapConfig } = await ldapSignInService.bootLogin(organizationSlug);
-        req.ldapConfig = ldapConfig;
+        ldapConfigOfRequest.set(req, ldapConfig);
         done(null, opts);
       } catch (err) {
         done(err);
@@ -121,7 +124,8 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
         try {
           if (!user.mail) throw new RuleViolationError({ message: "Invalid request. Missing mail attribute on user." });
           const fastifyReq = req as unknown as FastifyRequest;
-          const ldapConfig = (req as unknown as FastifyRequest).ldapConfig as TLdapLoginConfig;
+          const ldapConfig = ldapConfigOfRequest.get(req);
+          if (!ldapConfig) throw new RuleViolationError({ message: "Failed to authenticate with LDAP" });
 
           let groups: { dn: string; cn: string }[] | undefined;
           if (ldapConfig.groupSearchBase) {
@@ -153,7 +157,7 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
             ip: requestContext.get("ip") || "",
             userAgent: requestContext.get("userAgent") || "",
             callbackPort: callbackPort || undefined,
-            orgId: (req as unknown as FastifyRequest).ldapConfig.organization
+            orgId: ldapConfig.organization
           });
 
           return cb(null, loginResult);

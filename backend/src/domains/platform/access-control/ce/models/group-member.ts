@@ -11,6 +11,12 @@ export type TGroupMemberRecord = {
   isPending: boolean;
 };
 
+export type TNewGroupMember = {
+  groupId: string;
+  actor: Actor<TGroupMemberKind>;
+  isPending: boolean;
+};
+
 // A user or identity in a group. A pending member is a user whose account is not accepted yet; the row grants access
 // all the same (GrantStore reads group rows whatever the flag), it only tells the add path not to share legacy keys.
 export class GroupMember {
@@ -21,15 +27,7 @@ export class GroupMember {
     readonly isPending: boolean
   ) {}
 
-  static create({
-    groupId,
-    actor,
-    isPending
-  }: {
-    groupId: string;
-    actor: Actor<TGroupMemberKind>;
-    isPending: boolean;
-  }): GroupMember {
+  static create({ groupId, actor, isPending }: TNewGroupMember): GroupMember {
     if (isPending && actor.type !== ActorType.USER) {
       throw new RuleViolationError({ message: "Only a user can be a pending group member" });
     }
