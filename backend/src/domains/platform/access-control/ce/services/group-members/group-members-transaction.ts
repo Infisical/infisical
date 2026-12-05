@@ -4,7 +4,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
-import { GroupMember } from "../../models/group-member";
+import { GroupMember, TNewGroupMember } from "../../models/group-member";
 import { TAccessControlStores } from "../dependencies";
 import {
   buildGroupMembershipAddedEvents,
@@ -15,7 +15,7 @@ import {
 // The group's own org and the root of its tree, which the org-access locks are keyed on.
 export type TGroupRef = { id: string; orgId: string; rootOrgId: string };
 
-export type TNewGroupMember = { actor: Actor<TGroupMemberKind>; isPending: boolean };
+export type TGroupMemberToAdd = Omit<TNewGroupMember, "groupId">;
 
 // What a caller may do inside its own transaction (SCIM's group replace under its lock, an IdP group sync). No network,
 // no cache. Cleanup after a removal and legacy keys after an add happen on the events, after commit.
@@ -24,7 +24,7 @@ export type TGroupMembersTransaction = {
   findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Takes the org-access locks, refuses an actor with no membership in the group's org, leaves out actors already in
   // the group, inserts the rest and emits the added event for those not pending. Returns the inserted members.
-  addMembers(input: { group: TGroupRef; members: TNewGroupMember[] }): Promise<GroupMember[]>;
+  addMembers(input: { group: TGroupRef; members: TGroupMemberToAdd[] }): Promise<GroupMember[]>;
   // Deletes the actors' rows, pending ones included, and emits the removed event for what it deleted. Returns it.
   removeMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
 };
@@ -43,7 +43,7 @@ export class GroupMembersTransaction implements TGroupMembersTransaction {
     return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.findMembers(input));
   }
 
-  addMembers({ group, members }: { group: TGroupRef; members: TNewGroupMember[] }) {
+  addMembers({ group, members }: { group: TGroupRef; members: TGroupMemberToAdd[] }) {
     return this.transactionRunner.run(async ({ stores }) => {
       if (!members.length) return [];
       const actors = members.map(({ actor }) => actor);

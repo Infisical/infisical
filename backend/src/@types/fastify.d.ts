@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapClient, TLdapLoginConfig, TSamlConfigView } from "@app/domains/domains";
+import type { TBlocklistService, TLdapClient, TLdapLoginConfig } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -315,7 +315,6 @@ declare module "fastify" {
     internalCertManagerProjectId: string;
     internalPamProjectId: string;
     internalSecretScanningProjectId: string;
-    ssoConfig: TSamlConfigView;
     ldapConfig: TLdapLoginConfig & {
       allowedFields?: TAllowedFields[];
     };

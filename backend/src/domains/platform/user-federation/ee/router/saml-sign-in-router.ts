@@ -9,7 +9,6 @@ import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
 import { MultiSamlStrategy } from "@node-saml/passport-saml";
 import { AuthenticateOptions } from "@node-saml/passport-saml/lib/types";
-import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -32,6 +31,7 @@ import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { SamlAssertion } from "../models/saml-assertion";
 import { SamlProviders } from "../models/sso-config-fields";
 import { TSamlConfigLookup, TSamlSignIn } from "../services/saml-sign-in/service";
+import { TSamlConfigView } from "../services/saml/service";
 import { TSamlSignInRouterDeps } from "./types";
 
 type TSAMLConfig = {
@@ -53,7 +53,8 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
   await server.register(fastifySession, { secret: server.cookieSigningKey });
   await server.register(passport.initialize());
   await server.register(passport.secureSession());
-  server.decorateRequest("ssoConfig");
+  // Passport resolves the config in getSamlOptions and needs it again in the verify callback of the same request.
+  const samlConfigOfRequest = new WeakMap<object, TSamlConfigView>();
   passport.use(
     new MultiSamlStrategy(
       {
@@ -126,7 +127,7 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
               samlConfig.wantAssertionsSigned = false;
             }
 
-            (req as unknown as FastifyRequest).ssoConfig = ssoConfig;
+            samlConfigOfRequest.set(req, ssoConfig);
             done(null, samlConfig);
           } catch (error) {
             logger.error(error);
@@ -190,7 +191,8 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
             logger.error(err, "Relay state parsing failed");
           }
 
-          const { ssoConfig } = req as unknown as FastifyRequest;
+          const ssoConfig = samlConfigOfRequest.get(req);
+          if (!ssoConfig) throw new RuleViolationError({ message: "Failed to authenticate with SAML SSO" });
           const parsedAssertion = profile.getAssertion?.();
           await samlSignInService.consumeAssertion({ samlConfigId: ssoConfig.id, parsedAssertion });
 
