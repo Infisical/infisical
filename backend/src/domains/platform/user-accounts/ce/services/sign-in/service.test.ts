@@ -75,7 +75,6 @@ const arrange = ({ enabledLoginMethods = null }: { enabledLoginMethods?: LoginMe
       status,
       isActive
     });
-    organizationStore.addUserMembership({ orgId, userId, role, status, joinedAt: new Date() });
   };
 
   const orgMembership = (orgId: string, userId: string) =>

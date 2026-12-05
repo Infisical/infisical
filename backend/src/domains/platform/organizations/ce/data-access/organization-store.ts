@@ -1,6 +1,4 @@
-import { Knex } from "knex";
-
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TOrganizations } from "@app/db/schemas";
+import { TableName, TOrganizations } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
@@ -18,7 +16,7 @@ import {
   TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
-  TOrgIdAndName
+  TOrgTree
 } from "../services/dependencies";
 
 // Reads tables a future domain will own; see ../../AGENTS.md.
@@ -138,6 +136,43 @@ export class OrganizationStore implements TOrganizationStore {
         .select("id", "name", "rootOrgId")) as TOrganizationName[];
     } catch (error) {
       throw new DatabaseError({ error, name: "List all org names" });
+    }
+  }
+
+  async listNamesByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationName[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Organization)
+        .where(inList(knex, "id", orgIds, "uuid"))
+        .select("id", "name", "rootOrgId")) as TOrganizationName[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List org names by ids" });
+    }
+  }
+
+  async listRootTrees(orgIds: string[], options?: TReadOptions): Promise<TOrgTree[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(`${TableName.Organization} as root`)
+        .leftJoin(`${TableName.Organization} as sub`, "sub.rootOrgId", "root.id")
+        .where(inList(knex, "root.id", orgIds, "uuid"))
+        .whereNull("root.rootOrgId")
+        .select("root.id", "root.name", knex.ref("sub.id").as("subOrgId"))) as {
+        id: string;
+        name: string;
+        subOrgId: string | null;
+      }[];
+      const trees = new Map<string, TOrgTree>();
+      rows.forEach(({ id, name, subOrgId }) => {
+        const tree = trees.get(id) ?? { id, name, orgIds: [id] };
+        if (subOrgId) tree.orgIds.push(subOrgId);
+        trees.set(id, tree);
+      });
+      return [...trees.values()];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List root org trees" });
     }
   }
 
@@ -322,90 +357,6 @@ export class OrganizationStore implements TOrganizationStore {
       return rows.map((row) => ({ ...row, allowedMfaMethods: row.allowedMfaMethods ?? null }));
     } catch (error) {
       throw new DatabaseError({ error, name: "List MFA enforcing root orgs" });
-    }
-  }
-
-  async listOrgsWhereUserIsLastMember(userId: string, options?: TReadOptions): Promise<TOrgIdAndName[]> {
-    try {
-      const knex = this.connection.reader(options);
-      const signInMembershipsOfOrgTree = (qb: Knex.QueryBuilder, alias: string) =>
-        qb
-          .select(knex.raw("1"))
-          .from(`${TableName.Membership} as ${alias}`)
-          .join(`${TableName.Organization} as ${alias}Org`, `${alias}Org.id`, `${alias}.scopeOrgId`)
-          .where((orgQb) => {
-            void orgQb
-              .where(`${alias}Org.id`, knex.ref(`${TableName.Organization}.id`))
-              .orWhere(`${alias}Org.rootOrgId`, knex.ref(`${TableName.Organization}.id`));
-          })
-          .where(`${alias}.scope`, AccessScope.Organization)
-          .where(`${alias}.isActive`, true)
-          .where((statusQb) => {
-            void statusQb.whereNull(`${alias}.status`).orWhereNot(`${alias}.status`, OrgMembershipStatus.Invited);
-          });
-
-      const orgs = await knex(TableName.Membership)
-        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
-        .where(`${TableName.Membership}.actorUserId`, userId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.isActive`, true)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .where((statusQb) => {
-          void statusQb
-            .whereNull(`${TableName.Membership}.status`)
-            .orWhereNot(`${TableName.Membership}.status`, OrgMembershipStatus.Invited);
-        })
-        .whereNotExists((qb) => {
-          void signInMembershipsOfOrgTree(qb, "direct")
-            .join(`${TableName.Users} as directUser`, "directUser.id", "direct.actorUserId")
-            .whereNot("direct.actorUserId", userId)
-            .where("directUser.isGhost", false);
-        })
-        .whereNotExists((qb) => {
-          void signInMembershipsOfOrgTree(qb, "viaGroup")
-            .join(`${TableName.UserGroupMembership} as groupMember`, "groupMember.groupId", "viaGroup.actorGroupId")
-            .join(`${TableName.Users} as groupUser`, "groupUser.id", "groupMember.userId")
-            .whereNot("groupMember.userId", userId)
-            .where("groupUser.isGhost", false);
-        })
-        .distinct(`${TableName.Organization}.id`, `${TableName.Organization}.name`);
-      return orgs as TOrgIdAndName[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List orgs where user is last member" });
-    }
-  }
-
-  async listOrgsWhereUserIsLastAdmin(userId: string, options?: TReadOptions): Promise<TOrganizationName[]> {
-    try {
-      const knex = this.connection.reader(options);
-      const activeAdminMemberships = (qb: Knex.QueryBuilder, alias: string) =>
-        qb
-          .join(`${TableName.MembershipRole} as ${alias}Role`, `${alias}Role.membershipId`, `${alias}.id`)
-          .whereNotNull(`${alias}.actorUserId`)
-          .where(`${alias}.isActive`, true)
-          .where(`${alias}Role.role`, OrgMembershipRole.Admin)
-          .where(`${alias}Role.isTemporary`, false)
-          .where(`${alias}.scope`, AccessScope.Organization);
-
-      const orgs = await activeAdminMemberships(knex(`${TableName.Membership} as own`), "own")
-        .join(TableName.Organization, `${TableName.Organization}.id`, "own.scopeOrgId")
-        .where("own.actorUserId", userId)
-        .where((statusQb) => {
-          void statusQb.whereNull("own.status").orWhereNot("own.status", OrgMembershipStatus.Invited);
-        })
-        .whereNotExists((qb) => {
-          void activeAdminMemberships(qb.select(knex.raw("1")).from(`${TableName.Membership} as other`), "other")
-            .where("other.scopeOrgId", knex.ref("own.scopeOrgId"))
-            .whereNot("other.id", knex.ref("own.id"));
-        })
-        .distinct(
-          `${TableName.Organization}.id`,
-          `${TableName.Organization}.name`,
-          `${TableName.Organization}.rootOrgId`
-        );
-      return orgs as TOrganizationName[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List orgs where user is last admin" });
     }
   }
 

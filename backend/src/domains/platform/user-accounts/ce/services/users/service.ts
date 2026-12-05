@@ -1,4 +1,4 @@
-import { OrganizationActionScope, TUserActions } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus, TUserActions } from "@app/db/schemas";
 import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
@@ -28,6 +28,9 @@ import {
   TUserStores
 } from "../dependencies";
 import { TUserTransaction, UserTransaction } from "./user-transaction";
+
+const PRIMARY = { readFrom: ReadFrom.Primary };
+const SIGN_IN_USER_PAGE_SIZE = 100;
 
 export type TUserService = {
   getProfile(userId: string): Promise<TUserProfile>;
@@ -227,9 +230,46 @@ export class UserService implements TUserService {
   // Everything here reads the primary: the org lists pick orgs to delete, and replica lag could hide someone who just
   // joined or a server admin who was just granted or revoked.
   private async assessDeletion(userId: string): Promise<AccountDeletion> {
-    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds({ readFrom: ReadFrom.Primary }));
-    const lastMemberOrgs = await this.organizationsService.listOrgsWhereUserIsLastMember(userId);
-    const lastAdminOrgs = await this.organizationsService.listOrgsWhereUserIsLastAdmin(userId);
+    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds(PRIMARY));
+    const lastMemberOrgs = await this.listOrgsWhereLastMember(userId);
+    const lastAdminOrgIds = await this.membershipService.listOrgsWhereUserIsLastRoleHolder(
+      { userId, role: OrgMembershipRole.Admin },
+      PRIMARY
+    );
+    const lastAdminOrgs = await this.organizationsService.listOrgNames(lastAdminOrgIds, PRIMARY);
     return AccountDeletion.assess({ isOnlyServerAdmin: serverAdmins.isOnly(userId), lastMemberOrgs, lastAdminOrgs });
+  }
+
+  // Root orgs the user can sign in to (an active membership that is not invited) where no other non-ghost user can,
+  // directly or through a group, in the org or any org under it.
+  private async listOrgsWhereLastMember(userId: string): Promise<{ id: string; name: string }[]> {
+    const signInOrgIds = (await this.membershipService.listUserOrgMemberships(userId, PRIMARY))
+      .filter((membership) => membership.isActive && membership.status !== OrgMembershipStatus.Invited)
+      .map((membership) => membership.orgId);
+    if (!signInOrgIds.length) return [];
+    const trees = await this.organizationsService.listRootOrgTrees(signInOrgIds, PRIMARY);
+    const lastMemberOrgs: { id: string; name: string }[] = [];
+    for (const tree of trees) {
+      // eslint-disable-next-line no-await-in-loop
+      if (!(await this.hasOtherSignInUser(tree.orgIds, userId))) lastMemberOrgs.push({ id: tree.id, name: tree.name });
+    }
+    return lastMemberOrgs;
+  }
+
+  // Ghosts are few, so this stops within a page or two however many members the orgs have.
+  private async hasOtherSignInUser(orgIds: string[], userId: string): Promise<boolean> {
+    let afterUserId: string | undefined;
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop
+      const userIds = await this.membershipService.pageSignInUserIds(
+        { orgIds, excludeUserId: userId, afterUserId, limit: SIGN_IN_USER_PAGE_SIZE },
+        PRIMARY
+      );
+      if (!userIds.length) return false;
+      // eslint-disable-next-line no-await-in-loop
+      if ((await this.userStore.listByIds(userIds, PRIMARY)).length) return true;
+      if (userIds.length < SIGN_IN_USER_PAGE_SIZE) return false;
+      afterUserId = userIds[userIds.length - 1];
+    }
   }
 }

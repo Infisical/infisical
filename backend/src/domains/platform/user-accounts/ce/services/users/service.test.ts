@@ -7,7 +7,6 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
-import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { buildUserAccounts } from "../../testing/build-user-accounts";
@@ -204,57 +203,74 @@ describe("UserService.findUser", () => {
   });
 });
 
-// Orgs the user's deletion would take with it: in the fake Organizations service, and in Access Control and the org
-// store so the login check can build the user's permission there.
+// Orgs in the org store and memberships in Access Control, which both the deletion reads and the login check use.
 const arrangeDeletion = async () => {
   const accessControl = buildAccessControl();
-  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService } =
+  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, organizationsService } =
     buildOrganizations(accessControl);
-  const organizationsService = new FakeOrganizationsService();
   const accounts = buildUserAccounts({
     ...accessControl,
     orgPermissionService,
     actorContextService,
     ssoSessionService,
-    organizationsService
+    organizationsService: organizationsService!
   });
   const me = accounts.userStore.add({ username: "ada@example.com" });
   const home = actorOrg();
   organizationStore.add(home);
   const actor = actorContext({ principal: userPrincipal({ id: me.id, username: me.username }), org: home });
+  const join = (orgId: string, userId: string, role: string = OrgMembershipRole.Admin) =>
+    accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId },
+      status: OrgMembershipStatus.Accepted,
+      roles: [{ role }]
+    });
   const addOrg = async ({
     name,
     isMember = true,
+    role = OrgMembershipRole.Admin,
+    rootOrgId,
     ssoPolicy
   }: {
     name: string;
     isMember?: boolean;
+    role?: string;
+    rootOrgId?: string;
     ssoPolicy?: { authEnforced: boolean };
   }) => {
-    const org = actorOrg({ name, ssoPolicy });
+    const org = actorOrg({ name, ssoPolicy, ...(rootOrgId ? { rootOrgId, parentOrgId: rootOrgId } : {}) });
     organizationStore.add(org);
-    if (isMember) {
-      await accessControl.seed.membership({
-        scope: AccessScope.Organization,
-        orgId: org.id,
-        actor: { userId: me.id },
-        roles: [{ role: OrgMembershipRole.Admin }]
-      });
-    }
+    if (isMember) await join(org.id, me.id, role);
     return { id: org.id, name };
   };
-  return { ...accounts, organizationsService, me, actor, addOrg };
+  const addOtherMember = async (orgId: string) => join(orgId, accounts.userStore.add().id, OrgMembershipRole.Member);
+  const signInRow = (orgId: string) => ({
+    orgId,
+    status: OrgMembershipStatus.Accepted,
+    isActive: true,
+    lastLoginAuthMethod: null,
+    updatedAt: new Date()
+  });
+  return {
+    ...accounts,
+    accessControl,
+    organizationsService: organizationsService!,
+    me,
+    actor,
+    addOrg,
+    addOtherMember,
+    signInRow
+  };
 };
 
 describe("UserService.getEligibility", () => {
   test("should list the orgs deleted with the account and ignore their admin orgs and sub-orgs", async () => {
     // Setup
-    const { userService, organizationsService, me } = await arrangeDeletion();
-    organizationsService.lastMemberOrgs.set(me.id, [{ id: "org-1", name: "Acme" }]);
-    organizationsService.lastAdminOrgs.set(me.id, [
-      { id: "org-1", name: "Acme", rootOrgId: null },
-      { id: "sub-1", name: "Acme Team", rootOrgId: "org-1" }
-    ]);
+    const { userService, me, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme" });
+    await addOrg({ name: "Acme Team", rootOrgId: acme.id });
 
     // Action
     const eligibility = await userService.getEligibility(me.id);
@@ -263,15 +279,17 @@ describe("UserService.getEligibility", () => {
     expect(eligibility).toEqual({
       canDelete: true,
       isOnlyServerAdmin: false,
-      lastMemberOrganizations: [{ id: "org-1", name: "Acme" }],
+      lastMemberOrganizations: [acme],
       lastAdminOrganizations: []
     });
   });
 
   test("should report the sub-orgs the user is the only admin of", async () => {
     // Setup
-    const { userService, organizationsService, me } = await arrangeDeletion();
-    organizationsService.lastAdminOrgs.set(me.id, [{ id: "sub-1", name: "Acme Team", rootOrgId: "org-1" }]);
+    const { userService, me, addOrg, addOtherMember } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme", role: OrgMembershipRole.Member });
+    await addOtherMember(acme.id);
+    const team = await addOrg({ name: "Acme Team", rootOrgId: acme.id });
 
     // Action
     const eligibility = await userService.getEligibility(me.id);
@@ -279,8 +297,27 @@ describe("UserService.getEligibility", () => {
     // Assert
     expect(eligibility).toMatchObject({
       canDelete: false,
-      lastAdminOrganizations: [{ id: "sub-1", name: "Acme Team" }]
+      lastMemberOrganizations: [],
+      lastAdminOrganizations: [team]
     });
+  });
+
+  test("should not keep an org for a ghost member", async () => {
+    // Setup
+    const { userService, userStore, accessControl, me, addOrg } = await arrangeDeletion();
+    const acme = await addOrg({ name: "Acme" });
+    await accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: acme.id,
+      actor: { userId: userStore.add({ isGhost: true }).id },
+      status: OrgMembershipStatus.Accepted
+    });
+
+    // Action
+    const eligibility = await userService.getEligibility(me.id);
+
+    // Assert
+    expect(eligibility.lastMemberOrganizations).toEqual([acme]);
   });
 
   test("should flag the only server admin and nobody once there is another", async () => {
@@ -302,10 +339,9 @@ describe("UserService.getEligibility", () => {
 describe("UserService.authorizeSelfDeletion", () => {
   test("should return the confirmed orgs the current login can delete", async () => {
     // Setup
-    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const { userService, actor, addOrg } = await arrangeDeletion();
     const acme = await addOrg({ name: "Acme" });
     const beta = await addOrg({ name: "Beta" });
-    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
 
     // Action
     const orgs = await userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [beta.id, acme.id] });
@@ -316,8 +352,8 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should refuse without confirmed organizations and name them", async () => {
     // Setup
-    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
-    organizationsService.lastMemberOrgs.set(me.id, [await addOrg({ name: "Acme" })]);
+    const { userService, actor, addOrg } = await arrangeDeletion();
+    await addOrg({ name: "Acme" });
 
     // Action
     const result = userService.authorizeSelfDeletion({ actor });
@@ -329,10 +365,9 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should refuse confirmed organizations that changed since the user looked", async () => {
     // Setup
-    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const { userService, actor, addOrg } = await arrangeDeletion();
     const acme = await addOrg({ name: "Acme" });
-    const beta = await addOrg({ name: "Beta" });
-    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
+    await addOrg({ name: "Beta" });
 
     // Action
     const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id] });
@@ -355,8 +390,9 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should refuse the only admin of an org with other members", async () => {
     // Setup
-    const { userService, organizationsService, me, actor } = await arrangeDeletion();
-    organizationsService.lastAdminOrgs.set(me.id, [{ id: "org-2", name: "Beta", rootOrgId: null }]);
+    const { userService, actor, addOrg, addOtherMember } = await arrangeDeletion();
+    const beta = await addOrg({ name: "Beta" });
+    await addOtherMember(beta.id);
 
     // Action
     const result = userService.authorizeSelfDeletion({ actor });
@@ -367,10 +403,9 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should refuse when the login does not satisfy an org's SSO, naming the org and the reason", async () => {
     // Setup
-    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const { userService, actor, addOrg } = await arrangeDeletion();
     const acme = await addOrg({ name: "Acme" });
     const beta = await addOrg({ name: "Beta", ssoPolicy: { authEnforced: true } });
-    organizationsService.lastMemberOrgs.set(me.id, [acme, beta]);
 
     // Action
     const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id, beta.id] });
@@ -384,9 +419,10 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should refuse an org the login holds no permission in, with the permission's message", async () => {
     // Setup
-    const { userService, organizationsService, me, actor, addOrg } = await arrangeDeletion();
+    const { userService, accessControl, actor, addOrg, signInRow } = await arrangeDeletion();
     const acme = await addOrg({ name: "Acme", isMember: false });
-    organizationsService.lastMemberOrgs.set(me.id, [acme]);
+    // A membership the deletion read saw, removed before the login check.
+    vi.spyOn(accessControl.membershipService, "listUserOrgMemberships").mockResolvedValue([signInRow(acme.id)]);
 
     // Action
     const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id] });
@@ -398,14 +434,16 @@ describe("UserService.authorizeSelfDeletion", () => {
 
   test("should pass on an org that no longer exists as not found", async () => {
     // Setup
-    const { userService, organizationsService, me, actor } = await arrangeDeletion();
-    organizationsService.lastMemberOrgs.set(me.id, [{ id: "00000000-0000-0000-0000-000000000000", name: "Gone" }]);
+    const { userService, accessControl, organizationsService, actor, signInRow } = await arrangeDeletion();
+    const goneId = "00000000-0000-0000-0000-000000000000";
+    // An org the deletion read saw, deleted before the login check.
+    vi.spyOn(accessControl.membershipService, "listUserOrgMemberships").mockResolvedValue([signInRow(goneId)]);
+    vi.spyOn(organizationsService, "listRootOrgTrees").mockResolvedValue([
+      { id: goneId, name: "Gone", orgIds: [goneId] }
+    ]);
 
     // Action
-    const result = userService.authorizeSelfDeletion({
-      actor,
-      lastMemberOrganizationIds: ["00000000-0000-0000-0000-000000000000"]
-    });
+    const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [goneId] });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);

@@ -47,7 +47,7 @@ export type {
   TOrganizationRow,
   TOrganizationWithAuthMethod,
   TOrgAuthMethodDirectory,
-  TOrgIdAndName,
+  TOrgTree,
   TSubOrganization,
   TSubOrgListQuery
 } from "./services/dependencies";

@@ -1,6 +1,6 @@
 import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -24,8 +24,8 @@ import {
   TOrganizationsStores,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgTree,
   TOrgAuthMethodDirectory,
-  TOrgIdAndName,
   TUserOrganization,
   TSubOrganization,
   TSubOrgListQuery,
@@ -63,11 +63,10 @@ export type TOrganizationsService = {
   findOrganizationSettings(orgId: string): Promise<TOrganizationSettings | null>;
   // The root orgs enforcing MFA that the user actively belongs to, directly or through a group.
   listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]>;
-  // The root orgs nobody but the user can sign in to, which go with the account when it is deleted. Reads the primary:
-  // replica lag could hide someone who just joined.
-  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]>;
-  // The orgs and sub-orgs where the user is the only active admin. Reads the primary, so a guard sees a change just made.
-  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]>;
+  // Root orgs and sub-orgs alike. Missing orgs are left out.
+  listOrgNames(orgIds: string[], options?: TReadOptions): Promise<TOrganizationName[]>;
+  // The trees of the root orgs among orgIds. Sub-org ids and missing orgs are left out.
+  listRootOrgTrees(orgIds: string[], options?: TReadOptions): Promise<TOrgTree[]>;
   // How long the org's sessions last: its own setting, else the instance default.
   getUserTokenExpiration(orgId: string): Promise<string>;
   // The org's root and every org under it, whichever org of the tree is given.
@@ -169,12 +168,12 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.listMfaEnforcingRoots(unique(orgIds));
   }
 
-  listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
-    return this.organizationStore.listOrgsWhereUserIsLastMember(userId, { readFrom: ReadFrom.Primary });
+  listOrgNames(orgIds: string[], options?: TReadOptions): Promise<TOrganizationName[]> {
+    return this.organizationStore.listNamesByIds(orgIds, options);
   }
 
-  listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
-    return this.organizationStore.listOrgsWhereUserIsLastAdmin(userId, { readFrom: ReadFrom.Primary });
+  listRootOrgTrees(orgIds: string[], options?: TReadOptions): Promise<TOrgTree[]> {
+    return this.organizationStore.listRootTrees(orgIds, options);
   }
 
   async getUserTokenExpiration(orgId: string): Promise<string> {
