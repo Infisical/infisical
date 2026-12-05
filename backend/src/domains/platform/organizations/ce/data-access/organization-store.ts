@@ -359,28 +359,16 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  // Skips orgs the creator was removed from or deactivated in, so they can still create one.
-  async countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number> {
+  async listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]> {
     try {
-      const knex = this.connection.reader(options);
-      const row = await knex(TableName.Organization)
-        .where(`${TableName.Organization}.createdByUserId`, userId)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .whereExists((qb) => {
-          void qb
-            .select(knex.raw("1"))
-            .from(TableName.Membership)
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
-            .where(`${TableName.Membership}.isActive`, true)
-            .whereRaw(`"${TableName.Membership}"."scopeOrgId" = "${TableName.Organization}"."id"`);
-        })
-        .count("*", { as: "count" })
-        .first();
-      return toCount((row as { count?: string | number } | undefined)?.count);
+      const rows = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ createdByUserId: userId })
+        .whereNull("rootOrgId")
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Count joined root orgs created by user id" });
+      throw new DatabaseError({ error, name: "List root org ids created by user id" });
     }
   }
 

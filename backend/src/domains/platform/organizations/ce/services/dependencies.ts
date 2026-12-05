@@ -101,7 +101,7 @@ export type TOrganizationStore = {
   // Direct root org memberships only. Sub-orgs can be reached directly or through a group.
   listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
   // Only orgs the user still holds an accepted, active membership in.
-  countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
+  listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]>;
   // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
   // The org's own session lifetime setting. Null when it has none or doesn't exist.

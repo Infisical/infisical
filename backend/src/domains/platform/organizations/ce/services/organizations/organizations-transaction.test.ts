@@ -77,16 +77,9 @@ describe("OrganizationsTransaction.createOrganization", () => {
 
   test("should refuse a second root org to a creator who still belongs to their first", async () => {
     // Setup
-    const { create, organizationStore } = arrange();
+    const { create } = arrange();
     const creatorUserId = randomUUID();
-    const first = await create({ name: "First", creatorUserId, limitToOneOrgPerCreator: true });
-    organizationStore.addUserMembership({
-      orgId: first.id,
-      userId: creatorUserId,
-      role: OrgMembershipRole.Admin,
-      status: OrgMembershipStatus.Accepted,
-      joinedAt: new Date()
-    });
+    await create({ name: "First", creatorUserId, limitToOneOrgPerCreator: true });
 
     // Action
     const result = create({ name: "Second", creatorUserId, limitToOneOrgPerCreator: true });
@@ -102,17 +95,14 @@ describe("OrganizationsTransaction.createOrganization", () => {
 
   test("should let a creator removed from their first org create another", async () => {
     // Setup
-    const { create, organizationStore } = arrange();
+    const { create, membershipService, seed } = arrange();
     const creatorUserId = randomUUID();
     const first = await create({ name: "First", creatorUserId, limitToOneOrgPerCreator: true });
-    organizationStore.addUserMembership({
-      orgId: first.id,
-      userId: creatorUserId,
-      role: OrgMembershipRole.Admin,
-      status: OrgMembershipStatus.Accepted,
-      isActive: false,
-      joinedAt: new Date()
-    });
+    const membership = await membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: first.id },
+      Actor.user(creatorUserId)
+    );
+    await seed.deactivateMembership(membership!.id);
 
     // Action
     const second = await create({ name: "Second", creatorUserId, limitToOneOrgPerCreator: true });

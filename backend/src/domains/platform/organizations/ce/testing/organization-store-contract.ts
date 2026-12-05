@@ -201,28 +201,30 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(second).toBeNull();
     });
 
-    test("should count only created root orgs the creator still actively belongs to", async () => {
+    test("should list the root orgs a user created, leaving out sub-orgs and other creators' orgs", async () => {
       // Setup
-      const { organizationStore, newUser, addUserMembership } = await setup();
-      const creatorUserId = await newUser();
-      const kept = await organizationStore.insert(
-        Organization.create({ name: "Kept", createdByUserId: creatorUserId })
+      const { organizationStore, newUser } = await setup();
+      const [creatorUserId, otherUserId] = [await newUser(), await newUser()];
+      const first = await organizationStore.insert(
+        Organization.create({ name: "First", createdByUserId: creatorUserId })
       );
-      const left = await organizationStore.insert(
-        Organization.create({ name: "Left", createdByUserId: creatorUserId })
+      const second = await organizationStore.insert(
+        Organization.create({ name: "Second", createdByUserId: creatorUserId })
       );
-      const invited = await organizationStore.insert(
-        Organization.create({ name: "Invited", createdByUserId: creatorUserId })
-      );
-      await addUserMembership({ orgId: kept.id, userId: creatorUserId });
-      await addUserMembership({ orgId: left.id, userId: creatorUserId, isActive: false });
-      await addUserMembership({ orgId: invited.id, userId: creatorUserId, status: OrgMembershipStatus.Invited });
+      await organizationStore.insert(Organization.create({ name: "Other", createdByUserId: otherUserId }));
+      await organizationStore.insertSubOrganization({
+        id: randomUUID(),
+        name: "Team",
+        slug: `team-${randomUUID().slice(0, 8)}`,
+        rootOrgId: first.id,
+        parentOrgId: first.id
+      });
 
       // Action
-      const count = await organizationStore.countJoinedRootOrgsCreatedBy(creatorUserId);
+      const orgIds = await organizationStore.listRootOrgIdsCreatedBy(creatorUserId);
 
       // Assert
-      expect(count).toBe(1);
+      expect(orgIds.sort()).toEqual([first.id, second.id].sort());
     });
 
     test("should list a user's root orgs with role and status, invitations included, sub-orgs left out", async () => {
