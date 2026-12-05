@@ -138,6 +138,15 @@ describe("DynamicSecretConsulSchema", () => {
     );
   });
 
+  test("clears optional settings sent as empty strings", async () => {
+    const saved = { ...inputs, namespace: "team-a", partition: "part-a", ca: "-----BEGIN CERTIFICATE-----" };
+    // The service merges an edit over the saved inputs, so a cleared field arrives as an empty string.
+    const parsed = await DynamicSecretConsulSchema.parseAsync({ ...saved, namespace: "", partition: " ", ca: "" });
+    expect(parsed.namespace).toBeUndefined();
+    expect(parsed.partition).toBeUndefined();
+    expect(parsed.ca).toBeUndefined();
+  });
+
   test("parses through the provider union", async () => {
     await expect(
       DynamicSecretProviderSchema.parseAsync({ type: DynamicSecretProviders.Consul, inputs })
@@ -513,5 +522,79 @@ describe("ConsulProvider", () => {
       ConsulProvider().renew(inputs, "accessor-1", Date.now() + 60_000, { projectId: "proj-1" })
     ).resolves.toEqual({ entityId: "accessor-1" });
     expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  test("checks an IPv6 literal host without its brackets", async () => {
+    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+
+    const ipv6Inputs = { ...inputs, url: "https://[2606:4700:4700::1111]:8501" };
+    await expect(ConsulProvider().validateProviderInputs(ipv6Inputs, { projectId: "proj-1" })).resolves.toMatchObject({
+      url: ipv6Inputs.url
+    });
+    await expect(ConsulProvider().validateConnection(ipv6Inputs, { projectId: "proj-1" })).resolves.toBe(true);
+    expect(mockedVerifyHost).toHaveBeenCalledWith(expect.objectContaining({ host: "2606:4700:4700::1111" }));
+    expect(client.config.baseURL).toBe(ipv6Inputs.url);
+    const agent = client.config.httpsAgent as { options: { lookup: (...args: unknown[]) => void } };
+    const address = await new Promise<unknown>((resolve) => {
+      agent.options.lookup("2606:4700:4700::1111", {}, (_err: unknown, value: unknown) => resolve(value));
+    });
+    expect(address).toBe("2606:4700:4700::1111");
+  });
+
+  test("rejects a private IPv6 literal host", async () => {
+    const actual = await vi.importActual<typeof import("../dynamic-secret-fns")>("../dynamic-secret-fns");
+    mockedVerifyHost.mockImplementation(actual.verifyHostInputValidity);
+
+    await expect(
+      ConsulProvider().validateProviderInputs({ ...inputs, url: "https://[fd00::10]:8501" }, { projectId: "proj-1" })
+    ).rejects.toThrow("Private IP addresses");
+  });
+
+  describe("target changes while leases are active", () => {
+    const saved = { ...inputs, namespace: "team-a", partition: "part-a" };
+    const withLeases = { projectId: "proj-1", previousInputs: saved, hasActiveLeases: true };
+
+    test.each([
+      ["Consul URL", { url: "https://other-consul.example.com:8501" }],
+      ["namespace", { namespace: "team-b" }],
+      ["namespace", { namespace: "" }],
+      ["admin partition", { partition: "part-b" }],
+      ["admin partition", { partition: undefined }]
+    ])("refuses a change to the %s", async (label, change) => {
+      await expect(ConsulProvider().validateProviderInputs({ ...saved, ...change }, withLeases)).rejects.toThrow(
+        `The ${label} can't be changed while this dynamic secret has active leases`
+      );
+    });
+
+    test("allows the same cluster written differently and other edits", async () => {
+      await expect(
+        ConsulProvider().validateProviderInputs(
+          {
+            ...saved,
+            url: "https://CONSUL.example.com:8501/",
+            token: "new-management-token",
+            policies: ["write"],
+            namespace: " team-a "
+          },
+          withLeases
+        )
+      ).resolves.toMatchObject({ url: "https://CONSUL.example.com:8501/", policies: ["write"] });
+    });
+
+    test("allows a target change once no lease is active", async () => {
+      await expect(
+        ConsulProvider().validateProviderInputs(
+          { ...saved, url: "https://other-consul.example.com:8501", namespace: "" },
+          { ...withLeases, hasActiveLeases: false }
+        )
+      ).resolves.toMatchObject({ url: "https://other-consul.example.com:8501", namespace: undefined });
+    });
   });
 });

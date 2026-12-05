@@ -130,4 +130,51 @@ describe("consul dynamic secret payload", () => {
     assert.equal("token" in (payload.data.inputs as object), false);
     assert.deepEqual((payload.data.inputs as { policies: string[] }).policies, ["read"]);
   });
+
+  it("sends cleared optional settings on edit so the saved values are removed", () => {
+    const context = {
+      projectSlug: "project",
+      secretPath: "/app",
+      environment: "dev",
+      dynamicSecret: {
+        id: "ds-1",
+        name: "consul-prod",
+        type: DynamicSecretProviders.Consul,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        defaultTTL: "1h",
+        maxTTL: "24h",
+        usernameTemplate: "{{identity.name}}",
+        inputs: {
+          url: "https://consul.example.com:8501",
+          policies: ["read"],
+          roles: [],
+          serviceIdentities: [],
+          nodeIdentities: [],
+          local: false,
+          namespace: "team-a",
+          partition: "part-a",
+          ca: "-----BEGIN CERTIFICATE-----"
+        }
+      }
+    } as TEditDynamicSecretProviderFormContext;
+
+    const defaults = getConsulEditDefaultValues(context);
+    const cleared = getConsulEditPayload(
+      { ...defaults, inputs: { ...defaults.inputs, namespace: "", partition: "  ", ca: "" } },
+      context
+    ).data.inputs as Record<string, unknown>;
+    assert.equal(cleared.namespace, "");
+    assert.equal(cleared.partition, "");
+    assert.equal(cleared.ca, "");
+    assert.equal("token" in cleared, false);
+
+    const unchanged = getConsulEditPayload(defaults, context).data.inputs as Record<
+      string,
+      unknown
+    >;
+    assert.equal(unchanged.namespace, "team-a");
+    assert.equal(unchanged.partition, "part-a");
+    assert.equal(unchanged.ca, "-----BEGIN CERTIFICATE-----");
+  });
 });

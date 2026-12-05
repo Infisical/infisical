@@ -218,7 +218,10 @@ export const consulEditFormSchema = editDynamicSecretProviderFormSchema(consulEd
   usernameTemplateSchema: z.string().trim().nullable().optional()
 }) as z.ZodType<TConsulFormValues>;
 
-const buildInputs = (inputs: TConsulFormValues["inputs"], includeToken: boolean): TConsulInputs => {
+// The backend merges an edit over the saved inputs, so an edit sends optional settings even when they are
+// empty: an omitted field would keep its saved value. A blank management token is still omitted, since the
+// edit form never shows the saved one.
+const buildInputs = (inputs: TConsulFormValues["inputs"], isEdit: boolean): TConsulInputs => {
   const policies = inputs.policies.map((item) => item.name.trim()).filter(Boolean);
   const roles = inputs.roles.map((item) => item.name.trim()).filter(Boolean);
   const serviceIdentities = inputs.serviceIdentities.flatMap((item) => {
@@ -240,15 +243,15 @@ const buildInputs = (inputs: TConsulFormValues["inputs"], includeToken: boolean)
 
   return {
     url: inputs.url.trim(),
-    ...(includeToken || token ? { token } : {}),
+    ...(!isEdit || token ? { token } : {}),
     policies,
     roles,
     serviceIdentities,
     nodeIdentities,
     local: inputs.local,
-    ...(namespace ? { namespace } : {}),
-    ...(partition ? { partition } : {}),
-    ...(ca ? { ca } : {}),
+    ...(isEdit || namespace ? { namespace } : {}),
+    ...(isEdit || partition ? { partition } : {}),
+    ...(isEdit || ca ? { ca } : {}),
     sslRejectUnauthorized: inputs.sslRejectUnauthorized
   };
 };
@@ -314,7 +317,7 @@ export const getConsulCreatePayload = (
   values: TConsulFormValues,
   context: TCreateDynamicSecretProviderFormContext
 ): TCreateDynamicSecretProviderDTO<DynamicSecretProviders.Consul> => ({
-  provider: { type: DynamicSecretProviders.Consul, inputs: buildInputs(values.inputs, true) },
+  provider: { type: DynamicSecretProviders.Consul, inputs: buildInputs(values.inputs, false) },
   maxTTL: values.maxTTL ?? undefined,
   name: values.name,
   path: context.secretPath,
@@ -335,7 +338,7 @@ export const getConsulEditPayload = (
   data: {
     maxTTL: values.maxTTL || null,
     defaultTTL: values.defaultTTL,
-    inputs: buildInputs(values.inputs, false),
+    inputs: buildInputs(values.inputs, true),
     newName: values.name === context.dynamicSecret.name ? undefined : values.name,
     usernameTemplate: normalizeDynamicSecretUsernameTemplateForEdit(values.usernameTemplate)
   }

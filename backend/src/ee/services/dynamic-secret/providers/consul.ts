@@ -10,7 +10,7 @@ import { logger } from "@app/lib/logger";
 import { lookupFromCheckedAddresses } from "@app/lib/validator";
 
 import { verifyHostInputValidity } from "../dynamic-secret-fns";
-import { DynamicSecretConsulSchema, TDynamicProviderFns } from "./models";
+import { DynamicSecretConsulSchema, TDynamicProviderFns, TDynamicProviderValidateMetadata } from "./models";
 import { generateUsername } from "./templateUtils";
 
 const CONSUL_DESCRIPTION_MAX_LENGTH = 256;
@@ -47,6 +47,31 @@ const baseUrl = (url: string) => {
   while (value.endsWith("/")) value = value.slice(0, -1);
   return value;
 };
+
+// new URL() keeps the brackets around an IPv6 literal. The host check and the pinned lookup need the bare address.
+const hostFromUrl = (url: string) => {
+  const { hostname } = new URL(url);
+  return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+};
+
+// Two spellings of the same cluster (case, default port, trailing slash) compare equal.
+const clusterOrigin = (url: unknown) => {
+  if (typeof url !== "string") return undefined;
+  try {
+    return new URL(url.trim()).origin;
+  } catch {
+    return url.trim();
+  }
+};
+
+const scopeValue = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+// Revocation deletes each lease's token from the cluster and scope these fields name.
+const LEASE_TARGET_FIELDS = [
+  { field: "url", label: "Consul URL", normalize: clusterOrigin },
+  { field: "namespace", label: "namespace", normalize: scopeValue },
+  { field: "partition", label: "admin partition", normalize: scopeValue }
+] as const;
 
 // sanitizeString only redacts whole words, so a UUID token split on hyphens would survive it.
 const redactMessage = (message: string, tokens: Array<string | undefined>) => {
@@ -115,13 +140,33 @@ export const ConsulProvider = (): TDynamicProviderFns => {
   const $validateAndResolve = async (inputs: unknown) => {
     const providerInputs = await DynamicSecretConsulSchema.parseAsync(inputs);
     const checkedAddresses = await verifyHostInputValidity({
-      host: new URL(providerInputs.url).hostname,
+      host: hostFromUrl(providerInputs.url),
       isDynamicSecret: true
     });
     return { providerInputs, checkedAddresses };
   };
 
-  const validateProviderInputs = async (inputs: object) => (await $validateAndResolve(inputs)).providerInputs;
+  const validateProviderInputs = async (
+    inputs: object,
+    { previousInputs, hasActiveLeases }: TDynamicProviderValidateMetadata
+  ) => {
+    const { providerInputs } = await $validateAndResolve(inputs);
+    if (!hasActiveLeases || !previousInputs) return providerInputs;
+
+    // A lease is revoked against the current target. Moving it would delete from the wrong cluster or scope,
+    // where Consul answers 404 and the lease is dropped while its token keeps working until it expires.
+    const previous = previousInputs as Record<string, unknown>;
+    const current = providerInputs as Record<string, unknown>;
+    const changed = LEASE_TARGET_FIELDS.find(
+      ({ field, normalize }) => normalize(previous[field]) !== normalize(current[field])
+    );
+    if (changed) {
+      throw new BadRequestError({
+        message: `The ${changed.label} can't be changed while this dynamic secret has active leases, because revoking them needs the current value. Revoke the active leases first, then make the change.`
+      });
+    }
+    return providerInputs;
+  };
 
   const $clientConfig = (providerInputs: TConsulInputs, checkedAddresses: string[]) => {
     const headers: Record<string, string> = {

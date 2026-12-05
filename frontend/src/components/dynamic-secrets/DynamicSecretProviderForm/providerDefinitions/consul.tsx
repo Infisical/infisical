@@ -168,7 +168,7 @@ const NameRows = ({
         className="self-start"
         onClick={() => rows.append({ name: "" })}
       >
-        <PlusIcon /> Add {itemLabel}
+        <PlusIcon /> Add {label}
       </Button>
     </div>
   );
