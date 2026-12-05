@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
@@ -144,12 +145,28 @@ export const SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE: Record<CaType, boolean> = 
 export const isScepRaCaSigningSupported = (caType: CaType): boolean =>
   SCEP_RA_CA_SIGNING_SUPPORTED_BY_CA_TYPE[caType] ?? false;
 
-export const resolveCaType = async (
+export const findCaWithType = async (
   caId: string | null | undefined,
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">
-): Promise<CaType> => {
+) => {
   const ca = caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(caId) : null;
-  return (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL;
+  return { ca, caType: (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL };
+};
+
+export const getScepUnsupportedReason = ({
+  caName,
+  caKeyAlgorithm
+}: {
+  caName: string;
+  caKeyAlgorithm?: string | null;
+}) =>
+  isCompositeAlgorithm(caKeyAlgorithm)
+    ? `SCEP enrollment can't use composite certificate authority '${caName}', because SCEP clients only support RSA and ECDSA. Use a certificate authority with an RSA or ECDSA key, or a different enrollment method.`
+    : null;
+
+export const assertCaSupportsScep = (ca: { caName: string; caKeyAlgorithm?: string | null }) => {
+  const reason = getScepUnsupportedReason(ca);
+  if (reason) throw new BadRequestError({ message: reason });
 };
 
 export const resolveScepRaSigning = async ({
@@ -161,7 +178,7 @@ export const resolveScepRaSigning = async ({
   requestedSignRaWithCa?: boolean;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
 }): Promise<{ signRaWithCa: boolean; raCaSigningSupported: boolean }> => {
-  const caType = await resolveCaType(caId, certificateAuthorityDAL);
+  const { caType } = await findCaWithType(caId, certificateAuthorityDAL);
   const raCaSigningSupported = isScepRaCaSigningSupported(caType);
   if (requestedSignRaWithCa === true && !raCaSigningSupported) {
     throw new BadRequestError({

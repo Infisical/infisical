@@ -21,6 +21,25 @@ export const PKI_SYNC_NAME_MAP: Record<PkiSync, string> = {
   [PkiSync.NutanixPrismCentral]: "Nutanix Prism Central"
 };
 
+export const PKI_SYNC_COMPOSITE_KEY_SUPPORT_MAP: Record<PkiSync, boolean> = {
+  [PkiSync.AzureKeyVault]: false,
+  [PkiSync.AwsCertificateManager]: false,
+  [PkiSync.AwsSecretsManager]: true,
+  [PkiSync.AwsElasticLoadBalancer]: false,
+  [PkiSync.Chef]: true,
+  [PkiSync.GcpCertificateManager]: false,
+  [PkiSync.CloudflareCustomCertificate]: false,
+  [PkiSync.NetScaler]: false,
+  [PkiSync.PaloAltoNetworks]: false,
+  [PkiSync.PaloAltoNetworksSslTlsProfile]: false,
+  [PkiSync.F5BigIp]: false,
+  [PkiSync.KempLoadMaster]: false,
+  [PkiSync.Imperva]: false,
+  [PkiSync.LinuxServer]: true,
+  [PkiSync.WindowsServer]: false,
+  [PkiSync.NutanixPrismCentral]: false
+};
+
 export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnection> = {
   [PkiSync.AzureKeyVault]: AppConnection.AzureKeyVault,
   [PkiSync.AwsCertificateManager]: AppConnection.AWS,

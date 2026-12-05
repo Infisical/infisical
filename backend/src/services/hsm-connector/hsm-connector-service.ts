@@ -24,7 +24,7 @@ import {
   encryptHsmConnectorCredentials,
   HsmConnectorCredentialsSchema,
   HsmConnectorSanitizedSchema,
-  HsmGatewayCapability
+  resolveHsmGatewayCapability
 } from "./hsm-connector-fns";
 import { hsmConnectorRoutingFactory } from "./hsm-connector-routing";
 import type {
@@ -449,6 +449,7 @@ export const hsmConnectorServiceFactory = ({
     projectId: string;
     keyLabel: string;
     keyAlgorithm: HsmKeyAlgorithm;
+    requiresMlDsaContext?: boolean;
   }): Promise<{ publicKeySpkiDer: Buffer; keyLabel: string; keyId: string | null }> => {
     const { row, credentials } = await $loadConnector(args.connectorId, args.projectId);
     const prefix = credentials.keyNamePrefix ?? "";
@@ -458,7 +459,10 @@ export const hsmConnectorServiceFactory = ({
       credentials,
       endpoint: "/v1/generate-key-pair",
       params: { keyLabel: fullLabel, keyAlgorithm: args.keyAlgorithm },
-      requiredCapability: ML_DSA_HSM_KEY_ALGORITHMS.has(args.keyAlgorithm) ? HsmGatewayCapability.MlDsa : undefined
+      requiredCapability: resolveHsmGatewayCapability(
+        ML_DSA_HSM_KEY_ALGORITHMS.has(args.keyAlgorithm),
+        args.requiresMlDsaContext
+      )
     });
     return {
       publicKeySpkiDer: Buffer.from(result.publicKey, "base64"),
@@ -476,6 +480,7 @@ export const hsmConnectorServiceFactory = ({
     mechanism: string;
     data: Buffer;
     isDigest: boolean;
+    context?: string;
   }): Promise<{ signature: Buffer; keyId: string | null }> => {
     if (args.data.length > GATEWAY_MAX_SIGN_DATA_BYTES) {
       throw new BadRequestError({
@@ -494,9 +499,10 @@ export const hsmConnectorServiceFactory = ({
           publicKey: args.publicKeySpki?.toString("base64") ?? "",
           mechanism: args.mechanism,
           data: args.data.toString("base64"),
-          isDigest: args.isDigest
+          isDigest: args.isDigest,
+          ...(args.context && { context: Buffer.from(args.context).toString("base64") })
         },
-        requiredCapability: args.mechanism === Pkcs11Mechanism.MlDsa ? HsmGatewayCapability.MlDsa : undefined
+        requiredCapability: resolveHsmGatewayCapability(args.mechanism === Pkcs11Mechanism.MlDsa, Boolean(args.context))
       })
       .catch((err: unknown) => {
         if (isPkcs11Error(err, Pkcs11ErrorCode.KeyNotFound)) {

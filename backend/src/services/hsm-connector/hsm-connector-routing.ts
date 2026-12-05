@@ -31,6 +31,12 @@ const POOL_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissingCap
       "No HSM-capable gateway in the pool supports ML-DSA keys. Update the pool's gateways to the latest version.",
     unsupportedHsm:
       "None of the HSMs attached to the pool's gateways support ML-DSA keys. Check that your HSM's PKCS#11 driver supports ML-DSA."
+  },
+  [HsmGatewayCapability.MlDsaContext]: {
+    outdatedGateway:
+      "No HSM-capable gateway in the pool supports composite ML-DSA keys. Update the pool's gateways to the latest version.",
+    unsupportedHsm:
+      "None of the HSMs attached to the pool's gateways support ML-DSA keys, which composite keys need. Check that your HSM's PKCS#11 driver supports ML-DSA."
   }
 };
 const GATEWAY_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissingCapabilityMessages> = {
@@ -39,6 +45,12 @@ const GATEWAY_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissing
       "The HSM Connector's gateway does not support ML-DSA keys. Update the gateway to the latest version.",
     unsupportedHsm:
       "The HSM attached to the HSM Connector's gateway does not support ML-DSA keys. Check that your HSM's PKCS#11 driver supports ML-DSA."
+  },
+  [HsmGatewayCapability.MlDsaContext]: {
+    outdatedGateway:
+      "The HSM Connector's gateway does not support composite ML-DSA keys. Update the gateway to the latest version.",
+    unsupportedHsm:
+      "The HSM attached to the HSM Connector's gateway does not support ML-DSA keys, which composite keys need. Check that your HSM's PKCS#11 driver supports ML-DSA."
   }
 };
 

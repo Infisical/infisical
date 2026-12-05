@@ -2,29 +2,28 @@ import { PrivateKeyInfo } from "@peculiar/asn1-pkcs8";
 // eslint-disable-next-line import/no-extraneous-dependencies -- transitive dep of @peculiar/x509
 import { AsnConvert, OctetString } from "@peculiar/asn1-schema";
 // eslint-disable-next-line import/no-extraneous-dependencies -- transitive dep of @peculiar/x509
-import { AlgorithmIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
+import { SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
+import {
+  COMPOSITE_COMBINATIONS,
+  compositeSign,
+  compositeVerify,
+  createCompositeSoftwareSigners,
+  deriveCompositePublicKey,
+  generateCompositeKeyPair,
+  isCompositeAlgorithm
+} from "./composite";
 import { opensslDerivePublicKey, opensslGenpkey, opensslSign, opensslVerify } from "./pqc-openssl";
-import { isPqcAlgorithm, pqcNameToOid, pqcOidToName } from "./pqc-utils";
-
-const encodePkcs8 = (oid: string, rawPrivateKey: Uint8Array): Buffer => {
-  const pkcs8 = new PrivateKeyInfo({
-    version: 0,
-    privateKeyAlgorithm: new AlgorithmIdentifier({ algorithm: oid }),
-    privateKey: new OctetString(rawPrivateKey)
-  });
-  return Buffer.from(AsnConvert.serialize(pkcs8));
-};
-
-const encodeSpki = (oid: string, rawPublicKey: Uint8Array): Buffer => {
-  const spki = new SubjectPublicKeyInfo({
-    algorithm: new AlgorithmIdentifier({ algorithm: oid }),
-    subjectPublicKey: new Uint8Array(rawPublicKey).buffer
-  });
-  return Buffer.from(AsnConvert.serialize(spki));
-};
+import {
+  encodePkcs8,
+  encodeSpki,
+  extractRawKeyFromSpki,
+  isPqcAlgorithm,
+  pqcNameToOid,
+  pqcOidToName
+} from "./pqc-utils";
 
 const extractRawKeyFromPkcs8 = (der: Buffer): Buffer => {
   const parsed = AsnConvert.parse(der, PrivateKeyInfo);
@@ -42,11 +41,6 @@ const extractRawKeyFromPkcs8 = (der: Buffer): Buffer => {
     }
   }
   return raw;
-};
-
-const extractRawKeyFromSpki = (der: Buffer): Buffer => {
-  const parsed = AsnConvert.parse(der, SubjectPublicKeyInfo);
-  return Buffer.from(parsed.subjectPublicKey);
 };
 
 const getOidFromSpki = (der: Buffer): string => {
@@ -154,6 +148,14 @@ const resolveAlgName = (algorithm: any): string =>
   typeof algorithm === "string" ? algorithm : (algorithm.name as string);
 
 const pqcGenerateKey = async (algName: string): Promise<CryptoKeyPair> => {
+  if (isCompositeAlgorithm(algName)) {
+    const { rawPublicKey, rawPrivateKey } = await generateCompositeKeyPair(COMPOSITE_COMBINATIONS[algName]);
+    return {
+      publicKey: new PqcCryptoKey(rawPublicKey, algName, "public", ["verify"]),
+      privateKey: new PqcCryptoKey(rawPrivateKey, algName, "private", ["sign"])
+    } as CryptoKeyPair;
+  }
+
   const privateDer = await opensslGenpkey(algName);
   const rawPrivateKey = extractRawKeyFromPkcs8(privateDer);
 
@@ -167,11 +169,27 @@ const pqcGenerateKey = async (algName: string): Promise<CryptoKeyPair> => {
 };
 
 const pqcSign = async (key: PqcCryptoKey, data: BufferSource): Promise<ArrayBuffer> => {
-  const sig = await opensslSign(key.derKey, Buffer.from(toUint8Array(data)));
+  const algName = key.algorithm.name;
+  const sig = isCompositeAlgorithm(algName)
+    ? await compositeSign(
+        COMPOSITE_COMBINATIONS[algName],
+        Buffer.from(toUint8Array(data)),
+        createCompositeSoftwareSigners(COMPOSITE_COMBINATIONS[algName], Buffer.from(key.rawKey))
+      )
+    : await opensslSign(key.derKey, Buffer.from(toUint8Array(data)));
   return sig.buffer.slice(sig.byteOffset, sig.byteOffset + sig.byteLength);
 };
 
 const pqcVerify = async (key: PqcCryptoKey, signature: BufferSource, data: BufferSource): Promise<boolean> => {
+  const algName = key.algorithm.name;
+  if (isCompositeAlgorithm(algName)) {
+    return compositeVerify(
+      COMPOSITE_COMBINATIONS[algName],
+      Buffer.from(key.rawKey),
+      Buffer.from(toUint8Array(data)),
+      Buffer.from(toUint8Array(signature))
+    );
+  }
   return opensslVerify(key.derKey, Buffer.from(toUint8Array(signature)), Buffer.from(toUint8Array(data)));
 };
 
@@ -184,9 +202,13 @@ const pqcImportKey = (
   const derBuf = Buffer.from(keyData as ArrayBuffer);
 
   if (format === "pkcs8") {
+    const detectedAlg = detectPqcVariantFromDer(derBuf);
+    if (isCompositeAlgorithm(detectedAlg)) {
+      const rawCompositeKey = Buffer.from(AsnConvert.parse(derBuf, PrivateKeyInfo).privateKey.buffer);
+      return new PqcCryptoKey(rawCompositeKey, detectedAlg, "private", keyUsages, derBuf);
+    }
     const rawKey = extractRawKeyFromPkcs8(derBuf);
-    const actualAlg =
-      detectPqcVariantFromDer(derBuf) || detectPqcVariantFromKeySize(rawKey.length, "private") || algName;
+    const actualAlg = detectedAlg || detectPqcVariantFromKeySize(rawKey.length, "private") || algName;
     return new PqcCryptoKey(rawKey, actualAlg, "private", keyUsages, derBuf);
   }
 
@@ -337,6 +359,11 @@ const derivePublicKeyFromSecret = async (
 ): Promise<{ raw: Uint8Array; spkiDer: Buffer<ArrayBuffer> }> => {
   const oid = pqcNameToOid(algName);
   if (!oid) throw new Error(`Unknown PQC algorithm: ${algName}`);
+
+  if (isCompositeAlgorithm(algName)) {
+    const raw = await deriveCompositePublicKey(COMPOSITE_COMBINATIONS[algName], Buffer.from(secretKey));
+    return { raw, spkiDer: encodeSpki(oid, raw) };
+  }
 
   const pkcs8Der = encodePkcs8(oid, secretKey);
   const spkiDer = await opensslDerivePublicKey(pkcs8Der);

@@ -20,8 +20,14 @@ export const HsmKeyLabelSchema = z
   );
 
 export enum HsmGatewayCapability {
-  MlDsa = "pkcs11MlDsa"
+  MlDsa = "pkcs11MlDsa",
+  MlDsaContext = "pkcs11MlDsaContext"
 }
+
+export const resolveHsmGatewayCapability = (isMlDsa: boolean, requiresMlDsaContext?: boolean) => {
+  if (requiresMlDsaContext) return HsmGatewayCapability.MlDsaContext;
+  return isMlDsa ? HsmGatewayCapability.MlDsa : undefined;
+};
 
 const HSM_KEY_ALGORITHM_BY_CERT_KEY_ALGORITHM: Partial<Record<string, HsmKeyAlgorithm>> = {
   [CertKeyAlgorithm.RSA_2048]: HsmKeyAlgorithm.RSA_2048,

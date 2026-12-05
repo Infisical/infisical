@@ -759,6 +759,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
   const [isSeeded, setIsSeeded] = useState(false);
   const seededCertificateIdRef = useRef<string | null>(null);
   const seededTtlRef = useRef("");
+  const seededKeyAlgorithmRef = useRef<string | undefined>(undefined);
   const newOrderTtlRef = useRef("");
   useEffect(() => {
     if (!isOpen) {
@@ -777,6 +778,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
     seededCertificateIdRef.current = certificate.id;
     const renewalDefaults = buildRenewalFormDefaults(certificate, constraints, renewalPreview);
     seededTtlRef.current = renewalDefaults.ttl ?? "";
+    seededKeyAlgorithmRef.current = renewalDefaults.keyAlgorithm;
     newOrderTtlRef.current = "";
     // Seed the rows the policy requires so they are visible as fields from the start.
     const seeded = withRequiredRows(
@@ -990,7 +992,12 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
                 label="Key pair"
                 idPrefix="key-source"
                 value={value}
-                onChange={onChange}
+                onChange={(nextKeySource) => {
+                  onChange(nextKeySource);
+                  if (nextKeySource === CertificateRenewalKeySource.Reuse) {
+                    setValue("keyAlgorithm", seededKeyAlgorithmRef.current);
+                  }
+                }}
                 options={keySourceOptions}
               />
             )}
@@ -1137,6 +1144,8 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
             availableSignatureAlgorithms={selectableSignatureAlgorithms}
             availableKeyAlgorithms={selectableKeyAlgorithms}
             caKeyAlgorithm={caKeyAlgorithm}
+            isExternalCa={profile?.certificateAuthority?.isExternal}
+            requiredKeyUsages={constraints.requiredKeyUsages}
             keyAlgorithmDisabledReason={
               keySource === CertificateRenewalKeySource.Reuse
                 ? "The key algorithm is fixed while the existing key pair is reused."
@@ -1162,6 +1171,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
                   namePrefix="keyUsages"
                   options={selectableKeyUsages}
                   requiredUsages={constraints.requiredKeyUsages}
+                  keyAlgorithm={watchedKeyAlgorithm}
                 />
               </div>
               <div>

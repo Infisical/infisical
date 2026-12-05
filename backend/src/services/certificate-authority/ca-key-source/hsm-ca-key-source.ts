@@ -1,6 +1,13 @@
 import { crypto } from "@app/lib/crypto/cryptography";
-import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
-import { bufferToArrayBuffer, Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
+import {
+  buildCompositePublicKeySpki,
+  COMPOSITE_COMBINATIONS,
+  CompositeClassicalAlgorithm,
+  isCompositeAlgorithm,
+  isPqcAlgorithm,
+  splitCompositePublicKeySpki
+} from "@app/lib/crypto/pqc";
+import { bufferToArrayBuffer, ecdsaRawRsToDer, Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
@@ -11,6 +18,7 @@ import { certKeyAlgorithmToHsmKeyAlgorithm } from "@app/services/hsm-connector/h
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 
 import {
+  buildCompositeExternalCaSigner,
   buildHsmCaSigner,
   buildPqcExternalCaSigner,
   caKeyAlgorithmToHsmShape,
@@ -22,6 +30,23 @@ import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-typ
 type THsmCaKeySourceDep = {
   hsmConnectorService: Pick<THsmConnectorServiceFactory, "generateKeyPair" | "sign" | "assertAttachPermission">;
   hsmConnectorDAL: Pick<THsmConnectorDALFactory, "findById">;
+};
+
+const HSM_COMPOSITE_CLASSICAL_KEYS: Partial<Record<CompositeClassicalAlgorithm, CertKeyAlgorithm>> = {
+  [CompositeClassicalAlgorithm.EcdsaP256]: CertKeyAlgorithm.ECDSA_P256,
+  [CompositeClassicalAlgorithm.EcdsaP384]: CertKeyAlgorithm.ECDSA_P384
+};
+
+const HSM_COMPOSITE_KEY_ALGORITHMS = Object.values(COMPOSITE_COMBINATIONS)
+  .filter((combination) => HSM_COMPOSITE_CLASSICAL_KEYS[combination.classical])
+  .map((combination) => combination.algorithm);
+
+const getHsmClassicalKeyAlgorithm = (keyAlgorithm: keyof typeof COMPOSITE_COMBINATIONS) => {
+  const classicalKeyAlgorithm = HSM_COMPOSITE_CLASSICAL_KEYS[COMPOSITE_COMBINATIONS[keyAlgorithm].classical];
+  if (!classicalKeyAlgorithm) {
+    throw new BadRequestError({ message: `HSM-backed certificate authorities don't support ${keyAlgorithm} keys` });
+  }
+  return classicalKeyAlgorithm;
 };
 
 const requireHsmConnectorId = (input: TExternalCaKeyInput) => {
@@ -37,6 +62,45 @@ export const hsmCaKeySourceFactory = ({
 }: THsmCaKeySourceDep): TExternalCaKeyProvider => {
   const ephemeralKeys = createEphemeralKeyCache();
 
+  const $generateKeyPair = async ({
+    hsmConnectorId,
+    projectId,
+    keyLabel,
+    caKeyAlgorithm,
+    keyAlgorithm,
+    requiresMlDsaContext
+  }: {
+    hsmConnectorId: string;
+    projectId: string;
+    keyLabel: string;
+    caKeyAlgorithm: CertKeyAlgorithm;
+    keyAlgorithm: CertKeyAlgorithm;
+    requiresMlDsaContext?: boolean;
+  }) => {
+    const hsmKeyAlgorithm = certKeyAlgorithmToHsmKeyAlgorithm(keyAlgorithm);
+    if (!hsmKeyAlgorithm) {
+      throw new BadRequestError({
+        message: `Key algorithm "${caKeyAlgorithm}" is not supported for HSM-backed certificate authorities.`
+      });
+    }
+    return hsmConnectorService
+      .generateKeyPair({
+        connectorId: hsmConnectorId,
+        projectId,
+        keyLabel,
+        keyAlgorithm: hsmKeyAlgorithm,
+        requiresMlDsaContext
+      })
+      .catch((err: unknown) => {
+        if (isPqcAlgorithm(keyAlgorithm) && isPkcs11Error(err, Pkcs11ErrorCode.MechanismInvalid)) {
+          throw new BadRequestError({
+            message: `The HSM Connector's slot does not support ${caKeyAlgorithm} keys. Check that your HSM's PKCS#11 driver supports ML-DSA on this slot.`
+          });
+        }
+        throw err;
+      });
+  };
+
   return {
     displayName: "HSM",
     supportedKeyAlgorithms: [
@@ -46,7 +110,8 @@ export const hsmCaKeySourceFactory = ({
       CertKeyAlgorithm.ECDSA_P384,
       CertKeyAlgorithm.ML_DSA_44,
       CertKeyAlgorithm.ML_DSA_65,
-      CertKeyAlgorithm.ML_DSA_87
+      CertKeyAlgorithm.ML_DSA_87,
+      ...HSM_COMPOSITE_KEY_ALGORITHMS
     ],
 
     assertCanUse: async ({ actor, projectId, input }) => {
@@ -55,27 +120,47 @@ export const hsmCaKeySourceFactory = ({
 
     createKey: async ({ projectId, caName, keyAlgorithm, input }) => {
       const hsmConnectorId = requireHsmConnectorId(input);
-      const hsmKeyAlgorithm = certKeyAlgorithmToHsmKeyAlgorithm(keyAlgorithm);
-      if (!hsmKeyAlgorithm) {
-        throw new BadRequestError({
-          message: `Key algorithm "${keyAlgorithm}" is not supported for HSM-backed certificate authorities.`
-        });
-      }
-      const generated = await hsmConnectorService
-        .generateKeyPair({
-          connectorId: hsmConnectorId,
+      const keyLabel = `ca-${caName}-${alphaNumericNanoId(5)}`;
+
+      if (isCompositeAlgorithm(keyAlgorithm)) {
+        const combination = COMPOSITE_COMBINATIONS[keyAlgorithm];
+        const mlDsaKey = await $generateKeyPair({
+          hsmConnectorId,
           projectId,
-          keyLabel: `ca-${caName}-${alphaNumericNanoId(5)}`,
-          keyAlgorithm: hsmKeyAlgorithm
-        })
-        .catch((err: unknown) => {
-          if (isPqcAlgorithm(keyAlgorithm) && isPkcs11Error(err, Pkcs11ErrorCode.MechanismInvalid)) {
-            throw new BadRequestError({
-              message: `The HSM Connector's slot does not support ${keyAlgorithm} keys. Check that your HSM's PKCS#11 driver supports ML-DSA on this slot.`
-            });
-          }
-          throw err;
+          keyLabel: `${keyLabel}-pq`,
+          caKeyAlgorithm: keyAlgorithm,
+          keyAlgorithm: combination.mlDsa.algorithm,
+          requiresMlDsaContext: true
         });
+        const classicalKey = await $generateKeyPair({
+          hsmConnectorId,
+          projectId,
+          keyLabel,
+          caKeyAlgorithm: keyAlgorithm,
+          keyAlgorithm: getHsmClassicalKeyAlgorithm(keyAlgorithm),
+          requiresMlDsaContext: true
+        });
+        return {
+          hsmConnectorId,
+          externalKeyId: classicalKey.keyLabel,
+          hsmKeyId: classicalKey.keyId,
+          postQuantumExternalKeyId: mlDsaKey.keyLabel,
+          postQuantumHsmKeyId: mlDsaKey.keyId,
+          publicKeySpki: buildCompositePublicKeySpki(
+            combination,
+            mlDsaKey.publicKeySpkiDer,
+            classicalKey.publicKeySpkiDer
+          )
+        };
+      }
+
+      const generated = await $generateKeyPair({
+        hsmConnectorId,
+        projectId,
+        keyLabel,
+        caKeyAlgorithm: keyAlgorithm,
+        keyAlgorithm
+      });
       return {
         hsmConnectorId,
         externalKeyId: generated.keyLabel,
@@ -92,7 +177,8 @@ export const hsmCaKeySourceFactory = ({
         hsmConnectorId: reference.hsmConnectorId ?? undefined,
         hsmConnectorName: hsmConnector?.name,
         hsmKeyLabel: reference.externalKeyId ?? undefined,
-        externalKeyId: reference.externalKeyId ?? undefined
+        externalKeyId: reference.externalKeyId ?? undefined,
+        postQuantumExternalKeyId: reference.postQuantumExternalKeyId ?? undefined
       };
     },
 
@@ -115,6 +201,51 @@ export const hsmCaKeySourceFactory = ({
           data,
           isDigest
         });
+
+      if (isCompositeAlgorithm(keyAlgorithm)) {
+        const { postQuantumExternalKeyId: mlDsaKeyLabel, postQuantumHsmKeyId: mlDsaKeyId } = reference;
+        if (!mlDsaKeyLabel) {
+          throw new BadRequestError({
+            message: "HSM-backed composite CA secret is missing the key label of its ML-DSA key"
+          });
+        }
+        const combination = COMPOSITE_COMBINATIONS[keyAlgorithm];
+        const { mechanism } = caKeyAlgorithmToHsmShape(getHsmClassicalKeyAlgorithm(keyAlgorithm));
+        const { mlDsaPublicKeySpki, classicalPublicKeySpki } = splitCompositePublicKeySpki(combination, publicKeySpki);
+
+        return buildCompositeExternalCaSigner({
+          combination,
+          publicKeySpki,
+          ephemeralKeys,
+          signers: {
+            signMlDsa: (messageRepresentative, context) =>
+              hsmConnectorService.sign({
+                connectorId: hsmConnectorId,
+                projectId,
+                keyLabel: mlDsaKeyLabel,
+                keyId: mlDsaKeyId,
+                publicKeySpki: mlDsaPublicKeySpki,
+                mechanism: Pkcs11Mechanism.MlDsa,
+                data: messageRepresentative,
+                isDigest: false,
+                context
+              }),
+            signClassical: async (messageRepresentative) =>
+              ecdsaRawRsToDer(
+                await hsmConnectorService.sign({
+                  connectorId: hsmConnectorId,
+                  projectId,
+                  keyLabel,
+                  keyId: hsmKeyId,
+                  publicKeySpki: classicalPublicKeySpki,
+                  mechanism,
+                  data: messageRepresentative,
+                  isDigest: false
+                })
+              )
+          }
+        });
+      }
 
       if (isPqcAlgorithm(keyAlgorithm)) {
         return buildPqcExternalCaSigner({

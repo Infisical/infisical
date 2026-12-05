@@ -11,6 +11,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { exportPqcKeyToPem, getPqcCrypto, isPqcAlgorithm, isPqcCryptoKey } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { assertSignatureOnlyKeyUsages } from "@app/services/certificate-common/certificate-utils";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
@@ -160,15 +161,7 @@ export const InternalCertificateAuthorityFns = ({
     ];
 
     const selectedKeyUsages = subscriber.keyUsages as CertKeyUsage[];
-    if (isPqcAlgorithm(caKeyAlgorithm)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
+    assertSignatureOnlyKeyUsages(caKeyAlgorithm, selectedKeyUsages);
     // eslint-disable-next-line no-bitwise
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {
@@ -426,15 +419,7 @@ export const InternalCertificateAuthorityFns = ({
       selectedKeyUsages = keyUsages;
     }
 
-    if (isPqcAlgorithm(caKeyAlgorithm)) {
-      const invalidForPqc = [CertKeyUsage.KEY_ENCIPHERMENT, CertKeyUsage.KEY_AGREEMENT, CertKeyUsage.DATA_ENCIPHERMENT];
-      const requested = selectedKeyUsages.filter((ku) => invalidForPqc.includes(ku));
-      if (requested.length > 0) {
-        throw new BadRequestError({
-          message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
-        });
-      }
-    }
+    assertSignatureOnlyKeyUsages(caKeyAlgorithm, selectedKeyUsages);
 
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {

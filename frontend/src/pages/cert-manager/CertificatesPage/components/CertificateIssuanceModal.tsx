@@ -375,6 +375,7 @@ export const CertificateIssuanceModal = ({
 
   const actualSelectedProfileId = watch("profileId");
   const watchedIsCA = watch("basicConstraints.isCA") || false;
+  const watchedKeyAlgorithm = watch("keyAlgorithm");
   const actualSelectedProfile = useMemo(
     () => availableProfiles.find((p) => p.id === actualSelectedProfileId),
     [availableProfiles, actualSelectedProfileId]
@@ -874,6 +875,8 @@ export const CertificateIssuanceModal = ({
                 availableSignatureAlgorithms={availableSignatureAlgorithms}
                 availableKeyAlgorithms={availableKeyAlgorithms}
                 caKeyAlgorithm={actualSelectedProfile?.certificateAuthority?.keyAlgorithm}
+                isExternalCa={actualSelectedProfile?.certificateAuthority?.isExternal}
+                requiredKeyUsages={constraints.requiredKeyUsages}
                 hideSignatureAlgorithm={isAdcsProfile}
                 signatureError={
                   (formState.errors as { signatureAlgorithm?: { message?: string } })
@@ -893,6 +896,7 @@ export const CertificateIssuanceModal = ({
                     namePrefix="keyUsages"
                     options={filteredKeyUsages}
                     requiredUsages={constraints.requiredKeyUsages}
+                    keyAlgorithm={watchedKeyAlgorithm}
                   />
                   <KeyUsageSection
                     control={control}

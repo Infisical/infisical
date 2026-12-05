@@ -33,8 +33,10 @@ import {
 } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import {
+  assertCaSupportsScep,
+  findCaWithType,
+  getScepUnsupportedReason,
   generateAndEncryptScepRaCertificate,
-  resolveCaType,
   resolveScepRaSigning
 } from "@app/ee/services/pki-scep/pki-scep-fns";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -329,7 +331,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const scepConfig = junction.scepConfigId ? await scepEnrollmentConfigDAL.findById(junction.scepConfigId) : null;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    const scepUnsupportedReason = profileCa
+      ? getScepUnsupportedReason({ caName: profileCa.name, caKeyAlgorithm: profileCa.internalCa?.keyAlgorithm })
+      : null;
     const microsoftAutoenrollmentUnsupportedReason = profile
       ? ((await getMicrosoftAutoenrollmentUnsupportedReason(
           {
@@ -430,6 +435,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
         })),
       caType,
       microsoftAutoenrollmentUnsupportedReason,
+      scepUnsupportedReason,
       estConfigured: Boolean(junction.estConfigId),
       acmeConfigured: Boolean(junction.acmeConfigId),
       scepConfigured: Boolean(junction.scepConfigId),
@@ -741,7 +747,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const raSlug = `app-${applicationId}-${profileId}`;
 
     const profile = await certificateProfileDAL.findById(profileId);
-    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
+    if (profileCa) {
+      assertCaSupportsScep({ caName: profileCa.name, caKeyAlgorithm: profileCa.internalCa?.keyAlgorithm });
+    }
 
     // External CAs always issue asynchronously and Intune has no pending state, so every enrollment
     // would be reported to Intune as a failure.

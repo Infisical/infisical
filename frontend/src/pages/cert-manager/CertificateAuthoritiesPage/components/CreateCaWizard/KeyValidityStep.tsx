@@ -32,13 +32,22 @@ import {
 import { TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { InternalCaType } from "@app/hooks/api/ca/enums";
-import { certKeyAlgorithms, isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers";
 import { CreateHsmConnectorWizard } from "@app/pages/cert-manager/SettingsPage/components/HsmConnectorsTab/CreateHsmConnectorWizard";
 
 import { CaWizardForm } from "./schemas";
-import { HsmConnectorOption, isKeyAlgorithmSupportedByKeySource } from "./types";
+import {
+  CA_KEY_TYPE_DESCRIPTIONS,
+  CA_KEY_TYPE_LABELS,
+  CaKeyType,
+  FIPS_UNAVAILABLE_CA_KEY_ALGORITHMS,
+  getCaKeyAlgorithmOptions,
+  getCaKeyType,
+  HsmConnectorOption,
+  isKeyAlgorithmSupportedByKeySource
+} from "./types";
 
 const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
   [CertKeySource.Infisical]: "Infisical generates and manages the CA keypair for you.",
@@ -46,6 +55,13 @@ const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
     "The CA keypair is generated on a Hardware Security Module and every signature is performed there.",
   [CertKeySource.AwsKms]:
     "The CA keypair is generated in AWS KMS and every signature is performed there."
+};
+
+const getPreferredCaKeyAlgorithm = (keySource: CertKeySource, keyType: CaKeyType) => {
+  const options = getCaKeyAlgorithmOptions(keySource, keyType);
+  return (
+    options.find(({ value }) => value === CertKeyAlgorithm.ECDSA_P256)?.value ?? options[0].value
+  );
 };
 
 type Props = {
@@ -91,6 +107,7 @@ export const KeyValidityStep = ({
   const isHsm = keySource === CertKeySource.Hsm;
   const isAwsKms = keySource === CertKeySource.AwsKms;
   const isRoot = caType === InternalCaType.ROOT;
+  const keyType = getCaKeyType(form.watch("keyAlgorithm"));
 
   return (
     <FieldGroup>
@@ -113,9 +130,11 @@ export const KeyValidityStep = ({
                       form.getValues("keyAlgorithm")
                     )
                   ) {
-                    form.setValue("keyAlgorithm", CertKeyAlgorithm.ECDSA_P256, {
-                      shouldValidate: true
-                    });
+                    form.setValue(
+                      "keyAlgorithm",
+                      getPreferredCaKeyAlgorithm(value as CertKeySource, keyType),
+                      { shouldValidate: true }
+                    );
                   }
                 }}
               >
@@ -274,13 +293,53 @@ export const KeyValidityStep = ({
         </>
       )}
 
+      <Field>
+        <FieldLabel>
+          Key type <span className="text-danger">*</span>
+        </FieldLabel>
+        <FieldContent>
+          <Select
+            value={keyType}
+            onValueChange={(value) => {
+              const nextKeyType = value as CaKeyType;
+              if (nextKeyType !== CaKeyType.Classical && !subscription.pkiPqc) {
+                openUpgradeGate({
+                  intent: PostQuantumCertificatesUpgradeIntent,
+                  paywallKey: "cert-manager.ca-key-algorithm"
+                });
+                return;
+              }
+              form.setValue("keyAlgorithm", getPreferredCaKeyAlgorithm(keySource, nextKeyType), {
+                shouldDirty: true,
+                shouldValidate: true
+              });
+            }}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {Object.values(CaKeyType).map((type) => (
+                <SelectItem key={type} value={type}>
+                  <div className="flex items-center gap-2">
+                    {CA_KEY_TYPE_LABELS[type]}
+                    {type !== CaKeyType.Classical && !subscription?.pkiPqc && (
+                      <Badge variant="info">Enterprise</Badge>
+                    )}
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>{CA_KEY_TYPE_DESCRIPTIONS[keyType]}</FieldDescription>
+        </FieldContent>
+      </Field>
+
       <Controller
         name="keyAlgorithm"
         control={form.control}
         render={({ field, fieldState: { error } }) => {
-          const options = certKeyAlgorithms.filter(({ value }) =>
-            isKeyAlgorithmSupportedByKeySource(keySource, value)
-          );
+          const options = getCaKeyAlgorithmOptions(keySource, keyType);
           return (
             <Field>
               <FieldLabel>
@@ -307,7 +366,15 @@ export const KeyValidityStep = ({
                     {options.map(({ label, value }) => {
                       const pqcLocked = isPqcAlgorithm(value) && !subscription?.pkiPqc;
                       return (
-                        <SelectItem key={value} value={value}>
+                        <SelectItem
+                          key={value}
+                          value={value}
+                          description={
+                            FIPS_UNAVAILABLE_CA_KEY_ALGORITHMS.includes(value)
+                              ? "Not available in FIPS mode"
+                              : undefined
+                          }
+                        >
                           <div className="flex items-center gap-2">
                             {label}
                             {pqcLocked && <Badge variant="info">Enterprise</Badge>}

@@ -156,6 +156,35 @@ describe("buildRenewalRequestAttributes", () => {
     expect(attributes.extendedKeyUsages).toEqual(["client_auth"]);
   });
 
+  it("drops encryption usages a composite key cannot carry but keeps them for a classical key", () => {
+    const keyUsages = { digital_signature: true, key_encipherment: true, key_agreement: true };
+    const build = (keyAlgorithm: string) =>
+      buildRenewalRequestAttributes({
+        formData: {
+          ...buildRenewalFormDefaults(certificate, constraints),
+          keySource: CertificateRenewalKeySource.New,
+          keyAlgorithm,
+          keyUsages,
+          extendedKeyUsages: {}
+        },
+        constraints: {
+          ...(constraints as object),
+          requiredKeyUsages: ["key_agreement"],
+          requiredExtendedKeyUsages: []
+        } as never
+      });
+
+    expect(build("MLDSA65-ECDSA-P256-SHA512").keyUsages).toEqual([
+      "digital_signature",
+      "key_agreement"
+    ]);
+    expect(build("RSA_2048").keyUsages).toEqual([
+      "digital_signature",
+      "key_encipherment",
+      "key_agreement"
+    ]);
+  });
+
   it("sends only what a CSR renewal accepts when reuse renews from the stored CSR", () => {
     const formData = {
       ...buildRenewalFormDefaults(certificate, constraints),

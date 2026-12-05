@@ -13,6 +13,36 @@ export const getEnrollmentTypeName = (enrollmentType: string) =>
   Object.entries(enrollmentTypeToNameMap).find(([type]) => type === enrollmentType)?.[1] ??
   enrollmentType.toUpperCase();
 
+export const COMPOSITE_KEY_ALGORITHMS = [
+  CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+  CertKeyAlgorithm.MLDSA44_ED25519_SHA512,
+  CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+  CertKeyAlgorithm.MLDSA65_ED25519_SHA512,
+  CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512,
+  CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512
+] as const;
+
+const compositeKeyAlgorithmToNameMap: Record<(typeof COMPOSITE_KEY_ALGORITHMS)[number], string> = {
+  [CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256]: "ML-DSA-44 + ECDSA P256",
+  [CertKeyAlgorithm.MLDSA44_ED25519_SHA512]: "ML-DSA-44 + Ed25519",
+  [CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512]: "ML-DSA-65 + ECDSA P256",
+  [CertKeyAlgorithm.MLDSA65_ED25519_SHA512]: "ML-DSA-65 + Ed25519",
+  [CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512]: "ML-DSA-65 + RSA 3072",
+  [CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512]: "ML-DSA-87 + ECDSA P384"
+};
+
+export const compositeClassicalKeyNameMap: Record<
+  (typeof COMPOSITE_KEY_ALGORITHMS)[number],
+  string
+> = {
+  [CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256]: "ECDSA",
+  [CertKeyAlgorithm.MLDSA44_ED25519_SHA512]: "Ed25519",
+  [CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512]: "ECDSA",
+  [CertKeyAlgorithm.MLDSA65_ED25519_SHA512]: "Ed25519",
+  [CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512]: "RSA",
+  [CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512]: "ECDSA"
+};
+
 export const certKeyAlgorithmToNameMap: { [K in CertKeyAlgorithm]: string } = {
   [CertKeyAlgorithm.RSA_2048]: "RSA 2048",
   [CertKeyAlgorithm.RSA_3072]: "RSA 3072",
@@ -22,7 +52,8 @@ export const certKeyAlgorithmToNameMap: { [K in CertKeyAlgorithm]: string } = {
   [CertKeyAlgorithm.ECDSA_P521]: "ECDSA P521",
   [CertKeyAlgorithm.ML_DSA_44]: "ML-DSA-44",
   [CertKeyAlgorithm.ML_DSA_65]: "ML-DSA-65",
-  [CertKeyAlgorithm.ML_DSA_87]: "ML-DSA-87"
+  [CertKeyAlgorithm.ML_DSA_87]: "ML-DSA-87",
+  ...compositeKeyAlgorithmToNameMap
 };
 
 export const certSignatureAlgorithmToNameMap: Record<string, string> = {
@@ -34,13 +65,15 @@ export const certSignatureAlgorithmToNameMap: Record<string, string> = {
   "ECDSA-SHA512": "ECDSA with SHA-512",
   "ML-DSA-44": "ML-DSA-44",
   "ML-DSA-65": "ML-DSA-65",
-  "ML-DSA-87": "ML-DSA-87"
+  "ML-DSA-87": "ML-DSA-87",
+  ...compositeKeyAlgorithmToNameMap
 };
 
 export const PQC_KEY_ALGORITHMS = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
+  CertKeyAlgorithm.ML_DSA_87,
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 export const NON_PQC_KEY_ALGORITHMS = [
@@ -55,17 +88,30 @@ export const NON_PQC_KEY_ALGORITHMS = [
 export const isPqcAlgorithm = (label: string): boolean =>
   (PQC_KEY_ALGORITHMS as readonly string[]).includes(label);
 
+export const isCompositeAlgorithm = (label: string): boolean =>
+  (COMPOSITE_KEY_ALGORITHMS as readonly string[]).includes(label);
+
+export const compositeAlgorithmOidMap: Record<string, (typeof COMPOSITE_KEY_ALGORITHMS)[number]> = {
+  "1.3.6.1.5.5.7.6.39": CertKeyAlgorithm.MLDSA44_ED25519_SHA512,
+  "1.3.6.1.5.5.7.6.40": CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+  "1.3.6.1.5.5.7.6.41": CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512,
+  "1.3.6.1.5.5.7.6.45": CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+  "1.3.6.1.5.5.7.6.48": CertKeyAlgorithm.MLDSA65_ED25519_SHA512,
+  "1.3.6.1.5.5.7.6.49": CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512
+};
+
 export const certKeyAlgorithms = [
-  { label: CertKeyAlgorithm.RSA_2048, value: CertKeyAlgorithm.RSA_2048 },
-  { label: CertKeyAlgorithm.RSA_3072, value: CertKeyAlgorithm.RSA_3072 },
-  { label: CertKeyAlgorithm.RSA_4096, value: CertKeyAlgorithm.RSA_4096 },
-  { label: CertKeyAlgorithm.ECDSA_P256, value: CertKeyAlgorithm.ECDSA_P256 },
-  { label: CertKeyAlgorithm.ECDSA_P384, value: CertKeyAlgorithm.ECDSA_P384 },
-  { label: CertKeyAlgorithm.ECDSA_P521, value: CertKeyAlgorithm.ECDSA_P521 },
-  { label: CertKeyAlgorithm.ML_DSA_44, value: CertKeyAlgorithm.ML_DSA_44 },
-  { label: CertKeyAlgorithm.ML_DSA_65, value: CertKeyAlgorithm.ML_DSA_65 },
-  { label: CertKeyAlgorithm.ML_DSA_87, value: CertKeyAlgorithm.ML_DSA_87 }
-];
+  CertKeyAlgorithm.RSA_2048,
+  CertKeyAlgorithm.RSA_3072,
+  CertKeyAlgorithm.RSA_4096,
+  CertKeyAlgorithm.ECDSA_P256,
+  CertKeyAlgorithm.ECDSA_P384,
+  CertKeyAlgorithm.ECDSA_P521,
+  CertKeyAlgorithm.ML_DSA_44,
+  CertKeyAlgorithm.ML_DSA_65,
+  CertKeyAlgorithm.ML_DSA_87,
+  ...COMPOSITE_KEY_ALGORITHMS
+].map((value) => ({ label: certKeyAlgorithmToNameMap[value], value }));
 
 export const crlReasonToNameMap: { [K in CrlReason]: string } = {
   [CrlReason.UNSPECIFIED]: "Unspecified",
@@ -113,6 +159,27 @@ export const KEY_USAGES_OPTIONS = [
   { value: CertKeyUsage.DECIPHER_ONLY, label: "Decipher Only" }
 ] as const;
 
+export const NON_SIGNING_KEY_USAGES: readonly string[] = [
+  CertKeyUsage.KEY_ENCIPHERMENT,
+  CertKeyUsage.DATA_ENCIPHERMENT,
+  CertKeyUsage.KEY_AGREEMENT,
+  CertKeyUsage.ENCIPHER_ONLY,
+  CertKeyUsage.DECIPHER_ONLY
+];
+
+export const dropNonSigningKeyUsages = <T,>(
+  keyAlgorithm: string | null | undefined,
+  keyUsages: Record<string, T>,
+  requiredUsages: string[] = []
+): Record<string, T> =>
+  keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
+    ? Object.fromEntries(
+        Object.entries(keyUsages).filter(
+          ([usage]) => !NON_SIGNING_KEY_USAGES.includes(usage) || requiredUsages.includes(usage)
+        )
+      )
+    : keyUsages;
+
 export const EXTENDED_KEY_USAGE_LABELS: Record<CertExtendedKeyUsage, string> = {
   [CertExtendedKeyUsage.CLIENT_AUTH]: "Client Auth",
   [CertExtendedKeyUsage.SERVER_AUTH]: "Server Auth",
@@ -144,7 +211,7 @@ const getSignatureAlgorithmFamily = (signatureAlgorithm: string): string => {
 const getCaKeyAlgorithmFamily = (caKeyAlgorithm: string): string | null => {
   if (caKeyAlgorithm.startsWith("RSA")) return "RSA";
   if (caKeyAlgorithm.startsWith("EC")) return "ECDSA";
-  if (caKeyAlgorithm.startsWith("ML-DSA")) return "ML-DSA";
+  if (isPqcAlgorithm(caKeyAlgorithm)) return "ML-DSA";
   if (caKeyAlgorithm.startsWith("SLH-DSA")) return "SLH-DSA";
   return null;
 };
@@ -173,6 +240,35 @@ export const getCaSignatureIncompatibilityReason = (
   return `Incompatible with the profile's CA. Its ${caKeyName} key can only sign ${caFamily} signature algorithms.`;
 };
 
+export const getCaKeyIncompatibilityReason = (
+  keyAlgorithm: string,
+  caKeyAlgorithm?: string | null,
+  isExternalCa?: boolean
+): string | undefined => {
+  if (!isCompositeAlgorithm(keyAlgorithm)) return undefined;
+  if (!isExternalCa && (!caKeyAlgorithm || isCompositeAlgorithm(caKeyAlgorithm))) {
+    return undefined;
+  }
+  return "Incompatible with the profile's CA. Only a composite CA can issue composite keys.";
+};
+
+export const getAlgorithmDisplayName = (algorithm: string) =>
+  isCompositeAlgorithm(algorithm)
+    ? certKeyAlgorithmToNameMap[algorithm as keyof typeof certKeyAlgorithmToNameMap]
+    : algorithm;
+
+export const getRequiredKeyUsageIncompatibilityReason = (
+  keyAlgorithm: string,
+  requiredKeyUsages: readonly string[] = []
+): string | undefined => {
+  if (!isCompositeAlgorithm(keyAlgorithm)) return undefined;
+  const requiredNonSigningUsages = KEY_USAGES_OPTIONS.filter(
+    ({ value }) => NON_SIGNING_KEY_USAGES.includes(value) && requiredKeyUsages.includes(value)
+  ).map(({ label }) => label);
+  if (!requiredNonSigningUsages.length) return undefined;
+  return `Incompatible with the policy. It requires ${requiredNonSigningUsages.join(", ")}, and composite keys can only sign.`;
+};
+
 export const SIGNATURE_ALGORITHMS_OPTIONS = [
   { value: "RSA-SHA256", label: "RSA-SHA256" },
   { value: "RSA-SHA384", label: "RSA-SHA384" },
@@ -182,5 +278,9 @@ export const SIGNATURE_ALGORITHMS_OPTIONS = [
   { value: "ECDSA-SHA512", label: "ECDSA-SHA512" },
   { value: "ML-DSA-44", label: "ML-DSA-44" },
   { value: "ML-DSA-65", label: "ML-DSA-65" },
-  { value: "ML-DSA-87", label: "ML-DSA-87" }
+  { value: "ML-DSA-87", label: "ML-DSA-87" },
+  ...COMPOSITE_KEY_ALGORITHMS.map((value) => ({
+    value,
+    label: compositeKeyAlgorithmToNameMap[value]
+  }))
 ] as const;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import * as x509 from "@peculiar/x509";
 import { DownloadIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -28,7 +29,29 @@ import {
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
+import {
+  compositeAlgorithmOidMap,
+  isCompositeAlgorithm
+} from "@app/hooks/api/certificates/constants";
+import { useGetCertBody } from "@app/hooks/api/certificates/queries";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+
+const hasCompositeCertificateInPem = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap(
+      (pemText) =>
+        pemText?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []
+    )
+    .some((certificatePem) => {
+      try {
+        return (
+          new x509.X509Certificate(certificatePem).signatureAlgorithm.name in
+          compositeAlgorithmOidMap
+        );
+      } catch {
+        return false;
+      }
+    });
 
 type Props = {
   popUp: UsePopUpState<["certificateExport"]>;
@@ -99,11 +122,16 @@ const createExportFormSchema = (pkcs12PasswordPolicy: TPasswordPolicy) => {
 type ExportFormData = z.infer<ReturnType<typeof createExportFormSchema>>;
 
 export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelected }: Props) => {
-  const { certificateId, serialNumber } =
+  const { certificateId, serialNumber, keyAlgorithm, signatureAlgorithm } =
     (popUp?.certificateExport?.data as {
       certificateId: string;
       serialNumber: string;
+      keyAlgorithm?: string | null;
+      signatureAlgorithm?: string | null;
     }) || {};
+  const isCompositeCertificate = [keyAlgorithm, signatureAlgorithm].some(
+    (algorithm) => algorithm && isCompositeAlgorithm(algorithm)
+  );
 
   const { config } = useServerConfig();
   const exportFormSchema = useMemo(
@@ -128,6 +156,12 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
   });
 
   const selectedFormat = watch("format");
+  const { data: certificateBody } = useGetCertBody(
+    popUp?.certificateExport?.isOpen && selectedFormat === "pkcs12" ? serialNumber : ""
+  );
+  const hasCompositeInChain =
+    isCompositeCertificate ||
+    hasCompositeCertificateInPem(certificateBody?.certificate, certificateBody?.certificateChain);
   const pkcs12Password = watch("pkcs12Password") ?? "";
 
   // Reset form whenever the modal opens
@@ -193,7 +227,9 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                   </SelectTrigger>
                   <SelectContent position="popper">
                     <SelectItem value="pem">PEM</SelectItem>
-                    <SelectItem value="pkcs12">PKCS12</SelectItem>
+                    <SelectItem value="pkcs12" disabled={isCompositeCertificate}>
+                      PKCS12
+                    </SelectItem>
                   </SelectContent>
                 </Select>
                 <FieldDescription>
@@ -201,6 +237,12 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                     ? "Privacy Enhanced Mail - Text-based certificate format"
                     : "PKCS12 format - Binary keystore format compatible with Java applications"}
                 </FieldDescription>
+                {hasCompositeInChain && (
+                  <FieldDescription>
+                    Certificates with a composite certificate anywhere in their chain export only as
+                    PEM.
+                  </FieldDescription>
+                )}
                 <FieldError>{error?.message}</FieldError>
               </Field>
             )}
@@ -258,7 +300,11 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
               variant="project"
               type="submit"
               isPending={isSubmitting}
-              isDisabled={!(certificateId || serialNumber) || isSubmitting}
+              isDisabled={
+                !(certificateId || serialNumber) ||
+                isSubmitting ||
+                (selectedFormat === "pkcs12" && hasCompositeInChain)
+              }
             >
               <DownloadIcon />
               Export {selectedFormat.toUpperCase()}

@@ -4,7 +4,9 @@ import { UseFormSetValue, UseFormWatch } from "react-hook-form";
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -439,6 +441,25 @@ export const useCertificatePolicy = (
       setValue("signatureAlgorithm", "");
     }
   }, [isModalOpen, selectedSignatureAlgorithm, caKeyAlgorithm, setValue]);
+
+  const isExternalCa = selectedProfile?.certificateAuthority?.isExternal;
+  const selectedKeyAlgorithm = watch("keyAlgorithm") as string | undefined;
+  useEffect(() => {
+    if (!isModalOpen || !selectedKeyAlgorithm) return;
+    if (
+      getCaKeyIncompatibilityReason(selectedKeyAlgorithm, caKeyAlgorithm, isExternalCa) ||
+      getRequiredKeyUsageIncompatibilityReason(selectedKeyAlgorithm, constraints.requiredKeyUsages)
+    ) {
+      setValue("keyAlgorithm", "");
+    }
+  }, [
+    isModalOpen,
+    selectedKeyAlgorithm,
+    caKeyAlgorithm,
+    isExternalCa,
+    constraints.requiredKeyUsages,
+    setValue
+  ]);
 
   useEffect(() => {
     if (!isModalOpen || !selectedProfile) return;

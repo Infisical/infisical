@@ -1,0 +1,121 @@
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError } from "@app/lib/errors";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+
+import { CertKeyUsageType } from "./certificate-constants";
+import {
+  assertCaCanIssueKeyAlgorithm,
+  assertCompositeAlgorithmAvailable,
+  assertKeyIssuable,
+  assertSignatureOnlyKeyUsages,
+  validatePqcLicense
+} from "./certificate-utils";
+
+describe("assertSignatureOnlyKeyUsages", () => {
+  test("refuses non-signing usages for composite and ML-DSA keys but not for RSA keys", () => {
+    const keyUsages = [CertKeyUsageType.DIGITAL_SIGNATURE, CertKeyUsageType.KEY_ENCIPHERMENT];
+
+    expect(() => assertSignatureOnlyKeyUsages(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, keyUsages)).toThrow(
+      BadRequestError
+    );
+    expect(() => assertSignatureOnlyKeyUsages(CertKeyAlgorithm.ML_DSA_65, [CertKeyUsageType.ENCIPHER_ONLY])).toThrow(
+      BadRequestError
+    );
+    expect(() => assertSignatureOnlyKeyUsages(CertKeyAlgorithm.RSA_2048, keyUsages)).not.toThrow();
+  });
+});
+
+describe("assertCompositeAlgorithmAvailable", () => {
+  test("refuses the Ed25519 combinations in FIPS mode and nothing else", () => {
+    const isFipsModeEnabled = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+
+    expect(() => assertCompositeAlgorithmAvailable(CertKeyAlgorithm.MLDSA44_ED25519_SHA512)).toThrow(BadRequestError);
+    expect(() => assertCompositeAlgorithmAvailable(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512)).not.toThrow();
+
+    isFipsModeEnabled.mockReturnValue(false);
+    expect(() => assertCompositeAlgorithmAvailable(CertKeyAlgorithm.MLDSA65_ED25519_SHA512)).not.toThrow();
+    isFipsModeEnabled.mockRestore();
+  });
+});
+
+describe("assertCaCanIssueKeyAlgorithm", () => {
+  const assertIssuable = (caKeyAlgorithm: string | undefined, keyAlgorithm: string) =>
+    assertCaCanIssueKeyAlgorithm({ caName: "issuing-ca", caKeyAlgorithm, keyAlgorithm });
+
+  test("only a composite CA issues composite keys, and classical keys stay issuable", () => {
+    const compositeKey = CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512;
+    const compositeCa = CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512;
+
+    [CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ML_DSA_65, undefined].forEach((caKeyAlgorithm) =>
+      expect(() => assertIssuable(caKeyAlgorithm, compositeKey)).toThrow(BadRequestError)
+    );
+    expect(() => assertIssuable(compositeCa, compositeKey)).not.toThrow();
+    expect(() => assertIssuable(compositeCa, CertKeyAlgorithm.ECDSA_P384)).not.toThrow();
+    expect(() => assertIssuable(CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.ECDSA_P384)).not.toThrow();
+  });
+});
+
+describe("assertKeyIssuable", () => {
+  const compositeCa = CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512;
+  const keyEncipherment = [CertKeyUsageType.KEY_ENCIPHERMENT];
+
+  test("checks a request with no key algorithm against the composite key it inherits from the CA", () => {
+    expect(() =>
+      assertKeyIssuable({
+        caName: "issuing-ca",
+        caKeyAlgorithm: compositeCa,
+        keyAlgorithm: undefined,
+        keyUsages: keyEncipherment
+      })
+    ).toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+    expect(() =>
+      assertKeyIssuable({
+        caName: "issuing-ca",
+        caKeyAlgorithm: CertKeyAlgorithm.RSA_2048,
+        keyAlgorithm: undefined,
+        keyUsages: keyEncipherment
+      })
+    ).not.toThrow();
+  });
+
+  test("refuses an inherited Ed25519 composite key in FIPS mode", () => {
+    const isFipsModeEnabled = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+
+    expect(() =>
+      assertKeyIssuable({
+        caName: "issuing-ca",
+        caKeyAlgorithm: CertKeyAlgorithm.MLDSA65_ED25519_SHA512,
+        keyAlgorithm: undefined
+      })
+    ).toThrow(/FIPS mode/);
+    isFipsModeEnabled.mockRestore();
+  });
+
+  test("applies the CA rule only when there is a CA, so a self-signed composite key stays issuable", () => {
+    const compositeKey = CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512;
+
+    expect(() => assertKeyIssuable({ keyAlgorithm: compositeKey })).not.toThrow();
+    expect(() => assertKeyIssuable({ keyAlgorithm: compositeKey, keyUsages: keyEncipherment })).toThrow(
+      BadRequestError
+    );
+    expect(() =>
+      assertKeyIssuable({ caName: "issuing-ca", caKeyAlgorithm: undefined, keyAlgorithm: compositeKey })
+    ).toThrow(/Only a composite certificate authority/);
+  });
+});
+
+describe("validatePqcLicense", () => {
+  test("refuses a composite key only on a plan without post-quantum certificates", async () => {
+    const validate = (pkiPqc: boolean) =>
+      validatePqcLicense({
+        keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
+        projectId: "project",
+        projectDAL: { findById: vi.fn(async () => ({ id: "project", orgId: "org" })) } as never,
+        licenseService: new FakeLicenseService().setPlan("org", { pkiPqc })
+      });
+
+    await expect(validate(false)).rejects.toThrow(BadRequestError);
+    await expect(validate(true)).resolves.toBeUndefined();
+  });
+});

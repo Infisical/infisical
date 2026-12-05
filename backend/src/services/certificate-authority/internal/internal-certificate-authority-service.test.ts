@@ -1,10 +1,16 @@
-import { describe, expect, test, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+
+import * as x509 from "@peculiar/x509";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { InternalCaType } from "../certificate-authority-enums";
+import { CaStatus, InternalCaType } from "../certificate-authority-enums";
 import { deleteCaAndReleaseExternalKey, rebuildCaCrlAfterChange } from "../certificate-authority-fns";
 import { internalCertificateAuthorityServiceFactory } from "./internal-certificate-authority-service";
 
@@ -27,7 +33,10 @@ const buildService = ({
   caCrl = false,
   storedCrlValidityDays = STORED_CRL_VALIDITY_DAYS,
   notAfter = null as Date | null,
-  hasDeleteProtection = false
+  hasDeleteProtection = false,
+  pkiPqc = false,
+  internalCa = {} as Record<string, unknown>,
+  extraDeps = {} as Record<string, unknown>
 } = {}) => {
   const calls: string[] = [];
   vi.mocked(rebuildCaCrlAfterChange).mockImplementation(async () => {
@@ -39,9 +48,16 @@ const buildService = ({
     id: CA_ID,
     name: "root-ca",
     projectId: PROJECT_ID,
+    status: CaStatus.ACTIVE,
     enableDirectIssuance: true,
     hasDeleteProtection,
-    internalCa: { id: "internal-1", crlValidityDays: storedCrlValidityDays, crlDistributionPointUrls: [], notAfter }
+    internalCa: {
+      id: "internal-1",
+      crlValidityDays: storedCrlValidityDays,
+      crlDistributionPointUrls: [],
+      notAfter,
+      ...internalCa
+    }
   };
 
   const findByIdWithAssociatedCa = vi.fn(async () => ca);
@@ -74,9 +90,11 @@ const buildService = ({
     licenseService: new FakeLicenseService().setPlan("org-1", {
       caCrl,
       pkiOcsp: false,
+      pkiPqc,
       maxCas: null,
       maxInternalCas: null
-    })
+    }),
+    ...extraDeps
   } as never);
 
   return { service, calls, internalCertificateAuthorityDAL, findByIdWithAssociatedCa, updateCaRow };
@@ -244,5 +262,185 @@ describe("internal CA delete protection updates", () => {
       expect.objectContaining({ hasDeleteProtection: true }),
       expect.anything()
     );
+  });
+});
+
+describe("composite key algorithm guards", () => {
+  const COMPOSITE_CA_ALGORITHM = CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512;
+  const subject = (cn: string) => `CN=${cn}`;
+  const caExtensions = [new x509.BasicConstraintsExtension(true, undefined, true)];
+  const startOfYesterday = new Date(Date.now() - 86_400_000);
+  const nextYear = new Date(Date.now() + 730 * 86_400_000);
+  const ecdsa = { name: "ECDSA", namedCurve: "P-256" };
+  const signing = { name: "ECDSA", hash: "SHA-256" };
+
+  const issueEcCaCertificate = async (cn: string, issuer?: { cert: x509.X509Certificate; key: CryptoKey }) => {
+    const keys = (await webcrypto.subtle.generateKey(ecdsa, true, ["sign", "verify"])) as CryptoKeyPair;
+    const cert = issuer
+      ? await x509.X509CertificateGenerator.create({
+          serialNumber: "02",
+          subject: subject(cn),
+          issuer: issuer.cert.subject,
+          notBefore: startOfYesterday,
+          notAfter: nextYear,
+          signingKey: issuer.key,
+          publicKey: keys.publicKey,
+          signingAlgorithm: signing,
+          extensions: caExtensions
+        })
+      : await x509.X509CertificateGenerator.createSelfSigned({
+          serialNumber: "01",
+          name: subject(cn),
+          notBefore: startOfYesterday,
+          notAfter: nextYear,
+          keys,
+          signingAlgorithm: signing,
+          extensions: caExtensions
+        });
+    return { cert, key: keys.privateKey };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe("installing a certificate", () => {
+    test.each([
+      ["EC", async () => issueEcCaCertificate("parent-ca")],
+      [
+        "RSA",
+        async () => {
+          const keys = (await webcrypto.subtle.generateKey(
+            {
+              name: "RSASSA-PKCS1-v1_5",
+              modulusLength: 2048,
+              publicExponent: new Uint8Array([1, 0, 1]),
+              hash: "SHA-256"
+            },
+            true,
+            ["sign", "verify"]
+          )) as CryptoKeyPair;
+          const cert = await x509.X509CertificateGenerator.createSelfSigned({
+            serialNumber: "01",
+            name: subject("parent-ca"),
+            notBefore: startOfYesterday,
+            notAfter: nextYear,
+            keys,
+            signingAlgorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+            extensions: caExtensions
+          });
+          return { cert, key: keys.privateKey };
+        }
+      ]
+    ])("refuses a composite CA certificate under a %s parent and stores nothing", async (_label, buildParent) => {
+      const parent = await buildParent();
+      const keys = (await webcrypto.subtle.generateKey(ecdsa, true, ["sign", "verify"])) as CryptoKeyPair;
+      const child = await x509.X509CertificateGenerator.create({
+        serialNumber: "02",
+        subject: subject("composite-intermediate"),
+        issuer: parent.cert.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: parent.key,
+        publicKey: keys.publicKey,
+        signingAlgorithm: parent.key.algorithm.name === "ECDSA" ? signing : { name: "RSASSA-PKCS1-v1_5" },
+        extensions: caExtensions
+      });
+      const { service, internalCertificateAuthorityDAL } = buildService({
+        internalCa: {
+          type: InternalCaType.INTERMEDIATE,
+          keyAlgorithm: COMPOSITE_CA_ALGORITHM,
+          commonName: "composite-intermediate",
+          organization: "",
+          ou: "",
+          country: "",
+          province: "",
+          locality: "",
+          maxPathLength: null,
+          parentCaId: null,
+          activeCaCertId: null
+        }
+      });
+
+      const result = service.importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: child.toString("pem"),
+        certificateChain: parent.cert.toString("pem")
+      } as never);
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("Only a composite certificate authority can issue");
+      await expect(result).rejects.toThrow(/uses (EC_prime256v1|RSA_\d+)\./);
+      expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("creating a CA", () => {
+    test("refuses an Ed25519 composite algorithm in FIPS mode", async () => {
+      vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      const { service } = buildService({ caCrl: true, pkiPqc: true });
+
+      await expect(
+        service.createCa({
+          isInternal: true,
+          projectId: PROJECT_ID,
+          type: InternalCaType.ROOT,
+          commonName: "Root CA",
+          organization: "",
+          ou: "",
+          country: "",
+          province: "",
+          locality: "",
+          keyAlgorithm: CertKeyAlgorithm.MLDSA65_ED25519_SHA512
+        })
+      ).rejects.toThrow("FIPS mode");
+    });
+  });
+
+  describe("signing a CSR", () => {
+    let isOpensslAvailable = false;
+
+    beforeAll(async () => {
+      isOpensslAvailable = await verifyPqcOpenSSLAvailability();
+      if (isOpensslAvailable) await initializePqcSupport();
+    });
+
+    afterAll(() => {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    });
+
+    test("refuses a composite CSR on a classical CA", async ({ skip }) => {
+      if (!isOpensslAvailable) skip();
+      const alg = { name: COMPOSITE_CA_ALGORITHM };
+      const keys = (await getPqcCrypto().subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+        name: "CN=web.example.com",
+        keys,
+        signingAlgorithm: alg
+      });
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+      const caCert = await issueEcCaCertificate("classical-ca");
+      const { service } = buildService({
+        internalCa: {
+          keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+          activeCaCertId: "ca-cert-1"
+        },
+        extraDeps: {
+          certificateAuthorityCertDAL: { findById: vi.fn(async () => ({ encryptedCertificate: Buffer.from("x") })) },
+          kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+          kmsKeyService: { decryptWithKmsKey: vi.fn(async () => async () => Buffer.from(caCert.cert.rawData)) }
+        }
+      });
+
+      const result = service.signCertFromCa({
+        isInternal: true,
+        caId: CA_ID,
+        csr: csr.toString("pem")
+      } as never);
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("composite");
+    });
   });
 });

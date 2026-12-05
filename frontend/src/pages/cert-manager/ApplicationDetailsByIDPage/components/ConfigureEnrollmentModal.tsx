@@ -2234,6 +2234,10 @@ export const ConfigureEnrollmentModal = ({
     scep: !subscription.pkiScep,
     "microsoft-autoenrollment": !subscription.pkiMicrosoftAutoenrollment
   };
+  const unsupportedReasons: Partial<Record<EnrollmentMethod, string | null>> = {
+    scep: data?.scepUnsupportedReason,
+    "microsoft-autoenrollment": data?.microsoftAutoenrollmentUnsupportedReason
+  };
 
   useEffect(() => {
     if (!isOpen) {
@@ -2388,10 +2392,7 @@ export const ConfigureEnrollmentModal = ({
                   <DropdownMenuContent align="end">
                     {addableMethods.map((m) => {
                       const isLocked = lockedMethods[m] ?? false;
-                      const unsupportedReason =
-                        m === "microsoft-autoenrollment"
-                          ? (data?.microsoftAutoenrollmentUnsupportedReason ?? null)
-                          : null;
+                      const unsupportedReason = unsupportedReasons[m] ?? null;
                       const isUnsupported = Boolean(unsupportedReason);
                       const item = (
                         <DropdownMenuItem

@@ -1082,6 +1082,7 @@ export const gatewayV2ServiceFactory = ({
     capabilities?: {
       pkcs11?: boolean;
       pkcs11MlDsa?: boolean;
+      pkcs11MlDsaContext?: boolean;
       sessionLogMaskingBuiltInDetection?: boolean;
       clickhouseNativeProtocol?: boolean;
       azureBlobRecording?: boolean;
