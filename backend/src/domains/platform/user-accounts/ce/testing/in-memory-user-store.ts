@@ -26,13 +26,17 @@ type TKeyMaterial = Partial<
 
 const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
 
+const isOrphanCandidate = (row: TUsers, updatedBefore: Date) =>
+  !row.isAccepted &&
+  !row.hashedPassword &&
+  !row.isGhost &&
+  !row.superAdmin &&
+  new Date(row.updatedAt).getTime() < updatedBefore.getTime();
+
 export class InMemoryUserStore implements TUserStore {
   private readonly rows = new Map<string, TUsers>();
 
   private readonly keys = new Map<string, TKeyMaterial>();
-
-  // Users holding a membership or a group membership, which Access Control owns; tests set it.
-  readonly membershipHolders = new Set<string>();
 
   // Fills what the database defaults, like the integration factory.
   add(overrides: Partial<TUsersInsert> & { id?: string; updatedAt?: Date } = {}, keyMaterial?: TKeyMaterial): TUsers {
@@ -166,21 +170,31 @@ export class InMemoryUserStore implements TUserStore {
       .map((row) => User.restore(row));
   }
 
-  async deleteOrphans({ updatedBefore, limit }: { updatedBefore: Date; limit: number }): Promise<number> {
-    const orphans = [...this.rows.values()]
-      .filter(
-        (row) =>
-          !row.isAccepted &&
-          !row.hashedPassword &&
-          !row.isGhost &&
-          !row.superAdmin &&
-          new Date(row.updatedAt).getTime() < updatedBefore.getTime() &&
-          !this.membershipHolders.has(row.id)
-      )
+  // Nothing is ever locked in memory, so no row is skipped.
+  async lockOrphanCandidates({
+    updatedBefore,
+    afterId,
+    limit
+  }: {
+    updatedBefore: Date;
+    afterId?: string;
+    limit: number;
+  }): Promise<string[]> {
+    return [...this.rows.values()]
+      .filter((row) => isOrphanCandidate(row, updatedBefore) && (!afterId || row.id > afterId))
+      .map((row) => row.id)
+      .sort()
       .slice(0, limit);
-    orphans.forEach((row) => {
-      this.rows.delete(row.id);
-      this.keys.delete(row.id);
+  }
+
+  async deleteOrphans({ userIds, updatedBefore }: { userIds: string[]; updatedBefore: Date }): Promise<number> {
+    const orphans = [...new Set(userIds)].filter((id) => {
+      const row = this.rows.get(id);
+      return row && isOrphanCandidate(row, updatedBefore);
+    });
+    orphans.forEach((id) => {
+      this.rows.delete(id);
+      this.keys.delete(id);
     });
     return orphans.length;
   }

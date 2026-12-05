@@ -474,7 +474,13 @@ export class UserAccountsModule {
         locks
       }))
     );
-    this.orphanSweepService = new OrphanSweepService(userStore);
+    this.orphanSweepService = new OrphanSweepService(
+      new TransactionRunner<TUserStores>(db, (trx, locks) => ({
+        userStore: new UserStore(singleStoreConnection(trx)),
+        locks
+      })),
+      membershipService
+    );
     this.signupService = new SignupService(
       userStore,
       new UserAliasStore(connection),

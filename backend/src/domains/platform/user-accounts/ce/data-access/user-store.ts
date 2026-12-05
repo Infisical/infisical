@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName, TUsers } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -188,30 +188,46 @@ export class UserStore implements TUserStore {
     }
   }
 
-  async deleteOrphans({ updatedBefore, limit }: { updatedBefore: Date; limit: number }): Promise<number> {
+  private static orphanCandidates(query: Knex.QueryBuilder, updatedBefore: Date): Knex.QueryBuilder {
+    return query
+      .whereRaw(`"${TableName.Users}"."isAccepted" IS NOT TRUE`)
+      .whereNull(`${TableName.Users}.hashedPassword`)
+      .where(`${TableName.Users}.isGhost`, false)
+      .whereRaw(`"${TableName.Users}"."superAdmin" IS NOT TRUE`)
+      .where(`${TableName.Users}.updatedAt`, "<", updatedBefore);
+  }
+
+  async lockOrphanCandidates({
+    updatedBefore,
+    afterId,
+    limit
+  }: {
+    updatedBefore: Date;
+    afterId?: string;
+    limit: number;
+  }): Promise<string[]> {
+    try {
+      const query = UserStore.orphanCandidates(this.connection.writer()(TableName.Users), updatedBefore)
+        .orderBy("id")
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .select("id");
+      if (afterId) void query.where("id", ">", afterId);
+      const rows = (await query) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock orphaned user candidates" });
+    }
+  }
+
+  async deleteOrphans({ userIds, updatedBefore }: { userIds: string[]; updatedBefore: Date }): Promise<number> {
+    if (!userIds.length) return 0;
     try {
       const knex = this.connection.writer();
-      const isOrphan = (query: Knex.QueryBuilder) =>
-        query
-          .whereRaw(`"${TableName.Users}"."isAccepted" IS NOT TRUE`)
-          .whereNull(`${TableName.Users}.hashedPassword`)
-          .where(`${TableName.Users}.isGhost`, false)
-          .whereRaw(`"${TableName.Users}"."superAdmin" IS NOT TRUE`)
-          .where(`${TableName.Users}.updatedAt`, "<", updatedBefore)
-          .whereNotExists(
-            knex(TableName.Membership)
-              .select(knex.raw("1"))
-              .whereRaw(`"${TableName.Membership}"."actorUserId" = "${TableName.Users}"."id"`)
-          )
-          .whereNotExists(
-            knex(TableName.UserGroupMembership)
-              .select(knex.raw("1"))
-              .whereRaw(`"${TableName.UserGroupMembership}"."userId" = "${TableName.Users}"."id"`)
-          );
-      // The conditions are repeated on the delete so a row an invitation touched after the scan is rechecked and kept.
-      return await isOrphan(
-        knex(TableName.Users).whereIn("id", isOrphan(knex(TableName.Users).select("id")).limit(limit))
-      ).del();
+      return await UserStore.orphanCandidates(knex(TableName.Users), updatedBefore)
+        .where(inList(knex, "id", userIds, "uuid"))
+        .del();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete orphaned users" });
     }

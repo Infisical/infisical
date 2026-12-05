@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
+import { TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
@@ -41,24 +41,6 @@ describe("UserStore", () => {
       hasKeyRow: async (userId) => {
         const rows = await h.db(TableName.UserEncryptionKey).where({ userId });
         return rows.length === 1;
-      },
-      addMembership: async (userId) => {
-        const org = await h.factories.organization();
-        await h.db(TableName.Membership).insert({
-          scope: AccessScope.Organization,
-          scopeOrgId: org.id,
-          actorUserId: userId,
-          status: OrgMembershipStatus.Invited,
-          isActive: true
-        });
-      },
-      addGroupMembership: async (userId) => {
-        const org = await h.factories.organization();
-        const [group] = await h
-          .db(TableName.Groups)
-          .insert({ orgId: org.id, name: `group-${userId}`, slug: `group-${userId}` })
-          .returning("*");
-        await h.db(TableName.UserGroupMembership).insert({ userId, groupId: group.id });
       }
     };
   });
