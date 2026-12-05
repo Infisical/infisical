@@ -75,6 +75,18 @@ export class GroupMemberStore implements TGroupMemberStore {
     }
   }
 
+  async listUserIds(groupId: string, options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.UserGroupMembership)
+        .where({ groupId })
+        .select("userId")) as { userId: string }[];
+      return rows.map(({ userId }) => userId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List group user ids" });
+    }
+  }
+
   async findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]> {
     try {
       const knex = this.connection.reader(options);
