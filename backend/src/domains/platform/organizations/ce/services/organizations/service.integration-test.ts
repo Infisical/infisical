@@ -308,3 +308,136 @@ describe("OrganizationsService.listSubOrganizations on Postgres", () => {
     expect(all.totalCount).toBe(4);
   });
 });
+
+describe("OrganizationsService user organization reads on Postgres", () => {
+  const h = setupIntegration();
+
+  const arrange = async () => {
+    const { organizationsService } = buildOrganizationsModule(h.db);
+    const user = await h.factories.user();
+    const other = await h.factories.user();
+    const subOf = (rootOrgId: string, enforceMfa = false) =>
+      h.factories.organization({ rootOrgId, parentOrgId: rootOrgId, enforceMfa });
+    const member = async (
+      orgId: string,
+      actor: { actorUserId: string } | { actorGroupId: string },
+      {
+        status = null,
+        isActive = true,
+        roles = [OrgMembershipRole.Member]
+      }: { status?: string | null; isActive?: boolean; roles?: string[] } = {}
+    ) => {
+      const [row] = await h
+        .db(TableName.Membership)
+        .insert({ scope: AccessScope.Organization, scopeOrgId: orgId, ...actor, status, isActive })
+        .returning("*");
+      if (roles.length)
+        await h.db(TableName.MembershipRole).insert(roles.map((role) => ({ membershipId: row.id, role })));
+    };
+    const groupWith = async (orgId: string, userId: string, isPending: boolean) => {
+      const [group] = await h
+        .db(TableName.Groups)
+        .insert({ orgId, name: `g-${randomUUID()}`, slug: `g-${randomUUID()}` })
+        .returning("*");
+      await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId, isPending });
+      return group.id as string;
+    };
+    return { organizationsService, user, other, subOf, member, groupWith };
+  };
+
+  test("should list a row per role of each direct root membership, invitations, role-less rows and sub-orgs left out", async () => {
+    // Setup
+    const { organizationsService, user, subOf, member } = await arrange();
+    const [admin, invited, roleless, inactive] = await Promise.all([1, 2, 3, 4].map(() => h.factories.organization()));
+    const sub = await subOf(admin.id);
+    await member(
+      admin.id,
+      { actorUserId: user.id },
+      { status: OrgMembershipStatus.Accepted, roles: ["admin", "custom"] }
+    );
+    await member(invited.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Invited, isActive: false });
+    await member(roleless.id, { actorUserId: user.id }, { roles: [] });
+    await member(inactive.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted, isActive: false });
+    await member(sub.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted });
+
+    // Action
+    const organizations = await organizationsService.listUserOrganizations(user.id);
+
+    // Assert
+    expect(organizations.map((org) => [org.id, org.userRole, org.userStatus, org.orgAuthMethod]).sort()).toEqual(
+      [
+        [admin.id, "admin", OrgMembershipStatus.Accepted, ""],
+        [admin.id, "custom", OrgMembershipStatus.Accepted, ""],
+        [inactive.id, OrgMembershipRole.Member, OrgMembershipStatus.Accepted, ""]
+      ].sort()
+    );
+    expect(organizations.every((org) => org.name && org.slug)).toBe(true);
+  });
+
+  test("should list every directly joined root with the sub-orgs reached directly or through a group, in any status", async () => {
+    // Setup
+    const { organizationsService, user, other, subOf, member, groupWith } = await arrange();
+    const root = await h.factories.organization();
+    const invitedRoot = await h.factories.organization();
+    const groupOnlyRoot = await h.factories.organization();
+    const [direct, viaPendingGroup, othersOnly] = [await subOf(root.id), await subOf(root.id), await subOf(root.id)];
+    const invitedRootSub = await subOf(invitedRoot.id);
+    const groupOnlyRootSub = await subOf(groupOnlyRoot.id);
+    const group = await groupWith(root.id, user.id, true);
+    await member(root.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted });
+    await member(invitedRoot.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Invited, isActive: false });
+    await member(direct.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted });
+    await member(direct.id, { actorGroupId: group }, { isActive: false });
+    await member(viaPendingGroup.id, { actorGroupId: group }, { status: OrgMembershipStatus.Invited });
+    await member(othersOnly.id, { actorUserId: other.id }, { status: OrgMembershipStatus.Accepted });
+    await member(invitedRootSub.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted, roles: [] });
+    await member(groupOnlyRoot.id, { actorGroupId: group });
+    await member(groupOnlyRootSub.id, { actorUserId: user.id });
+
+    // Action
+    const organizations = await organizationsService.listUserOrganizationsWithSubOrgs(user.id);
+    const stranger = await organizationsService.listUserOrganizationsWithSubOrgs(randomUUID());
+
+    // Assert
+    expect(
+      organizations
+        .map((org) => [org.id, org.subOrganizations.map((subOrg) => subOrg.id).sort()] as const)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+    ).toEqual(
+      (
+        [
+          [root.id, [direct.id, viaPendingGroup.id].sort()],
+          [invitedRoot.id, [invitedRootSub.id]]
+        ] as const
+      )
+        .slice()
+        .sort((a, b) => a[0].localeCompare(b[0]))
+    );
+    expect(organizations.every((org) => org.userJoinedAt instanceof Date && org.orgAuthMethod === "")).toBe(true);
+    expect(stranger).toEqual([]);
+  });
+
+  test("should list the enforcing roots of active accepted or status-less memberships held directly or through a group", async () => {
+    // Setup
+    const { organizationsService, user, subOf, member, groupWith } = await arrange();
+    const [direct, statusless, viaGroup, inactive, invited, loose] = await Promise.all(
+      [true, true, true, true, true, false].map((enforceMfa) => h.factories.organization({ enforceMfa }))
+    );
+    const viaGroupSub = await subOf(viaGroup.id);
+    const inactiveGroupSub = await subOf(inactive.id);
+    const group = await groupWith(viaGroup.id, user.id, false);
+    await member(direct.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted });
+    await member(statusless.id, { actorUserId: user.id }, { roles: [] });
+    await member(viaGroupSub.id, { actorGroupId: group }, { status: OrgMembershipStatus.Accepted });
+    await member(inactiveGroupSub.id, { actorGroupId: group }, { isActive: false });
+    await member(inactive.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted, isActive: false });
+    await member(invited.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Invited });
+    await member(loose.id, { actorUserId: user.id }, { status: OrgMembershipStatus.Accepted });
+
+    // Action
+    const enforcing = await organizationsService.listMfaEnforcingOrgs(user.id);
+
+    // Assert
+    expect(enforcing.map((org) => org.id).sort()).toEqual([direct.id, statusless.id, viaGroup.id].sort());
+  });
+});
