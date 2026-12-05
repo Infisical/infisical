@@ -17,6 +17,7 @@ import { TDomainMailer } from "./lib/mail";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AlertingModule } from "./platform/alerting/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -83,6 +84,8 @@ export type TDomainDeps = {
     | "isProductionMode"
     | "isTestMode"
     | "isSecondaryInstance"
+    | "ALERT_WEBHOOK_ALLOW_HTTP"
+    | "ALERT_WEBHOOK_ALLOW_INTERNAL_IP"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
     | "CLICKHOUSE_AUDIT_LOG_ENABLED"
@@ -487,6 +490,32 @@ export const createDomains = async (deps: TDomainDeps) => {
     isProductionMode: deps.envConfig.isProductionMode,
     startLocalRefresh
   });
+  const alerting = new AlertingModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    queue: deps.queueService,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    config: {
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      isDevelopmentMode: deps.envConfig.isDevelopmentMode,
+      isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+      allowHttpWebhooks: deps.envConfig.ALERT_WEBHOOK_ALLOW_HTTP,
+      allowInternalIpWebhooks: deps.envConfig.ALERT_WEBHOOK_ALLOW_INTERNAL_IP
+    },
+    eventEmitterService: events.eventEmitterService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+    slackIntegrationService: workflowIntegrations.slackIntegrationService,
+    chatDeliveryService: workflowIntegrations.chatDeliveryService,
+    userService: userAccounts.userService,
+    membershipService: accessControl.membershipService,
+    groupMemberService: accessControl.groupMemberService,
+    projectsService,
+    emailDomainService: organizationsEe.emailDomainService
+  });
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -662,6 +691,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     externalKms,
     instanceConfigCore,
     workflowIntegrations,
+    alerting,
     organizations,
     organizationsEe,
     orgManagement,
