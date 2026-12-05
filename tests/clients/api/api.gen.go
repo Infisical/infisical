@@ -21413,6 +21413,11 @@ type ReviewAccessApprovalRequestJSONBody struct {
 // ReviewAccessApprovalRequestJSONBodyStatus defines parameters for ReviewAccessApprovalRequest.
 type ReviewAccessApprovalRequestJSONBodyStatus string
 
+// EnableEmailAuthForUserParams defines parameters for EnableEmailAuthForUser.
+type EnableEmailAuthForUserParams struct {
+	Authorization string `json:"authorization"`
+}
+
 // SendAccountRecoveryEmailJSONBody defines parameters for SendAccountRecoveryEmail.
 type SendAccountRecoveryEmailJSONBody struct {
 	CaptchaToken *string             `json:"captchaToken,omitempty"`
@@ -106073,6 +106078,24 @@ func (c *ClientWithResponses) RevokeAccessApprovalRequestWithResponse(ctx contex
 	req := c.newRequest(http.MethodPost, "/api/v1/access-approvals/requests/{requestId}/revoke")
 	req.pathParam("requestId", requestId)
 	res := new(RevokeAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// EnableEmailAuthForUserResponse is the answer to EnableEmailAuthForUser.
+type EnableEmailAuthForUserResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// EnableEmailAuthForUserWithResponse calls POST /api/v1/account-recovery/enable-email-auth.
+func (c *ClientWithResponses) EnableEmailAuthForUserWithResponse(ctx context.Context, params *EnableEmailAuthForUserParams, reqEditors ...RequestEditorFn) (*EnableEmailAuthForUserResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/account-recovery/enable-email-auth")
+	if params != nil {
+		req.headerParam("authorization", params.Authorization)
+	}
+	res := new(EnableEmailAuthForUserResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
