@@ -28,6 +28,7 @@ describeAlertSlackMessageStoreContract("InMemoryAlertSlackMessageStore", async (
   return {
     store,
     newOrgId: async () => randomUUID(),
+    newProjectId: async () => randomUUID(),
     newWorkflowIntegrationId: async () => randomUUID(),
     newAlert: async (_orgId, input) => {
       const id = randomUUID();

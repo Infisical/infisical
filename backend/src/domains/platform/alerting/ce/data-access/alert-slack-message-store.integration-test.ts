@@ -10,6 +10,7 @@ const h = setupIntegration();
 describeAlertSlackMessageStoreContract("AlertSlackMessageStore", async () => ({
   store: new AlertSlackMessageStore(poolStoreConnection(h.db)),
   newOrgId: async () => (await h.factories.organization()).id,
+  newProjectId: async (orgId) => (await h.factories.project({ orgId })).project.id,
   newWorkflowIntegrationId: async (orgId) => {
     const [integration] = await h
       .db(TableName.WorkflowIntegrations)
