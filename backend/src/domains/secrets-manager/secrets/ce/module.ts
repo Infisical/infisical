@@ -40,6 +40,7 @@ export type {
   TProjectMemberPermissions
 } from "./services/secrets-permission/project-member-permissions";
 export type { TSecretsPermissionTransaction } from "./services/secrets-permission/secrets-permission-transaction";
+export { assertUnrestrictedAccess } from "./services/secrets-permission/unrestricted-access";
 export type { TDeletedEnvironment, TEnvironmentDeletedBy } from "./services/dependencies";
 export type { TEnvironmentSummary, TSecretsEnvironmentService } from "./services/environments/service";
 export type { TSecretsChatNotification } from "./services/chat-notification/notification";

@@ -107,6 +107,7 @@ export type { TAlertEventPayload } from "./services/consumers/alert-event-payloa
 export { buildResolvedSlackPayload } from "./services/channels/slack/slack-payload";
 export { SlackMessageUpdateResult, updateSlackAppMessage } from "./services/channels/slack-app/slack-app-messages";
 export { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "./services/channels/pagerduty/sender";
+export { parseAlertEventPayload } from "./services/helpers/alert-payload";
 export {
   daysUntil,
   durationToDays,
