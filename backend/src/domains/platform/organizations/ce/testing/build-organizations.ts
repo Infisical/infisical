@@ -79,6 +79,7 @@ export const buildOrganizations = ({
           membershipService,
           groupService,
           roleService,
+          organizationStore,
           transactionRunner
         )
       : undefined;

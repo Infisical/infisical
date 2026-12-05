@@ -1,5 +1,6 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
@@ -26,7 +27,7 @@ import {
   OrgPermissionSubOrgActions
 } from "../../models/permissions/org-permission-set";
 import { TActorContextService } from "../actor-context/service";
-import { TOrganizationsStores } from "../dependencies";
+import { TOrganizationsStores, TOrganizationStore } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
 
 export type TOrgGroupMember = { id: string; name: string };
@@ -201,6 +202,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     private readonly membershipService: TMembershipService,
     private readonly groupService: TGroupService,
     private readonly roleService: TRoleService,
+    private readonly organizationStore: Pick<TOrganizationStore, "findDefaultMembershipRole">,
     private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>
   ) {}
 
@@ -335,7 +337,7 @@ export class OrgMembershipService implements TOrgMembershipService {
   // The default role is stored as a custom role's id, and checks name roles by slug.
   private async defaultRoleSlug(orgId: string): Promise<string> {
     const defaultRole =
-      (await this.transactionRunner.run(({ stores }) => stores.organizationStore.findDefaultMembershipRole(orgId))) ??
+      (await this.organizationStore.findDefaultMembershipRole(orgId, { readFrom: ReadFrom.Primary })) ??
       OrgMembershipRole.NoAccess;
     if (OrgRoles.isBuiltInRole(defaultRole)) return defaultRole;
     const custom = await this.roleService.findRoleById({ orgId }, defaultRole);
