@@ -94,6 +94,7 @@ const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
 };
 
 const MAX_COLUMN_RULES = 100;
+const MAX_COLUMN_RULE_LENGTH = 255;
 // Names can contain spaces and commas, so only Enter or a pasted newline ends an entry.
 const RULE_SEPARATORS: string[] = [];
 const RULE_PASTE_DELIMITER = /\r?\n/;
@@ -126,6 +127,9 @@ const parseValue = (value: unknown): TOutputMasking => {
 const ruleError = (shape: TColumnRuleShape, rule: string, existing: string[]) => {
   if (existing.includes(rule)) return `'${rule}' is already listed`;
   if (existing.length >= MAX_COLUMN_RULES) return `At most ${MAX_COLUMN_RULES} rules`;
+  if (rule.length > MAX_COLUMN_RULE_LENGTH) {
+    return `Use at most ${MAX_COLUMN_RULE_LENGTH} characters per rule`;
+  }
   const segments = rule.split(".");
   const fits = shape.exact ? segments.length === shape.segments : segments.length >= shape.segments;
   if (!fits || segments.some((segment) => !segment)) {
