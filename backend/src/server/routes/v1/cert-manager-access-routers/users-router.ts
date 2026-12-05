@@ -7,6 +7,7 @@ import {
   ProjectMembershipsSchema,
   ProjectUserMembershipRolesSchema
 } from "@app/db/schemas";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -19,7 +20,10 @@ import { SanitizedUserSchema } from "../../sanitizedSchemas";
 import { AvailableProjectUserSchema } from "../project-membership-router";
 import { MembershipRoleSchema, RolesUpdateBodySchema } from "./schemas";
 
-export const registerCertManagerAccessUsersRouter = async (server: FastifyZodProvider) => {
+export const registerCertManagerAccessUsersRouter = async (
+  server: FastifyZodProvider,
+  invitationService: Pick<TInvitationService, "inviteToOrg">
+) => {
   server.route({
     method: "GET",
     url: "/available-users",
@@ -140,7 +144,7 @@ export const registerCertManagerAccessUsersRouter = async (server: FastifyZodPro
       const projectId = req.internalCertManagerProjectId;
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.invitation.inviteToOrg({
+      await invitationService.inviteToOrg({
         actor: req.actor,
         usernames: usernamesAndEmails,
         role: OrgMembershipRole.NoAccess,

@@ -112,10 +112,12 @@ import it directly.
   JWKS through the SSRF-safe fetcher. It refuses a token it will not accept with `AuthenticationRefusedError` and an
   org config or provider it cannot verify with at all with `ExternalSystemError`, whose message reaches the token
   endpoint's caller, so keep transport errors out of it.
-- **Registers with User Accounts:** `domains.ts` passes `oidcService` as the `ssoDirectory` and
-  `orgSsoSettingsService` as the `googleSsoLogins` of `userAccounts.register`, so User Accounts can tell whether an
-  org's OIDC config manages group memberships, and stamp `googleSsoAuthLastUsed` on a Google sign-in, without
-  importing this domain.
+- **Registers with User Accounts:** `domains.ts` passes `orgSsoSettingsService` as the `googleSsoLogins` of
+  `userAccounts.register`, so User Accounts can stamp `googleSsoAuthLastUsed` on a Google sign-in without importing
+  this domain.
+- **Read by Org Management:** `domains.ts` passes `oidcService` to Org Management as `TOidcEmailPolicy` (an invitation
+  to an org enforcing SSO refuses addresses its OIDC config would) and as `TOidcGroupSync` (the group member routes
+  refuse changes an OIDC config manages).
 - **Declared readers elsewhere:** Organizations' org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
   Org Management's role delete asks `externalGroupRoleMappingsService.isRoleMapped` instead of reading the mappings.
 - **Deferred legacy writers, until provisioning moves:** `ee/services/scim/scim-user-change-service.ts` (SCIM user

@@ -12,7 +12,6 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { UserAccountsModule } from "../module";
-import { TInvitationConfig } from "../services/invitations/service";
 import { FakeEmailDomainOwnership } from "./fake-email-domain-ownership";
 import { FakeManagedEmailPolicy } from "./fake-managed-email-policy";
 import { FakeSsoEnforcedDomains } from "./fake-sso-enforced-domains";
@@ -29,7 +28,6 @@ export const buildUserAccountsModule = (
     kmsCore = new FakeKmsCore(),
     emailDomainOwnership = new FakeEmailDomainOwnership(),
     licenseService = new FakeLicenseService(),
-    invitations = {},
     eventEmitterService = new FakeEventEmitterService()
   }: {
     mailer?: FakeMailer;
@@ -37,7 +35,6 @@ export const buildUserAccountsModule = (
     kmsCore?: FakeKmsCore;
     emailDomainOwnership?: FakeEmailDomainOwnership;
     licenseService?: TLicenseService;
-    invitations?: Partial<TInvitationConfig>;
     eventEmitterService?: TEventEmitterService;
   } = {}
 ) => {
@@ -51,7 +48,6 @@ export const buildUserAccountsModule = (
     groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService: organizations.organizationsService,
-    orgMembershipService: organizations.orgMembershipService,
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: new FakeInstanceConfigService(),
     inAppNotificationService: new FakeInAppNotificationService(),
@@ -84,14 +80,6 @@ export const buildUserAccountsModule = (
       siteUrl: "https://app.infisical.test",
       isCloud: false,
       isTelemetryEnabled: false
-    },
-    invitations: {
-      siteUrl: "https://app.infisical.test",
-      isCloud: false,
-      isSmtpConfigured: true,
-      authSecret: TEST_AUTH_SECRET,
-      signupTokenLifetime: "15m",
-      ...invitations
     },
     signup: {
       siteUrl: "https://app.infisical.test",

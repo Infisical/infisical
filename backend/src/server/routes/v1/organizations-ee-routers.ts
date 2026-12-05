@@ -3,6 +3,7 @@ import {
   registerOrgGroupRouter,
   registerOrgRoleRouter,
   registerSubOrgRouter,
+  registerUserGroupMemberRouter,
   TDomains
 } from "@app/domains/domains";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
@@ -33,5 +34,11 @@ export const registerOrganizationsEeRouters = async (server: FastifyZodProvider,
     prefix: "/sub-organizations",
     subOrgService: domains.orgManagementEe.subOrgService,
     auditLogRecorderService
+  });
+  await server.register(registerUserGroupMemberRouter, {
+    prefix: "/groups",
+    userGroupMemberService: domains.orgManagementEe.userGroupMemberService,
+    auditLogRecorderService,
+    telemetry
   });
 };

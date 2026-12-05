@@ -1,6 +1,7 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 
 import { TIncidentContact } from "../models/incident-contact";
+import { InviteQuota } from "../models/invite-quota";
 
 export type TIncidentContactStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<TIncidentContact[]>;
@@ -14,4 +15,26 @@ export type TIncidentContactStore = {
 // group maps to can't be deleted.
 export type TExternalGroupRoleMappings = {
   isRoleMapped(input: { orgId: string; roleId: string }): Promise<boolean>;
+};
+
+// Counts a free org's invitations per UTC day. Increments are all or nothing.
+export type TInviteQuotaCache = {
+  // False when the count would pass the daily limit; nothing is counted then.
+  reserve(quota: InviteQuota, count: number): Promise<boolean>;
+  release(quota: InviteQuota, count: number): Promise<void>;
+  // Read from the primary.
+  findUsed(quota: InviteQuota): Promise<number>;
+};
+
+// Org Core EE's verified email domains (emailDomainService), passed in by domains.ts: an org enforcing SSO invites only
+// addresses on a domain it verified.
+export type TEmailDomainOwnership = {
+  isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
+};
+
+// User Federation EE's OIDC config (oidcService), passed in by domains.ts: an org enforcing SSO invites no address its
+// OIDC config would refuse.
+export type TOidcEmailPolicy = {
+  // The emails the org's active OIDC config refuses by its allowed email domains; none without such a config.
+  findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]>;
 };

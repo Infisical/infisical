@@ -165,7 +165,8 @@ export type { TEmailDomainService } from "./platform/organizations/ee/module";
 export {
   registerOrgGroupRouter,
   registerOrgRoleRouter,
-  registerSubOrgRouter
+  registerSubOrgRouter,
+  registerUserGroupMemberRouter
 } from "./platform/org-management/ee/module";
 export type { TSubOrgService } from "./platform/org-management/ee/module";
 
@@ -192,9 +193,6 @@ export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-rou
 // Blocklist is EE only too; the auth middleware checks every request against it.
 export { BlockScope } from "./platform/blocklist/ee/module";
 export type { TBlocklistService } from "./platform/blocklist/ee/module";
-
-// User Accounts' EE router, for the same reason as Organizations'.
-export { registerUserGroupMemberRouter } from "./platform/user-accounts/ee/module";
 
 // User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
@@ -322,7 +320,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
     organizationsService,
-    orgMembershipService: organizations.orgMembershipService,
     ssoSessionService: organizations.ssoSessionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     inAppNotificationService: inAppNotifications.inAppNotificationService,
@@ -371,13 +368,6 @@ export const createDomains = async (deps: TDomainDeps) => {
       isCloud: deps.envConfig.isCloud,
       isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
     },
-    invitations: {
-      siteUrl: deps.envConfig.SITE_URL,
-      isCloud: deps.envConfig.isCloud,
-      isSmtpConfigured: deps.envConfig.isSmtpConfigured,
-      authSecret: deps.envConfig.AUTH_SECRET,
-      signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
-    },
     signup: {
       siteUrl: deps.envConfig.SITE_URL,
       isCloud: deps.envConfig.isCloud,
@@ -401,15 +391,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     isCloud: deps.envConfig.isCloud
   });
-  // User Federation EE syncs SSO group memberships through it, and it reads the SSO directory only once registered.
+  // User Federation EE syncs SSO group memberships through it.
   const userAccountsEe = new UserAccountsEeModule({
     db: deps.db,
-    orgPermissionService: organizations.orgPermissionService,
-    groupManagementService: accessControlEe.groupManagementService,
     groupMemberService: accessControl.groupMemberService,
     usageMeteringService: license.usageMeteringService,
-    organizationsService,
-    ssoDirectory: userAccounts.ssoDirectory
+    organizationsService
   });
   const userFederationEe = new UserFederationEeModule({
     db: deps.db,
@@ -434,10 +421,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
-  userAccounts.register({
-    ssoDirectory: userFederationEe.oidcService,
-    googleSsoLogins: userFederation.orgSsoSettingsService
-  });
+  userAccounts.register({ googleSsoLogins: userFederation.orgSsoSettingsService });
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -509,10 +493,29 @@ export const createDomains = async (deps: TDomainDeps) => {
   // The org admin plane, built last among the platform domains it orchestrates. Nothing depends on it.
   const orgManagement = new OrgManagementModule({
     db: deps.db,
+    keyStore: deps.keyStore,
     orgPermissionService: organizations.orgPermissionService,
+    orgMembershipService: organizations.orgMembershipService,
+    organizationsService,
+    membershipService: accessControl.membershipService,
     licenseService: license.licenseService,
     roleService: accessControl.roleService,
-    externalGroupRoleMappings: userFederation.externalGroupRoleMappingsService
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    userService: userAccounts.userService,
+    inviteeAccountService: userAccounts.inviteeAccountService,
+    federatedAccountService: userAccounts.federatedAccountService,
+    oneTimeTokenService: userAccounts.oneTimeTokenService,
+    externalGroupRoleMappings: userFederation.externalGroupRoleMappingsService,
+    emailDomainOwnership: organizationsEe.emailDomainService,
+    oidcEmailPolicy: userFederationEe.oidcService,
+    mailer: deps.mailer,
+    invitations: {
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud,
+      isSmtpConfigured: deps.envConfig.isSmtpConfigured,
+      authSecret: deps.envConfig.AUTH_SECRET,
+      signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
+    }
   });
   const orgManagementEe = new OrgManagementEeModule({
     orgPermissionService: organizations.orgPermissionService,
@@ -520,7 +523,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupManagementService: accessControlEe.groupManagementService,
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
-    organizationsService
+    organizationsService,
+    userService: userAccounts.userService,
+    userGroupMemberships: userAccountsEe.userGroupMembershipService,
+    oidcGroupSync: userFederationEe.oidcService
   });
 
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.

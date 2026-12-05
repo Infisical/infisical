@@ -3,7 +3,6 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { EmailDispatchPurpose } from "../models/email-dispatch";
-import { InviteQuota } from "../models/invite-quota";
 import { MfaSession } from "../models/mfa-session";
 import { TOnboardingAnswers } from "../models/onboarding-answers";
 import { OneTimeToken, TokenType } from "../models/one-time-token";
@@ -185,20 +184,6 @@ export type TUserStores = {
   locks: TStoreLocks;
 };
 
-export type TInvitationStores = {
-  userStore: TUserStore;
-  locks: TStoreLocks;
-};
-
-// Counts a free org's invitations per UTC day. Increments are all or nothing.
-export type TInviteQuotaCache = {
-  // False when the count would pass the daily limit; nothing is counted then.
-  reserve(quota: InviteQuota, count: number): Promise<boolean>;
-  release(quota: InviteQuota, count: number): Promise<void>;
-  // Read from the primary.
-  findUsed(quota: InviteQuota): Promise<number>;
-};
-
 export type TFederatedAccountStores = {
   userStore: TUserStore;
   userAliasStore: TUserAliasStore;
@@ -313,21 +298,13 @@ export type TOneTimeTokenStores = {
   locks: TStoreLocks;
 };
 
-// What User Accounts reads from User Federation, which is built after it and registers this (UserAccountsModule.register).
-export type TSsoDirectory = {
-  // The org's active OIDC config syncs group memberships from the identity provider, so they change only there.
-  managesGroupMemberships(orgId: string): Promise<boolean>;
-  // The emails the org's active OIDC config refuses by its allowed email domains; none without such a config.
-  findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]>;
-};
-
 // Google SSO enforcement needs a Google sign-in first, so selecting an org through a Google session records one.
 export type TGoogleSsoLogins = {
   recordGoogleSsoLogin(rootOrgId: string): Promise<void>;
 };
 
+// What User Accounts reads from User Federation, which is built after it and registers this (UserAccountsModule.register).
 export type TUserAccountsDependents = {
-  ssoDirectory: TSsoDirectory;
   googleSsoLogins: TGoogleSsoLogins;
 };
 

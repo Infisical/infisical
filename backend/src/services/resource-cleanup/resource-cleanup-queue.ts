@@ -1,6 +1,6 @@
 import type { TScimService } from "@app/domains/domains";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TInvitationService } from "@app/domains/platform/user-accounts/ce/module";
+import { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";

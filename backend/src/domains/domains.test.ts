@@ -91,10 +91,7 @@ describe("createDomains", () => {
 
     // Action
     const register = () =>
-      domains.userAccounts.register({
-        ssoDirectory: domains.userFederationEe.oidcService,
-        googleSsoLogins: domains.userFederation.orgSsoSettingsService
-      });
+      domains.userAccounts.register({ googleSsoLogins: domains.userFederation.orgSsoSettingsService });
 
     // Assert
     expect(register).toThrow("User Accounts' dependents were already registered");

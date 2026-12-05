@@ -1,20 +1,14 @@
 import { z } from "zod";
 
-import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
-import { EventType, type TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, GROUPS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { TUserGroupMembershipService } from "../services/user-group-memberships/service";
-
-export type TUserGroupMemberRouterDeps = {
-  userGroupMembershipService: TUserGroupMembershipService;
-  auditLogRecorderService: TAuditLogRecorderService;
-  telemetry: TTelemetryRecorder;
-};
+import { TUserGroupMemberRouterDeps } from "./types";
 
 const GroupUserSchema = SanitizedUserSchema.pick({
   email: true,
@@ -24,11 +18,11 @@ const GroupUserSchema = SanitizedUserSchema.pick({
   id: true
 });
 
-// Mounted at /api/v1/groups, beside the Organizations group router and the legacy one that still serves group
+// Mounted at /api/v1/groups, beside the org group router and the legacy one that still serves group
 // deletion, the member lists and machine identity members.
 export const registerUserGroupMemberRouter = async (
   server: FastifyZodProvider,
-  { userGroupMembershipService, auditLogRecorderService, telemetry }: TUserGroupMemberRouterDeps
+  { userGroupMemberService, auditLogRecorderService, telemetry }: TUserGroupMemberRouterDeps
 ) => {
   server.route({
     method: "POST",
@@ -50,7 +44,7 @@ export const registerUserGroupMemberRouter = async (
       }
     },
     handler: async (req) => {
-      const { user, group } = await userGroupMembershipService.addUserToGroup({
+      const { user, group } = await userGroupMemberService.addUserToGroup({
         actor: req.actor,
         groupId: req.params.id,
         username: req.params.username
@@ -98,7 +92,7 @@ export const registerUserGroupMemberRouter = async (
       }
     },
     handler: async (req) => {
-      const { user, group } = await userGroupMembershipService.removeUserFromGroup({
+      const { user, group } = await userGroupMemberService.removeUserFromGroup({
         actor: req.actor,
         groupId: req.params.id,
         username: req.params.username

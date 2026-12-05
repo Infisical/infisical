@@ -108,7 +108,9 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
       await projectServer.register(registerDeprecatedProjectRouter);
       await projectServer.register(registerDeprecatedIdentityProjectRouter);
       await projectServer.register(registerDeprecatedGroupProjectRouter);
-      await projectServer.register(registerDeprecatedProjectMembershipRouter);
+      await projectServer.register(registerDeprecatedProjectMembershipRouter, {
+        invitationService: domains.orgManagement.invitationService
+      });
     },
     { prefix: "/workspace" }
   );

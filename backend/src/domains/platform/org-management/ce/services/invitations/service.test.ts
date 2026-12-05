@@ -23,14 +23,19 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { TokenType } from "@app/domains/platform/user-accounts/ce/module";
+import {
+  buildUserAccounts,
+  TEST_AUTH_SECRET
+} from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
+import { InviteQuotaCache } from "../../data-access/invite-quota-cache";
 import { InviteQuota } from "../../models/invite-quota";
-import { TokenType } from "../../models/one-time-token";
-import { buildUserAccounts, TEST_AUTH_SECRET } from "../../testing/build-user-accounts";
-import { TInvitationConfig } from "./service";
+import { TOidcEmailPolicy } from "../dependencies";
+import { InvitationService, TInvitationConfig } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -48,6 +53,23 @@ afterAll(() => {
 });
 
 const SITE = "https://app.infisical.test";
+
+const TEST_INVITATION_CONFIG: TInvitationConfig = {
+  siteUrl: SITE,
+  isCloud: false,
+  isSmtpConfigured: true,
+  authSecret: TEST_AUTH_SECRET,
+  signupTokenLifetime: "15m"
+};
+
+// An OIDC config refusing the emails of these "orgId:domain" pairs.
+class FakeOidcEmailPolicy implements TOidcEmailPolicy {
+  readonly refusedDomains = new Set<string>();
+
+  async findEmailsRefusedByOidc(orgId: string, emails: string[]): Promise<string[]> {
+    return emails.filter((email) => this.refusedDomains.has(`${orgId}:${email.split("@")[1]}`));
+  }
+}
 
 const arrange = async ({
   invitations = {},
@@ -71,14 +93,30 @@ const arrange = async ({
     ...accessControl,
     orgPermissionService,
     organizationsService: organizations.organizationsService!,
-    orgMembershipService,
     licenseService,
     keyStore,
     instanceConfigService: new FakeInstanceConfigService({
       settings: emailLogin ? {} : { enabledLoginMethods: ["google"] }
-    }),
-    invitations
+    })
   });
+  const oidcEmailPolicy = new FakeOidcEmailPolicy();
+  const service = new InvitationService(
+    accounts.userService,
+    accounts.inviteeAccountService,
+    new InviteQuotaCache(keyStore),
+    orgPermissionService,
+    orgMembershipService!,
+    accessControl.membershipService,
+    organizations.organizationsService!,
+    licenseService,
+    accounts.instanceConfigService,
+    accounts.emailDomainOwnership,
+    oidcEmailPolicy,
+    accounts.federatedAccountService,
+    accounts.oneTimeTokenService,
+    accounts.mailer,
+    { ...TEST_INVITATION_CONFIG, ...invitations }
+  );
   const root = actorOrg({
     name: "Corp",
     shouldUseNewPrivilegeSystem: newPrivilegeSystem,
@@ -110,7 +148,8 @@ const arrange = async ({
   return {
     ...accounts,
     ...accessControl,
-    service: accounts.invitationService,
+    service,
+    oidcEmailPolicy,
     organizationStore,
     licenseService,
     keyStore,
@@ -234,9 +273,9 @@ describe("InvitationService.inviteToOrg", () => {
 
   test("should refuse an address the org's OIDC config doesn't allow", async () => {
     // Setup
-    const { service, inRoot, root, emailDomainOwnership, ssoDirectory } = await arrange({ authEnforced: true });
+    const { service, inRoot, root, emailDomainOwnership, oidcEmailPolicy } = await arrange({ authEnforced: true });
     emailDomainOwnership.own(root.id, "corp.com");
-    ssoDirectory.refusedDomains.add(`${root.id}:corp.com`);
+    oidcEmailPolicy.refusedDomains.add(`${root.id}:corp.com`);
 
     // Action
     const invite = service.inviteToOrg({ actor: inRoot(), usernames: ["bob@corp.com"] });
@@ -827,22 +866,5 @@ describe("InvitationService.notifyInvitedUsers", () => {
 
     // Assert
     expect((await memberOf(root.id, bob.id))?.toJSON().lastInvitedAt).toBeFalsy();
-  });
-});
-
-describe("InvitationService.within", () => {
-  test("should reuse the account that holds an address and create the rest as invited", async () => {
-    // Setup
-    const { service, userStore } = await arrange();
-    const bob = userStore.add({ email: "bob@example.com", username: "bob@example.com", isAccepted: true });
-
-    // Action
-    const users = await service.within({} as never).findOrCreateInvitees(["bob@example.com", "eve@example.com"]);
-
-    // Assert
-    expect(users[0].id).toBe(bob.id);
-    expect(users[1]).toMatchObject({ username: "eve@example.com", isAccepted: false });
-    expect(await userStore.hasKeyRow(bob.id)).toBe(false);
-    expect(await userStore.hasKeyRow(users[1].id)).toBe(true);
   });
 });

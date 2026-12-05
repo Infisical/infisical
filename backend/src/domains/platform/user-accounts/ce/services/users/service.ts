@@ -1,6 +1,6 @@
 import { OrganizationActionScope, TUserActions } from "@app/db/schemas";
 import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroup, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -32,6 +32,12 @@ export type TUserService = {
   getProfile(userId: string): Promise<TUserProfile>;
   // Null when the user doesn't exist.
   findUser(userId: string): Promise<User | null>;
+  // Case sensitive, as usernames are stored. Null when nobody holds it.
+  findUserByUsername(username: string, options?: TReadOptions): Promise<User | null>;
+  // The users holding these exact usernames.
+  listUsersByUsernames(usernames: string[]): Promise<User[]>;
+  // Saves the user's email as verified.
+  markEmailVerified(user: User): Promise<User>;
   rename(input: { userId: string; firstName: string; lastName: string }): Promise<User>;
   changeAuthMethods(input: { userId: string; authMethods: AuthMethod[] }): Promise<User>;
   // Every account sharing the user's email, the user's own marked.
@@ -82,6 +88,19 @@ export class UserService implements TUserService {
 
   findUser(userId: string): Promise<User | null> {
     return this.userStore.findById(userId);
+  }
+
+  findUserByUsername(username: string, options?: TReadOptions): Promise<User | null> {
+    return this.userStore.findByUsername(username, options);
+  }
+
+  listUsersByUsernames(usernames: string[]): Promise<User[]> {
+    return this.userStore.listByUsernames(usernames);
+  }
+
+  markEmailVerified(user: User): Promise<User> {
+    user.markEmailVerified();
+    return this.userStore.saveEmailVerified(user);
   }
 
   async rename({ userId, firstName, lastName }: { userId: string; firstName: string; lastName: string }) {

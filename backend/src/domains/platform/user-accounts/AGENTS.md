@@ -2,8 +2,8 @@
 
 The people who sign in: their account row, profile, onboarding milestones, activation nudges, sessions, one-time
 tokens, MFA (authenticator app, passkeys, recovery codes, step-up sessions, lockout), passwords, account recovery and
-email change, sign-in, the accounts identity providers sign people in to, email signup, invitations and the server
-admin's user list. Completing an account stays in legacy `auth-signup-service.ts` (see the deferred writers). SAML, OIDC, LDAP and social sign-in are User
+email change, sign-in, the accounts identity providers sign people in to, email signup, the accounts an invitation
+adds, and the server admin's user list. Completing an account stays in legacy `auth-signup-service.ts` (see the deferred writers). SAML, OIDC, LDAP and social sign-in are User
 Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `SocialSignInService`; see its
 `AGENTS.md`) and provision accounts only through the federated account port below.
 
@@ -17,7 +17,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
   material from `user_encryption_keys`, the password hash nulled, `encryptionVersion: 2`), rename, auth methods (the
   LDAP and password rules live on the `User` model), the accounts sharing the user's email, user actions (find, then
-  insert in one transaction, so a repeat returns the first record), and the user's groups in the actor's org. Project
+  insert in one transaction, so a repeat returns the first record), the user's groups in the actor's org, and the
+  username lookups and email verification Org Management's invitations call (`findUserByUsername`,
+  `listUsersByUsernames`, `markEmailVerified`). Project
   favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
   `membershipService`; don't read `memberships` here. `userService` is no longer on `server.services`: the legacy
   routes that needed it for MFA now call the MFA services below.
@@ -117,10 +119,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
     case-folded), only org-scoped alias types in the org or its root, treats an identifier reaching two users as
     ambiguous, and never returns ghosts. `services/federated-accounts/service.integration-test.ts` holds the tenant
     isolation cases.
-- **Dependents registered by `domains.ts`** (`register`, read lazily): `ssoDirectory` (User Federation EE's
-  `oidcService`: whether an org's OIDC config manages group memberships) and `googleSsoLogins` (User Federation's
+- **Dependents registered by `domains.ts`** (`register`, read lazily): `googleSsoLogins` (User Federation's
   `orgSsoSettingsService`: `signInService` stamps the root org's `googleSsoAuthLastUsed` through it on a Google
-  sign-in). Never import User Federation for these; lint bans it.
+  sign-in). Never import User Federation for it; lint bans it.
 - **`credentialService`** owns passwords and account recovery: the password setup email and `setupPassword`
   (`/api/v1/password`), the signed-in change and the recovery-token reset (`/api/v2/password`), and the recovery flow
   (`/api/v1/account-recovery`: `sendRecoveryEmail`, `verifyRecoveryEmail`, `enableEmailAuth`). The breach check runs
@@ -149,16 +150,11 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   alias through `signupService.within(sealKnexTransaction(tx))` (`TSignupTransaction`: `completeEmailSignup`,
   `confirmProviderSignup`), because creating the user's org shares its transaction. `sendEmailVerificationCode`
   (`POST /api/v2/users/me/emails/code`) mails a provider signup its confirmation code.
-- **`invitationService`** invites people to an org (`inviteToOrg`, the legacy invite routes and the project member
-  adds call it through `server.services.invitation`), resends (`resendInvitation`, and
-  `resendInvitationAsServerAdmin` with no permission check, quota or reminder stamp), `verifyInvitation`, and the daily
-  `notifyInvitedUsers` reminder. Each address gets the account that holds it or an invited placeholder, written in this
-  domain's transaction; the memberships are then added by Organizations' `orgMembershipService.addUserMember` in its
-  own (after `authorizeUserAdd`), and mail goes out after both commit. A failed add leaves the accounts: a retry
-  reuses them (an invitation touches `updatedAt` on each account it reuses) and `orphanSweepService` removes the rest.
-  Only `membershipService.markInvited` (Access Control) stamps `lastInvitedAt`; this domain never writes
-  `memberships`. The free-cloud daily invite quota is the `InviteQuota` model over `InviteQuotaCache`. Super-admin
-  `createOrganization` creates its invitees through `invitationService.within(tx).findOrCreateInvitees`.
+- **`inviteeAccountService`** gives Org Management's invitations their accounts and checks nothing:
+  `provisionInvitees` touches the unaccepted accounts an invitation reuses and finds or creates an invited placeholder
+  (with its key row) per new address, in one transaction; Org Management then adds the memberships through Org Core in
+  its own. A failed add leaves the accounts: a retry reuses them and `orphanSweepService` removes the rest. Super-admin
+  org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees` in its transaction.
 - **`orphanSweepService`** runs as the `user-orphan-sweep` cron (registered in `start()`, primary instance only). It
   deletes accounts that are not accepted, have no password, no membership of any scope and no group membership, are
   neither ghost users nor server admins, and were not touched for a week (`UserStore.deleteOrphans`). An alias does not
@@ -173,17 +169,15 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   the login gate is inert without `CAPTCHA_SECRET`, the public email gate without `CAPTCHA_SECRET` and
   `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
 - **Caches:** `RefreshGraceCache`, `EmailSignupOtpCache`, `MfaSessionCache`, `MfaChallengeCache`, `MfaLockoutCache`,
-  `EmailDispatchCache`, `AccountRecoveryTokenCache` and `InviteQuotaCache` use
+  `EmailDispatchCache` and `AccountRecoveryTokenCache` use
   `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling
   deploy.
-- **User group members are EE** (`ee/`): `userGroupMembershipService` serves the group member routes
-  (`ee/router/group-member-router.ts`, POST and DELETE `/api/v1/groups/:id/users/:username`, mounted from
-  `server/routes/v1/user-accounts-ee-routers.ts`) with the legacy messages, and `within(tx).addUsers` /
-  `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs, which call it in their own transaction. It turns
-  users into members (pending until they accept the org invite) and refuses missing ones when `strict`; the rows
-  and events are Access Control's `groupMemberService`. Resolve `rootOrgId` (`resolveRootOrgId`) before opening
-  the transaction, since that read goes to the pool. Legacy code reaches it through `@app/domains/domains`, never
-  an `ee/module` import.
+- **User group members are EE** (`ee/`): `userGroupMembershipService` checks no permission. `addUsers` /
+  `removeUsers` each open their own transaction, for Org Management's group member routes, which authorize first;
+  `within(tx).addUsers` / `removeUsers` are for SCIM and the SAML, OIDC, LDAP and GitHub syncs, which call it in their
+  own transaction. It turns users into members (pending until they accept the org invite) and refuses missing ones
+  when `strict`; the rows and events are Access Control's `groupMemberService`. Resolve `rootOrgId`
+  (`resolveRootOrgId`) before opening the transaction, since that read goes to the pool.
 - **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and
   `/api/v2/users/me/sessions` (list, revoke one, revoke all). `router/user-router.ts` serves `GET /api/v1/user`, `/duplicate-accounts`, `/me/project-favorites`
   (GET, PUT), `/me/:username/groups`, `/api/v1/user-action`, `/api/v1/user-activation/secrets`,
