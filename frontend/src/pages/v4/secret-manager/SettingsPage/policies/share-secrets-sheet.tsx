@@ -29,7 +29,9 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { useQueryClient } from "@tanstack/react-query";
 
+import { projectFolderGrantKeys } from "@app/hooks/api/projectFolderGrants/queries";
 import type { TProjectFolderGrant } from "@app/hooks/api/projectFolderGrants/types";
 import type { Project } from "@app/hooks/api/projects/types";
 
@@ -245,6 +247,7 @@ export const ShareSecretsSheet = ({
   canRevokeGrant: GrantCheck;
 }) => {
   const policies = useV4Adapter("secretPolicies");
+  const queryClient = useQueryClient();
   const createGrant = policies.useCreateFolderGrant();
   const deleteGrant = policies.useDeleteFolderGrant();
   const { data: projects = [], isPending: projectsPending } = policies.useShareTargetProjects();
@@ -369,12 +372,21 @@ export const ShareSecretsSheet = ({
     }
     setPending(true);
     try {
-      await Promise.all(operations);
+      const results = await Promise.allSettled(operations);
+      await queryClient.refetchQueries({
+        queryKey: projectFolderGrantKeys.listByProject(project.id)
+      });
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) {
+        failed(
+          isEditMode ? "Could not update shared folders" : "Could not grant access",
+          failure.reason
+        );
+        return;
+      }
       saved(isEditMode ? "Shared folders updated" : "Access granted");
       setConfirming(false);
       onOpenChange(false);
-    } catch (error) {
-      failed(isEditMode ? "Could not update shared folders" : "Could not grant access", error);
     } finally {
       setPending(false);
     }

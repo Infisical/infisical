@@ -262,6 +262,7 @@ function CopySecretsSession({
   const includeValues = attributes.value;
   const [shouldOverwrite, setShouldOverwrite] = useState(false);
   const [isConflictDialogOpen, setIsConflictDialogOpen] = useState(false);
+  const [isReadingValues, setIsReadingValues] = useState(false);
   const normalizedSourcePath = normalizeCopyPath(sourcePath);
   const normalizedDestinationPath = normalizeCopyPath(destinationPath);
   const folderPathsIn = (environment: string) =>
@@ -445,7 +446,8 @@ function CopySecretsSession({
           (group) => group.includeValues && group.secretIds.includes(resource.id)
         )
     );
-    const loadedValues = await loader.ensure(valueSources);
+    setIsReadingValues(true);
+    const loadedValues = await loader.ensure(valueSources).finally(() => setIsReadingValues(false));
     const unavailable = valueSources.find(
       (source) => valueOfSource(source, loadedValues) === undefined
     );
@@ -541,10 +543,10 @@ function CopySecretsSession({
       <Sheet
         open
         onOpenChange={(open) => {
-          if (!open) onClose();
+          if (!open && !isReadingValues) onClose();
         }}
       >
-        <SheetContent size="xl">
+        <SheetContent size="xl" pending={isReadingValues}>
           <SheetHeader>
             <SheetTitle
               badges={<DocumentationLink href={DOCUMENTATION_URL} subject="copying secrets" />}
@@ -702,7 +704,7 @@ function CopySecretsSession({
                 </Tooltip>
               </div>
             </div>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" disabled={isReadingValues} onClick={onClose}>
               Cancel
             </Button>
             <Gate reason={disabledReason}>
@@ -710,6 +712,7 @@ function CopySecretsSession({
                 type="button"
                 icon="copy"
                 disabled={Boolean(disabledReason)}
+                loading={isReadingValues}
                 onClick={handleSubmit}
               >
                 Copy {selectedFolderPaths.length ? `${selectedItemCount} items` : selectionLabel}

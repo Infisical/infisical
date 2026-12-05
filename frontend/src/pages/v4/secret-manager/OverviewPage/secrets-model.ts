@@ -43,6 +43,7 @@ export type Secret = ResourceBase & {
   metadata: { key: string; value: string; encrypted: boolean }[];
   version: number;
   override?: string;
+  overrideId?: string;
   managedBy?: string;
   honeyToken?: boolean;
   reminder?: SecretReminder;

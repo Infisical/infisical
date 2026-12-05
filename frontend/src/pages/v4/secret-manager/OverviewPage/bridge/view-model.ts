@@ -116,7 +116,7 @@ export const toSecretResource = (
   values: LoadedValues,
   rotationNames: Record<string, string>
 ): Secret => {
-  const override = values[valueKey(environment, path, secret.key, true, 0, secret.id)];
+  const override = values[valueKey(environment, path, secret.key, true, 0, secret.idOverride)];
   return {
     kind: "secret",
     id: secret.id,
@@ -134,6 +134,7 @@ export const toSecretResource = (
     })),
     version: secret.version,
     override: overrideOf(secret, override),
+    overrideId: secret.idOverride,
     managedBy: secret.isRotatedSecret
       ? (rotationNames[secret.rotationId ?? ""] ?? "secret rotation")
       : undefined,

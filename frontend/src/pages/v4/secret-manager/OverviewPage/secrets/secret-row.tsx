@@ -1512,7 +1512,9 @@ function OverrideRow({
         onSelect: () =>
           loader.ensure([secret], true).then((values) => {
             const loaded =
-              values[valueKey(secret.environment, secret.path, secret.name, true, 0, secret.id)];
+              values[
+                valueKey(secret.environment, secret.path, secret.name, true, 0, secret.overrideId)
+              ];
             return copy(
               typeof loaded === "string" ? loaded : (secret.override ?? ""),
               "Personal override copied to clipboard.",

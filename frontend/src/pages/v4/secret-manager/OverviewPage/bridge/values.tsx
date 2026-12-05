@@ -41,7 +41,7 @@ const toRequest = (secret: Secret, isOverride?: boolean): ValueRequest => ({
   path: secret.path,
   key: secret.name,
   version: secret.version,
-  id: secret.id,
+  id: (isOverride ? secret.overrideId : secret.id) ?? "",
   isOverride
 });
 const keyOf = (request: ValueRequest) =>
