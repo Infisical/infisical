@@ -115,11 +115,13 @@ import it directly.
 - **Registers with User Accounts:** `domains.ts` passes `orgSsoSettingsService` as the `googleSsoLogins` of
   `userAccounts.register`, so User Accounts can stamp `googleSsoAuthLastUsed` on a Google sign-in without importing
   this domain.
+- **Registers with Organizations:** `domains.ts` passes `ssoMethodService` as the `orgAuthMethodDirectory` of
+  `organizations.register`; `findOrgAuthMethods` reads each config store's `listActiveOrgIds`, so Org Core never reads
+  the config tables.
 - **Read by Org Management:** `domains.ts` passes `oidcService` to Org Management as `TOidcEmailPolicy` (an invitation
   to an org enforcing SSO refuses addresses its OIDC config would) and as `TOidcGroupSync` (the group member routes
-  refuse changes an OIDC config manages).
-- **Declared readers elsewhere:** Organizations' org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
-  Org Management's role delete asks `externalGroupRoleMappingsService.isRoleMapped` instead of reading the mappings.
+  refuse changes an OIDC config manages). Org Management's role delete asks
+  `externalGroupRoleMappingsService.isRoleMapped` instead of reading the mappings.
 - **Deferred legacy writers, until provisioning moves:** `ee/services/scim/scim-user-change-service.ts` (SCIM user
   update and replace, which record their `scim_events` row through `scimService.within(sealKnexTransaction(trx))`;
   user delete through `deleteOrgMembershipsFn`; group delete with its synchronous teardown), served by the legacy

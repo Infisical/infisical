@@ -31,15 +31,18 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   server admin) before the transaction, and `userService.within(sealKnexTransaction(tx)).deleteUsers` /
   `removeDuplicateAccounts` inside it, so the org tree locks, the last-member and last-admin rechecks
   (`AccountDeletion.memberJoined` / `becameLastAdmin`), PAM session termination and alert recipient cleanup share it.
-  The pre-transaction reads come from Organizations (`listOrgsWhereUserIsLastMember` / `listOrgsWhereUserIsLastAdmin`,
-  primary); the rechecks still use the legacy `orgDAL` / `membershipUserDAL` copies of the same SQL, so change both
-  together. Both deletes emit one `UserDeletedEventV1` (`com.infisical.user-accounts.user.deleted.v1`, `{ userId }`)
+  The pre-transaction reads (`UserService.assessDeletion`, all on the primary) compose Access Control's membership
+  reads (`listUserOrgMemberships`, `pageSignInUserIds`, `listOrgsWhereUserIsLastRoleHolder`), Organizations' org trees
+  and names, and this domain's ghost check (`listByIds`); the rechecks still use legacy
+  `orgDAL.findOrgsWhereUserIsLastMember` / `membershipUserDAL.findOrgsWhereUserIsLastAdmin`, which must keep the same
+  rules, so change both together (`users/service-deletion.integration-test.ts` pins them). Both deletes emit one `UserDeletedEventV1` (`com.infisical.user-accounts.user.deleted.v1`, `{ userId }`)
   per deleted row through the outbox in that transaction, one per user so a bulk delete never nears the payload
   limit; nothing consumes it yet. Delete users only through `within(tx)`, or a consumer misses the deletion; the one
   exception is `orphanSweepService`, whose accounts have no membership or password left and emit nothing.
 - **`secretsActivationService.checkStatus`** decides the member-invite banner: the actor needs `Member` create, and
   an org older than `SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS` with at least `SECRETS_ACTIVATION_ORG_MAX_MEMBERS` members
-  gets nothing (`organizationsService.findAgeAndMemberCount`). Each call moves the user along the stages on the
+  gets nothing (`organizationsService.findCreatedAt`, and Access Control's accepted user members paged until enough are
+  not ghosts). Each call moves the user along the stages on the
   `SecretsActivation` model under a row lock (`findForUpdate`), so the read-modify-write never races.
 - **`userEngagementService.fileWish`** files an in-app wish with Pylon (`clients/pylon/`). Without `PYLON_API_KEY` it
   refuses with `ExternalSystemError` "Pylon is not configured." (a 500, as before).
@@ -157,7 +160,12 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees` in its transaction.
 - **`orphanSweepService`** runs as the `user-orphan-sweep` cron (registered in `start()`, primary instance only). It
   deletes accounts that are not accepted, have no password, no membership of any scope and no group membership, are
-  neither ghost users nor server admins, and were not touched for a week (`UserStore.deleteOrphans`). An alias does not
+  neither ghost users nor server admins, and were not touched for a week. Each batch is one transaction:
+  `UserStore.lockOrphanCandidates` locks the candidates `FOR UPDATE SKIP LOCKED`, Access Control's
+  `within(tx).findUsersWithAnyMembership` drops the ones with a membership, and `deleteOrphans` rechecks the user
+  columns. Keep the lock before the membership read: a membership insert holds the user row, so it is skipped or waits
+  for the commit, and never lands on a deleted account. It pages by id past pending invitations and stops a run after
+  50,000 deletions. An alias does not
   protect an account (an SSO retry recreates it), and an email signup verified but never completed counts as an orphan
   once the week passes. Anything that creates an account before adding its membership in another transaction
   must touch `updatedAt` on reuse, or the sweep can delete an account it is about to add.
@@ -190,7 +198,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
 - **Declared exception, readers of `users`:** these stores read the table directly until this domain exposes the
   reads they need: Secrets' `member-name-store` and `environment-store`, Projects' `project-store` and
   `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`, and
-  Organizations' `organization-store` and `billable-actor-store`.
+  Organizations' `billable-actor-store`.
 - **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
 - **Deferred legacy writers of `users`:** `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
   and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
