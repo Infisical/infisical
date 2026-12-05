@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MicrosoftTeamsIntegrationsSchema, WorkflowIntegrationsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -30,7 +30,10 @@ const sanitizedMicrosoftTeamsIntegrationSchema = WorkflowIntegrationsSchema.pick
 
 export const registerMicrosoftTeamsRoutes = async (
   server: FastifyZodProvider,
-  { microsoftTeamsIntegrationService }: Pick<TWorkflowIntegrationsRouterDeps, "microsoftTeamsIntegrationService">
+  {
+    microsoftTeamsIntegrationService,
+    auditLogRecorderService
+  }: Pick<TWorkflowIntegrationsRouterDeps, "microsoftTeamsIntegrationService" | "auditLogRecorderService">
 ) => {
   server.route({
     method: "GET",
@@ -86,9 +89,7 @@ export const registerMicrosoftTeamsRoutes = async (
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_CREATE,
           metadata: {
@@ -126,9 +127,7 @@ export const registerMicrosoftTeamsRoutes = async (
         })
       ).map(toMicrosoftTeamsIntegrationResponse);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_LIST,
           metadata: {}
@@ -160,9 +159,7 @@ export const registerMicrosoftTeamsRoutes = async (
         })
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_CHECK_INSTALLATION_STATUS,
           metadata: {
@@ -203,9 +200,7 @@ export const registerMicrosoftTeamsRoutes = async (
         })
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_DELETE,
           metadata: {
@@ -249,9 +244,7 @@ export const registerMicrosoftTeamsRoutes = async (
         })
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_GET,
           metadata: {
@@ -300,9 +293,7 @@ export const registerMicrosoftTeamsRoutes = async (
         })
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_UPDATE,
           metadata: {
@@ -353,9 +344,7 @@ export const registerMicrosoftTeamsRoutes = async (
       });
       const microsoftTeamsIntegration = { ...toMicrosoftTeamsIntegrationResponse(integration), teams };
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_GET_TEAMS,
           metadata: {
