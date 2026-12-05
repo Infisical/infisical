@@ -1,0 +1,377 @@
+import { AxiosError } from "axios";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+import { TDynamicSecrets } from "@app/db/schemas";
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+
+import { verifyHostInputValidity } from "../dynamic-secret-fns";
+import { ConsulProvider } from "./consul";
+import { DynamicSecretConsulSchema, DynamicSecretProviderSchema, DynamicSecretProviders } from "./models";
+
+const { mockedCreate } = vi.hoisted(() => ({
+  mockedCreate: vi.fn()
+}));
+
+vi.mock("axios", async () => {
+  const actual = await vi.importActual<typeof import("axios")>("axios");
+  return {
+    ...actual,
+    default: {
+      ...actual.default,
+      create: mockedCreate
+    }
+  };
+});
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
+
+vi.mock("../dynamic-secret-fns", () => ({
+  verifyHostInputValidity: vi.fn(async ({ host }: { host: string }) => [host])
+}));
+
+const mockedVerifyHost = vi.mocked(verifyHostInputValidity);
+
+const MANAGEMENT_TOKEN = "11111111-2222-3333-4444-555555555555";
+const URL = "https://consul.example.com:8501";
+
+const inputs = {
+  url: URL,
+  token: MANAGEMENT_TOKEN,
+  policies: ["read"],
+  roles: [] as string[],
+  serviceIdentities: [] as { serviceName: string; datacenters?: string[] }[],
+  nodeIdentities: [] as { nodeName: string; datacenter: string }[],
+  local: false
+};
+
+type TClient = {
+  config: { headers: Record<string, string>; maxRedirects: number; httpsAgent?: unknown; baseURL: string };
+  get: ReturnType<typeof vi.fn>;
+  put: ReturnType<typeof vi.fn>;
+  delete: ReturnType<typeof vi.fn>;
+};
+
+let clients: TClient[];
+
+const installClient = () => {
+  const client: TClient = {
+    config: { headers: {}, maxRedirects: 0, baseURL: "" },
+    get: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn()
+  };
+  clients.push(client);
+  return client;
+};
+
+const upstreamError = (status: number, data: unknown, message = `Request failed with status code ${status}`) =>
+  new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    data,
+    statusText: "",
+    headers: {},
+    config: {} as never
+  });
+
+const createArgs = (expireAt: number, overrides?: { usernameTemplate?: string; inputs?: object }) => ({
+  inputs: overrides?.inputs ?? inputs,
+  expireAt,
+  usernameTemplate: overrides?.usernameTemplate,
+  identity: { name: "tester" },
+  dynamicSecret: { name: "consul-prod", type: "consul" } as TDynamicSecrets,
+  metadata: { projectId: "proj-1" }
+});
+
+describe("DynamicSecretConsulSchema", () => {
+  test("rejects an empty binding set", async () => {
+    const result = await DynamicSecretConsulSchema.safeParseAsync({ ...inputs, policies: [] });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.message.includes("At least one policy"))).toBe(true);
+    }
+  });
+
+  test("rejects a non-https URL and a URL with a path", async () => {
+    await expect(DynamicSecretConsulSchema.parseAsync({ ...inputs, url: "http://consul.example.com" })).rejects.toThrow(
+      "Consul URL must use https"
+    );
+    await expect(DynamicSecretConsulSchema.parseAsync({ ...inputs, url: `${URL}/v1` })).rejects.toThrow(
+      "without a path or query"
+    );
+  });
+
+  test("parses through the provider union", async () => {
+    await expect(
+      DynamicSecretProviderSchema.parseAsync({ type: DynamicSecretProviders.Consul, inputs })
+    ).resolves.toMatchObject({ type: "consul", inputs: { policies: ["read"] } });
+  });
+});
+
+describe("ConsulProvider", () => {
+  beforeEach(() => {
+    clients = [];
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    mockedVerifyHost.mockImplementation(async ({ host }: { host: string }) => [host]);
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      const client = installClient();
+      client.config = config;
+      return client;
+    });
+  });
+
+  test("create sends the token body and maps the accessor and secret", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    clients = [];
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      clients.push(client);
+      return client;
+    });
+    client.put.mockResolvedValue({
+      data: { AccessorID: "accessor-1", SecretID: "secret-1" }
+    });
+
+    const result = await ConsulProvider().create(
+      createArgs(1_700_000_000_000 + 3_600_000, {
+        usernameTemplate: "{{identity.name}}",
+        inputs: {
+          ...inputs,
+          local: true,
+          namespace: "team-a",
+          partition: "part-a",
+          policies: ["read", "write"],
+          roles: ["db"],
+          serviceIdentities: [{ serviceName: "web", datacenters: ["dc1"] }, { serviceName: "api" }],
+          nodeIdentities: [{ nodeName: "node-1", datacenter: "dc1" }],
+          ca: "-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----"
+        }
+      })
+    );
+
+    expect(client.put).toHaveBeenCalledWith("/v1/acl/token", {
+      Description: "tester",
+      Local: true,
+      ExpirationTTL: "3600s",
+      Policies: [{ Name: "read" }, { Name: "write" }],
+      Roles: [{ Name: "db" }],
+      ServiceIdentities: [{ ServiceName: "web", Datacenters: ["dc1"] }, { ServiceName: "api" }],
+      NodeIdentities: [{ NodeName: "node-1", Datacenter: "dc1" }],
+      Namespace: "team-a",
+      Partition: "part-a"
+    });
+    expect(client.config).toMatchObject({
+      baseURL: URL,
+      maxRedirects: 0,
+      params: { ns: "team-a", partition: "part-a" },
+      headers: {
+        "X-Consul-Token": MANAGEMENT_TOKEN,
+        "X-Consul-Namespace": "team-a",
+        "X-Consul-Partition": "part-a"
+      }
+    });
+    expect(client.config.httpsAgent).toBeDefined();
+    expect(result).toEqual({
+      entityId: "accessor-1",
+      data: { CONSUL_ACCESSOR_ID: "accessor-1", CONSUL_TOKEN: "secret-1" }
+    });
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("create omits empty binding lists", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
+
+    await ConsulProvider().create(createArgs(1_700_000_000_000 + 60_000));
+
+    expect(client.put.mock.calls[0][1]).toEqual({
+      Description: expect.any(String) as string,
+      Local: false,
+      ExpirationTTL: "60s",
+      Policies: [{ Name: "read" }]
+    });
+    expect(client.config.httpsAgent).toBeUndefined();
+    expect(client.config.headers["X-Consul-Namespace"]).toBeUndefined();
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("create rejects a lease TTL under one minute before calling Consul", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+
+    const error = await ConsulProvider()
+      .create(createArgs(1_700_000_000_000 + 30_000))
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect((error as Error).message).toContain("at least 1 minute");
+    expect(mockedCreate).not.toHaveBeenCalled();
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("create rounds a one-minute lease that lost time before create up to Consul's minimum", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    client.put.mockResolvedValue({ data: { AccessorID: "accessor-1", SecretID: "secret-1" } });
+
+    await ConsulProvider().create(createArgs(1_700_000_000_000 + 57_400));
+
+    expect((client.put.mock.calls[0][1] as { ExpirationTTL: string }).ExpirationTTL).toBe("60s");
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  test("create logs the accessor ID when cleanup of an incomplete token fails", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    client.put.mockResolvedValue({ data: { AccessorID: "accessor-incomplete" } });
+    client.delete.mockRejectedValueOnce(upstreamError(500, "boom"));
+
+    await expect(ConsulProvider().create(createArgs(Date.now() + 3_600_000))).rejects.toThrow(BadRequestError);
+
+    expect(client.delete).toHaveBeenCalledWith("/v1/acl/token/accessor-incomplete");
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith(expect.stringContaining("accessor-incomplete"));
+  });
+
+  test("validateConnection reads the management token", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+
+    await expect(ConsulProvider().validateConnection(inputs, { projectId: "proj-1" })).resolves.toBe(true);
+    expect(client.get).toHaveBeenCalledWith("/v1/acl/token/self");
+    expect(client.config.headers["X-Consul-Token"]).toBe(MANAGEMENT_TOKEN);
+    expect(mockedVerifyHost).toHaveBeenCalledWith({ host: "consul.example.com", isDynamicSecret: true });
+  });
+
+  test("validation rejects a blocked host", async () => {
+    mockedVerifyHost.mockRejectedValueOnce(
+      new BadRequestError({ message: "Private IP addresses (127.0.0.1) are not allowed." })
+    );
+
+    await expect(
+      ConsulProvider().validateProviderInputs({ ...inputs, url: "https://127.0.0.1:8501" }, { projectId: "proj-1" })
+    ).rejects.toThrow("Private IP addresses (127.0.0.1) are not allowed.");
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  test("revoke deletes the accessor and treats not-found as already revoked", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    client.delete.mockResolvedValue({});
+
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+    expect(client.delete).toHaveBeenCalledWith("/v1/acl/token/accessor-1");
+
+    client.delete.mockRejectedValueOnce(upstreamError(404, "ACL not found"));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+
+    client.delete.mockRejectedValueOnce(upstreamError(403, { Message: "ACL not found" }));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+
+    client.delete.mockRejectedValueOnce(upstreamError(403, { Errors: [{ Message: "ACL not found" }] }));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+
+    client.delete.mockRejectedValueOnce(upstreamError(403, "acl not found"));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).resolves.toEqual({
+      entityId: "accessor-1"
+    });
+
+    client.delete.mockRejectedValueOnce(upstreamError(500, { Message: "ACL not found" }));
+    await expect(ConsulProvider().revoke(inputs, "accessor-1", { projectId: "proj-1" })).rejects.toThrow(
+      BadRequestError
+    );
+  });
+
+  test("uses a custom TLS agent when certificate checks are disabled", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation((config: TClient["config"]) => {
+      client.config = config;
+      return client;
+    });
+    client.get.mockResolvedValue({ data: { AccessorID: "self" } });
+
+    await ConsulProvider().validateConnection({ ...inputs, sslRejectUnauthorized: false }, { projectId: "proj-1" });
+
+    const agent = client.config.httpsAgent as { options: { rejectUnauthorized: boolean; ca?: unknown } };
+    expect(client.config.maxRedirects).toBe(0);
+    expect(agent.options.rejectUnauthorized).toBe(false);
+    expect(agent.options.ca).toBeUndefined();
+  });
+
+  test("redacts an alphanumeric management token", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    const token = "mgmtTokenValue123";
+    client.get.mockRejectedValueOnce(upstreamError(401, `denied ${token} at ${URL}`));
+
+    const error = await ConsulProvider()
+      .validateConnection({ ...inputs, token }, { projectId: "proj-1" })
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect((error as Error).message).not.toContain(token);
+    expect((error as Error).message).not.toContain(URL);
+    expect((error as Error).message).toContain("[REDACTED]");
+  });
+
+  test("keeps the management token and generated secret out of thrown messages", async () => {
+    const client = installClient();
+    mockedCreate.mockImplementation(() => client);
+    const secretId = "99999999-8888-7777-6666-555555555555";
+    client.put.mockRejectedValueOnce(
+      upstreamError(500, {
+        Message: `boom ${MANAGEMENT_TOKEN} at ${URL}`,
+        SecretID: secretId
+      })
+    );
+
+    const error = await ConsulProvider()
+      .create(createArgs(Date.now() + 60_000))
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    const { message } = error as Error;
+    expect(message).toContain("Failed to create lease from provider");
+    expect(message).not.toContain(MANAGEMENT_TOKEN);
+    expect(message).not.toContain(URL);
+    expect(message).not.toContain(secretId);
+
+    client.delete.mockRejectedValueOnce(
+      upstreamError(403, `Permission denied for ${MANAGEMENT_TOKEN} at ${URL}/v1/acl/token/accessor-1`)
+    );
+    const revokeError = await ConsulProvider()
+      .revoke(inputs, "accessor-1", { projectId: "proj-1" })
+      .catch((err: unknown) => err);
+    expect((revokeError as Error).message).not.toContain(MANAGEMENT_TOKEN);
+    expect((revokeError as Error).message).not.toContain(URL);
+    expect((revokeError as Error).message).toContain("Permission denied");
+    expect((revokeError as Error).message).toContain("accessor-1");
+  });
+
+  test("renew leaves the token unchanged and does not call Consul", async () => {
+    await expect(
+      ConsulProvider().renew(inputs, "accessor-1", Date.now() + 60_000, { projectId: "proj-1" })
+    ).resolves.toEqual({ entityId: "accessor-1" });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+});

@@ -52,6 +52,7 @@ export const DYNAMIC_SECRET_PROVIDER_PICKER_ORDER = [
   DynamicSecretProviders.Ssh,
   DynamicSecretProviders.IbmApiConnect,
   DynamicSecretProviders.Tailscale,
+  DynamicSecretProviders.Consul,
   DynamicSecretProviders.OAuth2,
   DynamicSecretProviders.Kafka,
   DynamicSecretProviders.OpenRouter,
