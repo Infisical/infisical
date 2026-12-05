@@ -53,8 +53,9 @@ permission from what Access Control returns.
   deletes pending rows too and emits the frozen `GROUP_MEMBERSHIP_REMOVED_EVENT`. Neither cleans anything up or
   writes keys: the legacy consumers in `ee/services/group-membership-cleanup/` do, after commit. `removeMembers`
   locks the group's project membership rows in id order before deleting, so a grant's reach check
-  (`lockUserProjectMemberships`) waits for it; keep that lock and that order. User Accounts' EE
-  `userGroupMembershipService` decides who may change user members and their pending status.
+  (`lockUserProjectMemberships`) waits for it; keep that lock and that order. Org Management's EE
+  `userGroupMemberService` decides who may change user members, and User Accounts' EE `userGroupMembershipService`
+  their pending status.
 - **Caching:** `getCachedProjectGrants` serves an actor's project grants from `ActorGrantsCache` (Redis, marker 10s,
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.

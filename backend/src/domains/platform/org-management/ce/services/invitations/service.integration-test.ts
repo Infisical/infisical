@@ -9,7 +9,7 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { buildUserAccountsModule } from "../../testing/user-accounts-module";
+import { buildOrgManagementModule } from "../../testing/org-management-module";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -33,7 +33,10 @@ describe("InvitationService on Postgres", () => {
   // A free cloud org with one seat, held by its admin, so Organizations refuses any new member.
   const arrange = async () => {
     const licenseService = new FakeLicenseService();
-    const module = buildUserAccountsModule(h.db, undefined, { licenseService, invitations: { isCloud: true } });
+    const { orgManagement, accounts } = buildOrgManagementModule(h.db, {
+      licenseService,
+      invitations: { isCloud: true }
+    });
     const org = await h.factories.organization();
     const admin = await h.factories.user();
     await h.factories.orgMembership({ orgId: org.id, userId: admin.id, role: OrgMembershipRole.Admin });
@@ -45,7 +48,15 @@ describe("InvitationService on Postgres", () => {
     const userRow = (email: string) => h.db(TableName.Users).where({ username: email }).first();
     const memberships = (userId: string) =>
       h.db(TableName.Membership).where({ scope: AccessScope.Organization, scopeOrgId: org.id, actorUserId: userId });
-    return { ...module, licenseService, org, actor, userRow, memberships };
+    return {
+      invitationService: orgManagement.invitationService,
+      orphanSweepService: accounts.orphanSweepService,
+      licenseService,
+      org,
+      actor,
+      userRow,
+      memberships
+    };
   };
 
   test("should keep the account when Organizations refuses the membership, and reuse it on retry", async () => {

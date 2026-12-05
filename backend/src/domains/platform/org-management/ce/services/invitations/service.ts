@@ -3,7 +3,6 @@ import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   Membership,
   TDueInvitation,
@@ -20,6 +19,14 @@ import {
   TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import {
+  TFederatedAccountService,
+  TInviteeAccountService,
+  TokenType,
+  TOneTimeTokenService,
+  TUserService,
+  User
+} from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { applyJitter } from "@app/lib/dates";
@@ -29,17 +36,7 @@ import { logger } from "@app/lib/logger";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 
 import { InviteQuota } from "../../models/invite-quota";
-import { TokenType } from "../../models/one-time-token";
-import { User } from "../../models/user";
-import {
-  TEmailDomainOwnership,
-  TInvitationStores,
-  TInviteQuotaCache,
-  TSsoDirectory,
-  TUserStore
-} from "../dependencies";
-import { TFederatedAccountService } from "../federated-accounts/service";
-import { TOneTimeTokenService } from "../one-time-tokens/service";
+import { TEmailDomainOwnership, TInviteQuotaCache, TOidcEmailPolicy } from "../dependencies";
 
 export type TInvitationConfig = {
   siteUrl?: string;
@@ -89,13 +86,6 @@ export type TInvitationService = {
   }): Promise<{ token?: string; organizationName: string }>;
   // The daily reminder of invitations nobody accepted.
   notifyInvitedUsers(): Promise<void>;
-  within(tx: TTransaction): TInvitationTransaction;
-};
-
-// For a legacy caller that creates an org's invitees in its own transaction (super-admin org create).
-export type TInvitationTransaction = {
-  // Each address's account, created as an invited placeholder when nobody holds it.
-  findOrCreateInvitees(emails: string[]): Promise<User[]>;
 };
 
 type TInviteReservation = { release(count?: number): Promise<void> };
@@ -106,8 +96,8 @@ const ORG_INVITE_SUBJECT = "Infisical organization invitation";
 
 export class InvitationService implements TInvitationService {
   constructor(
-    private readonly userStore: TUserStore,
-    private readonly transactionRunner: TTransactionRunner<TInvitationStores>,
+    private readonly userService: TUserService,
+    private readonly inviteeAccountService: TInviteeAccountService,
     private readonly inviteQuotaCache: TInviteQuotaCache,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly orgMembershipService: TOrgMembershipService,
@@ -124,7 +114,7 @@ export class InvitationService implements TInvitationService {
     private readonly licenseService: TLicenseService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
-    private readonly ssoDirectory: () => TSsoDirectory,
+    private readonly oidcEmailPolicy: TOidcEmailPolicy,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly mailer: TDomainMailer,
@@ -193,10 +183,7 @@ export class InvitationService implements TInvitationService {
       const unaccepted = newExistingUsers.filter((user) => !user.isAccepted);
       const invitees =
         newUserEmails.length || unaccepted.length
-          ? await this.transactionRunner.run(async ({ stores }) => [
-              ...(await this.touchUnaccepted(stores, unaccepted)),
-              ...(await this.createInvitees(stores, newUserEmails))
-            ])
+          ? await this.inviteeAccountService.provisionInvitees({ unaccepted, emails: newUserEmails })
           : [];
       candidates = unique([...accepted, ...invitees], (user) => user.id);
       ({ addedUserIds } = await this.orgMembershipService.addUserMember({
@@ -241,7 +228,7 @@ export class InvitationService implements TInvitationService {
     });
     permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
 
-    const invitingUser = await this.userStore.findById(actor.principal.id);
+    const invitingUser = await this.userService.findUser(actor.principal.id);
     const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
     const membership = await this.membershipService.getMemberById(membershipId);
     const invitee =
@@ -249,7 +236,7 @@ export class InvitationService implements TInvitationService {
       membership.scope === AccessScope.Organization &&
       membership.orgId === orgId &&
       membership.actor.type === ActorType.USER
-        ? await this.userStore.findById(membership.actor.id)
+        ? await this.userService.findUser(membership.actor.id)
         : null;
     if (!membership || !invitee) {
       throw new EntityNotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
@@ -357,7 +344,7 @@ export class InvitationService implements TInvitationService {
     }
 
     const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
-    const serverAdmin = await this.userStore.findById(adminUserId);
+    const serverAdmin = await this.userService.findUser(adminUserId);
     const token = await this.oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
       userId: membership.actor.id,
@@ -388,7 +375,7 @@ export class InvitationService implements TInvitationService {
     email: string;
     code: string;
   }): Promise<{ token?: string; organizationName: string }> {
-    const user = await this.userStore.findByUsername(email, { readFrom: ReadFrom.Primary });
+    const user = await this.userService.findUserByUsername(email, { readFrom: ReadFrom.Primary });
     if (!user) throw new EntityNotFoundError({ message: "User not found" });
 
     const membership = await this.membershipService.getMember(
@@ -409,8 +396,7 @@ export class InvitationService implements TInvitationService {
       code
     });
     const org = await this.findOrg(orgId);
-    user.markEmailVerified();
-    await this.userStore.saveEmailVerified(user);
+    await this.userService.markEmailVerified(user);
 
     // An account that already finished signing up is accepted into the org when it next signs in.
     if (user.isAccepted) return { organizationName: org.name };
@@ -493,43 +479,6 @@ export class InvitationService implements TInvitationService {
     logger.info(`daily-resource-cleanup: notify invited users completed`);
   }
 
-  within(tx: TTransaction): TInvitationTransaction {
-    const runner = this.transactionRunner.within(tx);
-    return {
-      findOrCreateInvitees: (emails) => runner.run(({ stores }) => this.createInvitees(stores, emails))
-    };
-  }
-
-  // In order, one statement per address: an invitation reuses the account that holds the address and touches it, so
-  // the orphan sweep never deletes an account an invitation is about to add.
-  // eslint-disable-next-line class-methods-use-this
-  private async createInvitees(stores: TInvitationStores, emails: string[]): Promise<User[]> {
-    const users: User[] = [];
-    for (const email of emails) {
-      // eslint-disable-next-line no-await-in-loop
-      const user = await stores.userStore.findOrInsertInvited(User.invited(email));
-      // eslint-disable-next-line no-await-in-loop
-      if (!user.isAccepted) await stores.userStore.ensureKeyPlaceholder(user.id);
-      users.push(user);
-    }
-    return users;
-  }
-
-  // An account that never finished signing up is one the orphan sweep may delete, so the invitation touches it before
-  // Organizations adds its membership. One the sweep deleted in the meantime is created again.
-  // eslint-disable-next-line class-methods-use-this
-  private async touchUnaccepted(stores: TInvitationStores, users: User[]): Promise<User[]> {
-    const touched: User[] = [];
-    for (const user of users) {
-      // eslint-disable-next-line no-await-in-loop
-      const current = await stores.userStore.findOrInsertInvited(User.invited(user.username));
-      // eslint-disable-next-line no-await-in-loop
-      if (current.id !== user.id) await stores.userStore.ensureKeyPlaceholder(current.id);
-      touched.push(current);
-    }
-    return touched;
-  }
-
   // An exact username first; whatever misses may be an IdP identifier the org's SSO aliases record, which lets a
   // provisioning system that only knows those name existing members. That runs before the email check, since an
   // identifier needn't look like an email.
@@ -538,7 +487,7 @@ export class InvitationService implements TInvitationService {
     orgId: string,
     rootOrgId: string | null | undefined
   ): Promise<{ existingUsers: User[]; newUserEmails: string[] }> {
-    const existingUsers = await this.userStore.listByUsernames(usernames);
+    const existingUsers = await this.userService.listUsersByUsernames(usernames);
     const unmatched = usernames.filter((username) => !existingUsers.some((user) => user.username === username));
 
     let aliasResolved: string[] = [];
@@ -594,7 +543,7 @@ export class InvitationService implements TInvitationService {
         )} due to org-level auth being enforced. Only users with a verified organization email domain can be invited.`
       });
     }
-    const refused = await this.ssoDirectory().findEmailsRefusedByOidc(orgId, emails);
+    const refused = await this.oidcEmailPolicy.findEmailsRefusedByOidc(orgId, emails);
     if (refused.length) {
       throw new PermissionDeniedError({
         name: "InviteUser",
@@ -612,7 +561,7 @@ export class InvitationService implements TInvitationService {
     const signUpTokens: TInviteLink[] = [];
     const inviter =
       actor.principal.type === ActorType.USER
-        ? await this.userStore.findById(actor.principal.id)
+        ? await this.userService.findUser(actor.principal.id)
         : { firstName: "Platform Identity", email: "identity" };
 
     if (org.rootOrgId) {

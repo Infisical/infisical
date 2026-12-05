@@ -119,7 +119,6 @@ import { registerSecretTagRouter } from "./secret-tag-router";
 import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
 import { registerSlackRouter } from "./slack-router";
-import { registerUserAccountsEeRouters } from "./user-accounts-ee-routers";
 import { registerUserFederationRouters } from "./user-federation-routers";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
@@ -210,10 +209,12 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/organizations" }
   );
   await registerOrganizationsEeRouters(server, domains);
-  await registerUserAccountsEeRouters(server, domains);
   await registerUserFederationRouters(server, domains);
   await registerProjectsEeRouters(server, domains);
-  await server.register(registerAdminRouter, { prefix: "/admin" });
+  await server.register(registerAdminRouter, {
+    prefix: "/admin",
+    invitationService: domains.orgManagement.invitationService
+  });
   await server.register(registerServerAdminUserRouter, {
     prefix: "/admin",
     serverAdminService: domains.userAccounts.serverAdminService
@@ -240,7 +241,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   );
   await server.register(registerAlertRouter, { prefix: "/alerts" });
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
-  await server.register(registerInviteOrgRouter, { prefix: "/invite-org" });
+  await server.register(registerInviteOrgRouter, {
+    prefix: "/invite-org",
+    invitationService: domains.orgManagement.invitationService
+  });
   await server.register(registerUserActionRouter, {
     prefix: "/user-action",
     userService: domains.userAccounts.userService
@@ -282,7 +286,9 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await projectRouter.register(registerProjectManagementRouter, {
         projectManagementService: domains.projectManagement.projectManagementService
       });
-      await projectRouter.register(registerProjectMembershipRouter);
+      await projectRouter.register(registerProjectMembershipRouter, {
+        invitationService: domains.orgManagement.invitationService
+      });
       await projectRouter.register(registerProjectIdentityRouter);
       await projectRouter.register(registerProjectEnvRouter);
       await projectRouter.register(registerSecretTagRouter);
@@ -357,7 +363,8 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await pkiRouter.register(registerCertificateInventoryViewRouter, { prefix: "/certificate-inventory-views" });
       await pkiRouter.register(registerCertManagerAccessRouter, {
         prefix: "/access",
-        projectRoleService: domains.projectManagement.projectRoleService
+        projectRoleService: domains.projectManagement.projectRoleService,
+        invitationService: domains.orgManagement.invitationService
       });
       await pkiRouter.register(
         async (pkiSyncRouter) => {

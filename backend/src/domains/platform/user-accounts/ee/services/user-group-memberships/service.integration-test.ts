@@ -21,12 +21,9 @@ const build = (h: TIntegration, eventEmitterService?: EventsModule["eventEmitter
   const { groupMemberService } = accessControlServices(h.db, eventEmitterService);
   return new UserAccountsEeModule({
     db: h.db,
-    orgPermissionService: {} as never,
-    groupManagementService: {} as never,
     groupMemberService,
     usageMeteringService: new FakeUsageMeteringService(),
-    organizationsService: { resolveRootOrgId: async (orgId: string) => orgId } as unknown as TOrganizationsService,
-    ssoDirectory: { managesGroupMemberships: async () => false, findEmailsRefusedByOidc: async () => [] }
+    organizationsService: { resolveRootOrgId: async (orgId: string) => orgId } as unknown as TOrganizationsService
   }).userGroupMembershipService;
 };
 
@@ -110,6 +107,24 @@ describe("UserGroupMembershipService on Postgres", () => {
         { userId: invited.id, isPending: true }
       ].sort((a, b) => a.userId.localeCompare(b.userId))
     );
+  });
+
+  test("should add and remove users in a transaction of their own", async () => {
+    // Setup
+    const service = build(h);
+    const { groupRef, orgUser, rows } = await arrange(h);
+    const member = await orgUser();
+    const leaving = await orgUser();
+    await service.addUsers({ group: groupRef, userIds: [leaving.id], strict: true });
+
+    // Action
+    const added = await service.addUsers({ group: groupRef, userIds: [member.id], strict: true });
+    const removed = await service.removeUsers({ group: groupRef, userIds: [leaving.id], strict: true });
+
+    // Assert
+    expect(added.map((user) => user.id)).toEqual([member.id]);
+    expect(removed.map((user) => user.id)).toEqual([leaving.id]);
+    expect(await rows()).toEqual([{ userId: member.id, isPending: false }]);
   });
 
   test("should roll back the whole strict add when one user is already in the group", async () => {

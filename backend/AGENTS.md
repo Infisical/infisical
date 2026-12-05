@@ -885,9 +885,9 @@ Rules for code outside the consumer:
   (`addMembers`, `removeMembers`), never the group membership DALs: it emits
   `com.infisical.organization.group-membership.removed.v1` and
   `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only thing that cleans up or shares keys. User members go
-  through User Accounts' EE `userGroupMembershipService` (`within(tx).addUsers` / `removeUsers`, used by the group
-  member routes, SCIM and the SAML, OIDC, LDAP and GitHub syncs), which decides pending versus accepted and the
-  strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
+  through User Accounts' EE `userGroupMembershipService` (`addUsers` / `removeUsers` for Org Management's group
+  member routes, `within(tx).addUsers` / `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs), which
+  decides pending versus accepted and the strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
 - **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
   each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
   alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,

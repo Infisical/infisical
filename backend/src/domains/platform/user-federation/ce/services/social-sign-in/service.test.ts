@@ -41,7 +41,6 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
     actorContextService,
     ssoSessionService,
     organizationsService: organizations.organizationsService!,
-    orgMembershipService,
     instanceConfigService: new FakeInstanceConfigService(typeof settings === "function" ? settings(org.id) : settings)
   });
   const socialSignInService = new SocialSignInService(

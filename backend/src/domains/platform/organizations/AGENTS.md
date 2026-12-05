@@ -1,7 +1,8 @@
 # Organizations domain
 
 What every request and every domain needs about orgs (Org Core): the org container and its membership rules. The
-org admin plane (org roles, incident contacts, groups, sub-orgs) is Org Management (`../org-management/AGENTS.md`),
+org admin plane (org roles, incident contacts, invitations, groups and their user members, sub-orgs) is Org Management
+(`../org-management/AGENTS.md`),
 built after this domain; something another domain needs stays here.
 
 - **Org permission:** `orgPermissionService.getOrgPermission({ actor, orgId?, scope? })` returns an `OrgPermission`
@@ -52,8 +53,8 @@ built after this domain; something another domain needs stays here.
     the callers and the callbacks move with them. A user's org exit is written by `within(tx).removeUsers` (the org row under the keep-an-admin
     rule, the self-removal refusal, the sub-org rows, the org's own groups); legacy `deleteOrgMembershipsFn` only adds
     the aliases and project access around it.
-  - Sign-ins that provision an account (SSO, social sign-in) and invitations add users through `addUserMember`, in its
-    own transaction after User Accounts committed the users: idempotent on user and org (returns who it added), the
+  - Sign-ins that provision an account (User Federation's SSO and social sign-in) and Org Management's invitations
+    add users through `addUserMember`, in its own transaction after User Accounts committed the users: idempotent on user and org (returns who it added), the
     org's default role (`findDefaultMembershipRole`, a custom role stored by id) unless an `addition` from
     `authorizeUserAdd` names one, an optional inactive refusal, the users' org attributes, and the plan's seat check
     (`seatCheckVia`) read before the transaction and not locked, as legacy SSO always read it.

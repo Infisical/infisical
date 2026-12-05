@@ -1499,7 +1499,7 @@ export const registerRoutes = async (
     gatewayV2Service: deferredGatewayV2Service,
     projectAccessRevokeService,
     auditLogService,
-    invitationService: domains.userAccounts.invitationService,
+    inviteeAccountService: domains.userAccounts.inviteeAccountService,
     userService: domains.userAccounts.userService
   });
 
@@ -3936,7 +3936,7 @@ export const registerRoutes = async (
     secretVersionV2DAL: secretVersionV2BridgeDAL,
     identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
     serviceTokenService,
-    invitationService: domains.userAccounts.invitationService,
+    invitationService: domains.orgManagement.invitationService,
     inAppNotificationService,
     keyValueStoreDAL,
     approvalPolicyService,
@@ -4896,7 +4896,6 @@ export const registerRoutes = async (
 
   // inject all services
   server.decorate<FastifyZodProvider["services"]>("services", {
-    invitation: domains.userAccounts.invitationService,
     signup: signupService,
     userDeletion: userDeletionService,
     group: groupService,

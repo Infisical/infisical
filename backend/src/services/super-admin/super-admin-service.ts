@@ -19,7 +19,7 @@ import {
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import {
-  TInvitationService,
+  TInviteeAccountService,
   TOneTimeTokenService,
   TokenType,
   UserAliasType
@@ -104,7 +104,7 @@ type TSuperAdminServiceFactoryDep = {
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
-  invitationService: Pick<TInvitationService, "within">;
+  inviteeAccountService: Pick<TInviteeAccountService, "within">;
   userService: Pick<TUserService, "authorizeAdminDeletion" | "within">;
 };
 
@@ -139,7 +139,7 @@ export const superAdminServiceFactory = ({
   projectAccessRevokeService,
   orgMembershipService,
   auditLogService,
-  invitationService,
+  inviteeAccountService,
   userService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
@@ -560,7 +560,7 @@ export const superAdminServiceFactory = ({
     const { organization, users: usersToEmail } = await orgDAL.transaction(async (tx) => {
       const org = await orgService.createOrganization({ orgName: name }, tx);
 
-      const users = await invitationService.within(sealKnexTransaction(tx)).findOrCreateInvitees(inviteAdminEmails);
+      const users = await inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees(inviteAdminEmails);
       for await (const inviteeUser of users) {
         await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
           orgId: org.id,

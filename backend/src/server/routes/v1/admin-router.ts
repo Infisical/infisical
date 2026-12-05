@@ -10,6 +10,7 @@ import {
 } from "@app/db/schemas";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -75,7 +76,10 @@ const SanitizedSuperAdminSchema = z.object({
   pkcs12PasswordPolicy: PasswordPolicyConfigSchema
 });
 
-export const registerAdminRouter = async (server: FastifyZodProvider) => {
+export const registerAdminRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "resendInvitationAsServerAdmin"> }
+) => {
   server.route({
     method: "GET",
     url: "/config",
@@ -1238,7 +1242,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
       });
     },
     handler: async (req) => {
-      const organizationMembership = await server.services.invitation.resendInvitationAsServerAdmin({
+      const organizationMembership = await invitationService.resendInvitationAsServerAdmin({
         orgId: req.params.organizationId,
         membershipId: req.params.membershipId,
         adminUserId: req.actor.principal.id
