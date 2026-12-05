@@ -52,6 +52,7 @@ type TColumnRuleShape = {
   segments: number;
   exact: boolean;
   placeholder: string;
+  wildcardExample: string;
   maskListedHelp: string;
   showOnlyHelp: string;
 };
@@ -68,6 +69,7 @@ const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
     segments: 3,
     exact: true,
     placeholder: "public.users.ssn",
+    wildcardExample: "*.*.password_*",
     maskListedHelp: SQL_MASK_LISTED_HELP,
     showOnlyHelp: SQL_SHOW_ONLY_HELP
   },
@@ -77,6 +79,7 @@ const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
     segments: 4,
     exact: true,
     placeholder: "ANALYTICS.PUBLIC.USERS.SSN",
+    wildcardExample: "*.*.*.PASSWORD_*",
     maskListedHelp:
       "Renamed columns are still masked. Computed values like UPPER(ssn) are masked only when Snowflake reports which table they come from.",
     showOnlyHelp: SQL_SHOW_ONLY_HELP
@@ -87,6 +90,7 @@ const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
     segments: 3,
     exact: false,
     placeholder: "crm.customers.address.street",
+    wildcardExample: "crm.orders.*",
     maskListedHelp:
       "Fields an aggregation renames aren't masked. Use Show only listed fields to cover those.",
     showOnlyHelp: "Fields an aggregation creates or renames are masked too."
@@ -216,8 +220,7 @@ export const OutputMaskingPolicyEditor = ({
               ) : (
                 <FieldDescription>
                   One {shape.format} per entry. Use * as a wildcard inside a name, such as{" "}
-                  {shape.noun === "field" ? "crm.orders.*" : "*.*.password_*"}. Matching ignores
-                  case.
+                  {shape.wildcardExample}. Matching ignores case.
                 </FieldDescription>
               )}
               <FieldDescription>
