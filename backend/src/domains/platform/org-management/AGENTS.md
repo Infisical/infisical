@@ -25,6 +25,10 @@ to Org Core.
   through `TExternalGroupRoleMappings`, which `domains.ts` passes in since no domain imports User Federation) and the built-in
   roles from Org Core's `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles.
   It also answers `GET /api/v1/organization/permissions`.
+- **Org routes (`router/organization-router.ts`, ce):** `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
+  `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`,
+  over Org Core's `organizationsService` with Org Core's response schemas. `GET /:organizationId` adds `pamProjectId`
+  from Projects' `findNewestProjectId`, which it can take directly because Org Management is built after Projects.
 - **Incident contacts (`incidentContactsService`, ce):** `/api/v1/organization/:organizationId/incidentContactOrg`.
   Each write is one statement, so no transaction.
 - **Invitations (`invitationService`, ce):** `inviteToOrg` (the legacy invite routes and the project and Certificate

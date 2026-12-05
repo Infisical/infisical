@@ -53,12 +53,7 @@ export type {
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
-export { sanitizedOrganizationSchema } from "./router/organization-schemas";
-export {
-  registerOrganizationRouter,
-  registerOrganizationV2Router,
-  registerUserOrganizationsRouter
-} from "./router/organization-router";
+export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
 export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
@@ -135,6 +130,7 @@ export class OrganizationsModule {
       membershipService,
       groupService,
       roleService,
+      organizationStore,
       transactionRunner
     );
   }

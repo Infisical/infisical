@@ -1,22 +1,20 @@
 import { z } from "zod";
 
 import { ProjectType } from "@app/db/schemas";
+import {
+  OrgWithSubOrgsSchema,
+  sanitizedOrganizationSchema,
+  TOrganizationsService
+} from "@app/domains/platform/organizations/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { TOrganizationsService } from "../services/organizations/service";
-import { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./organization-schemas";
-
-// Projects owns PAM projects, so the org route asks it for the org's newest one.
-type TPamProjectLookup = {
-  findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
-};
-
 // Passed in at mount. Routes never read from server.services.
 export type TOrganizationRouterDeps = {
   organizationsService: TOrganizationsService;
-  projectsService: TPamProjectLookup;
+  projectsService: Pick<TProjectsService, "findNewestProjectId">;
   // Holds whether the org is on the new privilege system, so an upgrade has to invalidate it.
   auditLogSettingsCache: { invalidate(orgId: string): Promise<void> };
 };

@@ -2,7 +2,7 @@ import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains
 import {
   registerOrganizationV2Router,
   registerUserOrganizationsRouter
-} from "@app/domains/platform/organizations/ce/module";
+} from "@app/domains/platform/org-management/ce/module";
 import {
   registerMfaSessionRouter,
   registerPasswordV2Router,

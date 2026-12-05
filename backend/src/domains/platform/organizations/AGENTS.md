@@ -69,7 +69,7 @@ built after this domain; something another domain needs stays here.
   - `organizationsService.findOrganizationWithAuthMethod` reads any org, root or sub-org, with its active SSO method,
     for mail that sends people to sign in to it.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
-    they return user profiles, which User Accounts will compose.
+    they return user profiles, which Org Management will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`
   `.createOrganization` inserts the org and its creator's admin membership (through Access Control) and enforces the
   one-org-per-creator limit under the frozen `PgSqlLock.CreateOrganization` key (`data-access/organization-locks.ts`),
@@ -82,10 +82,9 @@ built after this domain; something another domain needs stays here.
   builds from Access Control's `listOrgMembershipsReaching`, the privilege-system upgrade, the sub-org reads Org
   Management's `subOrgService` builds on, whose `accessibleTo` filter takes the org ids from Access Control). Each write
   is one statement, so no transaction.
-- **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
-  `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`;
-  the response schemas live in `router/organization-schemas.ts`. `GET /:organizationId` adds `pamProjectId` from
-  Projects' `findNewestProjectId`, passed in at mount as `projectsService`. The legacy unlink of an org group (DELETE)
+- **No router.** Org Management's `organization-router.ts` serves the org routes over `organizationsService`. The
+  response schemas stay here in `router/organization-schemas.ts` (`sanitizedOrganizationSchema`,
+  `OrgWithSubOrgsSchema`), because legacy routers return orgs in the same shape. The legacy unlink of an org group (DELETE)
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
   sessions) and removes the group's org and project rows through `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
@@ -110,13 +109,14 @@ built after this domain; something another domain needs stays here.
   License counts the seat meters from it. Its billable actor reads of `users` and `identities` stay here until Machine
   Identities owns identities, so seats keep one count under one lock.
 - **Declared exception, billable actor counts:** `BillableActorStore` reads `memberships`,
-  `user_group_membership`, `identity_group_membership` and `projects`, `users` and `identities` (which no domain owns
-  yet), so seats keep one count under one lock (see "Registers with License"). Every other read of another domain's
+  `user_group_membership`, `identity_group_membership`, `projects`, User Accounts' `users` and `identities` (which no
+  domain owns yet), so seats keep one count under one lock (see "Registers with License"). Every other read of another domain's
   table goes through its owner's service. Don't add to this list.
 - **Declared exception, org-row columns other domains own:** login, MFA, secret sharing, AI and billing columns live
   on `organizations`. Updating those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for
   now. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
-  `EmailDomainStore.listOrgManagementFlags`).
+  `EmailDomainStore.listOrgManagementFlags` and `isOrgAuthEnforced`), since Organizations EE is built before User
+  Federation and can't ask its `orgSsoSettingsService`.
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
   `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move
