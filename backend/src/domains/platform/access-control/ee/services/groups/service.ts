@@ -8,7 +8,8 @@ import {
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
-  TOrgGroup
+  TOrgGroup,
+  TOwnGroupsQuery
 } from "../../../ce/services/dependencies";
 import { TGroupStore, TGroupStores } from "../dependencies";
 import { asRoles, createGroup, customRoleIdsOf, GroupManagementTransaction } from "./group-management-transaction";
@@ -67,6 +68,21 @@ export class GroupManagementService implements TGroupManagementService {
 
   listOrgGroups(orgId: string, options?: TReadOptions) {
     return this.groupStore.listOrgGroups(orgId, options);
+  }
+
+  async listOwnGroups(
+    query: TOwnGroupsQuery & { offset: number; limit: number }
+  ): Promise<{ groups: TGroups[]; totalCount: number }> {
+    const { offset, limit, ...filter } = query;
+    const [groups, totalCount] = await Promise.all([
+      this.groupStore.listOwnedByOrg({ ...filter, offset, limit }),
+      this.groupStore.countOwnedByOrg(filter)
+    ]);
+    return { groups, totalCount };
+  }
+
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null> {
+    return this.groupStore.findOwnedByOrg(input);
   }
 
   within(tx: TTransaction): TGroupManagementTransaction {

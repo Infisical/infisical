@@ -62,7 +62,9 @@ export const buildScim = () => {
         assertNameFree(group.orgId, name, groupId);
         Object.assign(group, { name, updatedAt: new Date() });
         return { ...group };
-      }
+      },
+      findOwnGroup: async ({ orgId, groupId }) => directory.findGroup({ orgId, groupId }),
+      findOwnGroupByName: async ({ orgId, name }) => directory.findGroupByName({ orgId, name })
     })
   };
 

@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { AccessScope, TableName, TGroups } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -5,7 +7,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 
-import { TOrgGroup } from "../../ce/services/dependencies";
+import { TOrgGroup, TOwnGroupsQuery } from "../../ce/services/dependencies";
 import { TGroupStore } from "../services/dependencies";
 
 const nameOrSlugTaken = () =>
@@ -96,6 +98,61 @@ export class GroupStore implements TGroupStore {
     }
   }
 
+  async listOwnedByOrg(
+    { offset, limit, ...query }: TOwnGroupsQuery & { offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<TGroups[]> {
+    try {
+      const rows = GroupStore.ownedByOrg(this.connection.reader(options), query)
+        .select(selectAllTableCols(TableName.Groups))
+        .orderBy("id", "asc");
+      if (limit) void rows.limit(limit);
+      if (offset && offset > 0) void rows.offset(offset);
+      return (await rows) as TGroups[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find groups" });
+    }
+  }
+
+  async countOwnedByOrg(query: TOwnGroupsQuery, options?: TReadOptions): Promise<number> {
+    try {
+      const doc = (await GroupStore.ownedByOrg(this.connection.reader(options), query)
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count groups" });
+    }
+  }
+
+  async findOwnedByOrg(
+    { orgId, groupId }: { orgId: string; groupId: string },
+    options?: TReadOptions
+  ): Promise<TGroups | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.Groups).where({ id: groupId, orgId }).first()) as
+        | TGroups
+        | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOwnGroup" });
+    }
+  }
+
+  async findOwnedByOrgByName(
+    { orgId, name }: { orgId: string; name: string },
+    options?: TReadOptions
+  ): Promise<TGroups | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.Groups).where({ name, orgId }).first()) as
+        | TGroups
+        | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOwnGroupByName" });
+    }
+  }
+
   async listOrgGroups(
     orgId: string,
     options?: TReadOptions
@@ -114,5 +171,13 @@ export class GroupStore implements TGroupStore {
     } catch (error) {
       throw new DatabaseError({ error, name: "ListOrgGroups" });
     }
+  }
+
+  private static ownedByOrg(knex: Knex, { orgId, name, id }: TOwnGroupsQuery) {
+    return knex(TableName.Groups).where({
+      orgId,
+      ...(name !== undefined && { name }),
+      ...(id !== undefined && { id })
+    });
   }
 }
