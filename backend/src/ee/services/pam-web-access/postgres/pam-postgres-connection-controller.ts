@@ -39,6 +39,7 @@ const pgTypes = {
 
 const MAX_ROWS = 1000;
 const MAX_NOTICES = 50;
+const GATEWAY_NOTICE_PREFIX = "Infisical: ";
 const FIRST_BATCH_ROWS = 10;
 const MAX_BATCH_ROWS = 250;
 
@@ -208,10 +209,13 @@ export const createPostgresConnectionController = async (
           }
 
           case DataExplorerClientMessageType.Query: {
-            // Includes the gateway's notice when Max Rows Returned held rows back
+            // Only the gateway's own notices: column masking doesn't apply to notice text, so a routine's
+            // RAISE NOTICE could carry a masked value.
             const notices: string[] = [];
             const onNotice = (notice: { message?: string }) => {
-              if (notices.length < MAX_NOTICES && notice.message) notices.push(notice.message);
+              if (notices.length < MAX_NOTICES && notice.message?.startsWith(GATEWAY_NOTICE_PREFIX)) {
+                notices.push(notice.message);
+              }
             };
             pgClient.on("notice", onNotice);
             try {
