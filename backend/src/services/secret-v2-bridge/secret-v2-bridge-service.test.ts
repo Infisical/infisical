@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SecretType } from "@app/db/schemas";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import {
   actorContext,
   actorOrg,
@@ -173,7 +174,13 @@ describe("getSecretByName", () => {
   });
 });
 
-type TImportedFolder = { environment: string; path: string };
+type TImportedFolder = {
+  environment: string;
+  path: string;
+  projectId?: string;
+  isReserved?: boolean;
+  isReplication?: boolean;
+};
 
 // A project whose folders resolve secrets the way Infisical stores them: a folder holds its own secrets and
 // imports other folders, and a path maps to a folder per project.
@@ -181,6 +188,7 @@ const makeReferenceTreeService = ({
   secretsByFolder,
   folderIdByPath,
   importsByFolder = {},
+  reservedImportDetails = {},
   projects = [],
   folderGrants = [],
   permission = readsSecrets
@@ -188,6 +196,7 @@ const makeReferenceTreeService = ({
   secretsByFolder: Record<string, Record<string, string>>;
   folderIdByPath: Record<string, string>;
   importsByFolder?: Record<string, TImportedFolder[]>;
+  reservedImportDetails?: Record<string, { environment: string; path: string; projectId?: string }>;
   projects?: { id: string; slug: string }[];
   folderGrants?: { id: string }[];
   permission?: typeof readsSecrets;
@@ -205,26 +214,47 @@ const makeReferenceTreeService = ({
   const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) => rowsOf(folderId));
   const findByFolderIds = vi.fn(async (folderIds: string[]) =>
     folderIds.flatMap((folderId) =>
-      (importsByFolder[folderId] ?? []).map((imported, index) => ({
-        id: `${folderId}:import:${index}`,
-        folderId,
-        importPath: imported.path,
-        importEnv: {
-          id: `${imported.environment}-env`,
-          slug: imported.environment,
-          name: imported.environment,
-          projectId: "project"
-        },
-        position: index,
-        version: 1,
-        isReplication: false,
-        isReserved: false,
-        createdAt: new Date(0),
-        updatedAt: new Date(0)
-      }))
+      (importsByFolder[folderId] ?? [])
+        .filter((imported) => !imported.isReplication)
+        .map((imported, index) => ({
+          id: `${folderId}:import:${index}`,
+          folderId,
+          importPath: imported.path,
+          importEnv: {
+            id: `${imported.environment}-env`,
+            slug: imported.environment,
+            name: imported.environment,
+            projectId: imported.projectId ?? "project"
+          },
+          position: index,
+          version: 1,
+          isReplication: imported.isReplication ?? false,
+          isReserved: imported.isReserved ?? false,
+          createdAt: new Date(0),
+          updatedAt: new Date(0)
+        }))
     )
   );
+  const findByIds = vi.fn(async (ids: string[]) =>
+    ids.flatMap((id) => {
+      const details = reservedImportDetails[id];
+      if (!details) return [];
+      return [
+        {
+          id,
+          importPath: details.path,
+          importEnv: {
+            id: `${details.environment}-env`,
+            slug: details.environment,
+            name: details.environment,
+            projectId: details.projectId ?? "project"
+          }
+        }
+      ];
+    })
+  );
   const decrypt = vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob);
+  const createCipherPairWithDataKey = vi.fn().mockResolvedValue({ decryptor: decrypt });
 
   const deps = {
     secretsPermissionService: {
@@ -232,11 +262,11 @@ const makeReferenceTreeService = ({
     },
     folderDAL: { findBySecretPath },
     secretDAL: { findOne, findByFolderId },
-    secretImportDAL: { findByFolderIds, findByIds: vi.fn().mockResolvedValue([]) },
+    secretImportDAL: { findByFolderIds, findByIds },
     projectFolderGrantDAL: { find: vi.fn().mockResolvedValue(folderGrants) },
     projectDAL: { find: vi.fn().mockResolvedValue(projects) },
     orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: projects.length > 0 }) },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn().mockResolvedValue({ decryptor: decrypt }) }
+    kmsDataKeyService: { createCipherPairWithDataKey }
   };
 
   const service = secretV2BridgeServiceFactory(deps as unknown as TDeps);
@@ -250,7 +280,10 @@ const makeReferenceTreeService = ({
         secretName,
         actor: actorContext({ principal: userPrincipal({ id: "user-1" }), org: actorOrg({ id: "org" }) })
       }),
-    findByFolderIds
+    findByFolderIds,
+    findByIds,
+    createCipherPairWithDataKey,
+    findBySecretPath
   };
 };
 
@@ -401,6 +434,92 @@ describe("getSecretReferenceTree through folder secret imports", () => {
     // The source project's folder is read directly, so this project's imports are never merged into it.
     expect(findByFolderIds.mock.calls.flatMap(([folderIds]) => folderIds)).not.toContain("source-root");
   });
+
+  it("resolves a cross-project folder import in its source project, with a grant and source decryptor", async () => {
+    const { getTree, findBySecretPath, findByFolderIds, createCipherPairWithDataKey } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "project:dev:/shared": "target-shared",
+        "shared-project:dev:/shared": "source-shared"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}` },
+        "target-shared": { DB_HOST: "from-target" },
+        "source-shared": { DB_HOST: "from-source" }
+      },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/shared", projectId: "shared-project" }] },
+      projects: [{ id: "shared-project", slug: "shared-project" }],
+      folderGrants: [{ id: "grant" }]
+    });
+
+    const { value, tree } = await getTree("URL");
+
+    expect(value).toBe("postgres://from-source");
+    expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "from-source", children: [] }]);
+    // The folder is looked up in the source project, not under this project's identically named folder.
+    expect(findBySecretPath).toHaveBeenCalledWith("shared-project", "dev", "/shared");
+    // A foreign folder's own imports are not followed as if they were this project's imports.
+    expect(findByFolderIds.mock.calls.flatMap(([folderIds]) => folderIds)).not.toContain("source-shared");
+    // The value is decrypted with the source project's key.
+    expect(createCipherPairWithDataKey).toHaveBeenCalledWith({
+      type: KmsDataKey.SecretManager,
+      projectId: "shared-project"
+    });
+  });
+
+  it("does not read a cross-project folder import without a folder grant", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "project:dev:/shared": "target-shared",
+        "shared-project:dev:/shared": "source-shared"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}` },
+        "target-shared": { DB_HOST: "from-target" },
+        "source-shared": { DB_HOST: "from-source" }
+      },
+      importsByFolder: { consumer: [{ environment: "dev", path: "/shared", projectId: "shared-project" }] },
+      projects: [{ id: "shared-project", slug: "shared-project" }]
+    });
+
+    const { value, tree } = await getTree("URL");
+
+    expect(value).toBe(`postgres://\${DB_HOST}`);
+    expect(JSON.stringify(tree)).not.toContain("from-source");
+    expect(JSON.stringify(tree)).not.toContain("from-target");
+  });
+
+  it("reads the approved copy of a reserved replication import, not the live source", async () => {
+    const replicationImportId = "11111111-1111-1111-1111-111111111111";
+    const reservedPath = `/consumer/__reserve_replication_${replicationImportId}`;
+    const { getTree, findBySecretPath, findByIds } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        [`project:dev:${reservedPath}`]: "reserved",
+        "project:prod:/source": "live-source"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}` },
+        reserved: { DB_HOST: "approved-value" },
+        "live-source": { DB_HOST: "live-value" }
+      },
+      importsByFolder: {
+        consumer: [
+          { environment: "dev", path: reservedPath, isReserved: true },
+          { environment: "prod", path: "/source", isReplication: true }
+        ]
+      },
+      reservedImportDetails: { [replicationImportId]: { environment: "prod", path: "/source" } }
+    });
+
+    const { value } = await getTree("URL");
+
+    expect(value).toBe("postgres://approved-value");
+    expect(findBySecretPath).toHaveBeenCalledWith("project", "dev", reservedPath);
+    expect(findBySecretPath).not.toHaveBeenCalledWith("project", "prod", "/source");
+    expect(findByIds).toHaveBeenCalledWith([replicationImportId]);
+  });
 });
 
 describe("getSecretReferenceTree access to imported secrets", () => {
@@ -488,5 +607,33 @@ describe("getSecretReferenceTree access to imported secrets", () => {
 
     expect(value).toBe("postgres://db.prod.internal/app");
     expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "db.prod.internal", children: [] }]);
+  });
+
+  it("checks a reserved replication import at the source coordinates it reports", async () => {
+    const replicationImportId = "22222222-2222-2222-2222-222222222222";
+    const reservedPath = `/consumer/__reserve_replication_${replicationImportId}`;
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        [`project:dev:${reservedPath}`]: "reserved",
+        "project:prod:/source": "live-source"
+      },
+      secretsByFolder: {
+        consumer: { URL: `postgres://\${DB_HOST}` },
+        reserved: { DB_HOST: "approved-value" },
+        "live-source": { DB_HOST: "live-value" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "dev", path: reservedPath, isReserved: true }]
+      },
+      reservedImportDetails: { [replicationImportId]: { environment: "prod", path: "/source" } },
+      // Reads dev only. The reserved row reports prod:/source, where this reader has no access.
+      permission: devReadOnly
+    });
+
+    const { value, tree } = await getTree("URL");
+
+    expect(value).toBe(`postgres://\${DB_HOST}`);
+    expect(JSON.stringify(tree)).not.toContain("approved-value");
   });
 });
