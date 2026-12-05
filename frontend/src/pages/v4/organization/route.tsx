@@ -5,6 +5,7 @@ import { hasV3Page, toV3Href, v4Readiness } from "@app/helpers/v4Bridge";
 import { adminQueryKeys, fetchServerConfig } from "@app/hooks/api/admin/queries";
 import { fetchOrganizations, organizationKeys } from "@app/hooks/api/organization/queries";
 
+import { pinCertManagerInstance } from "../cert-manager/instance-pin";
 import { V4OrganizationLayout } from "./V4OrganizationLayout";
 
 export const Route = createFileRoute("/v4/organizations/$orgId")({
@@ -36,6 +37,12 @@ export const Route = createFileRoute("/v4/organizations/$orgId")({
     await context.queryClient.ensureQueryData({
       queryKey: organizationKeys.getUserOrganizations,
       queryFn: fetchOrganizations
+    });
+    await pinCertManagerInstance({
+      queryClient: context.queryClient,
+      orgId: params.orgId,
+      pathname: location.pathname,
+      href: location.href
     });
     const { liveAdapters } = await import("../data/live");
     return { ...session, organizationId, v4Mode: "live" as const, adapters: liveAdapters };
