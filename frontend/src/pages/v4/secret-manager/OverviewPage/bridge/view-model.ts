@@ -17,8 +17,9 @@ export const valueKey = (
   path: string,
   key: string,
   isOverride = false,
-  version = 0
-) => [environment, path, key, isOverride ? "override" : `v${version}`].join("\u0000");
+  version = 0,
+  id = ""
+) => [environment, path, key, isOverride ? "override" : `v${version}`, id].join("\u0000");
 
 export type LoadedValues = Record<string, string | { error: string }>;
 
@@ -51,7 +52,10 @@ const honeyStatusOf = (status: HoneyTokenStatus) => {
 };
 
 const valueOf = (
-  secret: Pick<SecretV3RawSanitized, "secretValueHidden" | "value" | "isEmpty" | "key" | "version">,
+  secret: Pick<
+    SecretV3RawSanitized,
+    "secretValueHidden" | "value" | "isEmpty" | "key" | "version" | "id"
+  >,
   environment: string,
   path: string,
   values: LoadedValues
@@ -59,7 +63,7 @@ const valueOf = (
   if (secret.secretValueHidden) return { status: "unreadable" };
   if (secret.value !== undefined) return { status: "present", value: secret.value };
   if (secret.isEmpty) return { status: "present", value: "" };
-  const loaded = values[valueKey(environment, path, secret.key, false, secret.version)];
+  const loaded = values[valueKey(environment, path, secret.key, false, secret.version, secret.id)];
   if (typeof loaded === "string") return { status: "present", value: loaded };
   if (loaded) return { status: "failed", message: loaded.error };
   return { status: "loading" };
@@ -112,7 +116,7 @@ export const toSecretResource = (
   values: LoadedValues,
   rotationNames: Record<string, string>
 ): Secret => {
-  const override = values[valueKey(environment, path, secret.key, true)];
+  const override = values[valueKey(environment, path, secret.key, true, 0, secret.id)];
   return {
     kind: "secret",
     id: secret.id,
