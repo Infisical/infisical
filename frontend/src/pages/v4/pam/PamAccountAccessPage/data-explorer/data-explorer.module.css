@@ -64,12 +64,6 @@
   padding: 0 var(--cipher-space-12);
   border-block-end: var(--cipher-size-control-border) solid var(--cipher-line-soft);
 }
-.tabClose {
-  display: inline-flex;
-}
-.tabClose:hover {
-  background: var(--cipher-hover);
-}
 .deadTab {
   color: var(--cipher-bad);
 }

@@ -264,7 +264,7 @@ export const ServiceSheet = ({
   const [step, setStep] = useState(0);
   const [template, setTemplate] = useState<AgentVaultTemplate | null>(prefilled?.template ?? null);
   const [picked, setPicked] = useState(!isCreate || Boolean(prefilled));
-  const pickedForm = useRef<TServiceForm | null>(null);
+  const [pickedForm, setPickedForm] = useState<TServiceForm | null>(null);
   const [leavingTemplate, setLeavingTemplate] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<AgentVaultServiceType | null>(null);
   const hasTemplateStep = isCreate && !prefilled;
@@ -308,7 +308,8 @@ export const ServiceSheet = ({
     [service, missing, oauthKeys]
   );
 
-  const dirty = (hasTemplateStep && picked) || JSON.stringify(form) !== JSON.stringify(initial);
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(hasTemplateStep && picked ? pickedForm : initial);
 
   const set = useCallback(<K extends keyof TServiceForm>(key: K, value: TServiceForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -1315,7 +1316,7 @@ export const ServiceSheet = ({
           const nextForm = formFromTemplate(choice, serviceType);
           setTemplate(choice);
           setForm(nextForm);
-          pickedForm.current = nextForm;
+          setPickedForm(nextForm);
           setErrors({});
           setLoadedTools(null);
           setPicked(true);
@@ -1460,7 +1461,7 @@ export const ServiceSheet = ({
         step={step}
         onStepChange={stepClose.step((next) => {
           if (hasTemplateStep && next === 0) {
-            if (JSON.stringify(form) !== JSON.stringify(pickedForm.current)) {
+            if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
               setLeavingTemplate(true);
               return;
             }
