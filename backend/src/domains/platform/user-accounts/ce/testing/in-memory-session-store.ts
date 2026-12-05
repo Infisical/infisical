@@ -8,12 +8,12 @@ import { TSessionDevice, TSessionKey, TSessionStore } from "../services/dependen
 export class InMemorySessionStore implements TSessionStore {
   private rows: TAuthTokenSessions[] = [];
 
-  // Whether the OAuth Server recorded the session as an MCP connection. Postgres reads its table; here a test or
-  // buildOauthServer links its store.
-  private isMcpSession: ((sessionId: string) => boolean) | null = null;
-
   private static matches(row: TAuthTokenSessions, { id, userId }: TSessionKey) {
     return row.id === id && row.userId === userId;
+  }
+
+  private static isOn(row: TAuthTokenSessions, { userId, ip, userAgent }: TSessionDevice) {
+    return row.userId === userId && row.ip === ip && row.userAgent === userAgent;
   }
 
   async findById(key: TSessionKey): Promise<Session | null> {
@@ -21,20 +21,20 @@ export class InMemorySessionStore implements TSessionStore {
     return row ? Session.restore(row) : null;
   }
 
-  async findByDevice({
-    userId,
-    ip,
-    userAgent,
-    skipMcpSessions = false
-  }: TSessionDevice & { skipMcpSessions?: boolean }): Promise<Session | null> {
-    const row = this.rows.find(
-      (candidate) =>
-        candidate.userId === userId &&
-        candidate.ip === ip &&
-        candidate.userAgent === userAgent &&
-        !(skipMcpSessions && this.isMcpSession?.(candidate.id))
-    );
+  async findByDevice(device: TSessionDevice): Promise<Session | null> {
+    const row = this.rows.find((candidate) => InMemorySessionStore.isOn(candidate, device));
     return row ? Session.restore(row) : null;
+  }
+
+  async pageByDevice(
+    device: TSessionDevice,
+    { afterId, limit }: { afterId?: string; limit: number }
+  ): Promise<Session[]> {
+    return this.rows
+      .filter((row) => InMemorySessionStore.isOn(row, device) && (!afterId || row.id > afterId))
+      .sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id)))
+      .slice(0, limit)
+      .map((row) => Session.restore(row));
   }
 
   async listByUser(userId: string): Promise<Session[]> {
@@ -95,10 +95,6 @@ export class InMemorySessionStore implements TSessionStore {
   async markUsed(id: string, staleBefore: Date): Promise<void> {
     const row = this.rows.find((candidate) => candidate.id === id);
     if (row && row.lastUsed < staleBefore) row.lastUsed = new Date();
-  }
-
-  linkMcpSessions(isMcpSession: (sessionId: string) => boolean): void {
-    this.isMcpSession = isMcpSession;
   }
 
   // The session's row as Postgres holds it, for stores in other domains' tests that join auth_token_sessions.

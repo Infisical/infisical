@@ -76,6 +76,8 @@ export type TOauthAuthorizationStore = {
     query: { orgId: string; sessionId: string; resource: OauthAuthorizationResource },
     options?: TReadOptions
   ): Promise<TOauthAuthorizationRow | null>;
+  // Those of the sessions that have a row, whatever its org or resource. Takes a page of ids, not an unbounded list.
+  listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]>;
 };
 
 export type TOauthServerStores = {

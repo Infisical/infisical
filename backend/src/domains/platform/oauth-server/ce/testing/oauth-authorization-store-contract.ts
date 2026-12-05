@@ -202,6 +202,23 @@ export const describeOauthAuthorizationStoreContract = (
       expect((await oauthAuthorizationStore.findByOrg({ orgId, ...page })).totalCount).toBe(1);
     });
 
+    test("should tell which of the sessions have a grant, in any org", async () => {
+      // Setup
+      const { oauthAuthorizationStore, newOrg, newUser, newSession } = await setup();
+      const [orgId, otherOrgId] = await Promise.all([newOrg(), newOrg()]);
+      const userId = await newUser();
+      const [recorded, recordedElsewhere, unrecorded] = await Promise.all([1, 2, 3].map(() => newSession(userId)));
+      await oauthAuthorizationStore.insert(mcpAuthorization(recorded, orgId));
+      await oauthAuthorizationStore.insert(mcpAuthorization(recordedElsewhere, otherOrgId));
+
+      // Action
+      const found = await oauthAuthorizationStore.listRecordedSessionIds([recorded, recordedElsewhere, unrecorded]);
+
+      // Assert
+      expect([...found].sort()).toEqual([recorded, recordedElsewhere].sort());
+      expect(await oauthAuthorizationStore.listRecordedSessionIds([])).toEqual([]);
+    });
+
     test("should drop a grant with its session", async () => {
       // Setup
       const { oauthAuthorizationStore, newOrg, newUser, newSession, deleteSession } = await setup();

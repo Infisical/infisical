@@ -21,16 +21,6 @@ describe("SessionStore", () => {
       oneTimeTokenStore: new OneTimeTokenStore(connection),
       newUser: async () => (await h.factories.user()).id,
       newOrg: async () => (await h.factories.organization()).id,
-      recordMcpSession: async (sessionId) => {
-        const org = await h.factories.organization();
-        await h.db(TableName.OauthAuthorization).insert({
-          sessionId,
-          orgId: org.id,
-          clientName: "Claude",
-          scopes: ["secrets:describe"],
-          resource: "mcp"
-        });
-      },
       setLastUsed: async (sessionId, lastUsed) => {
         await h.db(TableName.AuthTokenSession).where({ id: sessionId }).update({ lastUsed });
       }

@@ -156,4 +156,17 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
       throw new DatabaseError({ error, name: "FindOauthAuthorizationInOrg" });
     }
   }
+
+  async listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]> {
+    if (!sessionIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.OauthAuthorization)
+        .whereIn("sessionId", sessionIds)
+        .select("sessionId")) as { sessionId: string }[];
+      return rows.map(({ sessionId }) => sessionId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListRecordedOauthSessionIds" });
+    }
+  }
 }

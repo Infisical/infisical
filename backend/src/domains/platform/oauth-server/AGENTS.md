@@ -34,9 +34,11 @@ outside `src/domains` reach it.
   - **MCP connections are recorded in `oauth_authorizations`** (see "Recording connections" in `backend/AGENTS.md`).
     An MCP consent creates its own session and the row in one transaction: the service's `run` hands `tx` to
     Accounts' `sessionService.within(tx).createSession`, the one place a session joins another domain's transaction,
-    because the shared session lookup (`findOrCreateSession` with `skipMcpSessions`) finds MCP sessions by this row, so
-    a committed session without its row would be reused by a REST grant. A REST consent and the token exchange pass
-    `skipMcpSessions: true`. A refresh of an MCP token (`aud` set) backfills the row with `insertIfMissing`, naming a
+    because the shared session lookup finds MCP sessions by this row, so a committed session without its row would be
+    reused by a REST grant. A REST consent and the token exchange reuse a session only through
+    `findOrCreateSharedSession`, which pages the device's sessions from Accounts' `pageSessionsByDevice` (replica) and
+    passes over those `listRecordedSessionIds` finds here (primary, so a session seen on the replica always shows its
+    row). A refresh of an MCP token (`aud` set) backfills the row with `insertIfMissing`, naming a
     public client by its host, and refuses with `InvalidToken` when the session or org is gone. Revoking deletes the
     session through `sessionService.revokeSession` (the row cascades) and answers a 404 when nothing was deleted.
   - A service never records audit: `exchangeSubjectToken` returns what the token exchange audit event records, and the

@@ -112,8 +112,10 @@ export type TSessionService = {
   rotateRefreshToken(decodedToken: AuthModeRefreshJwtTokenPayload, session: Session): Promise<TRefreshRotation>;
   // A new access token for a verified refresh token, rotating it unless it was a grace hit.
   refreshAccessToken(input: TVerifiedRefreshToken & { user: TUsers }): Promise<TRefreshedAccessToken>;
-  // `skipMcpSessions` never reuses a session the OAuth Server recorded as an MCP connection.
-  findOrCreateSession(device: TSessionDevice, options?: { skipMcpSessions?: boolean }): Promise<Session>;
+  findOrCreateSession(device: TSessionDevice): Promise<Session>;
+  // The device's sessions by id, after `afterId` when given, for a caller that decides which one to reuse. Reads the
+  // replica.
+  pageSessionsByDevice(device: TSessionDevice, page: { afterId?: string; limit: number }): Promise<Session[]>;
   createSession(device: TSessionDevice): Promise<Session>;
   findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
   listSessions(userId: string): Promise<Session[]>;
@@ -381,11 +383,12 @@ export class SessionService implements TSessionService {
     };
   }
 
-  async findOrCreateSession(
-    device: TSessionDevice,
-    { skipMcpSessions = false }: { skipMcpSessions?: boolean } = {}
-  ): Promise<Session> {
-    return (await this.sessionStore.findByDevice({ ...device, skipMcpSessions })) ?? this.sessionStore.insert(device);
+  async findOrCreateSession(device: TSessionDevice): Promise<Session> {
+    return (await this.sessionStore.findByDevice(device)) ?? this.sessionStore.insert(device);
+  }
+
+  pageSessionsByDevice(device: TSessionDevice, page: { afterId?: string; limit: number }): Promise<Session[]> {
+    return this.sessionStore.pageByDevice(device, page);
   }
 
   createSession(device: TSessionDevice): Promise<Session> {
