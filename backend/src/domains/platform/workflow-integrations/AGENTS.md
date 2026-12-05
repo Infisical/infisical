@@ -58,8 +58,9 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
   tenant's pending integration installed.
 - **Config comes in through the module**: `siteUrl`, `isCloud` and `authSecret` (the Slack OAuth state secret) from
   `domains.ts`. Nothing here calls `getConfig()`.
-- **The routes take their services as deps** (`registerWorkflowIntegrationsRouter(server, deps)`), never from
-  `server.services`. The audit log is the one exception until Audit Log Core lands.
+- **The routes take everything as deps** (`registerWorkflowIntegrationsRouter(server, deps)`), never from
+  `server.services`: their services, and `auditLogRecorderService`, on which they record `req.actor` with the Audit
+  Log domain's `EventType` after the service call returns.
 - **`GET /slack/:id/alert-count` belongs to Alerting** (`server/routes/v1/alert-slack-integration-router.ts`), mounted
   under the same prefix: the count is Alerting's data, and it asks this domain only for the read check
   (`slackIntegrationService.assertCanRead`).
