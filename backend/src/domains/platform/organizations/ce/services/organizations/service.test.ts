@@ -80,33 +80,99 @@ describe("OrganizationsService.getOrganization", () => {
 });
 
 describe("OrganizationsService.listUserOrganizations", () => {
-  test("should leave out orgs the user is only invited to", async () => {
+  test("should list a row per role of each direct root membership, leaving out invitations and sub-orgs", async () => {
     // Setup
-    const { service, organizationStore, root, principal } = await arrange();
-    const invitedTo = actorOrg();
-    organizationStore.add(invitedTo);
-    organizationStore.addUserMembership({
-      orgId: root.id,
-      userId: principal.id,
-      role: OrgMembershipRole.Admin,
+    const { service, organizationStore, seed, root, principal } = await arrange();
+    const [invitedTo, viaGroup, inactive] = [actorOrg(), actorOrg(), actorOrg()];
+    [invitedTo, viaGroup, inactive].forEach((org) => organizationStore.add(org));
+    const invitation = { scope: AccessScope.Organization, actor: { userId: principal.id } } as const;
+    await seed.membership({ ...invitation, orgId: invitedTo.id, status: OrgMembershipStatus.Invited });
+    await seed.membership({
+      ...invitation,
+      orgId: inactive.id,
       status: OrgMembershipStatus.Accepted,
-      joinedAt: new Date()
+      isActive: false,
+      roles: [{ role: OrgMembershipRole.Member }, { role: OrgMembershipRole.NoAccess }]
     });
-    organizationStore.addUserMembership({
-      orgId: invitedTo.id,
-      userId: principal.id,
-      role: OrgMembershipRole.Member,
-      status: OrgMembershipStatus.Invited,
-      joinedAt: new Date()
-    });
+    const group = await seed.group({ orgId: viaGroup.id });
+    await seed.groupMember({ groupId: group.id, userId: principal.id });
+    await seed.membership({ scope: AccessScope.Organization, orgId: viaGroup.id, actor: { groupId: group.id } });
 
     // Action
     const organizations = await service.listUserOrganizations(principal.id);
 
     // Assert
-    expect(organizations.map((organization) => [organization.id, organization.userRole])).toEqual([
-      [root.id, OrgMembershipRole.Admin]
-    ]);
+    expect(
+      organizations.map((organization) => [organization.id, organization.userRole, organization.userStatus]).sort()
+    ).toEqual(
+      [
+        [root.id, OrgMembershipRole.Admin, null],
+        [inactive.id, OrgMembershipRole.Member, OrgMembershipStatus.Accepted],
+        [inactive.id, OrgMembershipRole.NoAccess, OrgMembershipStatus.Accepted]
+      ].sort()
+    );
+  });
+});
+
+describe("OrganizationsService.listUserOrganizationsWithSubOrgs", () => {
+  test("should list each directly joined root with the sub-orgs the user reaches directly or through a group", async () => {
+    // Setup
+    const { service, organizationStore, seed, root, subOrg, principal } = await arrange();
+    const [viaGroup, unjoined] = [
+      actorOrg({ rootOrgId: root.id, parentOrgId: root.id }),
+      actorOrg({ rootOrgId: root.id, parentOrgId: root.id })
+    ];
+    const groupOnlyRoot = actorOrg();
+    const groupOnlyRootSub = actorOrg({ rootOrgId: groupOnlyRoot.id, parentOrgId: groupOnlyRoot.id });
+    [viaGroup, unjoined, groupOnlyRoot, groupOnlyRootSub].forEach((org) => organizationStore.add(org));
+    const group = await seed.group({ orgId: root.id });
+    await seed.groupMember({ groupId: group.id, userId: principal.id, isPending: true });
+    for (const orgId of [viaGroup.id, subOrg.id, groupOnlyRoot.id, groupOnlyRootSub.id]) {
+      // eslint-disable-next-line no-await-in-loop
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+    }
+
+    // Action
+    const organizations = await service.listUserOrganizationsWithSubOrgs(principal.id);
+
+    // Assert
+    expect(
+      organizations.map((organization) => [
+        organization.id,
+        organization.subOrganizations.map((subOrganization) => subOrganization.id).sort()
+      ])
+    ).toEqual([[root.id, [subOrg.id, viaGroup.id].sort()]]);
+  });
+});
+
+describe("OrganizationsService.listMfaEnforcingOrgs", () => {
+  test("should list the enforcing roots the user actively belongs to anywhere in the tree, once each", async () => {
+    // Setup
+    const { service, organizationStore, seed, root, principal } = await arrange();
+    const [throughGroup, inactive, invited, loose] = [actorOrg(), actorOrg(), actorOrg(), actorOrg()];
+    const throughGroupSub = actorOrg({ rootOrgId: throughGroup.id, parentOrgId: throughGroup.id });
+    [throughGroup, throughGroupSub, inactive, invited, loose].forEach((org) => organizationStore.add(org));
+    [root, throughGroup, inactive, invited].forEach((org) =>
+      organizationStore.mfaSettings.set(org.id, { enforceMfa: true, allowedMfaMethods: null, ssoMfaTrust: "none" })
+    );
+    const group = await seed.group({ orgId: throughGroup.id });
+    await seed.groupMember({ groupId: group.id, userId: principal.id });
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId: throughGroupSub.id,
+      actor: { groupId: group.id },
+      status: OrgMembershipStatus.Accepted
+    });
+    const direct = { scope: AccessScope.Organization, actor: { userId: principal.id } } as const;
+    await seed.membership({ ...direct, orgId: inactive.id, status: OrgMembershipStatus.Accepted, isActive: false });
+    await seed.membership({ ...direct, orgId: invited.id, status: OrgMembershipStatus.Invited });
+    await seed.membership({ ...direct, orgId: loose.id, status: OrgMembershipStatus.Accepted });
+
+    // Action
+    const enforcing = await service.listMfaEnforcingOrgs(principal.id);
+
+    // Assert
+    expect(enforcing.map((org) => org.id).sort()).toEqual([root.id, throughGroup.id].sort());
   });
 });
 

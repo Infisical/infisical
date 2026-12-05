@@ -7,6 +7,7 @@ import { TMembershipService } from "@app/domains/platform/access-control/ce/modu
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { isUserPrincipal } from "@app/lib/auth/principal";
+import { groupBy, unique } from "@app/lib/fn";
 
 import { OrgLevel } from "../../models/org-level";
 import {
@@ -155,8 +156,12 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.findSettings(orgId);
   }
 
-  listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
-    return this.organizationStore.listMfaEnforcingRootOrgsForUser(userId);
+  async listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
+    const memberships = await this.membershipService.listOrgMembershipsReaching(Actor.user(userId));
+    const orgIds = memberships
+      .filter(({ isActive, status }) => isActive && (status === null || status === OrgMembershipStatus.Accepted))
+      .map(({ orgId }) => orgId);
+    return this.organizationStore.listMfaEnforcingRoots(unique(orgIds));
   }
 
   listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
@@ -239,12 +244,48 @@ export class OrganizationsService implements TOrganizationsService {
   }
 
   async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
-    const organizations = await this.organizationStore.listUserOrganizations(userId);
-    return organizations.filter((organization) => organization.userStatus !== OrgMembershipStatus.Invited);
+    const memberships = (await this.membershipService.listOrgMembershipsReaching(Actor.user(userId))).filter(
+      ({ viaGroupId, status }) => viaGroupId === null && status !== OrgMembershipStatus.Invited
+    );
+    const orgs = await this.listOrgsById(memberships.map(({ orgId }) => orgId));
+    return memberships.flatMap(({ orgId, roles, status, createdAt }) => {
+      const org = orgs.get(orgId);
+      if (!org || org.rootOrgId) return [];
+      return roles.map((role) => ({ ...org, userRole: role, userStatus: status, userJoinedAt: createdAt }));
+    });
   }
 
-  listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {
-    return this.organizationStore.listUserOrganizationsWithSubOrgs(userId);
+  async listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {
+    const memberships = await this.membershipService.listOrgMembershipsReaching(Actor.user(userId));
+    const orgs = await this.listOrgsById(memberships.map(({ orgId }) => orgId));
+    const roots = memberships.flatMap(({ orgId, viaGroupId, createdAt }) => {
+      const org = orgs.get(orgId);
+      return org && !org.rootOrgId && viaGroupId === null ? [{ org, userJoinedAt: createdAt }] : [];
+    });
+    const rootIds = new Set(roots.map(({ org }) => org.id));
+    const subOrgs = unique(
+      memberships.flatMap(({ orgId, createdAt }) => {
+        const org = orgs.get(orgId);
+        return org?.rootOrgId && rootIds.has(org.rootOrgId) ? [{ org, userJoinedAt: createdAt }] : [];
+      }),
+      ({ org }) => org.id
+    );
+    const subOrgsByRootId = groupBy(subOrgs, ({ org }) => org.rootOrgId as string);
+    return roots.map(({ org, userJoinedAt }) => ({
+      ...org,
+      userJoinedAt,
+      subOrganizations: (subOrgsByRootId[org.id] ?? []).map((subOrg) => ({
+        id: subOrg.org.id,
+        name: subOrg.org.name,
+        slug: subOrg.org.slug,
+        userJoinedAt: subOrg.userJoinedAt
+      }))
+    }));
+  }
+
+  private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationWithAuthMethod>> {
+    const orgs = await this.organizationStore.listWithAuthMethodByIds(unique(orgIds));
+    return new Map(orgs.map((org) => [org.id, org]));
   }
 
   async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {

@@ -96,11 +96,10 @@ export type TOrganizationStore = {
   findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
   // Newest PAM project. Reads projects, which Projects will own.
   findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
-  // One row per role of each direct root org membership, invitations included.
-  listUserOrganizations(userId: string, options?: TReadOptions): Promise<TUserOrganization[]>;
-  // Direct root org memberships only. Sub-orgs can be reached directly or through a group.
-  listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
-  // Only orgs the user still holds an accepted, active membership in.
+  // Root orgs and sub-orgs alike.
+  listWithAuthMethodByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationWithAuthMethod[]>;
+  // The roots of the given orgs that enforce MFA, once each.
+  listMfaEnforcingRoots(orgIds: string[], options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]>;
   // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
   findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
@@ -112,9 +111,6 @@ export type TOrganizationStore = {
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
-  // The root orgs enforcing MFA among those the user belongs to: an active membership that is accepted or has no
-  // status, held directly or through a group, in the root or any org under it.
-  listMfaEnforcingRootOrgsForUser(userId: string, options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   // Root orgs the user actively belongs to (a membership that is not invited) where nobody else can sign in: no other
   // non-ghost user holds such a membership in the org or any org under it, directly or through a group.
   listOrgsWhereUserIsLastMember(userId: string, options?: TReadOptions): Promise<TOrgIdAndName[]>;

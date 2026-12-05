@@ -14,9 +14,7 @@ import {
   TOrganizationSettings,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
-  TOrganizationWithSubOrgs,
-  TOrgIdAndName,
-  TUserOrganization
+  TOrgIdAndName
 } from "../services/dependencies";
 
 const toName = (org: TActorOrg): TOrganizationName => ({
@@ -168,34 +166,21 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return this.pamProjects.get(orgId) ?? null;
   }
 
-  async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
-    return this.userMemberships.flatMap((membership) => {
-      const org = this.orgs.get(membership.orgId);
-      if (membership.userId !== userId || !org || org.rootOrgId !== org.id) return [];
-      return [
-        {
-          ...org.row,
-          orgAuthMethod: "",
-          userRole: membership.role,
-          userStatus: membership.status,
-          userJoinedAt: membership.joinedAt
-        }
-      ];
+  async listWithAuthMethodByIds(orgIds: string[]): Promise<TOrganizationWithAuthMethod[]> {
+    return [...new Set(orgIds)].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      return org ? [{ ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" }] : [];
     });
   }
 
-  async listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {
-    const mine = this.userMemberships.filter((membership) => membership.userId === userId);
-    return mine.flatMap((membership) => {
-      const org = this.orgs.get(membership.orgId);
-      if (!org || org.rootOrgId !== org.id) return [];
-      const subOrganizations = mine.flatMap((subMembership) => {
-        const subOrg = this.orgs.get(subMembership.orgId);
-        if (!subOrg || subOrg.id === subOrg.rootOrgId || subOrg.rootOrgId !== org.id) return [];
-        return [{ id: subOrg.id, name: subOrg.name, slug: subOrg.slug, userJoinedAt: subMembership.joinedAt }];
-      });
-      return [{ ...org.row, orgAuthMethod: "", userJoinedAt: membership.joinedAt, subOrganizations }];
-    });
+  async listMfaEnforcingRoots(orgIds: string[]): Promise<TOrgMfaSettings[]> {
+    const rootOrgIds = new Set(
+      orgIds.flatMap((orgId) => {
+        const org = this.orgs.get(orgId);
+        return org ? [org.rootOrgId] : [];
+      })
+    );
+    return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
   }
 
   async listRootOrgIdsCreatedBy(userId: string): Promise<string[]> {
@@ -236,23 +221,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
     const org = this.orgs.get(orgId);
     return org ? this.mfaSettingsOf(org.rootOrgId) : null;
-  }
-
-  async listMfaEnforcingRootOrgsForUser(userId: string): Promise<TOrgMfaSettings[]> {
-    const rootOrgIds = new Set(
-      this.userMemberships
-        .filter(
-          (membership) =>
-            membership.userId === userId &&
-            membership.isActive &&
-            (membership.status === OrgMembershipStatus.Accepted || membership.status === null)
-        )
-        .flatMap((membership) => {
-          const org = this.orgs.get(membership.orgId);
-          return org ? [org.rootOrgId] : [];
-        })
-    );
-    return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
   }
 
   // Ghost users, groups and temporary roles are not modeled; those cases are tested on Postgres.

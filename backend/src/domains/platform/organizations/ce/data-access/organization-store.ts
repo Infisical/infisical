@@ -9,9 +9,9 @@ import {
   TOrganizations
 } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
-import { groupBy, sanitizeSqlLikeString, unique } from "@app/lib/fn";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { Organization } from "../models/organization";
@@ -27,9 +27,7 @@ import {
   TOrganizationSettings,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
-  TOrganizationWithSubOrgs,
-  TOrgIdAndName,
-  TUserOrganization
+  TOrgIdAndName
 } from "../services/dependencies";
 
 // Reads saml_configs, oidc_configs and ldap_configs, which User Federation will own.
@@ -275,87 +273,16 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async listUserOrganizations(userId: string, options?: TReadOptions): Promise<TUserOrganization[]> {
+  async listWithAuthMethodByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationWithAuthMethod[]> {
+    if (!orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const query = knex(TableName.Membership)
-        .where(`${TableName.Membership}.actorUserId`, userId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
-        .whereNull(`${TableName.Organization}.rootOrgId`);
+      const query = knex(TableName.Organization).where(inList(knex, `${TableName.Organization}.id`, orgIds, "uuid"));
       return (await joinActiveSsoConfigs(knex, query)
         .select(selectAllTableCols(TableName.Organization))
-        .select(knex.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
-        .select(knex.ref("status").withSchema(TableName.Membership).as("userStatus"))
-        .select(knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"))
-        .select(orgAuthMethodColumn(knex))) as TUserOrganization[];
+        .select(orgAuthMethodColumn(knex))) as TOrganizationWithAuthMethod[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find all org by user id" });
-    }
-  }
-
-  async listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]> {
-    try {
-      const knex = this.connection.reader(options);
-      const rootQuery = knex(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", knex.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, knex.raw("?", [AccessScope.Organization]))
-            .andOn(`${TableName.Membership}.actorUserId`, knex.raw("?", [userId]));
-        })
-        .whereNull(`${TableName.Organization}.rootOrgId`);
-      const rootOrgs = (await joinActiveSsoConfigs(knex, rootQuery).select(
-        selectAllTableCols(TableName.Organization),
-        knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"),
-        orgAuthMethodColumn(knex)
-      )) as (TOrganizationWithAuthMethod & { userJoinedAt: Date | null })[];
-      if (!rootOrgs.length) return [];
-
-      const userGroupIds = knex(TableName.Groups)
-        .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .where(`${TableName.UserGroupMembership}.userId`, userId)
-        .select(knex.ref("id").withSchema(TableName.Groups));
-      const subOrgs = (await knex(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", knex.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, knex.raw("?", [AccessScope.Organization]));
-        })
-        .whereIn(
-          `${TableName.Organization}.rootOrgId`,
-          rootOrgs.map((org) => org.id)
-        )
-        .andWhere((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIds);
-        })
-        .select(
-          knex.ref("id").withSchema(TableName.Organization),
-          knex.ref("name").withSchema(TableName.Organization),
-          knex.ref("slug").withSchema(TableName.Organization),
-          knex.ref("rootOrgId").withSchema(TableName.Organization),
-          knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt")
-        )) as { id: string; name: string; slug: string; rootOrgId: string; userJoinedAt: Date | null }[];
-
-      const subOrgsByRootId = groupBy(
-        unique(subOrgs, (subOrg) => subOrg.id),
-        (subOrg) => subOrg.rootOrgId
-      );
-      return rootOrgs.map((org) => ({
-        ...org,
-        userJoinedAt: org.userJoinedAt ?? null,
-        subOrganizations: (subOrgsByRootId[org.id] ?? []).map((subOrg) => ({
-          id: subOrg.id,
-          name: subOrg.name,
-          slug: subOrg.slug,
-          userJoinedAt: subOrg.userJoinedAt ?? null
-        }))
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List organizations with sub orgs" });
+      throw new DatabaseError({ error, name: "List orgs with auth method by ids" });
     }
   }
 
@@ -440,38 +367,22 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async listMfaEnforcingRootOrgsForUser(userId: string, options?: TReadOptions): Promise<TOrgMfaSettings[]> {
+  async listMfaEnforcingRoots(orgIds: string[], options?: TReadOptions): Promise<TOrgMfaSettings[]> {
+    if (!orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const memberOrgIds = knex(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.isActive`, true)
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(
-              `${TableName.Membership}.actorGroupId`,
-              knex(TableName.UserGroupMembership)
-                .where(`${TableName.UserGroupMembership}.userId`, userId)
-                .select(`${TableName.UserGroupMembership}.groupId`)
-            );
-        })
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
-            .orWhereNull(`${TableName.Membership}.status`);
-        })
-        .select(`${TableName.Membership}.scopeOrgId`);
-      const rootOrgIds = knex(TableName.Organization)
-        .whereIn("id", memberOrgIds)
-        .select(knex.raw('coalesce("rootOrgId", "id")'));
       const rows = (await knex(TableName.Organization)
-        .whereIn("id", rootOrgIds)
+        .whereIn(
+          "id",
+          knex(TableName.Organization)
+            .where(inList(knex, "id", orgIds, "uuid"))
+            .select(knex.raw('coalesce("rootOrgId", "id")'))
+        )
         .where("enforceMfa", true)
         .select("id", "enforceMfa", "allowedMfaMethods", "ssoMfaTrust")) as TOrgMfaSettings[];
       return rows.map((row) => ({ ...row, allowedMfaMethods: row.allowedMfaMethods ?? null }));
     } catch (error) {
-      throw new DatabaseError({ error, name: "List MFA enforcing root orgs for user" });
+      throw new DatabaseError({ error, name: "List MFA enforcing root orgs" });
     }
   }
 
