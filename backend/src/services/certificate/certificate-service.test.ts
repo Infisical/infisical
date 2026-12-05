@@ -3315,4 +3315,19 @@ describe("certificateService.getCert status changes", () => {
     expect(recorded.userDAL.findById).not.toHaveBeenCalled();
     expect(olderCert).toMatchObject({ deletedByActorName: "Grace Hopper", deletedVia: null });
   });
+
+  it("doesn't read the current name for a recent deletion whose name couldn't be read when it was deleted", async () => {
+    const { service, userDAL } = buildGetCertService({
+      deletedAt,
+      deletedByActorType: ActorType.USER,
+      deletedByActorId: "user-2",
+      deletedByActorName: null,
+      deletedVia: CertificateChangeVia.Api
+    });
+
+    const { cert } = await service.getCert({ id: "cert-1", includeDeleted: true, ...actor });
+
+    expect(cert).toMatchObject({ deletedByActorName: null, deletedVia: CertificateChangeVia.Api });
+    expect(userDAL.findById).not.toHaveBeenCalled();
+  });
 });

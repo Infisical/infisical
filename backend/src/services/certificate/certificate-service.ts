@@ -556,9 +556,13 @@ export const certificateServiceFactory = ({
       }
     }
 
+    // Only deletions from before the name was stored (no deletedVia) read the current name. A newer one whose name
+    // couldn't be read stays unnamed rather than following a later rename.
     const deletedByActorName =
       cert.deletedByActorName ??
-      (await resolveCertificateActorName({ userDAL, identityDAL }, cert.deletedByActorType, cert.deletedByActorId));
+      (cert.deletedVia
+        ? null
+        : await resolveCertificateActorName({ userDAL, identityDAL }, cert.deletedByActorType, cert.deletedByActorId));
     const renewedBy = cert.renewedByCertificateId
       ? await $findRenewal(cert.renewedByCertificateId)
       : {
