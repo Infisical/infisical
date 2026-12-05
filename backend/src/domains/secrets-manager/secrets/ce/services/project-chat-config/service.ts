@@ -64,6 +64,9 @@ export type TProjectChatConfigService = {
 // An integration found for an update: whether it belongs to the actor's org and to the project's org.
 type TLocatedIntegration = { integration: WorkflowIntegration; inSameOrg: boolean };
 
+const withProvider = <P extends WorkflowIntegrationProvider, C>(provider: P, config: C | null) =>
+  config ? { provider, config } : null;
+
 export class ProjectChatConfigService implements TProjectChatConfigService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TSecretsStores>,
@@ -83,14 +86,14 @@ export class ProjectChatConfigService implements TProjectChatConfigService {
 
     const result: TProjectChatConfig | null =
       provider === WorkflowIntegrationProvider.Slack
-        ? await this.slackProjectChatConfigStore
-            .findByProjectId(projectId)
-            .then((config) => (config ? { provider: WorkflowIntegrationProvider.Slack as const, config } : null))
-        : await this.microsoftTeamsProjectChatConfigStore
-            .findByProjectId(projectId)
-            .then((config) =>
-              config ? { provider: WorkflowIntegrationProvider.MicrosoftTeams as const, config } : null
-            );
+        ? withProvider(
+            WorkflowIntegrationProvider.Slack,
+            await this.slackProjectChatConfigStore.findByProjectId(projectId)
+          )
+        : withProvider(
+            WorkflowIntegrationProvider.MicrosoftTeams,
+            await this.microsoftTeamsProjectChatConfigStore.findByProjectId(projectId)
+          );
     if (!result) {
       throw new EntityNotFoundError({
         message: `Workflow integration config for project '${projectId}' and integration '${provider}' not found`
@@ -165,14 +168,14 @@ export class ProjectChatConfigService implements TProjectChatConfigService {
 
     const result: TProjectChatConfig | null =
       provider === WorkflowIntegrationProvider.Slack
-        ? await this.slackProjectChatConfigStore
-            .deleteByProjectAndIntegration(projectId, integrationId)
-            .then((config) => (config ? { provider: WorkflowIntegrationProvider.Slack as const, config } : null))
-        : await this.microsoftTeamsProjectChatConfigStore
-            .deleteByProjectAndIntegration(projectId, integrationId)
-            .then((config) =>
-              config ? { provider: WorkflowIntegrationProvider.MicrosoftTeams as const, config } : null
-            );
+        ? withProvider(
+            WorkflowIntegrationProvider.Slack,
+            await this.slackProjectChatConfigStore.deleteByProjectAndIntegration(projectId, integrationId)
+          )
+        : withProvider(
+            WorkflowIntegrationProvider.MicrosoftTeams,
+            await this.microsoftTeamsProjectChatConfigStore.deleteByProjectAndIntegration(projectId, integrationId)
+          );
     if (!result) {
       throw new EntityNotFoundError({
         message: `Workflow integration config for project '${projectId}' and integration '${provider}' with ID '${integrationId}' not found`
@@ -186,8 +189,8 @@ export class ProjectChatConfigService implements TProjectChatConfigService {
     permission.assert({ action, subject: ProjectPermissionSub.Settings });
   }
 
-  // As the project routes always answered: a missing id is not found, and an integration outside the actor's or the
-  // project's org is refused as "not in the same organization".
+  // The project routes' contract: a missing id is not found, and an integration outside the actor's or the project's
+  // org is refused as "not in the same organization".
   private async locate(
     actor: TActorContext,
     projectOrgId: string,

@@ -10,8 +10,7 @@ import {
   SlackDirectMessageReadiness,
   TChatDeliveryService,
   TWorkflowIntegrationService,
-  WorkflowIntegrationProvider,
-  WorkflowIntegrationStatus
+  WorkflowIntegrationProvider
 } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -239,7 +238,7 @@ export const pamAccessRequestServiceFactory = ({
       id: workflowIntegrationId,
       provider: WorkflowIntegrationProvider.Slack
     });
-    if (!slackIntegration || slackIntegration.status !== WorkflowIntegrationStatus.Installed) {
+    if (!slackIntegration?.isInstalled()) {
       throw new BadRequestError({ message: "Slack integration not found in your organization" });
     }
     return slackIntegration;

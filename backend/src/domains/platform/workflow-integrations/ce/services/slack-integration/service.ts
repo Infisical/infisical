@@ -4,12 +4,8 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import {
-  OrgPermissionActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { WorkflowIntegrationProvider } from "../../models/enums";
 import { SlackInstallation } from "../../models/slack-installation";
@@ -22,6 +18,12 @@ import {
   TWorkflowIntegrationsStores,
   TWorkflowIntegrationStore
 } from "../dependencies";
+import {
+  assertOrgSettingsPermission,
+  findIntegrationOfProvider,
+  renameIntegration
+} from "../helpers/integration-settings";
+import { orgTokenCipher } from "../helpers/org-token-cipher";
 import { isReturnPathInOrg, slackInstallScopes } from "../helpers/slack-direct-messages";
 
 // Travels through Slack inside the signed OAuth state and comes back with the install.
@@ -89,16 +91,8 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     slug: string;
     description?: string;
   }): Promise<string> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
-
-    const credentials = await this.credentials();
-    return this.slackClient.generateInstallUrl({
-      credentials,
-      scopes: await slackInstallScopes(this.instanceConfigService),
-      metadata: JSON.stringify({ slug, description, orgId: actor.org.id }),
-      redirectUri: this.redirectUri()
-    });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
+    return this.installUrl(JSON.stringify({ slug, description, orgId: actor.org.id }));
   }
 
   async getReinstallUrl({
@@ -113,17 +107,13 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
     await this.assertPermission(actor, integration, OrgPermissionActions.Create);
 
-    const credentials = await this.credentials();
-    return this.slackClient.generateInstallUrl({
-      credentials,
-      scopes: await slackInstallScopes(this.instanceConfigService),
-      metadata: JSON.stringify({
+    return this.installUrl(
+      JSON.stringify({
         id,
         orgId: integration.orgId,
         returnTo: isReturnPathInOrg(integration.orgId, returnTo) ? returnTo : undefined
-      }),
-      redirectUri: this.redirectUri()
-    });
+      })
+    );
   }
 
   async handleOAuthCallback({ request, response, onSuccess, onFailure }: THandleSlackOAuthCallbackInput) {
@@ -146,8 +136,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
   }
 
   async list({ actor }: { actor: TActorContext }): Promise<WorkflowIntegration[]> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
     return this.workflowIntegrationStore.listByOrg(actor.org.id, { provider: WorkflowIntegrationProvider.Slack });
   }
 
@@ -165,12 +154,8 @@ export class SlackIntegrationService implements TSlackIntegrationService {
 
   async listChannels({ actor, id }: { actor: TActorContext; id: string }): Promise<TSlackChannel[]> {
     const integration = await this.assertCanRead({ actor, id });
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      orgId: integration.orgId,
-      type: KmsDataKey.Organization
-    });
-    const botToken = decryptor({ cipherTextBlob: integration.slackInstallation().encryptedBotAccessToken });
-    return this.slackClient.listChannels(botToken.toString("utf8"));
+    const cipher = await orgTokenCipher(this.kmsDataKeyService, integration.orgId);
+    return this.slackClient.listChannels(cipher.decrypt(integration.slackInstallation().encryptedBotAccessToken));
   }
 
   async update({
@@ -187,13 +172,9 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     const integration = await this.findSlack(id, `Slack integration with ID ${id} not found`);
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
-    return this.transactionRunner.run(async ({ stores }) => {
-      const current = await stores.workflowIntegrationStore.findByIdForUpdate(id);
-      if (!current) throw new EntityNotFoundError({ message: `Slack integration with ID ${id} not found` });
-      current.rename({ slug, description });
-      await stores.workflowIntegrationStore.save(current);
-      return current;
-    });
+    return this.transactionRunner.run(({ stores }) =>
+      renameIntegration(stores, { id, slug, description, notFoundMessage: `Slack integration with ID ${id} not found` })
+    );
   }
 
   async delete({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
@@ -211,10 +192,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     const metadata = parseMetadata(install.metadata);
     if (!metadata) throw new RuleViolationError({ message: "The Slack install did not come from Infisical" });
 
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      orgId: metadata.orgId,
-      type: KmsDataKey.Organization
-    });
+    const cipher = await orgTokenCipher(this.kmsDataKeyService, metadata.orgId);
     const installation = SlackInstallation.restore({
       teamId: install.teamId,
       teamName: install.teamName,
@@ -223,14 +201,14 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       slackBotId: install.slackBotId,
       slackBotUserId: install.slackBotUserId,
       botScopes: install.botScopes,
-      encryptedBotAccessToken: encryptor({ plainText: Buffer.from(install.botAccessToken, "utf8") }).cipherTextBlob
+      encryptedBotAccessToken: cipher.encrypt(install.botAccessToken)
     });
 
     const reinstallId = metadata.id;
     if (reinstallId) {
       await this.transactionRunner.run(async ({ stores }) => {
         const current = await stores.workflowIntegrationStore.findByIdForUpdate(reinstallId);
-        if (!current || current.orgId !== metadata.orgId || !current.isProvider(WorkflowIntegrationProvider.Slack)) {
+        if (!current?.belongsTo(metadata.orgId, WorkflowIntegrationProvider.Slack)) {
           throw new EntityNotFoundError({ message: `Slack integration with ID ${reinstallId} not found` });
         }
         current.reinstallSlack(installation);
@@ -246,6 +224,16 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       installation
     });
     await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
+  }
+
+  private async installUrl(metadata: string): Promise<string> {
+    const credentials = await this.credentials();
+    return this.slackClient.generateInstallUrl({
+      credentials,
+      scopes: await slackInstallScopes(this.instanceConfigService),
+      metadata,
+      redirectUri: this.redirectUri()
+    });
   }
 
   private async credentials(): Promise<TSlackAppCredentials> {
@@ -266,17 +254,16 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     return `${this.config.siteUrl}/api/v1/workflow-integrations/slack/oauth_redirect`;
   }
 
-  // Only Slack integrations count: a Teams id reads as missing.
-  private async findSlack(id: string, notFoundMessage: string): Promise<WorkflowIntegration> {
-    const integration = await this.workflowIntegrationStore.findById(id);
-    if (!integration || !integration.isProvider(WorkflowIntegrationProvider.Slack)) {
-      throw new EntityNotFoundError({ message: notFoundMessage });
-    }
-    return integration;
+  private findSlack(id: string, notFoundMessage: string): Promise<WorkflowIntegration> {
+    return findIntegrationOfProvider(
+      this.workflowIntegrationStore,
+      id,
+      WorkflowIntegrationProvider.Slack,
+      notFoundMessage
+    );
   }
 
-  private async assertPermission(actor: TActorContext, integration: WorkflowIntegration, action: OrgPermissionActions) {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: integration.orgId });
-    permission.assert({ action, subject: OrgPermissionSubjects.Settings });
+  private assertPermission(actor: TActorContext, integration: WorkflowIntegration, action: OrgPermissionActions) {
+    return assertOrgSettingsPermission(this.orgPermissionService, actor, action, integration.orgId);
   }
 }

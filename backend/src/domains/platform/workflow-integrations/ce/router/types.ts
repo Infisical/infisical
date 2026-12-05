@@ -5,7 +5,7 @@ import { TSlackIntegrationService } from "../services/slack-integration/service"
 import { TSlackInteractionService } from "../services/slack-interactions/service";
 import { TWorkflowIntegrationService } from "../services/workflow-integration/service";
 
-// What the routes need, handed in where the router is mounted. Routes never read from server.services.
+// What the routes need, handed in where the router is mounted.
 export type TWorkflowIntegrationsRouterDeps = {
   workflowIntegrationService: TWorkflowIntegrationService;
   slackIntegrationService: TSlackIntegrationService;

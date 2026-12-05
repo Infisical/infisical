@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { ChatMessage } from "../../models/chat-message";
@@ -19,6 +19,7 @@ import {
   TWorkflowIntegrationStore
 } from "../dependencies";
 import { configuredMicrosoftTeamsCredentials, microsoftTeamsToken } from "../helpers/microsoft-teams-access";
+import { orgTokenCipher } from "../helpers/org-token-cipher";
 import { isSlackDirectMessagingConfigured } from "../helpers/slack-direct-messages";
 
 export type TPostChatMessageInput = {
@@ -148,7 +149,7 @@ export class ChatDeliveryService implements TChatDeliveryService {
   async post(input: TPostChatMessageInput): Promise<TChatPostResult> {
     const integration = await this.workflowIntegrationStore.findById(input.integrationId);
     // A message for the other provider has nowhere to go here, the same as an id that is not this org's.
-    if (!integration || integration.orgId !== input.orgId || !integration.isProvider(input.message.provider)) {
+    if (!integration?.belongsTo(input.orgId, input.message.provider)) {
       return { integrationMissing: true };
     }
 
@@ -194,14 +195,8 @@ export class ChatDeliveryService implements TChatDeliveryService {
     if (record.provider !== WorkflowIntegrationProvider.Slack) {
       throw new RuleViolationError({ message: "Only a Slack message can be edited after it is posted" });
     }
-    const integration = await this.workflowIntegrationStore.findById(input.integrationId);
-    if (
-      !integration ||
-      integration.orgId !== input.orgId ||
-      !integration.isProvider(WorkflowIntegrationProvider.Slack)
-    ) {
-      return { integrationMissing: true };
-    }
+    const integration = await this.findSlack(input.orgId, input.integrationId);
+    if (!integration) return { integrationMissing: true };
 
     let botToken: string;
     try {
@@ -327,18 +322,12 @@ export class ChatDeliveryService implements TChatDeliveryService {
 
   private async findSlack(orgId: string, integrationId: string): Promise<WorkflowIntegration | null> {
     const integration = await this.workflowIntegrationStore.findById(integrationId);
-    if (!integration || integration.orgId !== orgId || !integration.isProvider(WorkflowIntegrationProvider.Slack)) {
-      return null;
-    }
-    return integration;
+    return integration?.belongsTo(orgId, WorkflowIntegrationProvider.Slack) ? integration : null;
   }
 
   private async slackBotToken(integration: WorkflowIntegration): Promise<string> {
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: integration.orgId
-    });
-    return decryptor({ cipherTextBlob: integration.slackInstallation().encryptedBotAccessToken }).toString("utf8");
+    const cipher = await orgTokenCipher(this.kmsDataKeyService, integration.orgId);
+    return cipher.decrypt(integration.slackInstallation().encryptedBotAccessToken);
   }
 
   private async postToMicrosoftTeams(integration: WorkflowIntegration, input: TPostChatMessageInput) {
@@ -370,13 +359,7 @@ export class ChatDeliveryService implements TChatDeliveryService {
       );
     } catch (error) {
       logger.error(error, `Unable to post to Microsoft Teams [integrationId=${integration.id}]`);
-      const providerError = error instanceof Error ? error.message : undefined;
-      return input.channelIds.map((channelId): TChannelOutcome => ({
-        channelId,
-        delivered: false,
-        failure: ChatPostFailure.Other,
-        providerError
-      }));
+      return failEvery(input.channelIds, error);
     }
 
     const outcomes: TChannelOutcome[] = [];
