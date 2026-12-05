@@ -1,6 +1,7 @@
-import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
+import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 
 import { CaStatus, CaType } from "./certificate-authority-enums";
 
@@ -58,6 +59,8 @@ const NETWORK_ERROR_CODES = [
 // checks answer them with a 5xx that a client retries instead of a 400 it reads as its own mistake. The SDK adds an
 // empty `$metadata` to every error once its retries run out, network errors included, so these are matched by name
 // and code rather than by the presence of an HTTP status.
+export const isAwsThrottlingError = (error: Error) => AWS_THROTTLING_ERROR_NAMES.includes(error.name);
+
 export const isAwsTransientError = (error: unknown) => {
   if (!(error instanceof Error) || !("$metadata" in error)) return false;
   const { $fault, $metadata, $retryable, code } = error as {
@@ -76,6 +79,28 @@ export const isAwsTransientError = (error: unknown) => {
     AWS_TIMEOUT_ERROR_NAMES.includes(error.name) ||
     (code !== undefined && NETWORK_ERROR_CODES.includes(code))
   );
+};
+
+const CA_REQUEST_NEVER_SENT_ERROR_CODES = ["ECONNREFUSED", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"];
+
+const hasCaRequestNeverSentCode = (value: unknown) => {
+  const code = (value as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && CA_REQUEST_NEVER_SENT_ERROR_CODES.includes(code);
+};
+
+export const isCaRequestNeverSent = (error: unknown) => {
+  const cause = (error as { cause?: unknown } | null | undefined)?.cause;
+  return (
+    error instanceof GatewayTransportError ||
+    cause instanceof GatewayTransportError ||
+    hasCaRequestNeverSentCode(error) ||
+    hasCaRequestNeverSentCode(cause)
+  );
+};
+
+export const awsTransientCaError = (service: string, error: Error) => {
+  const { code } = error as { code?: string };
+  return new RetryableCaError(`${service} failed with a temporary error (${code ?? error.name})`);
 };
 
 export const awsTransientError = (service: string, error: Error) => {

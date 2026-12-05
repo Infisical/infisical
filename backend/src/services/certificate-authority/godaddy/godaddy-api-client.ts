@@ -3,7 +3,9 @@ import { AxiosError } from "axios";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { extractGoDaddyErrorMessage } from "@app/services/app-connection/godaddy/godaddy-connection-errors";
+import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 
+import { isCaRequestNeverSent } from "../certificate-authority-errors";
 import {
   TCertificateBundleResponse,
   TCreateCertificateRequest,
@@ -20,21 +22,33 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
     "Content-Type": "application/json"
   };
 
-  const wrap = <T>(fn: () => Promise<T>, action: string) =>
+  const wrap = <T>(fn: () => Promise<T>, action: string, { placesOrder = false }: { placesOrder?: boolean } = {}) =>
     fn().catch((error: unknown) => {
       if (error instanceof AxiosError) {
-        throw new BadRequestError({
-          message: `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`
-        });
+        const message = `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`;
+        if (placesOrder && isCaRequestNeverSent(error)) throw new RetryableCaError(message);
+        if (placesOrder && (!error.response || error.response.status >= 500)) {
+          throw new BadRequestError({
+            message: `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`
+          });
+        }
+        throw new BadRequestError({ message });
       }
       throw error;
     });
 
   const createCertificate = async (body: TCreateCertificateRequest) =>
-    wrap(async () => {
-      const { data } = await request.post<TCreateCertificateResponse>(`${baseURL}/v1/certificates`, body, { headers });
-      return data;
-    }, "certificate order placement");
+    wrap(
+      async () => {
+        const { data } = await request.post<TCreateCertificateResponse>(`${baseURL}/v1/certificates`, body, {
+          headers,
+          "axios-retry": { retries: 0 }
+        });
+        return data;
+      },
+      "certificate order placement",
+      { placesOrder: true }
+    );
 
   const getCertificate = async (certificateId: string) =>
     wrap(async () => {
@@ -57,9 +71,16 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
   // so the renewed certificate keeps the same GoDaddy id. Only available 60 days before to 30 days
   // after the previous certificate's expiry — outside that window GoDaddy rejects the request.
   const renewCertificate = async (certificateId: string, body: TRenewCertificateRequest) =>
-    wrap(async () => {
-      await request.post(`${baseURL}/v1/certificates/${certificateId}/renew`, body, { headers });
-    }, `certificate renewal for ${certificateId}`);
+    wrap(
+      async () => {
+        await request.post(`${baseURL}/v1/certificates/${certificateId}/renew`, body, {
+          headers,
+          "axios-retry": { retries: 0 }
+        });
+      },
+      `certificate renewal for ${certificateId}`,
+      { placesOrder: true }
+    );
 
   const revokeCertificate = async (certificateId: string, reason: string) =>
     wrap(async () => {

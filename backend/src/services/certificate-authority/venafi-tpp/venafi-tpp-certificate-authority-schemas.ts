@@ -38,3 +38,10 @@ export const UpdateVenafiTppCertificateAuthoritySchema = GenericUpdateCertificat
     CertificateAuthorities.UPDATE_CONFIGURATION(CaType.VENAFI_TPP)
   )
 });
+
+export const VenafiTppCertificateRequestMetadataSchema = z.object({
+  venafiTpp: z.object({
+    certificateDN: z.string().optional(),
+    waitStartedAt: z.string().datetime()
+  })
+});

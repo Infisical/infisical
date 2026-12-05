@@ -144,9 +144,7 @@ describe("DigiCert domain validation before an order", () => {
     expect(cloudflareUpsertTxtRecord).toHaveBeenCalledTimes(1);
   });
 
-  test("adds a new domain, writes its persistent DNS TXT record and retries until DigiCert validates it", async () => {
-    client.validateDomainDcv.mockResolvedValueOnce(DigiCertDomainValidationStatus.Pending);
-
+  test("adds a new domain, writes its persistent DNS TXT record and checks once that DigiCert validated it", async () => {
     await expect(validateDomains({ dnsNames: ["www.example.com"] })).resolves.toEqual([]);
     expect(client.addDomain).toHaveBeenCalledWith(expect.objectContaining({ name: "example.com" }));
     expect(cloudflareUpsertTxtRecord).toHaveBeenCalledWith(
@@ -157,7 +155,7 @@ describe("DigiCert domain validation before an order", () => {
       }),
       expect.anything()
     );
-    expect(client.validateDomainDcv).toHaveBeenCalledTimes(2);
+    expect(client.validateDomainDcv).toHaveBeenCalledTimes(1);
     expect(onProgress).toHaveBeenCalledWith(expect.stringContaining("example.com"));
   });
 
@@ -451,14 +449,14 @@ describe("DigiCert domain validation before an order", () => {
     );
   });
 
-  test("falls back after the last check when DigiCert still can't see the record", async () => {
+  test("falls back after one check when DigiCert still can't see the record", async () => {
     client.validateDomainDcv.mockResolvedValue(DigiCertDomainValidationStatus.Pending);
 
     const failures = await validateDomains({ dnsNames: ["example.com"] });
 
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("example.com");
-    expect(client.validateDomainDcv).toHaveBeenCalledTimes(6);
+    expect(client.validateDomainDcv).toHaveBeenCalledTimes(1);
   });
 
   test("falls back without writing records when DigiCert's domain list can't be read", async () => {

@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: AWS Private CA issuance during a rolling deploy
+description: During a rolling deploy, a pod still on the previous version can pick up an AWS Private CA issuance that is waiting for AWS and submit it again with a new key, so the request can fail or end with a certificate that does not match its key.
+action: Avoid issuing certificates from AWS Private CA CAs until every pod runs the new version.

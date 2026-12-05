@@ -77,6 +77,25 @@ export const isCsrKeyOfCertificate = (csr: x509.Pkcs10CertificateRequest, certif
   }
 };
 
+const isPrivateKeyOfCertificate = (privateKeyPem: string, certificate: x509.X509Certificate) => {
+  try {
+    return crypto.nativeCrypto
+      .createPublicKey(privateKeyPem)
+      .export({ format: "der", type: "spki" })
+      .equals(toCanonicalSpki(certificate.publicKey));
+  } catch {
+    return false;
+  }
+};
+
+export const isRequestKeyOfCertificate = (
+  { privateKeyPem, csrPem }: { privateKeyPem?: string; csrPem: string },
+  certificate: x509.X509Certificate
+) =>
+  privateKeyPem
+    ? isPrivateKeyOfCertificate(privateKeyPem, certificate)
+    : isCsrKeyOfCertificate(new x509.Pkcs10CertificateRequest(csrPem), certificate);
+
 // Renewal resubmits a stored CSR as "reuse the existing key pair", so it must be signed by, and carry
 // the public key of, the certificate it is stored against.
 export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x509.X509Certificate) => {

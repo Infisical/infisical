@@ -1,6 +1,5 @@
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
-import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 
@@ -21,9 +20,7 @@ import {
 const DOMAIN_VALIDATION_DEADLINE_MS = 2 * 60_000;
 const DOMAIN_VALIDATION_LOCK_TTL_MS = 10 * 60_000;
 const MAX_ZONES_VALIDATED_AT_ONCE = 3;
-const DCV_CHECK_MAX_ATTEMPTS = 6;
-const DCV_CHECK_INTERVAL_MS = 15_000;
-const DOMAIN_VALIDATION_HARD_STOP_GRACE_MS = DCV_CHECK_INTERVAL_MS;
+const DOMAIN_VALIDATION_HARD_STOP_GRACE_MS = 15_000;
 const PERSISTENT_TXT_RECORD_LABEL = "_validation-persist";
 const WILDCARD_PREFIX = "*.";
 
@@ -183,19 +180,8 @@ export const digiCertDomainValidationFactory = (
       }
       await $writePersistentTxtRecord(zone, privacyUri, shouldStop, abortSignal);
 
-      for (let attempt = 1; attempt <= DCV_CHECK_MAX_ATTEMPTS; attempt += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        if (await shouldStop()) return false;
-        if (attempt > 1) {
-          // eslint-disable-next-line no-await-in-loop
-          await delay(DCV_CHECK_INTERVAL_MS);
-          // eslint-disable-next-line no-await-in-loop
-          if (await shouldStop()) return false;
-        }
-        // eslint-disable-next-line no-await-in-loop
-        if ((await client.validateDomainDcv(domainId)) === DigiCertDomainValidationStatus.Active) return true;
-      }
-      return false;
+      if (await shouldStop()) return false;
+      return (await client.validateDomainDcv(domainId)) === DigiCertDomainValidationStatus.Active;
     } finally {
       await lock.release().catch((error: Error) => {
         logger.warn(

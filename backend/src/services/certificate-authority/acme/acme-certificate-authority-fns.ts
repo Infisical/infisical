@@ -74,11 +74,14 @@ import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
-import { runWithAcmeCancellation } from "./acme-cancellation";
+import { getAcmeCancellationSignal, runWithAcmeCancellation } from "./acme-cancellation";
 import { AcmeDnsProvider } from "./acme-certificate-authority-enums";
 import {
   ACME_ERROR_URN_PREFIX,
   AcmeProblemError,
+  AcmeTransientError,
+  isAcmeRateLimitProblemType,
+  parseRetryAfterMs,
   runWithAcmeOrderTimeout,
   throwIfAcmeOrderAborted
 } from "./acme-certificate-authority-errors";
@@ -408,6 +411,10 @@ const decryptAcmeAccountKey = async (
 };
 
 const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer) => {
+  (
+    acme.axios.defaults as typeof acme.axios.defaults & { acmeSettings: { retryMaxAttempts: number } }
+  ).acmeSettings.retryMaxAttempts = 0;
+
   const acmeClientOptions: acme.ClientOptions = {
     directoryUrl: acmeCa.configuration.directoryUrl,
     accountKey
@@ -567,6 +574,32 @@ export const executeAcmeOrder = async (
   await reportProgress("Submitting order to the certificate authority");
 
   const ssrfInterceptorId = registerSsrfSafeAcmeInterceptor();
+  const orderSignal = getAcmeCancellationSignal();
+  const transientInterceptorId = orderSignal
+    ? acme.axios.interceptors.response.use(
+        (response) => {
+          if (getAcmeCancellationSignal() !== orderSignal) return response;
+          if (response.status !== 429 && response.status < 500) return response;
+          const problem = response.data as { type?: unknown; detail?: unknown } | undefined;
+          throw new AcmeTransientError(
+            toAcmeProblemText(problem?.detail) || `HTTP ${response.status}`,
+            parseRetryAfterMs(response.headers?.["retry-after"]),
+            isAcmeRateLimitProblemType(toAcmeProblemText(problem?.type))
+          );
+        },
+        (error: unknown) => {
+          if (
+            error instanceof TypeError &&
+            getAcmeCancellationSignal() === orderSignal &&
+            !orderSignal.aborted &&
+            !abortSignal?.aborted
+          ) {
+            throw new AcmeTransientError("The certificate authority could not be reached");
+          }
+          throw error;
+        }
+      )
+    : undefined;
 
   const order = acmeClient.auto({
     csr,
@@ -794,7 +827,10 @@ export const executeAcmeOrder = async (
     }
   });
 
-  const pem = await order.finally(() => acme.axios.interceptors.request.eject(ssrfInterceptorId));
+  const pem = await order.finally(() => {
+    acme.axios.interceptors.request.eject(ssrfInterceptorId);
+    if (transientInterceptorId !== undefined) acme.axios.interceptors.response.eject(transientInterceptorId);
+  });
 
   if (isCancelled && (await isCancelled())) {
     throw new CertificateRequestCancelledError();
