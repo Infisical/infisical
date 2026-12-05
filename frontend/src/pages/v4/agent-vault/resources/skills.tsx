@@ -363,6 +363,11 @@ export const CreateSkillDialog = ({
           requestDiscard();
         }}
         title="Create skill"
+        footerStart={
+          <Button variant="outline" icon="upload" onClick={() => setUploading(true)}>
+            Upload
+          </Button>
+        }
         completeLabel="Create skill"
         onComplete={complete}
         steps={[
@@ -392,23 +397,7 @@ export const CreateSkillDialog = ({
                     onChange={(event) => changeField("description", event.target.value)}
                   />
                 </Field>
-                <Field
-                  group
-                  label="Files"
-                  name="files"
-                  error={headerError ?? undefined}
-                  help={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon="upload"
-                      onClick={() => setUploading(true)}
-                    >
-                      Upload
-                    </Button>
-                  }
-                  wide
-                >
+                <Field group label="Files" name="files" error={headerError ?? undefined} wide>
                   <SkillFilesEditor
                     files={files}
                     selectedPath={selectedPath}

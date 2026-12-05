@@ -546,7 +546,7 @@ export const SessionDetailsSheet = ({
 
   return (
     <Sheet open={Boolean(sessionId)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent size="xl" onOpenAutoFocus={(event) => event.preventDefault()}>
+      <SheetContent size="workspace" onOpenAutoFocus={(event) => event.preventDefault()}>
         <SheetHeader actions={actions}>
           <SheetTitle>{session?.label ?? "Session"}</SheetTitle>
           {status && (
