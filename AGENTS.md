@@ -178,9 +178,9 @@ checks Slack's signature and hands the body to the one handler registered with `
 
 ### Alerting
 
-All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
+All user-facing "notify me when X happens" features share one domain, Alerting (`backend/src/domains/platform/alerting/`). It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, dispatch and the alert tables, which nothing outside it reads or writes. To alert on a new resource, implement a `TResourceAlertProvider` next to the code that owns the resource and register it with `alerting.registerProvider` before `alerting.start()`. Do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider rules.
 
-**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Use `alertService.deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting invariants in `backend/AGENTS.md`.
+**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Inside the delete transaction, call `alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting rules in `backend/AGENTS.md`.
 
 ### Approvals
 
