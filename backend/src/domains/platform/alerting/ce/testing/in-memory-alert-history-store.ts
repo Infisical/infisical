@@ -116,6 +116,15 @@ export class InMemoryAlertHistoryStore implements TAlertHistoryStore {
     stored.record = { ...stored.record, triggeredAt };
   }
 
+  runs(alertId: string): TAlertHistoryEntryRecord[] {
+    return this.entriesOf(alertId)
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((stored) => ({
+        ...stored.record,
+        deliveries: stored.record.deliveries.map((delivery) => ({ ...delivery }))
+      }));
+  }
+
   entryIds(alertId: string): string[] {
     return this.entriesOf(alertId).map((stored) => stored.record.id);
   }
