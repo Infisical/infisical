@@ -17,7 +17,7 @@ import {
 } from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
-import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import { resultPolicyGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -548,7 +548,7 @@ export const pamWebAccessServiceFactory = ({
       const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-        ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+        ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
       });
       if (!effectiveGatewayId) {
         throw new BadRequestError({ message: "Gateway not configured for this account" });
@@ -614,7 +614,7 @@ export const pamWebAccessServiceFactory = ({
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-          ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+          ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
           const attemptGatewayDetails = await gatewayV2Service.getPAMConnectionDetails({

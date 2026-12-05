@@ -1086,6 +1086,8 @@ export const gatewayV2ServiceFactory = ({
       clickhouseNativeProtocol?: boolean;
       azureBlobRecording?: boolean;
       outputMasking?: boolean;
+      columnMasking?: boolean;
+      maxRowsReturned?: boolean;
       certificateScan?: boolean;
       windowsCertificateScan?: boolean;
       adcsKerberos?: boolean;

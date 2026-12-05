@@ -12,10 +12,21 @@ export enum PamPolicyType {
   MaxSessionDuration = "max-session-duration",
   MaxAccessDuration = "max-access-duration",
   CommandBlocking = "command-blocking",
-  OutputMasking = "output-masking"
+  OutputMasking = "output-masking",
+  MaxRowsReturned = "max-rows-returned"
 }
 
 export const PAM_MAX_ACCESS_DURATION_SECONDS = 604_800;
+
+export const PAM_MAX_ROWS_RETURNED_LIMIT = 1_000_000;
+
+export enum PamColumnMaskingMode {
+  MaskListed = "deny",
+  ShowOnlyListed = "allow"
+}
+
+const PAM_COLUMN_MASKING_MAX_RULES = 100;
+const PAM_COLUMN_MASKING_MAX_RULE_LENGTH = 255;
 
 export enum PamOutputMaskingPreset {
   Jwt = "jwt",
@@ -79,14 +90,65 @@ export const patternsStringSchema = (maxPatterns = 20, maxPatternLength = 500) =
       { message: "One or more patterns are not valid regular expressions" }
     );
 
-const PamOutputMaskingSchema = z.object({
-  presets: z
-    .array(z.nativeEnum(PamOutputMaskingPreset))
-    .max(Object.values(PamOutputMaskingPreset).length)
-    .transform((presets) => [...new Set(presets)])
-    .default([]),
-  patterns: patternsStringSchema().default("")
-});
+// Segment counts follow each database's naming: schema.table.column, database.schema.table.column, or
+// database.collection.field with any depth of field path.
+const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, { segments: number; exact: boolean; example: string }>> = {
+  [PamAccountType.Postgres]: { segments: 3, exact: true, example: "schema.table.column" },
+  [PamAccountType.Snowflake]: { segments: 4, exact: true, example: "database.schema.table.column" },
+  [PamAccountType.MongoDB]: { segments: 3, exact: false, example: "database.collection.field" }
+};
+
+const ruleSegments = (rule: string) => rule.split(".");
+
+const columnRuleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(PAM_COLUMN_MASKING_MAX_RULE_LENGTH)
+  .refine((rule) => ruleSegments(rule).every((segment) => segment.trim() === segment && segment.length > 0), {
+    message: "Each column rule is a dot-separated path with no empty segments or surrounding spaces"
+  });
+
+const columnMaskingSchema = (accountType?: PamAccountType) =>
+  z
+    .object({
+      mode: z.nativeEnum(PamColumnMaskingMode),
+      rules: z
+        .array(columnRuleSchema)
+        .max(PAM_COLUMN_MASKING_MAX_RULES)
+        .transform((rules) => [...new Set(rules)])
+        .default([])
+    })
+    .superRefine((value, ctx) => {
+      const shape = (accountType && COLUMN_RULE_SHAPES[accountType]) || { segments: 3, exact: false };
+      value.rules.forEach((rule, index) => {
+        const count = ruleSegments(rule).length;
+        const fits = shape.exact ? count === shape.segments : count >= shape.segments;
+        if (!fits) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["rules", index],
+            message: `Column rule '${rule}' must have the form ${"example" in shape ? shape.example : "schema.table.column"}`
+          });
+        }
+      });
+    });
+
+const outputMaskingSchema = (accountType?: PamAccountType) =>
+  z.object({
+    presets: z
+      .array(z.nativeEnum(PamOutputMaskingPreset))
+      .max(Object.values(PamOutputMaskingPreset).length)
+      .transform((presets) => [...new Set(presets)])
+      .default([]),
+    patterns: patternsStringSchema().default(""),
+    columns:
+      accountType && !COLUMN_RULE_SHAPES[accountType]
+        ? z.undefined({ invalid_type_error: "Column masking isn't available for this account type" })
+        : columnMaskingSchema(accountType).optional()
+  });
+
+const PamOutputMaskingSchema = outputMaskingSchema();
 
 type TPamPolicyTypeOverride = {
   description?: string;
@@ -179,12 +241,41 @@ export const PAM_POLICY_DEFINITIONS: Record<PamPolicyType, TPamPolicyDefinition>
   [PamPolicyType.OutputMasking]: {
     label: "Output Masking",
     description: "Matching output is replaced with [MASKED] before the user sees it.",
-    appliesTo: [PamAccountType.SSH, PamAccountType.Postgres],
+    appliesTo: [PamAccountType.SSH, PamAccountType.Postgres, PamAccountType.Snowflake, PamAccountType.MongoDB],
     schema: PamOutputMaskingSchema,
     typeOverrides: {
+      [PamAccountType.SSH]: { schema: outputMaskingSchema(PamAccountType.SSH) },
       [PamAccountType.Postgres]: {
         description:
-          "Matching text in query results is replaced with [MASKED], and other matching values are returned as NULL."
+          "Masks listed columns and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as NULL.",
+        schema: outputMaskingSchema(PamAccountType.Postgres)
+      },
+      [PamAccountType.Snowflake]: {
+        description:
+          "Masks listed columns and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as NULL.",
+        schema: outputMaskingSchema(PamAccountType.Snowflake)
+      },
+      [PamAccountType.MongoDB]: {
+        description:
+          "Masks listed fields and matching text in query results. Masked text becomes [MASKED], and other masked values are returned as null.",
+        schema: outputMaskingSchema(PamAccountType.MongoDB)
+      }
+    }
+  },
+  [PamPolicyType.MaxRowsReturned]: {
+    label: "Max Rows Returned",
+    description:
+      "Most rows a query sends back to the user (1 to 1000000). The query still runs in full, and the user is told how many rows were held back.",
+    appliesTo: [PamAccountType.Postgres, PamAccountType.Snowflake, PamAccountType.MongoDB],
+    schema: z.number().int().min(1).max(PAM_MAX_ROWS_RETURNED_LIMIT),
+    typeOverrides: {
+      [PamAccountType.Snowflake]: {
+        description:
+          "Most rows a query sends back to the user (1 to 1000000). Snowflake results already stop at 10000 rows. The query still runs in full, and the user is told how many rows were held back."
+      },
+      [PamAccountType.MongoDB]: {
+        description:
+          "Most documents a cursor sends back to the user (1 to 1000000). Once it is reached, the rest are discarded and the cursor is closed."
       }
     }
   }
@@ -209,8 +300,12 @@ export const policyAppliesTo = (policy: PamPolicyType, accountType: PamAccountTy
   return appliesTo === "all" || appliesTo.includes(accountType);
 };
 
+// Snowflake and MongoDB masking needs a gateway that advertises columnMasking, so turning it on for their new
+// templates would stop sessions on gateways that haven't been updated yet.
+const OUTPUT_MASKING_ON_BY_DEFAULT = [PamAccountType.SSH, PamAccountType.Postgres];
+
 export const defaultTemplatePolicies = (accountType: PamAccountType): Record<string, unknown> | undefined =>
-  policyAppliesTo(PamPolicyType.OutputMasking, accountType)
+  OUTPUT_MASKING_ON_BY_DEFAULT.includes(accountType)
     ? { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.AccountCredentials], patterns: "" } }
     : undefined;
 
@@ -291,8 +386,10 @@ export const PamPolicyRulesSchema = z
     [PamPolicyType.CommandBlocking]: PamPolicyRulePatternSchema.optional(),
     [PamPolicyType.OutputMasking]: PamPolicyRulePatternSchema.extend({
       accountCredentials: z.boolean(),
-      creditCards: z.boolean()
+      creditCards: z.boolean(),
+      columns: z.object({ mode: z.nativeEnum(PamColumnMaskingMode), rules: z.array(z.string()) }).optional()
     }).optional(),
+    [PamPolicyType.MaxRowsReturned]: z.object({ maxRows: z.number().int() }).optional(),
     [PamSettingType.SessionLogMasking]: PamSessionLogMaskingRuleSchema.optional()
   })
   .nullable()
@@ -309,11 +406,13 @@ export type TPamPolicyRules = z.infer<typeof PamPolicyRulesSchema>;
 export const buildPamPolicyRules = ({
   commandBlockingPatterns,
   outputMasking = null,
+  maxRowsReturned = null,
   maskingPatterns,
   maskingBuiltInDetection
 }: {
   commandBlockingPatterns: string[];
   outputMasking?: TPamOutputMaskingRule | null;
+  maxRowsReturned?: number | null;
   maskingPatterns: string[];
   maskingBuiltInDetection: boolean;
 }): TPamPolicyRules => {
@@ -327,6 +426,10 @@ export const buildPamPolicyRules = ({
     rules[PamPolicyType.OutputMasking] = outputMasking;
   }
 
+  if (maxRowsReturned) {
+    rules[PamPolicyType.MaxRowsReturned] = { maxRows: maxRowsReturned };
+  }
+
   if (maskingBuiltInDetection || maskingPatterns.length > 0) {
     rules[PamSettingType.SessionLogMasking] = {
       patterns: maskingPatterns,
@@ -337,10 +440,20 @@ export const buildPamPolicyRules = ({
   return Object.keys(rules).length > 0 ? (rules as TPamPolicyRules) : null;
 };
 
-type TPamOutputMaskingRule = { patterns: string[]; accountCredentials: boolean; creditCards: boolean };
+type TPamColumnMaskingRule = { mode: PamColumnMaskingMode; rules: string[] };
+
+type TPamOutputMaskingRule = {
+  patterns: string[];
+  accountCredentials: boolean;
+  creditCards: boolean;
+  columns?: TPamColumnMaskingRule;
+};
 
 // The gateway handles account credentials (it already holds them) and card numbers (a Luhn check isn't a regex).
-export const resolveOutputMasking = (policyMap: unknown): TPamOutputMaskingRule | null => {
+export const resolveOutputMasking = (
+  policyMap: unknown,
+  accountType?: PamAccountType
+): TPamOutputMaskingRule | null => {
   const masking = resolvePolicy(policyMap, PamPolicyType.OutputMasking) as z.infer<
     typeof PamOutputMaskingSchema
   > | null;
@@ -354,24 +467,71 @@ export const resolveOutputMasking = (policyMap: unknown): TPamOutputMaskingRule 
   const patterns = [...presets, ...splitPatternString(masking.patterns)];
   const accountCredentials = masking.presets.includes(PamOutputMaskingPreset.AccountCredentials);
   const creditCards = masking.presets.includes(PamOutputMaskingPreset.CreditCard);
-  return patterns.length > 0 || accountCredentials || creditCards
-    ? { patterns, accountCredentials, creditCards }
-    : null;
+
+  // Mask-listed with nothing listed masks nothing, but show-only with nothing listed masks every column.
+  const supportsColumns = !accountType || Boolean(COLUMN_RULE_SHAPES[accountType]);
+  const columns =
+    supportsColumns &&
+    masking.columns &&
+    (masking.columns.mode === PamColumnMaskingMode.ShowOnlyListed || masking.columns.rules.length > 0)
+      ? { mode: masking.columns.mode, rules: masking.columns.rules }
+      : undefined;
+
+  if (patterns.length === 0 && !accountCredentials && !creditCards && !columns) return null;
+  return columns
+    ? { patterns, accountCredentials, creditCards, columns }
+    : { patterns, accountCredentials, creditCards };
 };
 
-// An older gateway ignores rules it does not know, so a masked account's session only goes to a gateway that enforces them.
-export const outputMaskingGatewayOptions = (account: {
+export const resolveMaxRowsReturned = (policyMap: unknown): number | null => {
+  const maxRows = resolvePolicy(policyMap, PamPolicyType.MaxRowsReturned);
+  return typeof maxRows === "number" ? maxRows : null;
+};
+
+// The capability each result rule needs. A gateway that only knows outputMasking ignores column rules and
+// enforces nothing for Snowflake or MongoDB.
+const resultPolicyCapabilities = (account: { accountType: string; templatePolicies: unknown }): string[] => {
+  const accountType = account.accountType as PamAccountType;
+  const required: string[] = [];
+
+  if (policyAppliesTo(PamPolicyType.OutputMasking, accountType)) {
+    const masking = resolveOutputMasking(account.templatePolicies, accountType);
+    if (masking) {
+      const needsColumnMasking =
+        Boolean(masking.columns) || accountType === PamAccountType.Snowflake || accountType === PamAccountType.MongoDB;
+      required.push(needsColumnMasking ? "columnMasking" : "outputMasking");
+    }
+  }
+
+  if (
+    policyAppliesTo(PamPolicyType.MaxRowsReturned, accountType) &&
+    resolveMaxRowsReturned(account.templatePolicies) !== null
+  ) {
+    required.push("maxRowsReturned");
+  }
+
+  return required;
+};
+
+// An older gateway ignores rules it does not know, so a session with result rules only goes to a gateway that enforces them.
+export const resultPolicyGatewayOptions = (account: {
   accountType: string;
   templatePolicies: unknown;
-}): { filter?: (gateway: { capabilities?: unknown }) => boolean; unavailableMessage?: string } =>
-  policyAppliesTo(PamPolicyType.OutputMasking, account.accountType as PamAccountType) &&
-  resolveOutputMasking(account.templatePolicies)
-    ? {
-        filter: (gateway) => (gateway.capabilities as { outputMasking?: boolean } | null)?.outputMasking === true,
-        unavailableMessage:
-          "No healthy gateway in this account's gateway pool can enforce output masking. Update the pool's gateways to the latest version."
-      }
-    : {};
+}): { filter?: (gateway: { capabilities?: unknown }) => boolean; unavailableMessage?: string } => {
+  const required = resultPolicyCapabilities(account);
+  if (required.length === 0) return {};
+
+  const masks = required.some((capability) => capability !== "maxRowsReturned");
+  const limits = required.includes("maxRowsReturned");
+  const policies = [masks && "output masking", limits && "row limit"].filter(Boolean).join(" and ");
+  return {
+    filter: (gateway) => {
+      const capabilities = (gateway.capabilities ?? {}) as Record<string, unknown>;
+      return required.every((capability) => capabilities[capability] === true);
+    },
+    unavailableMessage: `No healthy gateway in this account's gateway pool can enforce this account's ${policies}. Update the pool's gateways to the latest version.`
+  };
+};
 
 export const resolveAccessControls = (policyMap: unknown): TPamAccessControls => {
   const duration = resolvePolicy(policyMap, PamPolicyType.MaxSessionDuration);

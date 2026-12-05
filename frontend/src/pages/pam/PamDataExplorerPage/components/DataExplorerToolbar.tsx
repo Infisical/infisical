@@ -33,7 +33,8 @@ type DataExplorerToolbarProps = {
   onAddRecord: () => void;
   selectedRowCount: number;
   onDeleteSelected: () => void;
-  totalCount: number;
+  totalCount: number | null;
+  pageRowCount: number;
   offset: number;
   pageSize: number;
   onOffsetChange: (offset: number) => void;
@@ -63,6 +64,7 @@ export const DataExplorerToolbar = ({
   selectedRowCount,
   onDeleteSelected,
   totalCount,
+  pageRowCount,
   offset,
   pageSize,
   onOffsetChange,
@@ -77,8 +79,11 @@ export const DataExplorerToolbar = ({
   hasData,
   dialect
 }: DataExplorerToolbarProps) => {
-  const rangeStart = totalCount === 0 ? 0 : offset + 1;
-  const rangeEnd = Math.min(offset + pageSize, totalCount);
+  const rangeEnd =
+    totalCount === null ? offset + pageRowCount : Math.min(offset + pageSize, totalCount);
+  const rangeStart = rangeEnd <= offset ? 0 : offset + 1;
+  const isLastPage =
+    totalCount === null ? pageRowCount < pageSize : offset + pageSize >= totalCount;
 
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus belongs to the toolbar's controls
@@ -171,7 +176,7 @@ export const DataExplorerToolbar = ({
         <Button
           variant="ghost"
           size="xs"
-          disabled={offset + pageSize >= totalCount}
+          disabled={isLastPage}
           onClick={() => onOffsetChange(offset + pageSize)}
           className="size-7 p-0"
         >
@@ -199,7 +204,7 @@ export const DataExplorerToolbar = ({
 // --- Limit / Offset popover ---
 
 type LimitOffsetPopoverProps = {
-  totalCount: number;
+  totalCount: number | null;
   rangeStart: number;
   rangeEnd: number;
   pageSize: number;
@@ -259,7 +264,8 @@ const LimitOffsetPopover = ({
     <Popover open={open} onOpenChange={handleOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="xs" className="text-muted">
-          {rangeStart} - {rangeEnd} of {totalCount}
+          {rangeStart} - {rangeEnd}
+          {totalCount === null ? "" : ` of ${totalCount}`}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-3" align="center">

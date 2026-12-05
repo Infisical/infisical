@@ -30,6 +30,10 @@ const MaxAccessDurationEditor = (props: PolicyEditorProps) => (
   <DurationPolicyEditor {...props} placeholder="e.g. 3600 (defaults to 7 days if empty)" />
 );
 
+const MaxRowsReturnedEditor = (props: PolicyEditorProps) => (
+  <DurationPolicyEditor {...props} placeholder="e.g. 1000 (no limit if empty)" />
+);
+
 export const POLICY_EDITORS: Partial<Record<PamPolicyType, ComponentType<PolicyEditorProps>>> = {
   [PamPolicyType.RequiresApproval]: BooleanPolicyEditor,
   [PamPolicyType.AllowAutoApproval]: BooleanPolicyEditor,
@@ -39,7 +43,8 @@ export const POLICY_EDITORS: Partial<Record<PamPolicyType, ComponentType<PolicyE
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
   [PamPolicyType.MaxAccessDuration]: MaxAccessDurationEditor,
   [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
-  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor
+  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
+  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor
 };
 
 export type { PolicyEditorProps } from "./types";

@@ -121,7 +121,13 @@ export enum PamPolicyType {
   MaxSessionDuration = "max-session-duration",
   MaxAccessDuration = "max-access-duration",
   CommandBlocking = "command-blocking",
-  OutputMasking = "output-masking"
+  OutputMasking = "output-masking",
+  MaxRowsReturned = "max-rows-returned"
+}
+
+export enum PamColumnMaskingMode {
+  MaskListed = "deny",
+  ShowOnlyListed = "allow"
 }
 
 export enum PamOutputMaskingPreset {

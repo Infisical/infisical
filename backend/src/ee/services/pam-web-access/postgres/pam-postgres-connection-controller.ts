@@ -16,7 +16,15 @@ import {
   sendCancelRequest,
   splitPostgresStatements
 } from "./pam-postgres-data-explorer-fns";
-import { getTableDetailQuery } from "./pam-postgres-data-explorer-metadata";
+import {
+  getColumnNamesQuery,
+  getTableColumnsQuery,
+  getTableConstraintsQuery,
+  TColumnNameRow,
+  TColumnRow,
+  TConstraintRow,
+  toTableDetail
+} from "./pam-postgres-data-explorer-metadata";
 
 const pgTypes = {
   getTypeParser: (oid: number) => {
@@ -30,6 +38,7 @@ const pgTypes = {
 };
 
 const MAX_ROWS = 1000;
+const MAX_NOTICES = 50;
 const FIRST_BATCH_ROWS = 10;
 const MAX_BATCH_ROWS = 250;
 
@@ -166,44 +175,31 @@ export const createPostgresConnectionController = async (
         switch (message.type) {
           case DataExplorerClientMessageType.GetTableDetail: {
             try {
-              const query = getTableDetailQuery(message.schema, message.table);
-              const result = await pgClient.query<{ result: string }>(query.text, query.values);
-              const rawDetail = result.rows[0]?.result;
-              if (!rawDetail) {
-                sendResponse({
-                  type: DataExplorerServerMessageType.Error,
-                  id: message.id,
-                  connectionId,
-                  transactionOpen: isInTransaction,
-                  error: "Table not found or no metadata available"
-                });
-                break;
+              const columnsQuery = getTableColumnsQuery(message.schema, message.table);
+              const constraintsQuery = getTableConstraintsQuery(message.schema, message.table);
+              const { rows: columns } = await pgClient.query<TColumnRow>(columnsQuery.text, columnsQuery.values);
+              const { rows: constraints } = await pgClient.query<TConstraintRow>(
+                constraintsQuery.text,
+                constraintsQuery.values
+              );
+              const targetIds = [
+                ...new Set(constraints.filter((con) => con.contype === "f").map((con) => String(con.confrelid)))
+              ];
+              let targetColumnNames: TColumnNameRow[] = [];
+              if (targetIds.length) {
+                const namesQuery = getColumnNamesQuery(targetIds);
+                ({ rows: targetColumnNames } = await pgClient.query<TColumnNameRow>(
+                  namesQuery.text,
+                  namesQuery.values
+                ));
               }
-              const detail =
-                typeof rawDetail === "string"
-                  ? (JSON.parse(rawDetail) as Record<string, unknown>)
-                  : (rawDetail as unknown as Record<string, unknown>);
+              const detail = toTableDetail(columns, constraints, targetColumnNames);
               sendResponse({
                 type: DataExplorerServerMessageType.TableDetail,
                 id: message.id,
                 connectionId,
                 transactionOpen: isInTransaction,
-                data: detail as {
-                  columns: {
-                    name: string;
-                    type: string;
-                    nullable: boolean;
-                    identityGeneration: string | null;
-                  }[];
-                  primaryKeys: string[];
-                  foreignKeys: {
-                    constraintName: string;
-                    columns: string[];
-                    targetSchema: string;
-                    targetTable: string;
-                    targetColumns: string[];
-                  }[];
-                }
+                data: detail
               });
             } catch (err) {
               await sendQueryError(message.id, err);
@@ -212,6 +208,12 @@ export const createPostgresConnectionController = async (
           }
 
           case DataExplorerClientMessageType.Query: {
+            // Includes the gateway's notice when Max Rows Returned held rows back
+            const notices: string[] = [];
+            const onNotice = (notice: { message?: string }) => {
+              if (notices.length < MAX_NOTICES && notice.message) notices.push(notice.message);
+            };
+            pgClient.on("notice", onNotice);
             try {
               const startTime = performance.now();
               const stmtTexts = await splitPostgresStatements(
@@ -257,10 +259,13 @@ export const createPostgresConnectionController = async (
                 isTruncated: lastIsTruncated,
                 transactionOpen: isInTransaction,
                 command: lastCommand,
-                executionTimeMs
+                executionTimeMs,
+                messages: notices.length > 0 ? notices : undefined
               });
             } catch (err) {
               await sendQueryError(message.id, err);
+            } finally {
+              pgClient.off("notice", onNotice);
             }
             break;
           }
