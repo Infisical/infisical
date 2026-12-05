@@ -3,7 +3,7 @@ import pg from "pg";
 import { logger } from "@app/lib/logger";
 
 import { type OneShotOptions } from "../pam-data-explorer-session-handler";
-import { getSchemasQuery, getTablesQuery } from "./pam-postgres-data-explorer-metadata";
+import { getSchemasQuery, getTablesQuery, toTables } from "./pam-postgres-data-explorer-metadata";
 
 const buildClient = ({ relayPort, username, database }: OneShotOptions): pg.Client => {
   const client = new pg.Client({
@@ -45,8 +45,8 @@ export const fetchTablesOneShot = (
 ): Promise<{ name: string; tableType: string }[]> =>
   withClient(opts, async (client) => {
     const query = getTablesQuery(schema);
-    const result = await client.query<{ name: string; tableType: string }>(query.text, query.values);
-    return result.rows;
+    const result = await client.query<{ name: string; relkind: string }>(query.text, query.values);
+    return toTables(result.rows);
   });
 
 export const verifyReachabilityOneShot = (opts: OneShotOptions): Promise<void> =>
