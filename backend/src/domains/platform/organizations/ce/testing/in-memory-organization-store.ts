@@ -301,7 +301,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return { ...row };
   }
 
-  // Mirrors the foreign key cascade: sub-orgs and memberships go too.
+  // Mirrors the foreign key cascade: sub-orgs go too.
   async deleteById(orgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(orgId);
     if (!org) return null;
