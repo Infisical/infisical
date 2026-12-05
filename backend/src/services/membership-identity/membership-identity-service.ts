@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
@@ -13,7 +14,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 import { getIdentityActiveLockoutAuthMethods } from "@app/services/identity/identity-fns";
@@ -57,7 +57,7 @@ type TMembershipIdentityServiceFactoryDep = {
   >;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore" | "incrementSeededWithExpiry">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
     "insertOrgMembershipRevocationMarker" | "removeOrgMembershipRevocationMarkers" | "bumpIdentityRevocationVersion"
@@ -81,7 +81,7 @@ export const membershipIdentityServiceFactory = ({
   applicationMembershipCleanupService,
   projectDAL,
   keyStore,
-  alertService,
+  alertLifecycleService,
   identityAccessTokenService,
   projectAccessRevokeService,
   auditLogService
@@ -279,10 +279,9 @@ export const membershipIdentityServiceFactory = ({
 
     // Durable deny atomic with the org-membership removal.
     await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId, tx });
-    await alertService.deleteAlertsForResource(
-      { orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId },
-      tx
-    );
+    await alertLifecycleService
+      .within(sealKnexTransaction(tx))
+      .deleteAlertsForResource({ orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId });
 
     return revoked;
   };
@@ -366,15 +365,12 @@ export const membershipIdentityServiceFactory = ({
         tx
       );
 
-      await alertService.deleteAlertsForResource(
-        {
-          orgId: scopeData.orgId,
-          projectId: scopeData.projectId,
-          resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
-          resourceId: dto.selector.identityId
-        },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForResource({
+        orgId: scopeData.orgId,
+        projectId: scopeData.projectId,
+        resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+        resourceId: dto.selector.identityId
+      });
 
       return doc;
     };

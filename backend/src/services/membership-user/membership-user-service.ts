@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
@@ -15,7 +16,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
@@ -64,7 +64,7 @@ type TMembershipUserServiceFactoryDep = {
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
 };
 
 export type TMembershipUserServiceFactory = ReturnType<typeof membershipUserServiceFactory>;
@@ -83,7 +83,7 @@ export const membershipUserServiceFactory = ({
   applicationMembershipCleanupService,
   projectMembershipService,
   keyStore,
-  alertChannelRecipientDAL
+  alertRecipientService
 }: TMembershipUserServiceFactoryDep) => {
   const scopeFactory = {
     [AccessScope.Organization]: newOrgMembershipUserFactory({ orgPermissionService }),
@@ -309,7 +309,7 @@ export const membershipUserServiceFactory = ({
         { projectId, actorKind: ApplicationMemberKind.User, actorId: userId },
         tx
       );
-      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [userId] }, tx);
+      await alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ userIds: [userId] });
       const { roles: _roles, ...row } = removed.toJSON();
       return row;
     };

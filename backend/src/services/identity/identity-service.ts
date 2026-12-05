@@ -1,6 +1,7 @@
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Membership } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import {
   Meter,
@@ -22,7 +23,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TIdentityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 
@@ -61,7 +61,7 @@ type TIdentityServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
     "insertIdentityWideRevocationMarker" | "bumpIdentityRevocationVersion"
@@ -85,7 +85,7 @@ export const identityServiceFactory = ({
   membershipIdentityDAL,
   membershipIdentityService,
   membershipRoleDAL,
-  alertService,
+  alertLifecycleService,
   identityAccessTokenService
 }: TIdentityServiceFactoryDep) => {
   const createIdentity = async ({ name, role, hasDeleteProtection, actor, orgId, metadata }: TCreateIdentityDTO) => {
@@ -360,13 +360,10 @@ export const identityServiceFactory = ({
       const deletedIdentity = await identityDAL.transaction(async (tx) => {
         await identityAccessTokenService.insertIdentityWideRevocationMarker({ identityId: id, tx });
 
-        await alertService.deleteAlertsForDeletedResource(
-          {
-            resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
-            resourceId: id
-          },
-          tx
-        );
+        await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource({
+          resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+          resourceId: id
+        });
         return identityDAL.deleteById(id, tx);
       });
       await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: id });

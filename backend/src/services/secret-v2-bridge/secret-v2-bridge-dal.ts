@@ -711,6 +711,17 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     }
   };
 
+  // Reads the primary: a caller deciding what to delete must not mistake a secret the replica has not caught up on for a missing one.
+  const findExistingIds = async (ids: string[], tx?: Knex) => {
+    try {
+      if (!ids.length) return [];
+      const docs = await (tx || db)(TableName.SecretV2).whereIn("id", ids).select("id");
+      return (docs as { id: string }[]).map((doc) => doc.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find existing secret ids" });
+    }
+  };
+
   // This method currently uses too many joins which is not performant, in case we need to add more filters we should consider refactoring this method
   const findByFolderIds = async (dto: {
     folderIds: string[];
@@ -1927,6 +1938,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     findByFolderId,
     findByFolderIds,
     findFolderIdsWithSecrets,
+    findExistingIds,
     findMetadataByFolderIds,
     findBySecretKeys,
     findSharedKeyInFolders,

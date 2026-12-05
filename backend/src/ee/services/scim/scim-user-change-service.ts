@@ -2,6 +2,7 @@ import { AccessScope, TableName, TOrganizations, TUsers } from "@app/db/schemas"
 import { ScimEventType, type TScimService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
@@ -32,8 +33,6 @@ import { recordScimOperationMetric, ScimOperation } from "@app/lib/telemetry/met
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { prepareDeletedGroupAlertRecipientCleanup } from "@app/services/alert/alert-recipient-cleanup-fns";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { assertWillRetainOrgAdmin } from "@app/services/membership-user/membership-user-fns";
@@ -83,7 +82,7 @@ type TScimUserChangeServiceFactoryDep = {
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
@@ -111,7 +110,7 @@ export const scimUserChangeServiceFactory = ({
   projectAccessRevokeService,
   orgMembershipService,
   auditLogService,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   emailDomainDAL,
   pamSessionDAL,
   pamAccountDAL,
@@ -624,11 +623,9 @@ export const scimUserChangeServiceFactory = ({
       if (!isUuidV4(groupId)) return [];
       if (!(await groupDAL.findOne({ id: groupId, orgId }, tx))) return [];
 
-      const finalizeAlertRecipients = await prepareDeletedGroupAlertRecipientCleanup(
-        { userGroupMembershipDAL, alertChannelRecipientDAL },
-        groupId,
-        tx
-      );
+      const finalizeAlertRecipients = await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .prepareDeletedGroupCleanup(groupId);
 
       await reapDeletedGroupFolderGrants(
         { userGroupMembershipDAL, identityGroupMembershipDAL, membershipGroupDAL, additionalPrivilegeDAL },

@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 
@@ -295,8 +296,8 @@ describe("honey token trigger", () => {
 describe("honey token delete", () => {
   const buildDeleteService = (status: HoneyTokenStatus) => {
     const deletedIn: object[] = [];
-    const reapedIn: { filter: unknown; tx: object }[] = [];
-    const tx = { id: "tx-1" };
+    const alertLifecycleService = new FakeAlertLifecycleService();
+    const tx = { id: "tx-1", executionPromise: Promise.resolve() };
 
     const service = honeyTokenServiceFactory({
       honeyTokenDAL: {
@@ -324,12 +325,7 @@ describe("honey token delete", () => {
           folderGrants: FolderGrants.none()
         })
       },
-      alertService: {
-        deleteAlertsForDeletedResource: async (filter: unknown, trx: object) => {
-          reapedIn.push({ filter, tx: trx });
-          return 0;
-        }
-      }
+      alertLifecycleService
     } as never);
 
     const deleteHoneyToken = () =>
@@ -338,7 +334,7 @@ describe("honey token delete", () => {
         org: { id: "org-1" }
       } as never);
 
-    return { deleteHoneyToken, deletedIn, reapedIn, tx };
+    return { deleteHoneyToken, deletedIn, alertLifecycleService, tx };
   };
 
   test("deletes a revoked token and reaps its alerts in the same transaction", async () => {
@@ -349,9 +345,10 @@ describe("honey token delete", () => {
     expect(honeyToken.id).toBe(HONEY_TOKEN.id);
     expect(folderInfo).toMatchObject({ environmentSlug: "prod", path: "/app" });
     expect(harness.deletedIn).toEqual([harness.tx]);
-    expect(harness.reapedIn).toEqual([
-      { filter: { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: HONEY_TOKEN.id }, tx: harness.tx }
-    ]);
+    const { deletedForDeletedResource: reaped } = harness.alertLifecycleService;
+    expect(reaped).toHaveLength(1);
+    expect(reaped[0]).toMatchObject({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: HONEY_TOKEN.id });
+    expect(reaped[0].transaction).not.toBeNull();
   });
 
   test.each([HoneyTokenStatus.Active, HoneyTokenStatus.Triggered])(
@@ -364,7 +361,7 @@ describe("honey token delete", () => {
       );
 
       expect(harness.deletedIn).toHaveLength(0);
-      expect(harness.reapedIn).toHaveLength(0);
+      expect(harness.alertLifecycleService.deletedForDeletedResource).toHaveLength(0);
     }
   );
 });
