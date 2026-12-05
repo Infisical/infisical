@@ -17,6 +17,10 @@ const installInterceptor = () => {
       // eslint-disable-next-line no-param-reassign
       config.signal = store.signal;
     }
+    if (store?.signal) {
+      // eslint-disable-next-line no-param-reassign
+      (config as typeof config & { retryAttempt?: number }).retryAttempt = Number.MAX_SAFE_INTEGER;
+    }
     return config;
   });
   logger.info("ACME axios cancellation interceptor installed");

@@ -411,10 +411,6 @@ const decryptAcmeAccountKey = async (
 };
 
 const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer) => {
-  (
-    acme.axios.defaults as typeof acme.axios.defaults & { acmeSettings: { retryMaxAttempts: number } }
-  ).acmeSettings.retryMaxAttempts = 0;
-
   const acmeClientOptions: acme.ClientOptions = {
     directoryUrl: acmeCa.configuration.directoryUrl,
     accountKey
@@ -575,13 +571,31 @@ export const executeAcmeOrder = async (
 
   const ssrfInterceptorId = registerSsrfSafeAcmeInterceptor();
   const orderSignal = getAcmeCancellationSignal();
+  let finalizeUrl: string | undefined;
+  let finalizeSent = false;
+  const transientOrFinalizedError = (message: string, retryAfterMs?: number, isRateLimit = false) =>
+    finalizeSent
+      ? new BadRequestError({
+          message: `The ACME certificate authority answered "${message}" after the order was finalized, so the certificate may already be issued. Check the CA before requesting it again.`
+        })
+      : new AcmeTransientError(message, retryAfterMs, isRateLimit);
+  const finalizeRequestInterceptorId = orderSignal
+    ? acme.axios.interceptors.request.use((config) => {
+        if (finalizeUrl && config.url === finalizeUrl && getAcmeCancellationSignal() === orderSignal) {
+          finalizeSent = true;
+        }
+        return config;
+      })
+    : undefined;
   const transientInterceptorId = orderSignal
     ? acme.axios.interceptors.response.use(
         (response) => {
           if (getAcmeCancellationSignal() !== orderSignal) return response;
+          const order = response.data as { finalize?: unknown } | undefined;
+          if (typeof order?.finalize === "string") finalizeUrl = order.finalize;
           if (response.status !== 429 && response.status < 500) return response;
           const problem = response.data as { type?: unknown; detail?: unknown } | undefined;
-          throw new AcmeTransientError(
+          throw transientOrFinalizedError(
             toAcmeProblemText(problem?.detail) || `HTTP ${response.status}`,
             parseRetryAfterMs(response.headers?.["retry-after"]),
             isAcmeRateLimitProblemType(toAcmeProblemText(problem?.type))
@@ -594,7 +608,7 @@ export const executeAcmeOrder = async (
             !orderSignal.aborted &&
             !abortSignal?.aborted
           ) {
-            throw new AcmeTransientError("The certificate authority could not be reached");
+            throw transientOrFinalizedError("The certificate authority could not be reached");
           }
           throw error;
         }
@@ -829,6 +843,7 @@ export const executeAcmeOrder = async (
 
   const pem = await order.finally(() => {
     acme.axios.interceptors.request.eject(ssrfInterceptorId);
+    if (finalizeRequestInterceptorId !== undefined) acme.axios.interceptors.request.eject(finalizeRequestInterceptorId);
     if (transientInterceptorId !== undefined) acme.axios.interceptors.response.eject(transientInterceptorId);
   });
 
