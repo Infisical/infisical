@@ -1,0 +1,191 @@
+---
+title: "Kubernetes connection"
+sidebarTitle: "Kubernetes"
+description: "Learn how to configure a Kubernetes connection for Infisical."
+---
+
+A Kubernetes connection authenticates Infisical to a Kubernetes cluster as a [service account](https://kubernetes.io/docs/concepts/security/service-accounts/).
+
+The connection has two methods:
+
+- **Gateway Service Account**: Infisical authenticates as the service account of an [Infisical Gateway](/documentation/platform/gateways/overview) that runs inside the cluster, so Infisical stores no credentials
+- **Service Account Token**: Infisical reaches the cluster's API server through a gateway and authenticates with a service account token that you provide
+
+<Note>
+  This guide only authenticates Infisical with Kubernetes. Once the app connection is ready, you can [use it to set up integrations](#step-3-configure-integrations).
+</Note>
+
+## Prerequisites
+
+- `kubectl` access to the cluster
+- For the Gateway Service Account method, a [gateway deployed inside the cluster](/documentation/platform/gateways/gateway-deployment)
+- For the Service Account Token method, permission to create service accounts and secrets in the cluster
+- For the Service Account Token method, a [gateway](/documentation/platform/gateways/gateway-deployment) that can reach the cluster's API server
+
+## Step 1: Choose the service account
+
+Infisical acts in the cluster as one service account. The guide for each [integration](#step-3-configure-integrations) lists the permissions to grant the service account.
+
+<Tabs>
+  <Tab title="Gateway Service Account">
+    Infisical uses the service account that the gateway's pod runs as. To find the service account's name, list the pods in the namespace where you installed the gateway:
+
+    ```bash
+    kubectl get pods -n <gateway-namespace> -o custom-columns=POD:.metadata.name,SERVICE_ACCOUNT:.spec.serviceAccountName
+    ```
+  </Tab>
+  <Tab title="Service Account Token">
+    <Steps>
+      <Step>
+        Create a namespace and a service account for Infisical:
+
+        ```bash
+        kubectl create namespace infisical
+        kubectl create serviceaccount infisical-connection -n infisical
+        ```
+      </Step>
+      <Step>
+        Create a token for the service account. The token stays valid until you delete the secret that holds it.
+
+        ```yaml infisical-connection-token.yaml
+        apiVersion: v1
+        kind: Secret
+        metadata:
+          name: infisical-connection-token
+          namespace: infisical
+          annotations:
+            kubernetes.io/service-account.name: infisical-connection
+        type: kubernetes.io/service-account-token
+        ```
+
+        ```bash
+        kubectl apply -f infisical-connection-token.yaml
+        ```
+      </Step>
+      <Step>
+        Copy the token, the cluster's CA certificate, and the address of the API server. You'll enter all three in the connection form.
+
+        ```bash
+        kubectl get secret infisical-connection-token -n infisical -o jsonpath='{.data.token}' | base64 --decode
+        kubectl get secret infisical-connection-token -n infisical -o jsonpath='{.data.ca\.crt}' | base64 --decode
+        kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Step 2: Create the app connection
+
+Next, create the app connection in Infisical.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        <View title="Organization-level">
+          In the sidebar, select **Integrations**, then open the **App Connections** tab.
+
+          ![App Connections Tab](/images/app-connections/general/add-connection.png)
+        </View>
+        <View title="Certificate Manager">
+          In Certificate Manager, go to **Settings** > **App Connections**.
+
+          ![App Connections Tab](/images/app-connections/general/cert-manager-app-connections.png)
+        </View>
+      </Step>
+      <Step>
+        Select **Add Connection** and choose **Kubernetes**.
+
+        ![Select Kubernetes Connection](/images/app-connections/kubernetes/kubernetes-app-connection-option.png)
+      </Step>
+      <Step>
+        Enter a **Name** and an optional **Description**, then select a **Method** and fill out the fields for that method.
+
+        <Tabs>
+          <Tab title="Gateway Service Account">
+            - **Gateway**: The gateway that runs inside the cluster
+
+            ![Kubernetes Connection Form for the Gateway Service Account Method](/images/app-connections/kubernetes/kubernetes-app-connection-gateway-service-account-form.png)
+          </Tab>
+          <Tab title="Service Account Token">
+            - **Gateway**: A gateway that can reach the cluster's API server
+            - **Cluster URL**: The address of the cluster's API server without a path, such as `https://k8s.example.com:6443`
+            - **Service Account Token**: The token from [Step 1](#step-1-choose-the-service-account)
+            - **Verify TLS Certificate**: Whether Infisical checks the API server's certificate (on by default)
+            - **CA Certificate** (optional): The cluster's CA certificate, if a private CA issued the API server's certificate
+
+            ![Kubernetes Connection Form for the Service Account Token Method](/images/app-connections/kubernetes/kubernetes-app-connection-service-account-token-form.png)
+          </Tab>
+        </Tabs>
+
+        Then, select **Connect to Kubernetes**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    To create the connection with the API, call the [Create](/api-reference/endpoints/app-connections/kubernetes/create) endpoint for Kubernetes connections.
+
+    <CodeGroup>
+      ```bash Gateway Service Account
+      curl --request POST \
+        --url https://app.infisical.com/api/v1/app-connections/kubernetes \
+        --header 'Authorization: Bearer <your-access-token>' \
+        --header 'Content-Type: application/json' \
+        --data '{
+            "name": "prod-cluster",
+            "method": "gateway-service-account",
+            "gatewayId": "<gateway-id>",
+            "credentials": {}
+        }'
+      ```
+
+      ```bash Service Account Token
+      curl --request POST \
+        --url https://app.infisical.com/api/v1/app-connections/kubernetes \
+        --header 'Authorization: Bearer <your-access-token>' \
+        --header 'Content-Type: application/json' \
+        --data '{
+            "name": "prod-cluster",
+            "method": "service-account-token",
+            "gatewayId": "<gateway-id>",
+            "credentials": {
+                "url": "https://k8s.example.com:6443",
+                "token": "<service-account-token>",
+                "sslCertificate": "<cluster-ca-certificate>"
+            }
+        }'
+      ```
+    </CodeGroup>
+
+    Both methods need a `gatewayId` or a `gatewayPoolId`. For the Service Account Token method, `sslCertificate` is optional.
+  </Tab>
+</Tabs>
+
+When you save the connection, Infisical reads the cluster's version to confirm that the service account can authenticate. Infisical doesn't check the permissions an integration needs until the integration runs.
+
+<Check>
+  Your Kubernetes app connection is ready to use.
+</Check>
+
+## Step 3: Configure integrations
+
+Now that your Kubernetes app connection is configured, you can use it to set up the following integration:
+
+<Card title="Kubernetes certificate discovery" icon="radar" href="/documentation/platform/pki/discovery/kubernetes">
+  Find the certificates stored in the cluster's TLS secrets.
+</Card>
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Can I change a connection's gateway?">
+    Yes. Select another gateway or gateway pool on the connection, and Infisical validates the connection again through the new gateway or pool. You can't remove the gateway, because Infisical reaches the cluster only through the gateway.
+  </Accordion>
+  <Accordion title="Why does Infisical report that the gateway isn't running inside a Kubernetes cluster?">
+    The Gateway Service Account method only works with a gateway that runs as a pod in the cluster, because Infisical uses the pod's service account. If the gateway runs outside the cluster, use the Service Account Token method instead.
+  </Accordion>
+  <Accordion title="Why can't Infisical verify the API server's certificate?">
+    Most clusters issue the API server's certificate from their own CA. Paste the cluster's CA certificate in **CA Certificate**, and check that the **Cluster URL** uses a name or address that the API server's certificate covers.
+  </Accordion>
+</AccordionGroup>

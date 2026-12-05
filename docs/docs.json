@@ -610,7 +610,8 @@
                     "pages": [
                       "documentation/platform/pki/discovery/network",
                       "documentation/platform/pki/discovery/linux-server",
-                      "documentation/platform/pki/discovery/windows-server"
+                      "documentation/platform/pki/discovery/windows-server",
+                      "documentation/platform/pki/discovery/kubernetes"
                     ]
                   },
                   {
@@ -1257,6 +1258,7 @@
                   "integrations/app-connections/jira",
                   "integrations/app-connections/keeper",
                   "integrations/app-connections/kemp-loadmaster",
+                  "integrations/app-connections/kubernetes",
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
@@ -2430,6 +2432,18 @@
                           "api-reference/endpoints/app-connections/keeper/create",
                           "api-reference/endpoints/app-connections/keeper/update",
                           "api-reference/endpoints/app-connections/keeper/delete"
+                        ]
+                      },
+                      {
+                        "group": "Kubernetes",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/kubernetes/list",
+                          "api-reference/endpoints/app-connections/kubernetes/available",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-id",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-name",
+                          "api-reference/endpoints/app-connections/kubernetes/create",
+                          "api-reference/endpoints/app-connections/kubernetes/update",
+                          "api-reference/endpoints/app-connections/kubernetes/delete"
                         ]
                       },
                       {

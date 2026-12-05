@@ -35,6 +35,7 @@ type Props = {
   isTriggerDisabled: boolean;
   isTriggerPending: boolean;
   isScanRunning: boolean;
+  showRemovedInstallations: boolean;
 };
 
 const PER_PAGE_INIT = 10;
@@ -45,7 +46,8 @@ export const DiscoveryScanLogsSection = ({
   onTriggerScan,
   isTriggerDisabled,
   isTriggerPending,
-  isScanRunning
+  isScanRunning,
+  showRemovedInstallations
 }: Props) => {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(PER_PAGE_INIT);
@@ -106,6 +108,7 @@ export const DiscoveryScanLogsSection = ({
                   <TableHead>Targets</TableHead>
                   <TableHead>Certs Found</TableHead>
                   <TableHead>Installations</TableHead>
+                  {showRemovedInstallations && <TableHead>Removed</TableHead>}
                   <TableHead>Duration</TableHead>
                   <TableHead>Message</TableHead>
                 </TableRow>
@@ -130,6 +133,9 @@ export const DiscoveryScanLogsSection = ({
                       <TableCell>{scan.targetsScannedCount}</TableCell>
                       <TableCell>{scan.certificatesFoundCount}</TableCell>
                       <TableCell>{scan.installationsFoundCount}</TableCell>
+                      {showRemovedInstallations && (
+                        <TableCell>{scan.installationsRemovedCount}</TableCell>
+                      )}
                       <TableCell>{duration !== null ? `${duration}s` : "-"}</TableCell>
                       <TableCell>
                         {scan.errorMessage ? (

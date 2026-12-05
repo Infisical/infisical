@@ -132,7 +132,53 @@ const WindowsServerTargetSection = ({ discovery }: Props) => {
   );
 };
 
+const KubernetesTargetSection = ({ discovery }: Props) => {
+  const { targetConfig } = discovery;
+  const connectionsById = new Map((discovery.connections ?? []).map((c) => [c.id, c.name]));
+  const namespaces = targetConfig.namespaces ?? [];
+
+  return (
+    <Card>
+      <CardHeader className="border-b">
+        <CardTitle>Target Configuration</CardTitle>
+        <CardDescription>Clusters and namespaces scanned by this discovery job</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DetailGroup>
+          <Detail>
+            <DetailLabel>Kubernetes Connections</DetailLabel>
+            <DetailValue>
+              <OverflowBadgeList
+                items={targetConfig.connectionIds ?? []}
+                getKey={(id) => id}
+                getLabel={(id) => connectionsById.get(id) ?? "Deleted connection"}
+              />
+            </DetailValue>
+          </Detail>
+          <Detail>
+            <DetailLabel>Namespaces</DetailLabel>
+            <DetailValue>
+              {namespaces.length ? (
+                <OverflowBadgeList
+                  items={namespaces}
+                  getKey={getItemLabel}
+                  getLabel={getItemLabel}
+                />
+              ) : (
+                <Badge variant="neutral">All namespaces</Badge>
+              )}
+            </DetailValue>
+          </Detail>
+        </DetailGroup>
+      </CardContent>
+    </Card>
+  );
+};
+
 export const DiscoveryTargetSection = ({ discovery }: Props) => {
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
+    return <KubernetesTargetSection discovery={discovery} />;
+  }
   if (discovery.discoveryType === PkiDiscoveryType.LinuxServer) {
     return <LinuxServerTargetSection discovery={discovery} />;
   }

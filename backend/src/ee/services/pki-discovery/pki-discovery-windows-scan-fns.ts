@@ -200,7 +200,9 @@ const buildStoreLocationDetails = (
 const isWindowsCertificateStore = (store: string): store is WindowsCertificateStore =>
   (Object.values(WindowsCertificateStore) as string[]).includes(store);
 
-export const expandedChainBytes = (certificates: TWindowsStoreCertificate[], pool: Buffer[]) =>
+type TPooledChains = Pick<TWindowsStoreCertificate, "chains">;
+
+export const expandedChainBytes = (certificates: TPooledChains[], pool: Buffer[]) =>
   certificates.reduce(
     (total, cert) =>
       total +
@@ -211,7 +213,7 @@ export const expandedChainBytes = (certificates: TWindowsStoreCertificate[], poo
     0
   );
 
-export const resolveStoreChains = (cert: TWindowsStoreCertificate, pool: Buffer[], importStandaloneCa: boolean) =>
+export const resolveStoreChains = (cert: TPooledChains, pool: Buffer[], importStandaloneCa: boolean) =>
   (cert.chains ?? [])
     .filter((chain) => chain.kind === HostCertificateChainKind.Leaf || importStandaloneCa)
     .filter((chain) => chain.indexes.length > 0 && chain.indexes.every((idx) => idx < pool.length))

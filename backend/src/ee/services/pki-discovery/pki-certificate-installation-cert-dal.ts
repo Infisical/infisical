@@ -37,7 +37,12 @@ export const pkiCertificateInstallationCertDALFactory = (db: TDbClient) => {
           lastSeenAt: data.lastSeenAt
         })
         .onConflict(["installationId", "certificateId"])
-        .merge({ lastSeenAt: data.lastSeenAt })
+        // A scan that finishes after a newer one must not move the link's lastSeenAt back.
+        .merge({
+          lastSeenAt: (tx || db).raw(`GREATEST(??, EXCLUDED."lastSeenAt")`, [
+            `${TableName.PkiCertificateInstallationCert}.lastSeenAt`
+          ])
+        })
         .returning("*");
 
       return result;
@@ -46,9 +51,20 @@ export const pkiCertificateInstallationCertDALFactory = (db: TDbClient) => {
     }
   };
 
+  const deleteLinksNotIn = async (installationId: string, certificateIds: string[], tx?: Knex) => {
+    try {
+      const query = (tx || db)(TableName.PkiCertificateInstallationCert).where({ installationId });
+      if (certificateIds.length > 0) void query.whereNotIn("certificateId", certificateIds);
+      return await query.delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete PKI certificate installation cert links not in set" });
+    }
+  };
+
   return {
     ...pkiCertificateInstallationCertOrm,
     findByInstallationId,
-    upsertCertLink
+    upsertCertLink,
+    deleteLinksNotIn
   };
 };
