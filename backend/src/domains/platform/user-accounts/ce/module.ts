@@ -319,6 +319,8 @@ export class UserAccountsModule {
       })),
       orgPermissionService,
       organizationsService,
+      membershipService,
+      userStore,
       secretsActivation
     );
     this.userEngagementService = new UserEngagementService(

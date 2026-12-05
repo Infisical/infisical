@@ -76,8 +76,8 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findOrganizationBySlug: TOrganizationsService["findOrganizationBySlug"] = async (slug) =>
     this.slugs.get(slug) ?? null;
 
-  // orgId -> creation time and member count; orgs missing from it don't exist.
-  ageAndMembers = new Map<string, { createdAt: Date; memberCount: number }>();
+  // orgId -> creation time; orgs missing from it don't exist.
+  createdAt = new Map<string, Date>();
 
   // orgId -> the org's own session lifetime; others get defaultUserTokenExpiration.
   userTokenExpirations = new Map<string, string>();
@@ -118,8 +118,7 @@ export class FakeOrganizationsService implements TOrganizationsService {
     ...(this.lastAdminOrgs.get(userId) ?? [])
   ];
 
-  findAgeAndMemberCount: TOrganizationsService["findAgeAndMemberCount"] = async (orgId) =>
-    this.ageAndMembers.get(orgId) ?? null;
+  findCreatedAt: TOrganizationsService["findCreatedAt"] = async (orgId) => this.createdAt.get(orgId) ?? null;
 
   // What the name lists return; tests set it.
   orgNames: { id: string; name: string; rootOrgId: string | null }[] = [];

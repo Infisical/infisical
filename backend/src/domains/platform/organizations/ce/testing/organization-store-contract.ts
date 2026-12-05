@@ -424,24 +424,17 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(orgs).toEqual([]);
     });
 
-    test("should count only accepted, active members with the org's creation time", async () => {
+    test("should find the org's creation time, and none for a missing org", async () => {
       // Setup
-      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const { organizationStore, newOrg } = await setup();
       const orgId = await newOrg();
-      const otherOrgId = await newOrg();
-      await addUserMembership({ orgId, userId: await newUser() });
-      await addUserMembership({ orgId, userId: await newUser() });
-      await addUserMembership({ orgId, userId: await newUser(), status: OrgMembershipStatus.Invited });
-      await addUserMembership({ orgId, userId: await newUser(), isActive: false });
-      await addUserMembership({ orgId: otherOrgId, userId: await newUser() });
 
       // Action
-      const found = await organizationStore.findAgeAndMemberCount(orgId);
-      const missing = await organizationStore.findAgeAndMemberCount(randomUUID());
+      const found = await organizationStore.findCreatedAt(orgId);
+      const missing = await organizationStore.findCreatedAt(randomUUID());
 
       // Assert
-      expect(found?.memberCount).toBe(2);
-      expect(found?.createdAt).toBeInstanceOf(Date);
+      expect(found).toBeInstanceOf(Date);
       expect(missing).toBeNull();
     });
 

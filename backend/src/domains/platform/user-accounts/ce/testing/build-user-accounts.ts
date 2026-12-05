@@ -416,6 +416,8 @@ export const buildUserAccounts = ({
       })),
       orgPermissionService,
       organizationsService,
+      membershipService,
+      userStore,
       secretsActivation
     ),
     userEngagementService: new UserEngagementService(userStore, organizationsService, engagementClient),

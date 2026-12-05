@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import {
   actorContext,
@@ -15,8 +15,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const arrange = async ({
   role = OrgMembershipRole.Admin,
   orgAgeDays = 1,
-  memberCount = 1
-}: { role?: string; orgAgeDays?: number; memberCount?: number } = {}) => {
+  memberCount = 1,
+  ghostCount = 0
+}: { role?: string; orgAgeDays?: number; memberCount?: number; ghostCount?: number } = {}) => {
   const accessControl = buildAccessControl();
   const { organizationStore, orgPermissionService } = buildOrganizations(accessControl);
   const organizationsService = new FakeOrganizationsService();
@@ -28,17 +29,26 @@ const arrange = async ({
   });
   const org = actorOrg();
   organizationStore.add(org);
-  organizationsService.ageAndMembers.set(org.id, {
-    createdAt: new Date(Date.now() - orgAgeDays * DAY),
-    memberCount
-  });
+  organizationsService.createdAt.set(org.id, new Date(Date.now() - orgAgeDays * DAY));
   const principal = userPrincipal();
-  await accessControl.seed.membership({
-    scope: AccessScope.Organization,
-    orgId: org.id,
-    actor: { userId: principal.id },
-    roles: [{ role }]
-  });
+  const member = (userId: string, roles = [{ role: OrgMembershipRole.Member as string }]) =>
+    accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: org.id,
+      actor: { userId },
+      status: OrgMembershipStatus.Accepted,
+      roles
+    });
+  accounts.userStore.add({ id: principal.id });
+  await member(principal.id, [{ role }]);
+  for (let i = 1; i < memberCount; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await member(accounts.userStore.add().id);
+  }
+  for (let i = 0; i < ghostCount; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await member(accounts.userStore.add({ isGhost: true }).id);
+  }
   return { ...accounts, org, principal, actor: actorContext({ principal, org }) };
 };
 
@@ -66,6 +76,28 @@ describe("SecretsActivationService.checkStatus", () => {
 
     // Assert
     expect(status.shouldShowActivation).toBe(false);
+  });
+
+  test("should not count ghost users toward an old org's size", async () => {
+    // Setup
+    const { secretsActivationService, actor } = await arrange({ orgAgeDays: 200, memberCount: 4, ghostCount: 2 });
+
+    // Action
+    const status = await secretsActivationService.checkStatus({ actor });
+
+    // Assert
+    expect(status).toMatchObject({ shouldShowActivation: true, stage: "FIRST_SECRET" });
+  });
+
+  test("should start at the first secret in a new org, however large", async () => {
+    // Setup
+    const { secretsActivationService, actor } = await arrange({ orgAgeDays: 1, memberCount: 6 });
+
+    // Action
+    const status = await secretsActivationService.checkStatus({ actor });
+
+    // Assert
+    expect(status).toMatchObject({ shouldShowActivation: true, stage: "FIRST_SECRET" });
   });
 
   test("should start at the first secret in an old org that is still small", async () => {
