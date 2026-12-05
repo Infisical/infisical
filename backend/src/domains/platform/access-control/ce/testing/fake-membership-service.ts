@@ -1,4 +1,5 @@
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
@@ -27,8 +28,8 @@ export class FakeMembershipService implements TMembershipService {
 
   getMemberById = (membershipId: string) => this.access.membershipService.getMemberById(membershipId);
 
-  getMember = (scope: TMembershipScope, actor: Actor): Promise<Membership | null> =>
-    this.access.membershipService.getMember(scope, actor);
+  getMember = (scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null> =>
+    this.access.membershipService.getMember(scope, actor, options);
 
   hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: Actor }) =>
     this.access.membershipService.hasDirectMembershipInProject(input);
@@ -81,8 +82,8 @@ export class FakeMembershipService implements TMembershipService {
   acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
     this.access.membershipService.acceptUserInvitation(input);
 
-  getMembersByActors = (scope: TMembershipScope, actors: Actor[]) =>
-    this.access.membershipService.getMembersByActors(scope, actors);
+  getMembersByActors = (scope: TMembershipScope, actors: Actor[], options?: TReadOptions) =>
+    this.access.membershipService.getMembersByActors(scope, actors, options);
 
   listInvitationsDue = () => this.access.membershipService.listInvitationsDue();
 

@@ -64,7 +64,7 @@ export type TMembershipService = {
   changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
   getMemberById(membershipId: string): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
-  getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  getMember(scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null>;
   // Project or resource scope, active or not. Groups don't count.
   hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean>;
   listMembers(
@@ -127,7 +127,7 @@ export type TMembershipService = {
   // whatever its status. Nothing without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
   // The actors' own memberships in the scope; groups are not followed.
-  getMembersByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]>;
+  getMembersByActors(scope: TMembershipScope, actors: Actor[], options?: TReadOptions): Promise<Membership[]>;
   // Pending user invitations to any org that are due a reminder now.
   listInvitationsDue(): Promise<TDueInvitation[]>;
   // Records that these user org invitations were (re)sent now.
@@ -257,9 +257,9 @@ export class MembershipService implements TMembershipService {
     await this.membershipStore.acceptUserInvitation(input);
   }
 
-  getMembersByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]> {
+  getMembersByActors(scope: TMembershipScope, actors: Actor[], options?: TReadOptions): Promise<Membership[]> {
     if (!actors.length) return Promise.resolve([]);
-    return this.membershipStore.findByActors(scope, actors);
+    return this.membershipStore.findByActors(scope, actors, options);
   }
 
   listInvitationsDue(): Promise<TDueInvitation[]> {
@@ -346,8 +346,8 @@ export class MembershipService implements TMembershipService {
     );
   }
 
-  async getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null> {
-    const [membership] = await this.membershipStore.findByActors(scope, [actor]);
+  async getMember(scope: TMembershipScope, actor: Actor, options?: TReadOptions): Promise<Membership | null> {
+    const [membership] = await this.membershipStore.findByActors(scope, [actor], options);
     return membership ?? null;
   }
 

@@ -28,6 +28,12 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 export type TMembershipsTransaction = {
   // Reads in the transaction, so it sees the caller's own writes.
   findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  // The scope's memberships among these ids, ordered by id, read in the transaction. Missing ids are left out.
+  findMembersByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    filter?: { actorType?: Actor["type"] }
+  ): Promise<Membership[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   // Of these users, those holding a membership of any scope or a group membership (pending included). A row inserted
@@ -76,6 +82,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
       const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
       return membership ?? null;
     });
+  }
+
+  findMembersByIds(scope: TMembershipScope, ids: string[], filter: { actorType?: Actor["type"] } = {}) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.findByIds(scope, ids, filter));
   }
 
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {
