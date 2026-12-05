@@ -2,6 +2,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertPrincipalType } from "../../models/enums";
+import { TChannelRecipientInput } from "../alerts/service";
 import { TAlertRecipient } from "../dependencies";
 
 export type TRecipientResolveScope = { orgId: string; projectId?: string | null };
@@ -16,6 +17,7 @@ export type TAlertRecipientTransaction = {
   // Reads the group's members before it is deleted (the delete cascades them away), and returns the cleanup to run
   // once the group row is gone: it drops the group's own rows and prunes the members that lost access with it.
   prepareDeletedGroupCleanup(groupId: string): Promise<() => Promise<void>>;
+  filterInScope(scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]): Promise<TChannelRecipientInput[]>;
 };
 
 // Who a channel's recipients are at send time.
@@ -31,5 +33,8 @@ export type TAlertRecipientService = {
     limit: number;
     budgetMs: number;
   }): Promise<{ orgId: string; userId: string }[]>;
+  // For recipient lists carried in from outside Alerting, which can name someone who has since left the scope: an
+  // out-of-scope user, group or project id is dropped rather than failing the write.
+  filterInScope(scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]): Promise<TChannelRecipientInput[]>;
   within(tx: TTransaction): TAlertRecipientTransaction;
 };
