@@ -5,6 +5,7 @@ import {
   AlertPermissionAction,
   AlertTriggerType,
   formatUtcDate,
+  parseAlertEventPayload,
   type TAlertContext,
   type TAlertEventDefinition,
   type TAlertPayload,
@@ -62,16 +63,9 @@ export class GatewayAlertProvider implements TEventAlertProvider<TGatewayAlertTa
   }
 
   async findEventTargets(input: TFindEventTargetsInput): Promise<TGatewayAlertTarget[]> {
-    const parsed = GatewayOfflinePayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${GATEWAY_OFFLINE_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(GatewayOfflinePayloadSchema, GATEWAY_OFFLINE_EVENT, input.payload);
 
-    const lastSeenById = new Map(parsed.data.gateways.map((gateway) => [gateway.id, gateway.lastSeenAt]));
+    const lastSeenById = new Map(payload.gateways.map((gateway) => [gateway.id, gateway.lastSeenAt]));
     const gateways = await this.gatewayReadService.listGatewayNamesForAlert({
       orgId: input.orgId,
       gatewayIds: input.targetIds

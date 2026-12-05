@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   AlertPermissionAction,
   AlertTriggerType,
   formatUtcDate,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -12,7 +12,7 @@ import {
   TFindEventTargetsInput
 } from "@app/domains/platform/alerting/ce/module";
 import { ProjectPermissionHoneyTokenActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { assertUnrestrictedAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { HoneyTokenStatus, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import {
   HONEY_TOKEN_RESOURCE_TYPE,
@@ -22,8 +22,8 @@ import {
 import { HONEY_TOKEN_PROVIDER_MAP } from "@app/ee/services/honey-token/honey-token-provider-fns";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { resolveSecretPaths } from "@app/services/secret-folder/secret-folder-path-fns";
 
 import { THoneyTokenAlertDALFactory, THoneyTokenWithLocation } from "./honey-token-alert-dal";
 
@@ -56,23 +56,8 @@ export const honeyTokenAlertProviderFactory = ({
 }: THoneyTokenAlertProviderDep): TEventAlertProvider<THoneyTokenTarget> => {
   const $loadHoneyTokensWithPath = async (honeyTokenIds: string[]) => {
     const honeyTokens = await honeyTokenAlertDAL.findHoneyTokensByIds(honeyTokenIds);
-    const paths = new Map<string, string>();
-    for (const [projectId, projectHoneyTokens] of Object.entries(
-      groupBy(honeyTokens, (honeyToken) => honeyToken.projectId)
-    )) {
-      // The path decides what a permission check allows, so it comes from the primary like the token. Tokens
-      // in an environment awaiting deletion keep their alerts (see the DAL), so their paths must resolve too.
-      // eslint-disable-next-line no-await-in-loop -- a trigger event names one token, so this is one project
-      const folders = await folderDAL.findSecretPathByFolderIds(
-        projectId,
-        projectHoneyTokens.map((honeyToken) => honeyToken.folderId),
-        undefined,
-        { readFromPrimary: true, includePendingDeletion: true }
-      );
-      folders.forEach((folder) => {
-        if (folder?.path) paths.set(folder.id, folder.path);
-      });
-    }
+    // Tokens in an environment awaiting deletion keep their alerts (see the DAL), so their paths must resolve too.
+    const paths = await resolveSecretPaths(folderDAL, honeyTokens, { includePendingDeletion: true });
     // A token whose path cannot be resolved is left out rather than treated as sitting at the root, which
     // would check permissions against the wrong path.
     return honeyTokens.flatMap((honeyToken) => {
@@ -84,19 +69,16 @@ export const honeyTokenAlertProviderFactory = ({
   const findEventTargets = async (input: TFindEventTargetsInput): Promise<THoneyTokenTarget[]> => {
     if (input.eventType !== HONEY_TOKEN_TRIGGERED_EVENT) return [];
 
-    const parsed = HoneyTokenTriggeredPayloadSchema.safeParse(input.payload);
-    if (!parsed.success) {
-      throw new Error(
-        `Unreadable '${HONEY_TOKEN_TRIGGERED_EVENT}' payload: ${parsed.error.issues
-          .map((issue) => `${issue.path.join(".")} ${issue.message}`)
-          .join(", ")}`
-      );
-    }
+    const payload = parseAlertEventPayload(
+      HoneyTokenTriggeredPayloadSchema,
+      HONEY_TOKEN_TRIGGERED_EVENT,
+      input.payload
+    );
 
     const honeyTokens = await $loadHoneyTokensWithPath(input.targetIds);
     return honeyTokens
       .filter((honeyToken) => honeyToken.orgId === input.orgId && honeyToken.projectId === input.projectId)
-      .map((honeyToken) => ({ ...honeyToken, trigger: parsed.data }));
+      .map((honeyToken) => ({ ...honeyToken, trigger: payload }));
   };
 
   const buildViewUrl = async (alert: TAlertContext): Promise<string> => {
@@ -196,28 +178,7 @@ export const honeyTokenAlertProviderFactory = ({
 
       // Listing without a token returns the alerts of every token in the project, so a read limited to some
       // environments or paths, or narrowed by a deny rule, would expose the rest.
-      permission.assert({ action: ProjectPermissionHoneyTokenActions.Read, subject: ProjectPermissionSub.HoneyTokens });
-      const readRules = permission
-        .toAbility()
-        .rulesFor(ProjectPermissionHoneyTokenActions.Read, ProjectPermissionSub.HoneyTokens);
-      const canReadEveryHoneyToken =
-        readRules.some((rule) => !rule.inverted && !rule.conditions) && !readRules.some((rule) => rule.inverted);
-      if (!canReadEveryHoneyToken) {
-        // Built by hand because the check above passes a partial read, and a denial is what the
-        // permission-denied audit hook records.
-        throw new PermissionDeniedError({
-          denial: {
-            action: ProjectPermissionHoneyTokenActions.Read,
-            subject: ProjectPermissionSub.HoneyTokens,
-            matchedRules: readRules.map(({ action, inverted, subject, conditions }) => ({
-              action,
-              inverted,
-              subject,
-              conditions
-            }))
-          }
-        });
-      }
+      assertUnrestrictedAccess(permission, ProjectPermissionHoneyTokenActions.Read, ProjectPermissionSub.HoneyTokens);
       return;
     }
 

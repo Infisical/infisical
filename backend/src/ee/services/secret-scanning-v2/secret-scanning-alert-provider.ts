@@ -4,6 +4,7 @@ import { ProjectType } from "@app/db/schemas";
 import {
   AlertPermissionAction,
   AlertTriggerType,
+  parseAlertEventPayload,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -72,16 +73,6 @@ type TSecretScanningAlertTarget = TSecretScanningAlertScan &
     | { event: SecretScanningAlertEvent.ScanFailed; errorMessage: string }
   );
 
-const parsePayload = <T extends z.ZodTypeAny>(schema: T, eventType: string, payload: unknown): z.infer<T> => {
-  const parsed = schema.safeParse(payload);
-  if (!parsed.success) {
-    throw new Error(
-      `Unreadable '${eventType}' payload: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join(", ")}`
-    );
-  }
-  return parsed.data as z.infer<T>;
-};
-
 export type TSecretScanningAlertProviderDep = {
   secretScanningAlertDAL: TSecretScanningAlertDALFactory;
   projectPermissionService: TProjectPermissionService;
@@ -105,7 +96,7 @@ export const secretScanningAlertProviderFactory = ({
     });
 
     if (input.eventType === SecretScanningAlertEvent.SecretsDetected) {
-      const { unresolvedFindings } = parsePayload(
+      const { unresolvedFindings } = parseAlertEventPayload(
         SecretScanningSecretsDetectedPayloadSchema,
         input.eventType,
         input.payload
@@ -114,7 +105,11 @@ export const secretScanningAlertProviderFactory = ({
     }
 
     if (input.eventType === SecretScanningAlertEvent.ScanFailed) {
-      const { errorMessage } = parsePayload(SecretScanningScanFailedPayloadSchema, input.eventType, input.payload);
+      const { errorMessage } = parseAlertEventPayload(
+        SecretScanningScanFailedPayloadSchema,
+        input.eventType,
+        input.payload
+      );
       return scans.map((scan) => ({ ...scan, event: SecretScanningAlertEvent.ScanFailed, errorMessage }));
     }
 
