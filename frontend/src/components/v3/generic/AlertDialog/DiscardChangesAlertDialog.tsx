@@ -37,7 +37,7 @@ export const DiscardChangesAlertDialog = ({
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Keep Editing</AlertDialogCancel>
+        <AlertDialogCancel>Keep editing</AlertDialogCancel>
         <AlertDialogAction variant="danger" onClick={onDiscard}>
           Discard
         </AlertDialogAction>
