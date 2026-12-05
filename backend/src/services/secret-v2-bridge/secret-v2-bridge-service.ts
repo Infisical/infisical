@@ -3369,10 +3369,17 @@ export const secretV2BridgeServiceFactory = ({
       ? secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue }).toString()
       : "";
 
+    // A local reference resolves against the folder the secret lives in together with the folders that
+    // folder imports, so the tree shows the imports a value reads from, not just its own folder. Cross-project
+    // references keep the raw DAL: they read the source project's own folders, which this project's imports
+    // must not be merged into.
     const { getExpandedSecretStackTrace } = expandSecretReferencesFactory({
       projectId,
       folderDAL,
-      secretDAL,
+      secretDAL: {
+        findByFolderId: createFetchFolderSecretsWithImports({ projectId, secretDAL, secretImportDAL, folderDAL })
+      },
+      crossProjectSecretDAL: secretDAL,
       decryptSecretValue: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : undefined),
       canExpandValue: (expandEnvironment, expandSecretPath, expandSecretName, expandSecretTags) =>
         SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
