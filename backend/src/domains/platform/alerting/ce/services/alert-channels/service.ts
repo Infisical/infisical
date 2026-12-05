@@ -8,8 +8,7 @@ import type { TOrgPermissionService } from "@app/domains/platform/organizations/
 
 import { AlertChannel } from "../../models/alert-channel";
 import { ChannelRecipients } from "../../models/channel-recipients";
-import { AlertPrincipalType } from "../../models/enums";
-import { TAlertChannelInput, TAlertChannelView, TChannelRecipientInput } from "../alerts/service";
+import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
 import {
   TAlertChannelCipher,
   TAlertChannelSender,
@@ -20,6 +19,29 @@ import {
   TAlertUserDirectory
 } from "../dependencies";
 import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
+
+export type TChannelRecipientInput = { principalType: AlertPrincipalType; principalId: string };
+
+export type TAlertChannelInput = {
+  id?: string;
+  name: string;
+  channelType: AlertChannelType;
+  config?: Record<string, unknown>;
+  enabled?: boolean;
+  recipients?: TChannelRecipientInput[];
+};
+
+// A channel as the API returns it: config with secret fields redacted.
+export type TAlertChannelView = {
+  id: string;
+  name: string;
+  channelType: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  recipients: { principalType: string; principalId: string }[];
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // Where a channel write happens, and with which key its config is encrypted.
 export type TChannelWriteScope = {
@@ -44,8 +66,8 @@ export type TPreparedChannelChange = {
   recipients?: ChannelRecipients;
 };
 
-// Checks and encrypts channel writes for the alert services. Every check runs before any transaction, in the legacy
-// order: recipients fit the type, the config parses (stored secrets merged in on update), the actor may use it, it
+// Checks and encrypts channel writes for the alert services. Every check runs before any transaction, in this order:
+// recipients fit the type, the config parses (stored secrets merged in on update), the actor may use it, it
 // is in the org, then the recipients' types, duplicates, project-wide ids, email domains and scope.
 export type TAlertChannelService = {
   // A new channel, not yet saved.

@@ -12,10 +12,11 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { AlertChannelType, AlertPrincipalType, AlertTriggerType } from "../../models/enums";
 import { alert as alertRecord, alertChannel } from "../../testing/alert-fixture";
 import { buildAlertChannelServiceFixture, OPENED_EVENT, testAlertProvider } from "../../testing/alert-services-fixture";
-import { TAlertRecipientTransaction } from "../alert-recipients/service";
-import { TAlertChannelInput, TChannelRecipientInput } from "../alerts/service";
+import { TAlertChannelInput, TChannelRecipientInput } from "../alert-channels/service";
+import { TAlertRecipientTransaction } from "../alert-recipients/alert-recipient-transaction";
 import { TResourceAlertProvider } from "../dependencies";
-import { AlertLifecycleService, TPreparedAlert, TPrepareAlertForResourceInput } from "./service";
+import { TPreparedAlert } from "./alert-lifecycle-transaction";
+import { AlertLifecycleService, TPrepareAlertForResourceInput } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 

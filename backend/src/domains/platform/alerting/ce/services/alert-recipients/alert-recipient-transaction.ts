@@ -1,10 +1,24 @@
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { AlertPrincipalType } from "../../models/enums";
-import { TChannelRecipientInput } from "../alerts/service";
+import { TChannelRecipientInput } from "../alert-channels/service";
 import { TAlertGroupMemberLookup, TAlertingStores, TAlertMembershipLookup } from "../dependencies";
 import { idsOfType, keepInScope, NO_PRINCIPALS, reachScopesOf } from "./scope-checks";
-import type { TAlertRecipientTransaction, TRecipientResolveScope } from "./service";
+
+export type TRecipientResolveScope = { orgId: string; projectId?: string | null };
+
+// Cleanup when principals lose access, in the caller's transaction so it reads the removal before it commits.
+// Safe to call unconditionally: a principal that still has access keeps its rows.
+export type TAlertRecipientTransaction = {
+  deleteByPrincipals(input: { principalType: AlertPrincipalType; principalIds: string[] }): Promise<void>;
+  // Drops user and group recipients no longer in their channel's scope (group members expanded first), and disables
+  // directed channels left with none.
+  pruneOutOfScope(input: { userIds?: string[]; groupIds?: string[] }): Promise<void>;
+  // Reads the group's members before it is deleted (the delete cascades them away), and returns the cleanup to run
+  // once the group row is gone: it drops the group's own rows and prunes the members that lost access with it.
+  prepareDeletedGroupCleanup(groupId: string): Promise<() => Promise<void>>;
+  filterInScope(scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]): Promise<TChannelRecipientInput[]>;
+};
 
 export class AlertRecipientTransaction implements TAlertRecipientTransaction {
   constructor(

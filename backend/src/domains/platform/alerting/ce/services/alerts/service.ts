@@ -4,14 +4,8 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import type { TSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 
 import { Alert } from "../../models/alert";
-import {
-  AlertChannelType,
-  AlertPermissionAction,
-  AlertPrincipalType,
-  AlertRunStatus,
-  AlertTelemetryAction
-} from "../../models/enums";
-import { TAlertChannelService } from "../alert-channels/service";
+import { AlertPermissionAction, AlertRunStatus, AlertTelemetryAction } from "../../models/enums";
+import { TAlertChannelService, TAlertChannelView } from "../alert-channels/service";
 import {
   TAlertChannelCiphers,
   TAlertChannelStore,
@@ -31,32 +25,12 @@ import {
   prepareAlertCreate,
   prepareAlertUpdate,
   resolveAlertProjectId,
-  TAlertWriteDeps
+  TAlertWriteDeps,
+  TCreateAlertInput,
+  TUpdateAlertInput
 } from "../helpers/alert-writes";
+import { dropPendingDeletion } from "../helpers/pending-deletion";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
-
-export type TChannelRecipientInput = { principalType: AlertPrincipalType; principalId: string };
-
-export type TAlertChannelInput = {
-  id?: string;
-  name: string;
-  channelType: AlertChannelType;
-  config?: Record<string, unknown>;
-  enabled?: boolean;
-  recipients?: TChannelRecipientInput[];
-};
-
-// A channel as the API returns it: config with secret fields redacted.
-export type TAlertChannelView = {
-  id: string;
-  name: string;
-  channelType: string;
-  enabled: boolean;
-  config: Record<string, unknown>;
-  recipients: { principalType: string; principalId: string }[];
-  createdAt: Date;
-  updatedAt: Date;
-};
 
 export type TAlertLastRun = { timestamp: Date; status: AlertRunStatus };
 
@@ -94,30 +68,6 @@ export type TDeletedAlert = {
   filters?: TAlertFilters;
   orgId: string;
   projectId: string | null;
-};
-
-export type TCreateAlertInput = {
-  actor: TActorContext;
-  name: string;
-  description?: string | null;
-  resourceType: string;
-  resourceId?: string | null;
-  eventType: string;
-  condition?: unknown;
-  enabled?: boolean;
-  projectId?: string | null;
-  channels: TAlertChannelInput[];
-};
-
-// Undefined leaves a field as it is; channels, when given, is the alert's complete channel list.
-export type TUpdateAlertInput = {
-  actor: TActorContext;
-  alertId: string;
-  name?: string;
-  description?: string | null;
-  condition?: unknown;
-  enabled?: boolean;
-  channels?: TAlertChannelInput[];
 };
 
 export type TListAlertsInput = {
@@ -218,7 +168,8 @@ export class AlertService implements TAlertService {
       actor: input.actor
     });
 
-    const alerts = await this.dropPendingDeletion(
+    const alerts = await dropPendingDeletion(
+      this.projectsService,
       await this.alertStore.listByScope({
         orgId,
         resourceType: input.resourceType,
@@ -304,9 +255,7 @@ export class AlertService implements TAlertService {
   async countAlertsUsingSlackIntegration({ actor, id }: { actor: TActorContext; id: string }): Promise<number> {
     await this.slackIntegrationService.assertCanRead({ actor, id });
     const alerts = await this.alertChannelStore.listAlertsByWorkflowIntegration(id);
-    const projectIds = [...new Set(alerts.flatMap((alert) => (alert.projectId ? [alert.projectId] : [])))];
-    const live = projectIds.length ? await this.projectsService.listLiveProjectIds(projectIds) : new Set<string>();
-    const counted = alerts.filter((alert) => !alert.projectId || live.has(alert.projectId));
+    const counted = await dropPendingDeletion(this.projectsService, alerts);
     return new Set(counted.map((alert) => alert.alertId)).size;
   }
 
@@ -327,16 +276,9 @@ export class AlertService implements TAlertService {
     readFrom?: ReadFrom
   ): Promise<{ alert: Alert; provider: TResourceAlertProvider }> {
     const found = await this.alertStore.findById(alertId, readFrom ? { readFrom } : undefined);
-    const [alert] = found ? await this.dropPendingDeletion([found], readFrom) : [];
+    const [alert] = found ? await dropPendingDeletion(this.projectsService, [found], readFrom) : [];
     if (!alert || alert.orgId !== actor.org.id) throw alertNotFound(alertId);
     return { alert, provider: this.registry.require(alert.resourceType) };
-  }
-
-  private async dropPendingDeletion(alerts: Alert[], readFrom?: ReadFrom): Promise<Alert[]> {
-    const projectIds = [...new Set(alerts.flatMap((alert) => (alert.projectId ? [alert.projectId] : [])))];
-    if (projectIds.length === 0) return alerts;
-    const live = await this.projectsService.listLiveProjectIds(projectIds, readFrom ? { readFrom } : undefined);
-    return alerts.filter((alert) => !alert.projectId || live.has(alert.projectId));
   }
 
   // eslint-disable-next-line class-methods-use-this

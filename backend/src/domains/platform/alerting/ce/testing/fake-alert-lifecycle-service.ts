@@ -2,18 +2,20 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import type { Alert } from "../models/alert";
 import { AlertPrincipalType } from "../models/enums";
-import type {
-  TAlertLifecycleService,
+import { TChannelRecipientInput } from "../services/alert-channels/service";
+import {
   TAlertLifecycleTransaction,
   TAlertResourceRef,
+  TPreparedAlert,
+  TRecipientScopeInput,
+  TRecipientsForResourcesInput
+} from "../services/alert-lifecycle/alert-lifecycle-transaction";
+import type {
+  TAlertLifecycleService,
   TPrepareAlertForNewResourceInput,
   TPrepareAlertForResourceInput,
-  TPreparedAlert,
-  TPrepareDefaultAlertInput,
-  TRecipientsForResourcesInput,
-  TRecipientScopeInput
+  TPrepareDefaultAlertInput
 } from "../services/alert-lifecycle/service";
-import type { TChannelRecipientInput } from "../services/alerts/service";
 
 type TCallContext = { transaction: TTransaction | null };
 
