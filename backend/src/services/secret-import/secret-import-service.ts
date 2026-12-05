@@ -1138,11 +1138,14 @@ export const secretImportServiceFactory = ({
         })
       )
     );
-    imports.forEach((imp, idx) => {
+    const hasNestedImports = imports.map((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
-      if (sourceFolderId && imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId)) {
-        countableSourceFolderIds[idx] = undefined;
-      }
+      return Boolean(
+        sourceFolderId && imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId)
+      );
+    });
+    hasNestedImports.forEach((isNested, idx) => {
+      if (isNested) countableSourceFolderIds[idx] = undefined;
     });
     const countPairs = imports.flatMap((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
@@ -1167,6 +1170,7 @@ export const secretImportServiceFactory = ({
         ...imp,
         isSourceMissing: !sourceFolders[idx],
         isReplicationRunning: Boolean(imp.isReplication && running[idx]),
+        hasNestedImports: hasNestedImports[idx],
         importedSecretCount: sourceFolderId ? (countByPair.get(`${sourceFolderId}:${imp.folderId}`) ?? 0) : undefined
       };
     });

@@ -19,6 +19,7 @@ export type TSecretImport = {
   isAccessRevoked?: boolean;
   isSourceMissing?: boolean;
   isReplicationRunning?: boolean;
+  hasNestedImports?: boolean;
   importedSecretCount?: number;
 };
 
