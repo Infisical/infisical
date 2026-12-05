@@ -352,15 +352,20 @@ export const selectKubernetesSecretsToRemove = (
     .map(({ id }) => id);
 };
 
+type TRemovedInstallation = { id: string; name?: string | null };
+
+const REMOVAL_BATCH_SIZE = 500;
+
 export const removeMissingKubernetesSecrets = async (
   projectId: string,
   clusterId: string,
   response: TKubernetesCertificateScanResponse,
   scanTime: Date,
-  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL">
-): Promise<{ id: string; name?: string | null }[]> => {
+  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL">,
+  onRemoved: (removed: TRemovedInstallation[]) => Promise<void>
+): Promise<number> => {
   if (response.truncatedReason || !response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) {
-    return [];
+    return 0;
   }
   const existing = await deps.pkiCertificateInstallationDAL.findKubernetesSecretsByCluster(
     projectId,
@@ -368,16 +373,29 @@ export const removeMissingKubernetesSecrets = async (
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
-  if (idsToRemove.length === 0) return [];
-  // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
-  // this listing, so the check runs in the delete itself, against the row as it is then.
-  return deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove, { lastSeenBefore: scanTime });
+  let removedCount = 0;
+  // Each batch commits on its own, so it is reported before the next one runs: if a later batch fails, every
+  // deletion that already committed has still been recorded.
+  for (let start = 0; start < idsToRemove.length; start += REMOVAL_BATCH_SIZE) {
+    // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
+    // this listing, so the check runs in the delete itself, against the row as it is then.
+    // eslint-disable-next-line no-await-in-loop
+    const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(
+      projectId,
+      idsToRemove.slice(start, start + REMOVAL_BATCH_SIZE),
+      { lastSeenBefore: scanTime }
+    );
+    removedCount += removed.length;
+    // eslint-disable-next-line no-await-in-loop
+    if (removed.length > 0) await onRemoved(removed);
+  }
+  return removedCount;
 };
 
 // The installation is already gone when this runs, so a failure to record it is logged rather than failing the scan.
 export const recordRemovedInstallations = async (
   run: Pick<THostScanRun<TKubernetesTargetConfig>, "discoveryId" | "discoveryName" | "projectId">,
-  removed: { id: string; name?: string | null }[],
+  removed: TRemovedInstallation[],
   deps: Pick<THostScanDeps, "auditLogService">
 ) => {
   for (const installation of removed) {
@@ -522,19 +540,21 @@ const scanKubernetesConnection = async (
       }
 
       try {
-        const removed = await removeMissingKubernetesSecrets(
+        const removedCount = await removeMissingKubernetesSecrets(
           run.projectId,
           scannedCluster.clusterId,
           response,
           run.ctx.scanTime,
-          deps
+          deps,
+          async (removed) => {
+            removed.forEach(({ id }) => run.removedInstallationIds.add(id));
+            await recordRemovedInstallations(run, removed, deps);
+          }
         );
-        if (removed.length > 0) {
-          removed.forEach(({ id }) => run.removedInstallationIds.add(id));
+        if (removedCount > 0) {
           logger.info(
-            `Kubernetes discovery removed secrets that no longer hold a certificate [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [removed=${removed.length}]`
+            `Kubernetes discovery removed secrets that no longer hold a certificate [discoveryId=${run.discoveryId}] [clusterId=${scannedCluster.clusterId}] [removed=${removedCount}]`
           );
-          await recordRemovedInstallations(run, removed, deps);
         }
       } catch (error) {
         const message = toHostScanErrorMessage(
