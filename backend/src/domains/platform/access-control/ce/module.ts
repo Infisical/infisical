@@ -82,7 +82,9 @@ export type {
   TAdminCountScope,
   TDueInvitation,
   TOrgActors,
+  TReachingOrgMembership,
   TRoleHolderRule,
+  TUserIdPage,
   TUserOrgMembership
 } from "./services/dependencies";
 export type {

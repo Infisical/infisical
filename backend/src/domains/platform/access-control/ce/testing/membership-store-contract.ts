@@ -1100,4 +1100,274 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       ]);
     });
   });
+
+  describe(`MembershipStore.listOrgMembershipsReaching contract (${name})`, () => {
+    test("should list the actor's own org rows and its groups' of any status, with their stored roles", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newProject, newUser } = await arrange();
+      const [own, viaPendingGroup, strangersGroup] = [await newOrg(), await newOrg(), await newOrg()];
+      const [user, someoneElse] = [await newUser(), await newUser()];
+      const customRole = await seed.role({ owner: { orgId: own }, slug: `role-${randomUUID()}` });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: own,
+        actor: { userId: user },
+        status: OrgMembershipStatus.Invited,
+        isActive: false,
+        roles: [{ role: OrgMembershipRole.Admin }, { role: "custom", customRoleId: customRole.id }]
+      });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId: own,
+        projectId: await newProject(own),
+        actor: { userId: user }
+      });
+      const pendingGroup = await seed.group({ orgId: viaPendingGroup });
+      await seed.groupMember({ groupId: pendingGroup.id, userId: user, isPending: true });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: viaPendingGroup,
+        actor: { groupId: pendingGroup.id }
+      });
+      const otherGroup = await seed.group({ orgId: strangersGroup });
+      await seed.groupMember({ groupId: otherGroup.id, userId: someoneElse });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: strangersGroup,
+        actor: { groupId: otherGroup.id }
+      });
+
+      // Action
+      const memberships = await membershipStore.listOrgMembershipsReaching(Actor.user(user));
+
+      // Assert
+      const byOrg = new Map(memberships.map((membership) => [membership.orgId, membership]));
+      expect([...byOrg.keys()].sort()).toEqual([own, viaPendingGroup].sort());
+      expect(byOrg.get(own)).toMatchObject({ viaGroupId: null, status: OrgMembershipStatus.Invited, isActive: false });
+      expect([...(byOrg.get(own)?.roles ?? [])].sort()).toEqual([OrgMembershipRole.Admin, "custom"].sort());
+      expect(byOrg.get(own)?.createdAt).toBeInstanceOf(Date);
+      expect(byOrg.get(viaPendingGroup)).toMatchObject({
+        viaGroupId: pendingGroup.id,
+        roles: [OrgMembershipRole.Member]
+      });
+    });
+
+    test("should follow an identity's own groups", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newIdentity } = await arrange();
+      const identity = await newIdentity(orgId);
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, identityId: identity });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+
+      // Action
+      const memberships = await membershipStore.listOrgMembershipsReaching(Actor.identity(identity));
+
+      // Assert
+      expect(memberships.map((membership) => [membership.orgId, membership.viaGroupId])).toEqual([[orgId, group.id]]);
+    });
+  });
+
+  describe(`MembershipStore.pageSignInUserIds contract (${name})`, () => {
+    test("should list other users with an active, not invited org row of their own or a group's in the orgs", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser, newIdentity } = await arrange();
+      const [root, sub, elsewhere] = [await newOrg(), await newOrg(), await newOrg()];
+      const [self, direct, inSub, pendingGroupMember, invited, inactive, viaInvitedGroup, outside] = await Promise.all(
+        Array.from({ length: 8 }, () => newUser())
+      );
+      const membership = (orgId: string, actor: { userId: string } | { groupId: string }, extra = {}) =>
+        seed.membership({ scope: AccessScope.Organization, orgId, actor, ...extra });
+      await membership(root, { userId: self });
+      await membership(root, { userId: direct });
+      await membership(sub, { userId: inSub });
+      await membership(root, { userId: invited }, { status: OrgMembershipStatus.Invited });
+      await membership(root, { userId: inactive }, { isActive: false });
+      await membership(elsewhere, { userId: outside });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: root,
+        actor: { identityId: await newIdentity(root) }
+      });
+      const group = await seed.group({ orgId: root });
+      await seed.groupMember({ groupId: group.id, userId: pendingGroupMember, isPending: true });
+      await seed.groupMember({ groupId: group.id, userId: self });
+      await membership(root, { groupId: group.id });
+      const invitedGroup = await seed.group({ orgId: root });
+      await seed.groupMember({ groupId: invitedGroup.id, userId: viaInvitedGroup });
+      await membership(root, { groupId: invitedGroup.id }, { status: OrgMembershipStatus.Invited });
+
+      // Action
+      const userIds = await membershipStore.pageSignInUserIds({ orgIds: [root, sub], excludeUserId: self, limit: 50 });
+
+      // Assert
+      expect(userIds).toEqual([direct, inSub, pendingGroupMember].sort());
+    });
+
+    test("should page distinct ids in ascending order after the cursor", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newUser } = await arrange();
+      const [self, ...others] = await Promise.all(Array.from({ length: 4 }, () => newUser()));
+      const sorted = [...others].sort();
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+      for (const userId of others) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId } });
+        // eslint-disable-next-line no-await-in-loop
+        await seed.groupMember({ groupId: group.id, userId });
+      }
+
+      // Action
+      const first = await membershipStore.pageSignInUserIds({ orgIds: [orgId], excludeUserId: self, limit: 2 });
+      const rest = await membershipStore.pageSignInUserIds({
+        orgIds: [orgId],
+        excludeUserId: self,
+        afterUserId: first[first.length - 1],
+        limit: 2
+      });
+
+      // Assert
+      expect(first).toEqual(sorted.slice(0, 2));
+      expect(rest).toEqual(sorted.slice(2));
+    });
+  });
+
+  describe(`MembershipStore.listOrgsWhereUserIsLastRoleHolder contract (${name})`, () => {
+    const admin = OrgMembershipRole.Admin;
+
+    test("should list orgs where no other user's active org row holds the role permanently, whatever its status", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser, newIdentity } = await arrange();
+      const user = await newUser();
+      const orgs = await Promise.all(Array.from({ length: 7 }, () => newOrg()));
+      const [sole, withAdmin, withInvitedAdmin, withInactiveAdmin, withTemporaryAdmin, withIdentityAdmin, withGroup] =
+        orgs;
+      const holds = (
+        orgId: string,
+        actor: { userId: string } | { identityId: string } | { groupId: string },
+        extra: Partial<Parameters<typeof seed.membership>[0]> = {}
+      ) => seed.membership({ scope: AccessScope.Organization, orgId, actor, roles: [{ role: admin }], ...extra });
+      for (const orgId of orgs) {
+        // eslint-disable-next-line no-await-in-loop
+        await holds(orgId, { userId: user });
+      }
+      await holds(withAdmin, { userId: await newUser() });
+      await holds(withInvitedAdmin, { userId: await newUser() }, { status: OrgMembershipStatus.Invited });
+      await holds(withInactiveAdmin, { userId: await newUser() }, { isActive: false });
+      await holds(
+        withTemporaryAdmin,
+        { userId: await newUser() },
+        { roles: [{ role: admin, temporaryAccessEndTime: new Date(FUTURE()) }] }
+      );
+      await holds(withIdentityAdmin, { identityId: await newIdentity(withIdentityAdmin) });
+      await holds(withGroup, { groupId: (await seed.group({ orgId: withGroup })).id });
+
+      // Action
+      const orgIds = await membershipStore.listOrgsWhereUserIsLastRoleHolder({ userId: user, role: admin });
+
+      // Assert
+      expect(orgIds.sort()).toEqual([sole, withInactiveAdmin, withTemporaryAdmin, withIdentityAdmin, withGroup].sort());
+    });
+
+    test("should not list an org where the user's own row is invited, inactive, temporary or another role", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser } = await arrange();
+      const user = await newUser();
+      const own = async (extra: Partial<Parameters<typeof seed.membership>[0]>) =>
+        seed.membership({
+          scope: AccessScope.Organization,
+          orgId: await newOrg(),
+          actor: { userId: user },
+          roles: [{ role: admin }],
+          ...extra
+        });
+      await own({ status: OrgMembershipStatus.Invited });
+      await own({ isActive: false });
+      await own({ roles: [{ role: admin, temporaryAccessEndTime: new Date(FUTURE()) }] });
+      await own({ roles: [{ role: OrgMembershipRole.Member }] });
+
+      // Action
+      const orgIds = await membershipStore.listOrgsWhereUserIsLastRoleHolder({ userId: user, role: admin });
+
+      // Assert
+      expect(orgIds).toEqual([]);
+    });
+  });
+
+  describe(`MembershipStore accepted user members contract (${name})`, () => {
+    test("should count and page users whose own org row is accepted and active", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newUser, newIdentity } = await arrange();
+      const accepted = [await newUser(), await newUser(), await newUser()];
+      const sorted = [...accepted].sort();
+      const memberships: Parameters<typeof seed.membership>[0][] = [
+        ...accepted.map((userId) => ({ userId })).map((actor) => ({ actor })),
+        { actor: { userId: await newUser() }, status: OrgMembershipStatus.Invited },
+        { actor: { userId: await newUser() }, isActive: false },
+        { actor: { identityId: await newIdentity(orgId) } },
+        { actor: { userId: await newUser() }, orgId: await newOrg() }
+      ].map((input) => ({ scope: AccessScope.Organization, orgId, status: OrgMembershipStatus.Accepted, ...input }));
+      for (const input of memberships) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership(input);
+      }
+
+      // Action
+      const count = await membershipStore.countAcceptedUserMembers(orgId);
+      const first = await membershipStore.pageAcceptedUserMemberIds({ orgId, limit: 2 });
+      const rest = await membershipStore.pageAcceptedUserMemberIds({ orgId, afterUserId: first[1], limit: 2 });
+
+      // Assert
+      expect(count).toBe(3);
+      expect(first).toEqual(sorted.slice(0, 2));
+      expect(rest).toEqual(sorted.slice(2));
+    });
+  });
+
+  describe(`MembershipStore.countAcceptedUserOrgs contract (${name})`, () => {
+    test("should count the listed orgs where the user's own org row is accepted and active", async () => {
+      // Setup
+      const { seed, membershipStore, newOrg, newUser } = await arrange();
+      const user = await newUser();
+      const [kept, invited, inactive, unlisted] = [await newOrg(), await newOrg(), await newOrg(), await newOrg()];
+      const join = (orgId: string, extra: Partial<Parameters<typeof seed.membership>[0]> = {}) =>
+        seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId: user },
+          status: OrgMembershipStatus.Accepted,
+          ...extra
+        });
+      await join(kept);
+      await join(invited, { status: OrgMembershipStatus.Invited });
+      await join(inactive, { isActive: false });
+      await join(unlisted);
+
+      // Action
+      const count = await membershipStore.countAcceptedUserOrgs({ userId: user, orgIds: [kept, invited, inactive] });
+
+      // Assert
+      expect(count).toBe(1);
+    });
+  });
+
+  describe(`MembershipStore.findUsersWithMemberships contract (${name})`, () => {
+    test("should find users holding a membership of any scope, and not those reached only through a group", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newUser } = await arrange();
+      const [inOrg, inProject, viaGroup, none] = [await newUser(), await newUser(), await newUser(), await newUser()];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: inOrg }, isActive: false });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: inProject } });
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, userId: viaGroup });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+
+      // Action
+      const found = await membershipStore.findUsersWithMemberships([inOrg, inProject, viaGroup, none]);
+
+      // Assert
+      expect([...found].sort()).toEqual([inOrg, inProject].sort());
+    });
+  });
 };

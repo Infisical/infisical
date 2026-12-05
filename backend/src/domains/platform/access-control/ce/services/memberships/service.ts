@@ -14,7 +14,9 @@ import {
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
+  TReachingOrgMembership,
   TRoleOwner,
+  TUserIdPage,
   TUserOrgMembership
 } from "../dependencies";
 import {
@@ -86,7 +88,21 @@ export type TMembershipService = {
   // The orgs where the actor's membership is accepted and active (see Membership.activeOrgIds).
   findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
-  listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]>;
+  listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]>;
+  // Every org-scope row the actor holds, itself or through a group it is in (pending or not), whatever its status.
+  listOrgMembershipsReaching(actor: TPrincipalActor, options?: TReadOptions): Promise<TReachingOrgMembership[]>;
+  // Users other than excludeUserId who can sign in to one of these orgs (an active org row that is not invited, their
+  // own or a group's), by id.
+  pageSignInUserIds(
+    input: TUserIdPage & { orgIds: string[]; excludeUserId: string },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // The orgs where the user's own active, not invited org row holds the role permanently and no other user's active org
+  // row, whatever its status, does. The owner names the role.
+  listOrgsWhereUserIsLastRoleHolder(input: { userId: string; role: string }, options?: TReadOptions): Promise<string[]>;
+  // Users whose own org row in the org is accepted and active.
+  countAcceptedUserMembers(orgId: string): Promise<number>;
+  pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }): Promise<string[]>;
   // The projects the user pinned in the org. A user who reaches the org only through a group has none. Refuses a user
   // with no accepted membership in the org.
   getProjectFavorites(input: { orgId: string; userId: string }): Promise<string[]>;
@@ -136,8 +152,34 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.findEffectiveOrgMembership(input);
   }
 
-  listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]> {
-    return this.membershipStore.listUserOrgMemberships(userId);
+  listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]> {
+    return this.membershipStore.listUserOrgMemberships(userId, options);
+  }
+
+  listOrgMembershipsReaching(actor: TPrincipalActor, options?: TReadOptions): Promise<TReachingOrgMembership[]> {
+    return this.membershipStore.listOrgMembershipsReaching(actor, options);
+  }
+
+  pageSignInUserIds(
+    input: TUserIdPage & { orgIds: string[]; excludeUserId: string },
+    options?: TReadOptions
+  ): Promise<string[]> {
+    return this.membershipStore.pageSignInUserIds(input, options);
+  }
+
+  listOrgsWhereUserIsLastRoleHolder(
+    input: { userId: string; role: string },
+    options?: TReadOptions
+  ): Promise<string[]> {
+    return this.membershipStore.listOrgsWhereUserIsLastRoleHolder(input, options);
+  }
+
+  countAcceptedUserMembers(orgId: string): Promise<number> {
+    return this.membershipStore.countAcceptedUserMembers(orgId);
+  }
+
+  pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }): Promise<string[]> {
+    return this.membershipStore.pageAcceptedUserMemberIds(input);
   }
 
   async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {

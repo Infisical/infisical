@@ -54,7 +54,8 @@ export type TGrantSeeder = {
   }): Promise<TAdditionalPrivileges>;
   // Name and slug default to group-<id>.
   group(input: { orgId: string; name?: string; slug?: string }): Promise<TGroups>;
-  groupMember(input: { groupId: string } & TSeedActor): Promise<void>;
+  // A user may be pending (invited to the group's org but not yet accepted).
+  groupMember(input: { groupId: string; isPending?: boolean } & TSeedActor): Promise<void>;
   attribute(input: { orgId: string; actor: TSeedActor; key: string; value: string }): Promise<TIdentityMetadata>;
   renameIdentity(identityId: string, name: string): Promise<void>;
   removeMembership(membershipId: string): Promise<void>;
