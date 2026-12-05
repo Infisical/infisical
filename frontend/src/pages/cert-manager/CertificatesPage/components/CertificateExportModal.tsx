@@ -156,12 +156,19 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
   });
 
   const selectedFormat = watch("format");
-  const { data: certificateBody } = useGetCertBody(
+  const {
+    data: certificateBody,
+    isPending: isChainCheckPending,
+    isError: isChainCheckError
+  } = useGetCertBody(
     popUp?.certificateExport?.isOpen && selectedFormat === "pkcs12" ? serialNumber : ""
   );
   const hasCompositeInChain =
     isCompositeCertificate ||
     hasCompositeCertificateInPem(certificateBody?.certificate, certificateBody?.certificateChain);
+  const isPkcs12Blocked =
+    selectedFormat === "pkcs12" &&
+    (hasCompositeInChain || isChainCheckPending || isChainCheckError);
   const pkcs12Password = watch("pkcs12Password") ?? "";
 
   // Reset form whenever the modal opens
@@ -243,6 +250,12 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                     PEM.
                   </FieldDescription>
                 )}
+                {field.value === "pkcs12" && isChainCheckError && (
+                  <FieldError>
+                    Couldn&apos;t check this certificate&apos;s chain for PKCS12 export. Close and
+                    try again, or export as PEM.
+                  </FieldError>
+                )}
                 <FieldError>{error?.message}</FieldError>
               </Field>
             )}
@@ -300,11 +313,7 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
               variant="project"
               type="submit"
               isPending={isSubmitting}
-              isDisabled={
-                !(certificateId || serialNumber) ||
-                isSubmitting ||
-                (selectedFormat === "pkcs12" && hasCompositeInChain)
-              }
+              isDisabled={!(certificateId || serialNumber) || isSubmitting || isPkcs12Blocked}
             >
               <DownloadIcon />
               Export {selectedFormat.toUpperCase()}

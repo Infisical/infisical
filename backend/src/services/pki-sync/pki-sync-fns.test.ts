@@ -6,6 +6,7 @@ import * as x509 from "@peculiar/x509";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncExportFormat } from "./pki-sync-export-fns";
@@ -440,8 +441,11 @@ describe("listPkiSyncOptions", () => {
 describe("PkiSyncFns.syncCertificates with composite certificates", () => {
   const certificates: Record<string, { cert: string; privateKey: string; fullCertificateChain?: string }> = {};
 
+  let isPqcOpensslAvailable = false;
+
   beforeAll(async () => {
     await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
     const { tests } = JSON.parse(
       readFileSync(join(__dirname, "../../lib/crypto/pqc/composite/fixtures/rfc10073-vectors.json"), "utf8")
     ) as { tests: { tcId: string; x5c: string }[] };
@@ -490,14 +494,16 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     return { result, sentToDestination: Object.keys(sentCertificateMap), sentSyncOptions: sentPkiSync.syncOptions };
   };
 
-  test("a destination that takes a PEM file receives the composite certificate", async () => {
+  test("a destination that takes a PEM file receives the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"]);
 
     expect(sentToDestination).toEqual(["composite", "classical"]);
     expect(result.details?.skippedCertificates).toBeUndefined();
   });
 
-  test("a destination that can't take composites skips the composite certificate", async () => {
+  test("a destination that can't take composites skips the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const { result, sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
       "composite",
       "classical"
@@ -511,7 +517,10 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     );
   });
 
-  test("a destination that can't take composites skips a classical certificate whose chain has a composite CA", async () => {
+  test("a destination that can't take composites skips a classical certificate whose chain has a composite CA", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
     const { sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
       "classicalUnderCompositeRoot",
       "classical"
@@ -520,7 +529,8 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(sentToDestination).toEqual(["classical"]);
   });
 
-  test("Linux server with exportFormat PKCS12 skips the composite certificate with the PEM hint", async () => {
+  test("Linux server with exportFormat PKCS12 skips the composite certificate with the PEM hint", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], {
       exportFormat: PkiSyncExportFormat.Pkcs12
     });
@@ -530,7 +540,8 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(result.details?.skippedCertificates?.[0].reason).toMatch(/Use the PEM export format instead/);
   });
 
-  test("a destination that can't take composites still runs when only composites remain", async () => {
+  test("a destination that can't take composites still runs when only composites remain", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const { result, sentToDestination } = await syncCertificates(PkiSync.NetScaler, ["composite"]);
 
     expect(sentToDestination).toEqual([]);
@@ -538,7 +549,10 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(result.details?.skippedCertificates?.[0].reason).toMatch(/NetScaler doesn't support composite/);
   });
 
-  test("a keystore export that skipped a composite certificate tells the destination not to remove certificates", async () => {
+  test("a keystore export that skipped a composite certificate tells the destination not to remove certificates", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
     const syncOptions = {
       canRemoveCertificates: true,
       certificateNameSchema: "Infisical-{{certificateId}}",
@@ -549,7 +563,10 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(skippedRun.sentSyncOptions).toEqual({ ...syncOptions, canRemoveCertificates: false });
   });
 
-  test("a destination that never held composite certificates keeps removing certificates after skipping one", async () => {
+  test("a destination that never held composite certificates keeps removing certificates after skipping one", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
     const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
 
     const skippedRun = await syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classical"], syncOptions);

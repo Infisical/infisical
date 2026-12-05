@@ -159,7 +159,15 @@ const validateDefaultsAgainstCa = async (
     usesScep: boolean;
   },
   caId: string | null | undefined,
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">
+  {
+    certificateAuthorityDAL,
+    ...scepChainDeps
+  }: {
+    certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
+    certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
+    kmsDataKeyService: TKmsDataKeyService;
+    kmsKeyService: TKmsKeyService;
+  }
 ) => {
   const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
   if (!caId) {
@@ -173,7 +181,7 @@ const validateDefaultsAgainstCa = async (
   const caKeyAlgorithm = ca.internalCa?.keyAlgorithm;
 
   assertKeyIssuable({ caName: ca.name, caKeyAlgorithm, keyAlgorithm, keyUsages: explicitKeyUsages });
-  if (usesScep) assertCaSupportsScep({ caName: ca.name, caKeyAlgorithm });
+  if (usesScep) await assertCaSupportsScep(ca, { certificateAuthorityDAL, ...scepChainDeps });
 
   // External CAs pick their own signing key, so there is nothing to check against here.
   if (!signatureAlgorithm || !caKeyAlgorithm) return;
@@ -379,7 +387,7 @@ type TCertificateProfileServiceFactoryDep = {
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
-  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "findById" | "findOne">;
   projectPermissionService: TProjectPermissionService;
@@ -623,7 +631,7 @@ export const certificateProfileServiceFactory = ({
         usesScep: enrollmentType === EnrollmentType.SCEP
       },
       data.caId,
-      certificateAuthorityDAL
+      { certificateAuthorityDAL, certificateAuthorityCertDAL, kmsDataKeyService, kmsKeyService }
     );
 
     // Validate external configs
@@ -1020,7 +1028,7 @@ export const certificateProfileServiceFactory = ({
           usesScep: finalEnrollmentType === EnrollmentType.SCEP
         },
         finalCaId,
-        certificateAuthorityDAL
+        { certificateAuthorityDAL, certificateAuthorityCertDAL, kmsDataKeyService, kmsKeyService }
       );
     }
 

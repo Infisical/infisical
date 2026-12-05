@@ -4,6 +4,7 @@ import * as x509 from "@peculiar/x509";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import {
@@ -270,7 +271,8 @@ describe("validateCrossSignedCertificate", () => {
     expect(crossSignedCertChainPem.match(/BEGIN CERTIFICATE/g)).toHaveLength(2);
   });
 
-  it("refuses a classical cross-signature of a composite CA", async () => {
+  it("refuses a classical cross-signature of a composite CA", async ({ skip }) => {
+    if (!(await verifyPqcOpenSSLAvailability())) skip();
     await initializePqcSupport();
     try {
       const compositeAlgorithm = { name: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 };

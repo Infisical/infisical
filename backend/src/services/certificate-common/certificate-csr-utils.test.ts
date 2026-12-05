@@ -6,6 +6,7 @@ import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { COMPOSITE_COMBINATIONS, getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { CertSubjectAlternativeNameType } from "./certificate-constants";
@@ -242,8 +243,11 @@ describe("extractSubjectAltNames", () => {
 describe("composite CSRs", () => {
   const ALG = { name: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 };
 
+  let isPqcOpensslAvailable = false;
+
   beforeAll(async () => {
     await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
   });
 
   afterAll(() => {
@@ -255,7 +259,8 @@ describe("composite CSRs", () => {
   const buildCsr = (keys: CryptoKeyPair) =>
     x509.Pkcs10CertificateRequestGenerator.create({ name: "CN=web.example.com", keys, signingAlgorithm: ALG });
 
-  it("names the key and the signature by their combination", async () => {
+  it("names the key and the signature by their combination", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const csr = await buildCsr(await generateKeys());
 
     expect(extractAlgorithmsFromCSR(csr.toString("pem"))).toEqual({
@@ -264,7 +269,8 @@ describe("composite CSRs", () => {
     });
   });
 
-  it("is issuable only by a composite CA and only with an intact signature", async () => {
+  it("is issuable only by a composite CA and only with an intact signature", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const csr = await buildCsr(await generateKeys());
     const damaged = new Uint8Array(csr.rawData.slice(0));
     damaged[damaged.length - 1] = 255 - damaged[damaged.length - 1];
@@ -279,7 +285,8 @@ describe("composite CSRs", () => {
     ).rejects.toThrow("Only a composite certificate authority");
   });
 
-  it("refuses a CSR whose signature algorithm is a different composite than its key", async () => {
+  it("refuses a CSR whose signature algorithm is a different composite than its key", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
     const csr = await buildCsr(await generateKeys());
     const relabelled = AsnConvert.parse(csr.rawData, CertificationRequest);
     relabelled.signatureAlgorithm.algorithm = COMPOSITE_COMBINATIONS[CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512].oid;

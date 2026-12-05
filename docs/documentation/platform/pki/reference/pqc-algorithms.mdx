@@ -113,7 +113,7 @@ Composite CAs and certificates follow these rules:
 - A composite CA can't import a cross-signed certificate from a classical CA, because the classical issuer would add a classical link to the chain of every certificate the CA issues
 - An existing CA can't switch to a composite key, so create a new CA hierarchy for composite certificates
 - Certificates with a composite certificate anywhere in their chain export only as PEM, because PKCS#12 and Java KeyStore files can't hold composite keys or composite chains
-- [SCEP enrollment](/documentation/platform/pki/applications/enrollment-methods/scep) can't use a composite CA, because SCEP clients only support RSA and ECDSA
+- [SCEP enrollment](/documentation/platform/pki/applications/enrollment-methods/scep) can't use a composite CA, or a CA with a composite certificate anywhere in its chain, because SCEP clients only support RSA and ECDSA
 - Only the [Linux server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [AWS Secrets Manager](/documentation/platform/pki/applications/certificate-syncs/aws-secrets-manager), and [Chef](/documentation/platform/pki/applications/certificate-syncs/chef) certificate syncs deliver composite certificates, and only in PEM format
 - Certificate syncs treat every certificate with a composite certificate anywhere in its chain as a composite certificate, including RSA, ECDSA, and ML-DSA certificates, so other certificate syncs skip them
 - A Linux server certificate sync that exports PKCS#12 or JKS doesn't remove certificates from the server while it skips a composite certificate

@@ -293,7 +293,7 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
 - **Encryption**: AES-256-CBC, AES-128-CBC, 3DES-CBC (DES-EDE3-CBC)
 - **Signing**: SHA-256, SHA-384, SHA-512, SHA-1
 
-SCEP enrollment can't use a CA with a [composite ML-DSA key](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules), because SCEP clients only support RSA and ECDSA.
+SCEP enrollment can't use a CA with a [composite ML-DSA](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules) key or with a composite certificate anywhere in its chain, because SCEP clients only support RSA and ECDSA.
 
 
 ## FAQ

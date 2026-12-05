@@ -14,11 +14,19 @@ import { TCaSigner } from "@app/services/certificate-authority/ca-signer";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { getCaCertChains, getCaSigner } from "@app/services/certificate-authority/certificate-authority-fns";
+import {
+  getCaCertChain,
+  getCaCertChains,
+  getCaSigner
+} from "@app/services/certificate-authority/certificate-authority-fns";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { getSerialNumberSpellings, isCertChainValid } from "@app/services/certificate/certificate-fns";
+import {
+  containsCompositeCertificate,
+  getSerialNumberSpellings,
+  isCertChainValid
+} from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 const RA_CERT_VALIDITY_YEARS = 10;
@@ -153,19 +161,32 @@ export const findCaWithType = async (
   return { ca, caType: (ca?.externalCa?.type as CaType) ?? CaType.INTERNAL };
 };
 
-export const getScepUnsupportedReason = ({
-  caName,
-  caKeyAlgorithm
-}: {
-  caName: string;
-  caKeyAlgorithm?: string | null;
-}) =>
-  isCompositeAlgorithm(caKeyAlgorithm)
-    ? `SCEP enrollment can't use composite certificate authority '${caName}', because SCEP clients only support RSA and ECDSA. Use a certificate authority with an RSA or ECDSA key, or a different enrollment method.`
-    : null;
+type TScepCaChainDeps = {
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+};
 
-export const assertCaSupportsScep = (ca: { caName: string; caKeyAlgorithm?: string | null }) => {
-  const reason = getScepUnsupportedReason(ca);
+type TScepCa = {
+  name: string;
+  internalCa?: { keyAlgorithm?: string | null; activeCaCertId?: string | null } | null;
+};
+
+export const getScepUnsupportedReason = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  if (isCompositeAlgorithm(ca.internalCa?.keyAlgorithm)) {
+    return `SCEP enrollment can't use composite certificate authority '${ca.name}', because SCEP clients only support RSA and ECDSA. Use a certificate authority with an RSA or ECDSA key, or a different enrollment method.`;
+  }
+  if (!ca.internalCa?.activeCaCertId) return null;
+
+  const { caCert, caCertChain } = await getCaCertChain({ caCertId: ca.internalCa.activeCaCertId, ...deps });
+  return containsCompositeCertificate(caCert, caCertChain)
+    ? `SCEP enrollment can't use certificate authority '${ca.name}', because its certificate chain has a composite certificate and SCEP clients only support RSA and ECDSA. Use a certificate authority whose whole chain is RSA or ECDSA, or a different enrollment method.`
+    : null;
+};
+
+export const assertCaSupportsScep = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+  const reason = await getScepUnsupportedReason(ca, deps);
   if (reason) throw new BadRequestError({ message: reason });
 };
 

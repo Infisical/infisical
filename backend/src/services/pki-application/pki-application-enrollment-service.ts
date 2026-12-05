@@ -185,7 +185,7 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateRequestAgainstPolicy">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
-  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -333,7 +333,12 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const profile = await certificateProfileDAL.findById(profileId);
     const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
     const scepUnsupportedReason = profileCa
-      ? getScepUnsupportedReason({ caName: profileCa.name, caKeyAlgorithm: profileCa.internalCa?.keyAlgorithm })
+      ? await getScepUnsupportedReason(profileCa, {
+          certificateAuthorityDAL,
+          certificateAuthorityCertDAL,
+          kmsDataKeyService,
+          kmsKeyService
+        })
       : null;
     const microsoftAutoenrollmentUnsupportedReason = profile
       ? ((await getMicrosoftAutoenrollmentUnsupportedReason(
@@ -749,7 +754,12 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     const profile = await certificateProfileDAL.findById(profileId);
     const { ca: profileCa, caType } = await findCaWithType(profile?.caId, certificateAuthorityDAL);
     if (profileCa) {
-      assertCaSupportsScep({ caName: profileCa.name, caKeyAlgorithm: profileCa.internalCa?.keyAlgorithm });
+      await assertCaSupportsScep(profileCa, {
+        certificateAuthorityDAL,
+        certificateAuthorityCertDAL,
+        kmsDataKeyService,
+        kmsKeyService
+      });
     }
 
     // External CAs always issue asynchronously and Intune has no pending state, so every enrollment
