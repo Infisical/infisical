@@ -30,12 +30,14 @@ built after this domain; something another domain needs stays here.
   (`findOrganization`), and the billable actor count (`countBillableOrgActors`) with its billing portal breakdown.
   Identity create calls `within(tx).lockAndCountBillableOrgActors` with the scope from
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
-- **Org age and size:** `findAgeAndMemberCount` (creation time, and accepted, active, non-ghost direct user members)
-  for User Accounts' activation banner.
-- **Account deletion reads:** `listOrgsWhereUserIsLastMember` and `listOrgsWhereUserIsLastAdmin` (primary) for User
-  Accounts' deletion rules. Legacy `orgDAL.findOrgsWhereUserIsLastMember` and
-  `membershipUserDAL.findOrgsWhereUserIsLastAdmin` run the same SQL for the rechecks inside the deletion transaction,
-  so change both together.
+- **Org rows other domains compose with:** `findCreatedAt` (User Accounts' activation banner, which counts members
+  through Access Control), and `listRootOrgTrees` (each root among the ids with its sub-org ids) and `listOrgNames`,
+  which User Accounts' deletion rules combine with Access Control's membership reads. Answer such questions here with
+  org columns only and let the caller pass member ids in or combine the results; never join another domain's table.
+- **Registers from User Federation:** `domains.ts` calls `organizations.register({ orgAuthMethodDirectory })` with
+  User Federation's `ssoMethodService`, which answers each root org's `orgAuthMethod` (`saml`, then `oidc`, then
+  `ldap`), batched for lists. Org Core is built first, so it takes the directory this way rather than in its
+  constructor, and `start()` (called from `server/app.ts`) refuses to run before it is registered.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
@@ -76,12 +78,14 @@ built after this domain; something another domain needs stays here.
   `OrganizationModifiedEventV1` (defined here, frozen) in the same transaction; legacy `orgDeletionService` runs the
   other domains' cleanup first and keeps the transaction for the user-deletion path's last-member check. Seat sync,
   usage events and the new session after a delete wait for commit and stay with the caller.
-- **The org's own reads and settings:** `organizationsService` (also the request's org with its PAM project, the
-  user's org lists, the privilege-system upgrade, the sub-org reads Org Management's `subOrgService` builds on). Each
-  write is one statement, so no transaction.
+- **The org's own reads and settings:** `organizationsService` (also the request's org, the user's org lists, which it
+  builds from Access Control's `listOrgMembershipsReaching`, the privilege-system upgrade, the sub-org reads Org
+  Management's `subOrgService` builds on, whose `accessibleTo` filter takes the org ids from Access Control). Each write
+  is one statement, so no transaction.
 - **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
   `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`;
-  the response schemas live in `router/organization-schemas.ts`. The legacy unlink of an org group (DELETE)
+  the response schemas live in `router/organization-schemas.ts`. `GET /:organizationId` adds `pamProjectId` from
+  Projects' `findNewestProjectId`, passed in at mount as `projectsService`. The legacy unlink of an org group (DELETE)
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
   sessions) and removes the group's org and project rows through `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
@@ -105,12 +109,13 @@ built after this domain; something another domain needs stays here.
 - **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
   License counts the seat meters from it. Its billable actor reads of `users` and `identities` stay here until Machine
   Identities owns identities, so seats keep one count under one lock.
-- **Declared exception:** it reads tables other domains own: `projects` (Projects); `memberships`,
-  `membership_roles`, `groups`, `user_group_membership` and `identity_group_membership` (Access Control); `users`
-  (User Accounts); `saml_configs`/`oidc_configs`/`ldap_configs` for an org's `orgAuthMethod` (User Federation); and
-  `identities`, which no domain owns yet. Don't add to this list. Its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
-  those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each read moves behind its owner's
-  service. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
+- **Declared exception, billable actor counts:** `BillableActorStore` reads `memberships`,
+  `user_group_membership`, `identity_group_membership` and `projects`, `users` and `identities` (which no domain owns
+  yet), so seats keep one count under one lock (see "Registers with License"). Every other read of another domain's
+  table goes through its owner's service. Don't add to this list.
+- **Declared exception, org-row columns other domains own:** login, MFA, secret sharing, AI and billing columns live
+  on `organizations`. Updating those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for
+  now. Also read, never written: `organizations.authEnforced` and `scimEnabled` (email domain management, in
   `EmailDomainStore.listOrgManagementFlags`).
 - **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
   `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
