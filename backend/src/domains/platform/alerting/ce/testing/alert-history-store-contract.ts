@@ -366,12 +366,17 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         const harness = await setup();
         const alertId = await harness.newAlertId();
         const channelId = await harness.newChannelId();
-        await record(harness, { alertId, deliveries: [delivery("a", channelId)], at: hoursAgo(30) });
-        await record(harness, { alertId, deliveries: [delivery("b", channelId)], at: hoursAgo(20) });
-        const newest = await record(harness, { alertId, deliveries: [delivery("c", channelId)], at: hoursAgo(10) });
+        // The delete is not scoped to one alert, so these dates sit before every other case's rows in a shared database.
+        await record(harness, { alertId, deliveries: [delivery("a", channelId)], at: new Date("1990-01-01") });
+        await record(harness, { alertId, deliveries: [delivery("b", channelId)], at: new Date("1990-01-02") });
+        const newest = await record(harness, {
+          alertId,
+          deliveries: [delivery("c", channelId)],
+          at: new Date("1990-01-05")
+        });
 
         // Action
-        const removed = await harness.store.deleteBatchOlderThan(hoursAgo(1), 2);
+        const removed = await harness.store.deleteBatchOlderThan(new Date("1990-01-04"), 2);
 
         // Assert
         expect(removed).toBe(2);
@@ -383,12 +388,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         const harness = await setup();
         const alertId = await harness.newAlertId();
         const channelId = await harness.newChannelId();
-        await record(harness, { alertId, deliveries: [delivery("a", channelId)], at: hoursAgo(30) });
+        await record(harness, { alertId, deliveries: [delivery("a", channelId)], at: new Date("1980-01-01") });
         const recent = await record(harness, { alertId, deliveries: [delivery("b", channelId)] });
 
         // Action
-        const first = await harness.store.deleteBatchOlderThan(hoursAgo(24), 5);
-        const second = await harness.store.deleteBatchOlderThan(hoursAgo(24), 5);
+        const first = await harness.store.deleteBatchOlderThan(new Date("1980-01-02"), 5);
+        const second = await harness.store.deleteBatchOlderThan(new Date("1980-01-02"), 5);
 
         // Assert
         expect(first).toBe(1);
@@ -401,16 +406,16 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         const harness = await setup();
         const alertId = await harness.newAlertId();
         const channelId = await harness.newChannelId();
-        await record(harness, { alertId, deliveries: [delivery("gone", channelId)], at: hoursAgo(30) });
+        await record(harness, { alertId, deliveries: [delivery("gone", channelId)], at: new Date("1970-01-02") });
 
         // Action
-        await harness.store.deleteBatchOlderThan(hoursAgo(24), 5);
+        await harness.store.deleteBatchOlderThan(new Date("1970-01-03"), 5);
 
         // Assert
         const found = await harness.store.listRecentlyAlertedTargets({
           alertId,
           targetIds: ["gone"],
-          since: hoursAgo(90 * 24)
+          since: new Date("1970-01-01")
         });
         expect(found).toEqual([]);
       });

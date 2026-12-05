@@ -7,6 +7,7 @@ export type TAlertSlackMessageStoreHarness = {
   store: TAlertSlackMessageStore;
   newOrgId: () => Promise<string>;
   newWorkflowIntegrationId: (orgId: string) => Promise<string>;
+  newProjectId: (orgId: string) => Promise<string>;
   newAlert: (orgId: string, input?: { enabled?: boolean }) => Promise<string>;
   newChannel: (
     orgId: string,
@@ -32,7 +33,7 @@ export const describeAlertSlackMessageStoreContract = (name: string, setup: TSet
       const workflowIntegrationId = await harness.newWorkflowIntegrationId(orgId);
       const alertId = await harness.newAlert(orgId, { enabled: input.alertEnabled });
       const encryptedConfig = randomBytes(16);
-      const projectId = `project-${randomUUID().slice(0, 8)}`;
+      const projectId = await harness.newProjectId(orgId);
       const channelId = await harness.newChannel(orgId, { enabled: input.channelEnabled, encryptedConfig, projectId });
       if (input.member ?? true) await harness.addMembership(alertId, channelId);
       const post = async (targetId: string, overrides: { alertId?: string; channelId?: string } = {}) => {
