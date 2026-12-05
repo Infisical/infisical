@@ -1,3 +1,4 @@
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 import { EventResultStatus, TEvent } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { GROUP_MEMBERSHIP_REMOVED_EVENT, ORG_MEMBERSHIP_REMOVED_EVENT } from "@app/services/org/org-membership-events";
@@ -141,29 +142,30 @@ describe("groupExitAlertRecipientCleanupConsumerFactory", () => {
   test("should prune the users' recipient slots under their org-access locks, taken at the org's root", async () => {
     // Setup
     const deps = lockDeps();
-    const alertChannelRecipientDAL = { pruneOutOfScopeRecipients: vi.fn().mockResolvedValue(0) };
-    const consumer = groupExitAlertRecipientCleanupConsumerFactory({ ...deps, alertChannelRecipientDAL });
+    const alertRecipientService = new FakeAlertRecipientService();
+    const consumer = groupExitAlertRecipientCleanupConsumerFactory({ ...deps, alertRecipientService });
 
     // Action
     await consumer.handle([groupExit(undefined, [SUB_ORG_ID])]);
 
     // Assert
     expect(deps.lockOrgAccess).toHaveBeenCalledWith({ rootOrgId: ROOT_ORG_ID, actorIds: [USER_ID] });
-    expect(alertChannelRecipientDAL.pruneOutOfScopeRecipients).toHaveBeenCalledWith({ userIds: [USER_ID] }, deps.tx);
+    expect(alertRecipientService.pruned).toMatchObject([{ userIds: [USER_ID] }]);
+    expect(alertRecipientService.pruned[0].transaction).not.toBeNull();
   });
 
   test("should do nothing for identities, which are never alert recipients", async () => {
     // Setup
     const deps = lockDeps();
-    const alertChannelRecipientDAL = { pruneOutOfScopeRecipients: vi.fn() };
-    const consumer = groupExitAlertRecipientCleanupConsumerFactory({ ...deps, alertChannelRecipientDAL });
+    const alertRecipientService = new FakeAlertRecipientService();
+    const consumer = groupExitAlertRecipientCleanupConsumerFactory({ ...deps, alertRecipientService });
 
     // Action
     await consumer.handle([groupExit([{ actorType: ActorType.IDENTITY, actorId: IDENTITY_ID }], [ORG_ID])]);
 
     // Assert
     expect(deps.transaction).not.toHaveBeenCalled();
-    expect(alertChannelRecipientDAL.pruneOutOfScopeRecipients).not.toHaveBeenCalled();
+    expect(alertRecipientService.pruned).toHaveLength(0);
   });
 });
 

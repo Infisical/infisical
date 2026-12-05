@@ -1,6 +1,8 @@
 import { SecretType, TableName } from "@app/db/schemas";
 import { THoneyTokens } from "@app/db/schemas/honey-tokens";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -14,7 +16,6 @@ import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
@@ -119,7 +120,7 @@ export type THoneyTokenServiceFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForResource" | "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "findActorsWithActiveOrgAccess">;
@@ -170,7 +171,7 @@ export const honeyTokenServiceFactory = ({
   telemetryService,
   auditLogService,
   keyStore,
-  alertService,
+  alertLifecycleService,
   inAppNotificationService,
   projectMembershipDAL,
   orgDAL,
@@ -738,10 +739,12 @@ export const honeyTokenServiceFactory = ({
         tx
       );
 
-      await alertService.deleteAlertsForResource(
-        { orgId: actor.org.id, projectId, resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForResource({
+        orgId: actor.org.id,
+        projectId,
+        resourceType: HONEY_TOKEN_RESOURCE_TYPE,
+        resourceId: honeyTokenId
+      });
     });
 
     await secretDAL.invalidateSecretCacheByProjectId(projectId);
@@ -796,10 +799,9 @@ export const honeyTokenServiceFactory = ({
         });
       }
 
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceId: honeyTokenId });
     });
 
     return { honeyToken: { ...honeyToken, config: getHoneyTokenConfig(honeyToken) }, folderInfo: folderWithEnv };

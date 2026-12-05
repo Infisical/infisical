@@ -2,6 +2,7 @@ import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus
 import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { AlertPrincipalType, TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
@@ -45,8 +46,6 @@ import { assertPasswordNotBreached } from "@app/lib/validator/breached-password"
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
-import { AlertPrincipalType } from "../alert/alert-types";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
@@ -81,7 +80,7 @@ type TSuperAdminServiceFactoryDep = {
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
@@ -132,7 +131,7 @@ export const superAdminServiceFactory = ({
   oneTimeTokenService,
   membershipUserDAL,
   membershipRoleDAL,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   pamSessionDAL,
   gatewayConnectionService,
   eventBusService,
@@ -441,10 +440,9 @@ export const superAdminServiceFactory = ({
 
       const [deletedUser] = await userService.within(sealKnexTransaction(tx)).deleteUsers([userId]);
       // principalId carries no FK, so the user row going away leaves recipient rows behind.
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: [userId] },
-        tx
-      );
+      await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .deleteByPrincipals({ principalType: AlertPrincipalType.User, principalIds: [userId] });
       return deletedUser?.toJSON();
     });
 
@@ -475,10 +473,9 @@ export const superAdminServiceFactory = ({
       });
 
       const deletedUsers = await userService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: userIds },
-        tx
-      );
+      await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .deleteByPrincipals({ principalType: AlertPrincipalType.User, principalIds: userIds });
       return deletedUsers.map((deletedUser) => deletedUser.toJSON());
     });
 

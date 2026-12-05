@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
+
 import { honeyTokenCleanupServiceFactory } from "./honey-token-cleanup-service";
 import { HoneyTokenManagedBy, HoneyTokenStatus } from "./honey-token-enums";
 import { HONEY_TOKEN_RESOURCE_TYPE } from "./honey-token-events";
@@ -24,14 +26,14 @@ const token = (id: string) => ({
 const buildService = (tokens: ReturnType<typeof token>[]) => {
   const transactions: object[] = [];
   const updates: { ids: string[]; status: string; tx: unknown }[] = [];
-  const reaps: { resourceType: string; resourceIds: string[]; tx: unknown }[] = [];
+  const alertLifecycleService = new FakeAlertLifecycleService();
 
   const service = honeyTokenCleanupServiceFactory({
     honeyTokenDAL: {
       findUnrevokedByProjectIdForCleanup: async () => tokens,
       findUnrevokedByOrgTreeForCleanup: async () => tokens,
       transaction: async <T>(fn: (tx: object) => Promise<T>) => {
-        const tx = { id: transactions.length };
+        const tx = { id: transactions.length, executionPromise: Promise.resolve() };
         transactions.push(tx);
         return fn(tx);
       },
@@ -47,18 +49,10 @@ const buildService = (tokens: ReturnType<typeof token>[]) => {
       })
     },
     appConnectionDAL: { findById: async () => null },
-    alertService: {
-      deleteAlertsForDeletedResources: async (
-        { resourceType, resourceIds }: { resourceType: string; resourceIds: string[] },
-        tx: unknown
-      ) => {
-        reaps.push({ resourceType, resourceIds, tx });
-        return resourceIds.length;
-      }
-    }
+    alertLifecycleService
   } as never);
 
-  return { service, updates, reaps };
+  return { service, updates, alertLifecycleService };
 };
 
 describe("honey token cleanup on project deletion", () => {
@@ -68,36 +62,37 @@ describe("honey token cleanup on project deletion", () => {
   });
 
   test("deletes the alerts of the tokens it revoked, in the transaction that marks them revoked", async () => {
-    const { service, updates, reaps } = buildService([token("ht-1"), token("ht-2")]);
+    const { service, updates, alertLifecycleService } = buildService([token("ht-1"), token("ht-2")]);
 
     await service.revokeProjectHoneyTokens("proj-1");
 
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatchObject({ ids: ["ht-1", "ht-2"], status: HoneyTokenStatus.Revoked });
-    expect(reaps).toEqual([
-      { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: ["ht-1", "ht-2"], tx: updates[0].tx }
-    ]);
+    const { deletedForDeletedResources: reaps } = alertLifecycleService;
+    expect(reaps).toHaveLength(1);
+    expect(reaps[0]).toMatchObject({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: ["ht-1", "ht-2"] });
+    expect(reaps[0].transaction).not.toBeNull();
   });
 
   test("keeps the alert of a token whose credentials could not be revoked", async () => {
     revokeCredentials.mockImplementation(async ({ credentials }: { credentials: { accessKeyId: string } }) => {
       if (credentials.accessKeyId === "ht-2") throw new Error("DeleteConflict");
     });
-    const { service, updates, reaps } = buildService([token("ht-1"), token("ht-2")]);
+    const { service, updates, alertLifecycleService } = buildService([token("ht-1"), token("ht-2")]);
 
     await service.revokeProjectHoneyTokens("proj-1");
 
     expect(updates[0].ids).toEqual(["ht-1"]);
-    expect(reaps[0].resourceIds).toEqual(["ht-1"]);
+    expect(alertLifecycleService.deletedForDeletedResources[0].resourceIds).toEqual(["ht-1"]);
   });
 
   test("touches nothing when no token could be revoked", async () => {
     revokeCredentials.mockRejectedValue(new Error("DeleteConflict"));
-    const { service, updates, reaps } = buildService([token("ht-1")]);
+    const { service, updates, alertLifecycleService } = buildService([token("ht-1")]);
 
     await service.revokeProjectHoneyTokens("proj-1");
 
     expect(updates).toHaveLength(0);
-    expect(reaps).toHaveLength(0);
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
   });
 });

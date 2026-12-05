@@ -6,6 +6,8 @@ import {
   TemporaryPermissionMode,
   TMembershipRolesInsert
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import {
   Meter,
@@ -35,7 +37,6 @@ import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
@@ -82,7 +83,7 @@ type TScopedIdentityV2ServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   projectDAL: Pick<TProjectDALFactory, "findActorAccessibleProjectIds" | "findOrgProjectIds" | "findById">;
   roleDAL: Pick<TRoleDALFactory, "find">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };
 
 export type TScopedIdentityV2ServiceFactory = ReturnType<typeof identityV2ServiceFactory>;
@@ -103,7 +104,7 @@ export const identityV2ServiceFactory = ({
   keyStore,
   projectDAL,
   roleDAL,
-  alertService
+  alertLifecycleService
 }: TScopedIdentityV2ServiceFactoryDep) => {
   const orgFactory = newOrgIdentityFactory({
     orgPermissionService,
@@ -409,13 +410,10 @@ export const identityV2ServiceFactory = ({
       }
       await identityAccessTokenService.insertIdentityWideRevocationMarker({ identityId: dto.selector.identityId, tx });
 
-      await alertService.deleteAlertsForDeletedResource(
-        {
-          resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
-          resourceId: dto.selector.identityId
-        },
-        tx
-      );
+      await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource({
+        resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+        resourceId: dto.selector.identityId
+      });
       return identityDAL.deleteById(dto.selector.identityId, tx);
     });
     await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.selector.identityId });

@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 import {
+  AlertEventPayloadSchema,
+  buildResolvedSlackPayload,
+  SlackMessageUpdateResult,
+  TAlertProviderRegistry,
+  updateSlackAppMessage
+} from "@app/domains/platform/alerting/ce/module";
+import {
   EventResultStatus,
   runEventsConcurrentlyByKey,
   TEvent,
@@ -11,13 +18,6 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { logger } from "@app/lib/logger";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
-import { AlertEventPayloadSchema } from "@app/services/alert/alert-event-consumer";
-import { TAlertProviderRegistry } from "@app/services/alert/alert-provider-registry";
-import {
-  SlackMessageUpdateResult,
-  updateSlackAppMessage
-} from "@app/services/alert/channels/alert-channel-slack-app-fns";
-import { buildResolvedSlackPayload } from "@app/services/alert/channels/alert-channel-slack-fns";
 
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 import { withoutDecisionButtons } from "./approval-slack-dm-fns";
