@@ -285,14 +285,6 @@ export type TGithubTeam = {
   members: TGithubTeamMember[];
 };
 
-export type TGithubOrganizationInfo = {
-  id: number;
-  login: string;
-  name: string;
-  publicRepos: number;
-  privateRepos: number;
-};
-
 export type TGithubUserTeams = {
   // The GitHub login of the token's owner.
   login: string;
@@ -309,8 +301,6 @@ export type TGithubClient = {
   assertOrganizationReadable(input: { accessToken?: string | null; organizationName: string }): Promise<void>;
   // Checks a token already stored for the organization still works.
   assertStoredTokenUsable(input: TGithubAccess): Promise<void>;
-  // The checks an admin entering a token needs, with the organization's details.
-  validateToken(input: TGithubAccess): Promise<TGithubOrganizationInfo>;
   // Every team of the organization with every member, following GitHub's cursors on both lists.
   listTeams(input: TGithubAccess): Promise<TGithubTeam[]>;
   // The teams of the organization the token's owner belongs to. Rejects when the owner is not a member.

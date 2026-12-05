@@ -123,7 +123,6 @@ export type { TScimUserService } from "./services/scim-users/service";
 export type { TSsoMethodService } from "./services/sso-methods/service";
 export type {
   TGithubClient,
-  TGithubOrganizationInfo,
   TGithubTeam,
   TGithubTeamMember,
   TGithubUserTeams,

@@ -88,7 +88,6 @@ export * from "./models/email-dispatch";
 export * from "./models/one-time-token";
 export * from "./models/secrets-activation";
 export * from "./models/session";
-export { isSsoAuthMethod, isSsoSessionIssuedByOrg } from "./models/sso-session-issuer";
 export * from "./models/user";
 export {
   registerAccountRecoveryRouter,

@@ -302,64 +302,6 @@ describe("GithubClient.assertStoredTokenUsable", () => {
   });
 });
 
-describe("GithubClient.validateToken", () => {
-  const validating = (failure?: Error) =>
-    buildClient({
-      rest: () =>
-        ({
-          rest: {
-            orgs: {
-              get: async () => {
-                if (failure) throw failure;
-                return {
-                  data: { id: 7, login: "acme", name: null, public_repos: 3, owned_private_repos: undefined }
-                };
-              }
-            }
-          }
-        }) as never,
-      paginatingGraphql: () => ({ graphql: async () => ({}) }) as never
-    });
-
-  test("should return the organization's details, falling back to its login for a missing name", async () => {
-    // Setup
-    const client = validating();
-
-    // Action
-    const info = await client.validateToken(ACCESS);
-
-    // Assert
-    expect(info).toEqual({ id: 7, login: "acme", name: "acme", publicRepos: 3, privateRepos: 0 });
-  });
-
-  test.each([
-    [401, "GitHub access token is invalid or expired."],
-    [403, "GitHub denied access to the teams in organization 'acme'."],
-    [404, "Organization 'acme' not found or access token does not have access to it."]
-  ])("should explain a %i from GitHub", async (status, message) => {
-    // Setup
-    const client = validating(githubError(status));
-
-    // Action
-    const result = client.validateToken(ACCESS);
-
-    // Assert
-    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
-    await expect(result).rejects.toThrow(message);
-  });
-
-  test("should report any other failure with GitHub's message", async () => {
-    // Setup
-    const client = validating(new Error("socket hang up"));
-
-    // Action
-    const result = client.validateToken(ACCESS);
-
-    // Assert
-    await expect(result).rejects.toThrow("GitHub token validation failed: socket hang up");
-  });
-});
-
 describe("GithubClient.listUserTeams", () => {
   const membership = (login?: string) =>
     ({
