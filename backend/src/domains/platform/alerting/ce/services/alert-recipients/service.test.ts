@@ -438,12 +438,6 @@ describe("filterInScope", () => {
       group(projectGroup),
       projectMembers(w.projectId)
     ]);
-    expect(await w.inTransaction((tx) => tx.filterInScope(scope, recipients))).toEqual([
-      user(inScope),
-      user(ghost),
-      group(projectGroup),
-      projectMembers(w.projectId)
-    ]);
   });
 
   test("at the org scope keeps only the org's own groups and no project-wide recipients", async () => {

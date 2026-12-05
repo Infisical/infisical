@@ -1,9 +1,8 @@
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { AlertPrincipalType } from "../../models/enums";
-import { TChannelRecipientInput } from "../alert-channels/service";
 import { TAlertGroupMemberLookup, TAlertingStores, TAlertMembershipLookup } from "../dependencies";
-import { idsOfType, keepInScope, NO_PRINCIPALS, reachScopesOf } from "./scope-checks";
+import { reachScopesOf } from "./scope-checks";
 
 export type TRecipientResolveScope = { orgId: string; projectId?: string | null };
 
@@ -17,7 +16,6 @@ export type TAlertRecipientTransaction = {
   // Reads the group's members before it is deleted (the delete cascades them away), and returns the cleanup to run
   // once the group row is gone: it drops the group's own rows and prunes the members that lost access with it.
   prepareDeletedGroupCleanup(groupId: string): Promise<() => Promise<void>>;
-  filterInScope(scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]): Promise<TChannelRecipientInput[]>;
 };
 
 export class AlertRecipientTransaction implements TAlertRecipientTransaction {
@@ -68,26 +66,5 @@ export class AlertRecipientTransaction implements TAlertRecipientTransaction {
       await this.deleteByPrincipals({ principalType: AlertPrincipalType.Group, principalIds: [groupId] });
       await this.pruneOutOfScope({ userIds: memberUserIds });
     };
-  }
-
-  // User Accounts has no transaction view, so ghost users are not left out here; a ghost is never offered as a
-  // recipient.
-  async filterInScope(
-    scope: TRecipientResolveScope,
-    recipients: TChannelRecipientInput[]
-  ): Promise<TChannelRecipientInput[]> {
-    const userIds = idsOfType(recipients, AlertPrincipalType.User);
-    const groupIds = idsOfType(recipients, AlertPrincipalType.Group);
-    const inScope =
-      userIds.length || groupIds.length
-        ? await this.membership.findPrincipalsInAlertScope({
-            orgId: scope.orgId,
-            projectId: scope.projectId ?? null,
-            userIds,
-            groupIds,
-            checkGroupsInOrg: true
-          })
-        : NO_PRINCIPALS;
-    return keepInScope(scope, recipients, inScope);
   }
 }

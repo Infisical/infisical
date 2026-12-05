@@ -87,22 +87,27 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
   prepareDefaultAlert = async (input: TPrepareDefaultAlertInput): Promise<TPreparedAlert> =>
     this.prepare({ kind: "default", input });
 
-  deleteAlertsForResource = (input: TAlertResourceRef & { orgId: string; projectId?: string }) =>
-    this.view(null).deleteAlertsForResource(input);
-
-  deleteAlertsForDeletedResource = (input: TAlertResourceRef) => this.view(null).deleteAlertsForDeletedResource(input);
-
   deleteAlertsForDeletedResources = (input: { resourceType: string; resourceIds: string[] }) =>
     this.view(null).deleteAlertsForDeletedResources(input);
 
-  listResourceIds = (input: { resourceType: string; afterResourceId?: string; limit: number }) =>
-    this.view(null).listResourceIds(input);
+  listResourceIds = async (input: { resourceType: string; afterResourceId?: string; limit: number }) => {
+    this.resourceIdPages.push(input);
+    return [...(this.resourceIdsByType.get(input.resourceType) ?? [])]
+      .sort()
+      .filter((id) => input.afterResourceId === undefined || id > input.afterResourceId)
+      .slice(0, input.limit);
+  };
 
   listRecipientsForResources = (input: TRecipientsForResourcesInput) =>
     this.view(null).listRecipientsForResources(input);
 
-  filterRecipientsInScope = (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) =>
-    this.view(null).filterRecipientsInScope(scope, recipients);
+  filterRecipientsInScope = async (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) => {
+    this.recipientScopeFilters.push({ transaction: null, scope, recipients });
+    return recipients.filter(
+      (recipient) =>
+        !(recipient.principalType === AlertPrincipalType.User && this.outOfScopeUserIds.has(recipient.principalId))
+    );
+  };
 
   within = (tx: TTransaction): TAlertLifecycleTransaction => this.view(tx);
 
@@ -156,23 +161,9 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
           this.seedResourceIds(input.resourceType, [input.toResourceId]);
         }
       },
-      listResourceIds: async (input) => {
-        this.resourceIdPages.push(input);
-        return [...(this.resourceIdsByType.get(input.resourceType) ?? [])]
-          .sort()
-          .filter((id) => input.afterResourceId === undefined || id > input.afterResourceId)
-          .slice(0, input.limit);
-      },
       listAlertsForResourceTypeForUpdate: async () => this.alertsForUpdate,
       listRecipientsForResources: async ({ resourceIds }) =>
-        this.recipientRows.filter((row) => resourceIds.includes(row.resourceId)),
-      filterRecipientsInScope: async (scope, recipients) => {
-        this.recipientScopeFilters.push({ ...context, scope, recipients });
-        return recipients.filter(
-          (recipient) =>
-            !(recipient.principalType === AlertPrincipalType.User && this.outOfScopeUserIds.has(recipient.principalId))
-        );
-      }
+        this.recipientRows.filter((row) => resourceIds.includes(row.resourceId))
     };
   }
 

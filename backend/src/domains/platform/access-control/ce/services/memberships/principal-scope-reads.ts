@@ -50,8 +50,8 @@ export const findPrincipalsInAlertScope = async (
 };
 
 // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't
-// cleared when its user finishes signup, so that path checks the account instead. Legacy never saw a ghost's own row
-// (its query joined non-ghost users), so a ghost is judged by the group path alone.
+// cleared when its user finishes signup, so that path checks the account instead. A ghost's own row is never read, so
+// a ghost is judged by the group path alone, as alert recipients always were.
 export const findUsersWithAlertOrgAccess = async (
   { membershipStore }: Pick<TScopeReadStores, "membershipStore">,
   { orgId, accounts }: { orgId: string; accounts: TUserAccountState[] },

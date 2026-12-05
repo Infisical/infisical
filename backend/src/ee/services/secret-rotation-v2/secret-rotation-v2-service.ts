@@ -2283,7 +2283,9 @@ export const secretRotationV2ServiceFactory = ({
 
       // eslint-disable-next-line no-await-in-loop -- see above
       const existingRotationIds = new Set(await secretRotationV2DAL.findExistingIds(resourceIds.filter(isUuidV4)));
-      const orphanedRotationIds = resourceIds.filter((resourceId) => !existingRotationIds.has(resourceId));
+      const orphanedRotationIds = resourceIds.filter(
+        (resourceId) => !existingRotationIds.has(resourceId.toLowerCase())
+      );
       if (orphanedRotationIds.length) {
         // eslint-disable-next-line no-await-in-loop -- see above
         await alertLifecycleService.deleteAlertsForDeletedResources({

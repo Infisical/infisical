@@ -11,7 +11,7 @@ export type TAlertSlackMessageRecord = {
   messageTs: string;
   resourceType: string;
   targetId: string;
-  // The posted message, encrypted with the channel's key, so a later edit can restate it.
+  // The posted message, encrypted with the org's data key, so a later edit can restate it.
   encryptedMessage: Buffer;
   detachedEncryptedConfig: Buffer | null;
   detachedProjectId: string | null;

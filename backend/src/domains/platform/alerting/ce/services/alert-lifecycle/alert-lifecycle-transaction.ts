@@ -2,8 +2,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { Alert } from "../../models/alert";
 import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
-import { TAlertChannelService, TChannelRecipientInput } from "../alert-channels/service";
-import { TAlertRecipientTransaction, TRecipientResolveScope } from "../alert-recipients/alert-recipient-transaction";
+import { TAlertChannelService } from "../alert-channels/service";
 import { TAlertingStores, TAlertSelector } from "../dependencies";
 import { applyAlertWritePlan, deleteSelectedAlerts, TAlertWritePlan } from "../helpers/alert-writes";
 
@@ -42,17 +41,11 @@ export type TAlertLifecycleTransaction = {
     fromResourceId: string;
     toResourceId: string;
   }): Promise<void>;
-  listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]>;
   // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listAlertsForResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;
   listRecipientsForResources(
     input: TRecipientsForResourcesInput
   ): Promise<{ resourceId: string; principalId: string }[]>;
-  // The recipients still in the scope, read in the transaction.
-  filterRecipientsInScope(
-    scope: TRecipientResolveScope,
-    recipients: TChannelRecipientInput[]
-  ): Promise<TChannelRecipientInput[]>;
 };
 
 const preparedPlans = new WeakMap<TPreparedAlert, TAlertWritePlan>();
@@ -122,8 +115,7 @@ const copyAlerts = async (
 export class AlertLifecycleTransaction implements TAlertLifecycleTransaction {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TAlertingStores>,
-    private readonly alertChannelService: Pick<TAlertChannelService, "applyChange">,
-    private readonly recipients: Pick<TAlertRecipientTransaction, "filterInScope">
+    private readonly alertChannelService: Pick<TAlertChannelService, "applyChange">
   ) {}
 
   async applyPreparedAlert(prepared: TPreparedAlert): Promise<void> {
@@ -168,10 +160,6 @@ export class AlertLifecycleTransaction implements TAlertLifecycleTransaction {
     return this.transactionRunner.run(({ stores }) => copyAlerts(stores, input));
   }
 
-  listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]> {
-    return this.transactionRunner.run(({ stores }) => stores.alertStore.listResourceIds(input));
-  }
-
   listAlertsForResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]> {
     return this.transactionRunner.run(({ stores }) => stores.alertStore.listByResourceTypeForUpdate(input));
   }
@@ -180,12 +168,5 @@ export class AlertLifecycleTransaction implements TAlertLifecycleTransaction {
     input: TRecipientsForResourcesInput
   ): Promise<{ resourceId: string; principalId: string }[]> {
     return this.transactionRunner.run(({ stores }) => stores.alertStore.listRecipientsForResources(input));
-  }
-
-  filterRecipientsInScope(
-    scope: TRecipientResolveScope,
-    recipients: TChannelRecipientInput[]
-  ): Promise<TChannelRecipientInput[]> {
-    return this.recipients.filterInScope(scope, recipients);
   }
 }

@@ -58,11 +58,6 @@ import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provid
 
 export * from "./models/enums";
 export { Alert } from "./models/alert";
-export type { TAlertRecord } from "./models/alert";
-export { AlertChannel } from "./models/alert-channel";
-export type { TAlertChannelRecord } from "./models/alert-channel";
-export type { TChannelRecipientRecord } from "./models/channel-recipients";
-export { AlertMessageUpdateFailedEventV1 } from "./services/helpers/alert-events";
 export type {
   TAlertContext,
   TAlertItem,
@@ -87,8 +82,8 @@ export type {
   TScheduledAlertProvider
 } from "./services/dependencies";
 export type { TAlertProviderRegistry } from "./services/provider-registry/registry";
-export type { TAlertService, TAlertView } from "./services/alerts/service";
-export type { TAlertChannelInput, TAlertChannelView, TChannelRecipientInput } from "./services/alert-channels/service";
+export type { TAlertService } from "./services/alerts/service";
+export type { TAlertChannelInput, TChannelRecipientInput } from "./services/alert-channels/service";
 export type { TAlertLifecycleService } from "./services/alert-lifecycle/service";
 export type {
   TAlertLifecycleTransaction,
@@ -101,7 +96,7 @@ export type { TAlertChannelTestService } from "./services/alert-channel-test/ser
 
 export { registerAlertingRouter, registerAlertSlackIntegrationRouter } from "./router/alerting-router";
 export type { TAlertingRouterDeps } from "./router/types";
-export { ChannelRecipientSchema, CreateChannelInputSchema, UpdateChannelInputSchema } from "./router/channel-schemas";
+export { CreateChannelInputSchema, UpdateChannelInputSchema } from "./router/channel-schemas";
 export { AlertEventPayloadSchema } from "./services/consumers/alert-event-payload";
 export type { TAlertEventPayload } from "./services/consumers/alert-event-payload";
 export { buildResolvedSlackPayload } from "./services/channels/slack/slack-payload";
