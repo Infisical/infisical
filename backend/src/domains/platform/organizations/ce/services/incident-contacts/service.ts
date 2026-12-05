@@ -1,0 +1,61 @@
+import { OrganizationActionScope } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+
+import { TIncidentContact } from "../../models/incident-contact";
+import { OrgPermissionActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
+import { TIncidentContactStore } from "../dependencies";
+import { TOrgPermissionService } from "../org-permission/service";
+
+export type TIncidentContactsInput = { actor: TActorContext; orgId: string };
+
+export type TIncidentContactsService = {
+  list(input: TIncidentContactsInput): Promise<TIncidentContact[]>;
+  create(input: TIncidentContactsInput & { email: string }): Promise<TIncidentContact>;
+  delete(input: TIncidentContactsInput & { incidentContactId: string }): Promise<TIncidentContact>;
+};
+
+// One statement per write, so no transaction. Only the root org manages them. A sub-org can read its own.
+export class IncidentContactsService implements TIncidentContactsService {
+  constructor(
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly incidentContactStore: TIncidentContactStore
+  ) {}
+
+  async list({ actor, orgId }: TIncidentContactsInput): Promise<TIncidentContact[]> {
+    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.IncidentAccount });
+    return this.incidentContactStore.listByOrg(orgId);
+  }
+
+  async create({ actor, orgId, email }: TIncidentContactsInput & { email: string }): Promise<TIncidentContact> {
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.IncidentAccount });
+    if (await this.incidentContactStore.findByEmail(orgId, email)) {
+      throw new RuleViolationError({ message: "Incident contact already exists", name: "Incident contact exist" });
+    }
+    return this.incidentContactStore.insert({ orgId, email });
+  }
+
+  async delete({
+    actor,
+    orgId,
+    incidentContactId
+  }: TIncidentContactsInput & { incidentContactId: string }): Promise<TIncidentContact> {
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.IncidentAccount });
+    const deleted = await this.incidentContactStore.deleteById(orgId, incidentContactId);
+    if (!deleted) {
+      throw new EntityNotFoundError({ message: `Incident contact with ID '${incidentContactId}' not found` });
+    }
+    return deleted;
+  }
+}

@@ -1,3 +1,5 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   EventResultStatus,
   TEvent,
@@ -35,10 +37,8 @@ export const ACTORS_PER_RECONCILE_TX = 10;
 const RECONCILE_STATEMENT_TIMEOUT_MS = 30_000;
 
 type TOrgAccessReconcileConsumerDep = {
-  orgDAL: Pick<
-    TOrgDALFactory,
-    "findById" | "find" | "findActorsWithOrgAccess" | "lockActorsForOrgAccess" | "transaction" | "primaryNode"
-  >;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "find" | "transaction" | "primaryNode">;
+  membershipService: Pick<TMembershipService, "within">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   usageMeteringService: TUsageMeteringService;
@@ -61,6 +61,7 @@ const splitActors = (actors: TOrgMembershipActor[]) => ({
 // validation already rejects these actors) and safe to re-run.
 export const orgAccessReconcileConsumerFactory = ({
   orgDAL,
+  membershipService,
   projectAccessRevokeService,
   auditLogService,
   usageMeteringService
@@ -100,12 +101,15 @@ export const orgAccessReconcileConsumerFactory = ({
     }
   };
 
-  const $revokeActors = async (orgId: string, candidates: { userIds: string[]; identityIds: string[] }) =>
+  const $revokeActors = async (
+    { orgId, rootOrgId }: { orgId: string; rootOrgId: string },
+    candidates: { userIds: string[]; identityIds: string[] }
+  ) =>
     orgDAL.transaction(async (tx) => {
       await tx.raw(`SET LOCAL statement_timeout = ${RECONCILE_STATEMENT_TIMEOUT_MS}`);
-      await orgDAL.lockActorsForOrgAccess({ orgId, actorIds: [...candidates.userIds, ...candidates.identityIds] }, tx);
-
-      const withAccess = await orgDAL.findActorsWithOrgAccess({ orgId, ...candidates }, tx);
+      const withAccess = await membershipService
+        .within(sealKnexTransaction(tx))
+        .lockAndFindActorsWithOrgAccess({ orgId, rootOrgId, ...candidates });
       const userIds = candidates.userIds.filter((id) => !withAccess.userIds.has(id));
       const identityIds = candidates.identityIds.filter((id) => !withAccess.identityIds.has(id));
       if (!userIds.length && !identityIds.length) return null;
@@ -121,7 +125,7 @@ export const orgAccessReconcileConsumerFactory = ({
     if (!org) return;
 
     for await (const actors of chunkArray(scope.actors, ACTORS_PER_RECONCILE_TX)) {
-      const outcome = await $revokeActors(orgId, splitActors(actors));
+      const outcome = await $revokeActors({ orgId, rootOrgId: org.rootOrgId ?? orgId }, splitActors(actors));
       if (outcome) outcome.sendPamCancellations();
       if (outcome?.revoked.length) {
         await auditRevokedProjectAccess({

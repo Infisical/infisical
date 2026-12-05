@@ -47,6 +47,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/",
     config: { rateLimit: writeLimit },
     schema: {
+      operationId: "createPamAccessRequest",
       body: z
         .object({
           accountId: z.string().uuid().optional(),
@@ -70,7 +71,14 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
             .describe(
               "Self-approve the request immediately instead of waiting for an approver. Requires break-glass eligibility and a reason of at least 10 characters, which is reused as the bypass reason."
             ),
-          autoApprovalInputs: AutoApprovalInputValuesSchema.optional()
+          autoApprovalInputs: AutoApprovalInputValuesSchema.optional(),
+          deviceVerificationId: z
+            .string()
+            .uuid()
+            .optional()
+            .describe(
+              "A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, and lets the folder's device auto-approval rules approve the request."
+            )
         })
         .refine((b) => Boolean(b.accountId) || Boolean(b.path), {
           message: "Either 'accountId' or 'path' is required"
@@ -92,6 +100,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         accessType: req.body.accessType,
         breakGlass: req.body.breakGlass,
         autoApprovalInputs: req.body.autoApprovalInputs,
+        deviceVerificationId: req.body.deviceVerificationId,
         actor: req.actor
       });
 
@@ -184,6 +193,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccessRequests",
       querystring: z.object({
         folderId: z.string().uuid(),
         status: z.string().optional(),
@@ -216,6 +226,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/pending-my-approval",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccessRequestsPendingMyApproval",
       querystring: z.object({
         folderId: z.string().uuid().optional()
       }),
@@ -241,6 +252,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/pending-my-approval/count",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "countPamAccessRequestsPendingMyApproval",
       response: {
         200: z.object({
           pendingCount: z.number(),
@@ -263,6 +275,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/accounts/:accountId/approvers",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccountApprovers",
       params: z.object({
         accountId: z.string().uuid()
       }),

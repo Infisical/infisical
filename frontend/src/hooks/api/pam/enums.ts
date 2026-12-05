@@ -122,7 +122,8 @@ export enum PamPolicyType {
   MaxAccessDuration = "max-access-duration",
   CommandBlocking = "command-blocking",
   OutputMasking = "output-masking",
-  MaxRowsReturned = "max-rows-returned"
+  MaxRowsReturned = "max-rows-returned",
+  DevicePosture = "device-posture"
 }
 
 export enum PamColumnMaskingMode {
@@ -237,3 +238,29 @@ export enum PamFolderCallerAccess {
   Member = "member",
   None = "none"
 }
+
+export enum PamDevicePostureProvider {
+  SentinelOne = "sentinelone"
+}
+
+export enum PamDevicePostureCheck {
+  ProtectedDevice = "protected-device",
+  DiskEncrypted = "disk-encrypted",
+  MinimumOsVersion = "minimum-os-version",
+  ApprovedDevice = "approved-device"
+}
+
+export type TPamSentinelOnePostureProvider = {
+  provider: PamDevicePostureProvider.SentinelOne;
+  connectionId: string;
+  checks: {
+    [PamDevicePostureCheck.DiskEncrypted]: boolean;
+    [PamDevicePostureCheck.MinimumOsVersion]: { macos?: string; windows?: string } | null;
+  };
+};
+
+export type TPamDevicePostureProviderConfig = TPamSentinelOnePostureProvider;
+
+export type TPamDevicePosturePolicy = {
+  providers: TPamDevicePostureProviderConfig[];
+};

@@ -15,7 +15,6 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
-	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -46,9 +45,8 @@ func route53CA(t *testing.T, tn *harness.Tenant, proj *pki.Project, zoneName str
 }
 
 // upstreamIssuance is how long an order waits for a certificate from the upstream CA.
-// Infisical issues those one at a time across the instance, and each DNS Made Easy
-// issuance spends 10 seconds waiting for a record it looks up by a name that never
-// resolves, so parallel tests queue well past the default 30 seconds.
+// Infisical issues those one at a time across the instance, so parallel tests queue
+// well past the default 30 seconds.
 const upstreamWait = 2 * time.Minute
 
 var upstreamIssuance = wait.Timeout(upstreamWait)
@@ -127,9 +125,8 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 
 		t.Run("should issue from the upstream CA after answering DNS-01 in DNS Made Easy "+subject.name, func(t *testing.T) {
 			t.Parallel()
-			spec.Why(t, `DNS Made Easy record names are relative to the zone and Infisical always writes
-				_acme-challenge, so the identifier here is the zone apex, the one case that name is right
-				for. TestAcmeExternalCA_KnownIssues covers a name below the apex.`)
+			spec.Why(t, `DNS Made Easy record names are relative to the zone, so the DNS-01 record for
+				www.<zone> is _acme-challenge.www.`)
 
 			// Setup
 			tn := h.NewTenant(t)
@@ -137,7 +134,7 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 			site := siteName{newSite(t, tn)}
 			ca, up, dns := dnsMadeEasyCA(t, tn, proj, site.Domain())
 			p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
-			name := site.Domain()
+			name := site.Name("www")
 			c, o := readyOrder(t, p, site, name)
 
 			// Action
@@ -145,8 +142,8 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 
 			// Assert
 			require.Equal(t, []string{name}, cert.DNSNames)
-			dns.ExpectEvent[dnsmadeeasy.RecordCreated](t, func(e dnsmadeeasy.RecordCreated) bool { return e.Type == "TXT" && e.Name == "_acme-challenge" })
-			dns.ExpectEvent[dnsmadeeasy.RecordDeleted](t, func(e dnsmadeeasy.RecordDeleted) bool { return e.Type == "TXT" && e.Name == "_acme-challenge" })
+			dns.ExpectEvent[dnsmadeeasy.RecordCreated](t, func(e dnsmadeeasy.RecordCreated) bool { return e.Type == "TXT" && e.Name == "_acme-challenge.www" })
+			dns.ExpectEvent[dnsmadeeasy.RecordDeleted](t, func(e dnsmadeeasy.RecordDeleted) bool { return e.Type == "TXT" && e.Name == "_acme-challenge.www" })
 			issued := up.State(t).Issued
 			require.Len(t, issued, 1)
 			require.Equal(t, pki.ParseLeaf(t, issued[0].PEM).Raw, cert.Raw)
@@ -267,33 +264,5 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 				require.Empty(t, up.State(t).Orders)
 			})
 		}
-	})
-}
-
-func TestAcmeExternalCA_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should name the DNS Made Easy challenge record after the identifier when it is below the zone apex", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `DNS Made Easy record names are relative to the zone, so the DNS-01 record for
-			www.<zone> is _acme-challenge.www. Infisical always writes _acme-challenge
-			(getAcmeChallengeRecord in acme-certificate-authority-fns.ts), which is the record for the
-			apex, so a CA that checks DNS never finds the record for any other name.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := pki.CertManager(t, tn)
-		site := siteName{newSite(t, tn)}
-		ca, _, dns := dnsMadeEasyCA(t, tn, proj, site.Domain())
-		p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, pki.AllowAll(t)), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
-		c, o := readyOrder(t, p, site, site.Name("www"))
-
-		// Action
-		c.Finalize(t, o.Finalize, newCSR(t, "", site.Name("www")))
-
-		// Assert
-		created := dns.ExpectEvent[dnsmadeeasy.RecordCreated](t, nil, fakenet.Within(upstreamWait))
-		require.Equal(t, "_acme-challenge.www", created.Name)
 	})
 }

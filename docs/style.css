@@ -212,14 +212,15 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
    it renders as the first <ul class="sidebar-group"> with a single <li> and no
    collapse <button>. It reads as a section label; when the reader is actually on
    that page it takes the #header treatment from doc pages, so the yellow rule
-   keeps meaning "you are here". Depends on Mintlify's sidebar markup; recheck
-   after an upgrade. */
+   keeps meaning "you are here". SDK sidebars are left out, because their
+   dropdown already names the section. Depends on Mintlify's sidebar markup;
+   recheck after an upgrade. */
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
   margin-bottom: 1rem;
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
   /* transparent rule reserves the 2px so nothing shifts when it becomes active */
   border-left: 2px solid transparent;
   padding: 10px 16px !important;
@@ -230,27 +231,43 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #101114;
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
   border-left-color: var(--ifx-accent);
   background-color: var(--ifx-surface-soft);
 }
 
-#sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
   width: 1.0625rem;
   height: 1.0625rem;
   color: #101114;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
   color: #f3f3f4;
+}
+
+/* The Rust logo is a single black shape, and Mintlify shows icon images as
+   <img>, so the page's text color can't recolor it. */
+
+.dark img[src*="/images/sdks/languages/rust.svg"] {
+  filter: invert(1);
+}
+
+/* The Choose an SDK picker option holds only the SDKs overview, so its one
+   sidebar entry would repeat the picker. Hiding it here rather than with
+   `hidden: true` keeps the page in search, and keeps Mintlify from dropping the
+   option. */
+
+#sidebar-content li:has(> a[href$="/sdks/overview"]) {
+  display: none;
 }
 
 div:has(> .nav-dropdown-item) {

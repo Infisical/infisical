@@ -1,11 +1,11 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
 import { SecretScanningDataSource } from "../enums";
-import { TSecretScanningDataSourceBase } from "./shared";
+import { TSecretScanningDataSourceBase, TSecretScanningSharedConfig } from "./shared";
 
 export type TBitbucketDataSource = TSecretScanningDataSourceBase & {
   type: SecretScanningDataSource.Bitbucket;
-  config: {
+  config: TSecretScanningSharedConfig & {
     workspaceSlug: string;
   };
 };

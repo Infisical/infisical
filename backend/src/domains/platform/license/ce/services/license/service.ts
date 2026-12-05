@@ -1,12 +1,17 @@
 import { EntityNotFoundError, ExternalSystemError } from "@app/domains/lib/errors";
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { InstanceEntitlements } from "../../models/instance-entitlements";
 import { Plan } from "../../models/plan";
 import { SeatUsage } from "../../models/seat-usage";
-import { TInstanceEntitlementsCache, TLicensePolicyService, TLicenseServer, TPlanCache } from "../dependencies";
-import { TEntitlementOrg, TOrgDeletedResult } from "../helpers/license-server-types";
+import {
+  TInstanceEntitlementsCache,
+  TLicenseOrgDirectory,
+  TLicensePolicyService,
+  TLicenseServer,
+  TPlanCache
+} from "../dependencies";
+import { TOrgDeletedResult } from "../helpers/license-server-types";
 import { UsageQueue } from "../helpers/usage-queue";
 
 export type TRefreshPlanOptions = {
@@ -28,7 +33,7 @@ export type TLicenseService = {
   // read it before the transaction and check it with seatUsage.assertAvailable inside.
   getSeatUsage(orgId: string | null): Promise<SeatUsage>;
   // The org to count seats for, or null for the whole instance (self-hosted). For a check atomic with its insert,
-  // pass it to organizationsService.within(tx).lockAndCountBillableOrgActors inside the transaction.
+  // pass it to Organizations' within(tx).lockAndCountBillableOrgActors inside the transaction.
   getSeatCountScope(orgId: string): string | null;
 };
 
@@ -37,7 +42,7 @@ export class LicenseService implements TLicenseService {
     private readonly instanceEntitlementsCache: TInstanceEntitlementsCache,
     private readonly planCache: TPlanCache,
     private readonly usageQueue: UsageQueue,
-    private readonly organizationsService: TOrganizationsService,
+    private readonly orgDirectory: TLicenseOrgDirectory,
     private readonly licensePolicyService: TLicensePolicyService,
     private readonly licenseServer: TLicenseServer
   ) {}
@@ -69,7 +74,7 @@ export class LicenseService implements TLicenseService {
     let rootOrgId: string | null = orgId;
     let cached = await this.planCache.read(orgId);
     if (!cached.plan) {
-      rootOrgId = await this.organizationsService.findRootOrgId(orgId);
+      rootOrgId = await this.orgDirectory.findRootOrgId(orgId);
       if (!rootOrgId) return this.licensePolicyService.freePlan();
       if (rootOrgId !== orgId) cached = await this.planCache.read(rootOrgId);
     }
@@ -80,13 +85,13 @@ export class LicenseService implements TLicenseService {
     return plan;
   }
 
-  // On cloud, fetch before replacing the cache so a License Server failure keeps the current plan. The org is read
+  // On cloud, fetch before replacing the cache so a License Server failure keeps the current plan. The root is resolved
   // outside the try so a DB error isn't blamed on the License Server.
   async refreshPlan(orgId: string, opts: TRefreshPlanOptions = {}): Promise<void> {
     if (opts.afterBillingChange) {
       if (!this.getInstanceEntitlements().isCloud()) return;
       try {
-        const rootOrgId = await this.organizationsService.resolveRootOrgId(orgId);
+        const rootOrgId = await this.orgDirectory.resolveRootOrgId(orgId);
         await this.planCache.markForRevalidation(rootOrgId, Boolean(opts.afterBillingChange.checkout));
       } catch (error) {
         logger.error(error, `refreshPlan: failed to mark the plan for revalidation [orgId=${orgId}]`);
@@ -94,12 +99,11 @@ export class LicenseService implements TLicenseService {
       return;
     }
     if (this.getInstanceEntitlements().isCloud()) {
-      const rootOrgId = await this.organizationsService.findRootOrgId(orgId);
+      const rootOrgId = await this.orgDirectory.findRootOrgId(orgId);
       if (!rootOrgId) return;
-      const rootOrg = await this.rootOrg(rootOrgId);
       let fetched: Plan;
       try {
-        fetched = await this.licensePolicyService.fetchPlan(rootOrg);
+        fetched = await this.licensePolicyService.fetchPlan({ id: rootOrgId });
       } catch (error) {
         throw new ExternalSystemError({
           name: "RefreshPlan",
@@ -127,7 +131,7 @@ export class LicenseService implements TLicenseService {
 
   async getSeatUsage(orgId: string | null): Promise<SeatUsage> {
     if (orgId === null || !this.getInstanceEntitlements().isCloud()) return this.countSeats(null);
-    const rootOrgId = await this.organizationsService.findRootOrgId(orgId);
+    const rootOrgId = await this.orgDirectory.findRootOrgId(orgId);
     if (!rootOrgId) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
     return this.countSeats(rootOrgId);
   }
@@ -137,25 +141,19 @@ export class LicenseService implements TLicenseService {
   }
 
   private async countSeats(orgId: string | null): Promise<SeatUsage> {
-    return SeatUsage.fromBillableActors(await this.organizationsService.countBillableOrgActors(orgId));
+    return SeatUsage.fromBillableActors(await this.orgDirectory.countBillableOrgActors(orgId));
   }
 
   // Nothing is cached on a License Server failure, so the next read fetches again.
   private async fetchPlanOrFree(rootOrgId: string): Promise<Plan> {
-    const rootOrg = await this.rootOrg(rootOrgId);
     let fetched: Plan;
     try {
-      fetched = await this.licensePolicyService.fetchPlan(rootOrg);
+      fetched = await this.licensePolicyService.fetchPlan({ id: rootOrgId });
     } catch (error) {
       logger.error(error, `getPlan: the License Server failed, serving the free plan uncached [orgId=${rootOrgId}]`);
       return this.licensePolicyService.freePlan();
     }
     return this.cachePlan(rootOrgId, fetched);
-  }
-
-  private async rootOrg(rootOrgId: string): Promise<TEntitlementOrg> {
-    const org = await this.organizationsService.findOrganization(rootOrgId);
-    return org ? { id: rootOrgId, name: org.name, slug: org.slug } : { id: rootOrgId };
   }
 
   private async cachePlan(rootOrgId: string, plan: Plan): Promise<Plan> {
@@ -169,7 +167,7 @@ export class LicenseService implements TLicenseService {
   private revalidateInBackground(rootOrgId: string) {
     void (async () => {
       if (!(await this.planCache.acquireRevalidateLock(rootOrgId))) return;
-      await this.cachePlan(rootOrgId, await this.licensePolicyService.fetchPlan(await this.rootOrg(rootOrgId)));
+      await this.cachePlan(rootOrgId, await this.licensePolicyService.fetchPlan({ id: rootOrgId }));
     })().catch((error) => {
       logger.error(error, `getPlan: background revalidation failed [orgId=${rootOrgId}]`);
     });

@@ -4,7 +4,6 @@ import { TriangleAlert } from "lucide-react";
 
 import { Alert, AlertDescription, Combobox, TextArea } from "@app/components/v3";
 import {
-  approvalPolicyQuery,
   TAutoApprovalAiContextConnection,
   TAutoApprovalCatalog
 } from "@app/hooks/api/approvalPolicies";
@@ -12,15 +11,17 @@ import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections
 
 import { AUTO_APPROVAL_LIMITS, TDraftCondition } from "./autoApprovalDraft";
 import { ConnectionIcon } from "./AutoApprovalLabels";
+import { getAutoApprovalCatalogQuery, TAutoApprovalSource } from "./autoApprovalSource";
 
 type Props = {
+  source: TAutoApprovalSource;
   condition: TDraftCondition;
   ai: TAutoApprovalCatalog["ai"];
   isError: boolean;
   onChange: (condition: TDraftCondition) => void;
 };
 
-export const AutoApprovalAiCondition = ({ condition, ai, isError, onChange }: Props) => {
+export const AutoApprovalAiCondition = ({ source, condition, ai, isError, onChange }: Props) => {
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<TAutoApprovalAiContextConnection[]>([]);
   const contextIds = condition.contextConnectionIds ?? [];
@@ -50,7 +51,7 @@ export const AutoApprovalAiCondition = ({ condition, ai, isError, onChange }: Pr
         { id: connection.id, name: connection.name, app: connection.app, tools: [] }
       ]);
       onChange({ ...condition, contextConnectionIds: [...contextIds, connection.id] });
-      queryClient.invalidateQueries({ queryKey: approvalPolicyQuery.allKey() });
+      queryClient.invalidateQueries({ queryKey: getAutoApprovalCatalogQuery(source).queryKey });
     }
   );
 

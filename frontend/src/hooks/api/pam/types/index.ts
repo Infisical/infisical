@@ -258,6 +258,7 @@ export type TGetPamAccountCredentialsDTO = {
   accountId: string;
   reason?: string;
   mfaSessionId?: string;
+  deviceVerificationId?: string;
 };
 
 export type TPamFolder = {
@@ -371,6 +372,7 @@ export type TAccessiblePamAccount = {
   canLaunch: boolean;
   requiresApproval?: boolean;
   requireReason?: boolean;
+  requireDevicePosture?: boolean;
   accessStatus?: PamAccessStatus;
   grantId?: string | null;
   grantExpiresAt?: string | null;
@@ -833,6 +835,7 @@ export type TCreatePamAccessRequestDTO = {
   duration: string;
   accessType?: PamAccessType;
   autoApprovalInputs?: TAutoApprovalInputValue[];
+  deviceVerificationId?: string;
 };
 
 export type TReviewPamAccessRequestDTO = {
@@ -865,4 +868,27 @@ export type TSetPamApprovalConfigDTO = {
   autoApproval?: TAutoApprovalConfig;
   emailApproversOnRequest?: boolean;
   slackApprovers?: TPamSlackApproversConfig;
+};
+
+export const PAM_DEVICE_VERIFICATION_REQUIRED = "DEVICE_VERIFICATION_REQUIRED";
+
+export enum PamDeviceVerificationStatus {
+  Pending = "pending",
+  Passed = "passed",
+  Failed = "failed",
+  Error = "error",
+  Expired = "expired"
+}
+
+export type TPamDeviceVerificationTicket = {
+  id: string;
+  code: string;
+  expiresAt: string;
+};
+
+export type TPamDeviceVerification = {
+  id: string;
+  status: PamDeviceVerificationStatus;
+  message?: string;
+  validForSeconds?: number;
 };
