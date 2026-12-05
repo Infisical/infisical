@@ -4,8 +4,8 @@ import { TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
-import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
 import { IncidentContactStore } from "./data-access/incident-contact-store";
+import { TExternalGroupRoleMappings } from "./services/dependencies";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 
@@ -19,6 +19,7 @@ export type TOrgManagementDeps = {
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
   roleService: TRoleService;
+  externalGroupRoleMappings: TExternalGroupRoleMappings;
 };
 
 export class OrgManagementModule {
@@ -26,7 +27,13 @@ export class OrgManagementModule {
 
   readonly orgRoleService: TOrgRoleService;
 
-  constructor({ db, orgPermissionService, licenseService, roleService }: TOrgManagementDeps) {
+  constructor({
+    db,
+    orgPermissionService,
+    licenseService,
+    roleService,
+    externalGroupRoleMappings
+  }: TOrgManagementDeps) {
     const connection = poolStoreConnection(db);
     this.incidentContactsService = new IncidentContactsService(
       orgPermissionService,
@@ -36,7 +43,7 @@ export class OrgManagementModule {
       orgPermissionService,
       licenseService,
       roleService,
-      new ExternalGroupRoleMappingStore(connection)
+      externalGroupRoleMappings
     );
   }
 }

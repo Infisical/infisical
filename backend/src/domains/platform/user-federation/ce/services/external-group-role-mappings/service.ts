@@ -25,6 +25,9 @@ export type TExternalGroupRoleMappingsService = {
     actor: TActorContext;
     mappings: TExternalGroupRoleMappingRequest[];
   }): Promise<TExternalGroupOrgRoleMappings[]>;
+  // For Org Management's role delete, which has already checked the actor. Read from the primary so a mapping saved
+  // just before the delete still blocks it.
+  isRoleMapped(input: { orgId: string; roleId: string }): Promise<boolean>;
 };
 
 export class ExternalGroupRoleMappingsService implements TExternalGroupRoleMappingsService {
@@ -45,6 +48,11 @@ export class ExternalGroupRoleMappingsService implements TExternalGroupRoleMappi
 
     const mappings = await this.externalGroupRoleMappingStore.findByOrgId(actor.org.id, { readFrom: ReadFrom.Replica });
     return mappings.toJSON().mappings;
+  }
+
+  async isRoleMapped({ orgId, roleId }: { orgId: string; roleId: string }): Promise<boolean> {
+    const mappings = await this.externalGroupRoleMappingStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
+    return mappings.toJSON().mappings.some((mapping) => mapping.roleId === roleId);
   }
 
   async replace({

@@ -12,7 +12,6 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
-import { TExternalGroupRoleMappingStore } from "../dependencies";
 import { OrgRoleService } from "./service";
 
 const readMembers = [{ subject: OrgPermissionSubjects.Member, action: ["read"] }];
@@ -39,7 +38,7 @@ const arrange = async ({
     roles: [{ role }]
   });
   const mappedRoleIds = new Set<string>();
-  const mappings: TExternalGroupRoleMappingStore = { isRoleMapped: async ({ roleId }) => mappedRoleIds.has(roleId) };
+  const mappings = { isRoleMapped: async ({ roleId }: { roleId: string }) => mappedRoleIds.has(roleId) };
   const service = new OrgRoleService(orgPermissionService, licenseService, accessControl.roleService, mappings);
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   return { ...accessControl, service, licenseService, org, actor, mappedRoleIds, userId };

@@ -12,7 +12,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
-import { TExternalGroupRoleMappingStore } from "../dependencies";
+import { TExternalGroupRoleMappings } from "../dependencies";
 
 export type TOrgRoleView = {
   id: string;
@@ -86,7 +86,7 @@ export class OrgRoleService implements TOrgRoleService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly roleService: TRoleService,
-    private readonly externalGroupRoleMappingStore: TExternalGroupRoleMappingStore
+    private readonly externalGroupRoleMappings: TExternalGroupRoleMappings
   ) {}
 
   async createRole({ actor, slug, name, description, rules }: TCreateOrgRoleInput): Promise<TOrgRoleView> {
@@ -113,7 +113,7 @@ export class OrgRoleService implements TOrgRoleService {
 
   async deleteRole({ actor, roleId }: { actor: TActorContext; roleId: string }): Promise<TOrgRoleView> {
     await this.assertAllowed(actor, OrgPermissionActions.Delete);
-    if (await this.externalGroupRoleMappingStore.isRoleMapped({ orgId: actor.org.id, roleId })) {
+    if (await this.externalGroupRoleMappings.isRoleMapped({ orgId: actor.org.id, roleId })) {
       throw new RuleViolationError({
         message:
           "Cannot delete role assigned to external group organization role mapping. Please re-assign external mapping and try again."
