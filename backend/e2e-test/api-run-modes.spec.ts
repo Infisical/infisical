@@ -20,7 +20,7 @@ const API_ROUTES = [
   { method: "GET" as const, url: "/api/v4/secrets", requestUrl: "/api/v4/secrets" }
 ];
 
-const testGlobals = () => globalThis as unknown as { testServices?: unknown };
+const testGlobals = () => globalThis as unknown as { testServices?: unknown; testDomains?: unknown };
 
 describe("INFISICAL_RUN_MODES route registration", () => {
   describe("with the api run mode (the shared test server)", () => {
@@ -48,6 +48,7 @@ describe("INFISICAL_RUN_MODES route registration", () => {
     let workerQueue: ReturnType<typeof queueServiceFactory>;
     let workerRedis: ReturnType<typeof buildRedisFromConfig>;
     let sharedTestServices: unknown;
+    let sharedTestDomains: unknown;
     const originalRunModes = process.env.INFISICAL_RUN_MODES;
 
     beforeAll(async () => {
@@ -60,10 +61,11 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       workerQueue = queueServiceFactory(envConfig);
       workerRedis = buildRedisFromConfig(envConfig);
 
-      // registerRoutes publishes its own services to globalThis.testServices under NODE_ENV=test,
-      // so booting a second server hands every later spec this pod's services — which point at a
-      // different smtp mock and belong to a server this file closes.
+      // registerRoutes publishes its own services and domains to globalThis.testServices and
+      // globalThis.testDomains under NODE_ENV=test, so booting a second server hands every later spec
+      // this pod's services, which point at a different smtp mock and belong to a server this file closes.
       sharedTestServices = testGlobals().testServices;
+      sharedTestDomains = testGlobals().testDomains;
 
       workerServer = await main({
         db: testDb,
@@ -76,6 +78,7 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       });
 
       testGlobals().testServices = sharedTestServices;
+      testGlobals().testDomains = sharedTestDomains;
     });
 
     afterAll(async () => {
@@ -86,6 +89,7 @@ describe("INFISICAL_RUN_MODES route registration", () => {
       await workerQueue?.shutdown();
       await workerRedis?.quit();
       testGlobals().testServices = sharedTestServices;
+      testGlobals().testDomains = sharedTestDomains;
 
       if (originalRunModes === undefined) delete process.env.INFISICAL_RUN_MODES;
       else process.env.INFISICAL_RUN_MODES = originalRunModes;
