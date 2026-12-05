@@ -1,8 +1,9 @@
 import { TDbClient } from "@app/db";
+import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import type { TDomainMailer } from "@app/domains/lib/mail";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -11,7 +12,28 @@ import type {
   TSlackIntegrationService,
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
+import { CronJobName } from "@app/lib/cron/cron-job";
 
+import { OtelMetricsClient } from "./clients/otel-metrics/client";
+import { PagerDutyClient } from "./clients/pagerduty/client";
+import { SlackWebhookClient } from "./clients/slack-webhook/client";
+import { WebhookClient } from "./clients/webhook/client";
+import { AlertChannelStore } from "./data-access/alert-channel-store";
+import { AlertChannelTestCooldown } from "./data-access/alert-channel-test-cooldown";
+import { AlertHistoryStore } from "./data-access/alert-history-store";
+import { AlertSlackMessageStore } from "./data-access/alert-slack-message-store";
+import { AlertStore } from "./data-access/alert-store";
+import { PostgresAlertingLocks } from "./data-access/alerting-locks";
+import { AlertChannelTestService, TAlertChannelTestService } from "./services/alert-channel-test/service";
+import { AlertChannelService } from "./services/alert-channels/service";
+import { AlertDispatchService, TAlertDispatchService } from "./services/alert-dispatch/service";
+import { AlertLifecycleService, TAlertLifecycleService } from "./services/alert-lifecycle/service";
+import { AlertMessageResolutionService } from "./services/alert-message-resolution/service";
+import { AlertRecipientService, TAlertRecipientService } from "./services/alert-recipients/service";
+import { AlertService, TAlertService } from "./services/alerts/service";
+import { buildAlertChannelSenders } from "./services/channels/senders";
+import { AlertEventConsumer } from "./services/consumers/alert-event-consumer";
+import { AlertMessageResolutionConsumer } from "./services/consumers/alert-message-resolution-consumer";
 import {
   TAlertChannelStore,
   TAlertChannelTestCooldown,
@@ -25,9 +47,13 @@ import {
   TAlertStore,
   TAlertUserDirectory,
   TPagerDutyClient,
+  TResourceAlertProvider,
   TSlackWebhookClient,
   TWebhookClient
 } from "./services/dependencies";
+import { AlertChannelCiphers } from "./services/helpers/channel-ciphers";
+import { AlertingQueues, DispatchQueue } from "./services/helpers/dispatch-queue";
+import { AlertProviderRegistry, TAlertProviderRegistry } from "./services/provider-registry/registry";
 
 export * from "./models/enums";
 export { Alert } from "./models/alert";
@@ -76,19 +102,28 @@ export type { TAlertRecipientService, TAlertRecipientTransaction } from "./servi
 export type { TAlertDispatchService } from "./services/alert-dispatch/service";
 export type { TAlertChannelTestService } from "./services/alert-channel-test/service";
 
+export { registerAlertingRouter, registerAlertSlackIntegrationRouter } from "./router/alerting-router";
+export type { TAlertingRouterDeps } from "./router/types";
+export { ChannelRecipientSchema, CreateChannelInputSchema, UpdateChannelInputSchema } from "./router/channel-schemas";
+export { AlertEventPayloadSchema } from "./services/consumers/alert-event-payload";
+export type { TAlertEventPayload } from "./services/consumers/alert-event-payload";
+export { buildResolvedSlackPayload } from "./services/channels/slack/slack-payload";
+export { SlackMessageUpdateResult, updateSlackAppMessage } from "./services/channels/slack-app/slack-app-messages";
+export { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "./services/channels/pagerduty/sender";
+export { daysUntil, durationToDays, expirySeverity, formatUtcDate, humanizeDays } from "./services/helpers/alert-format";
+
 export type TAlertingConfig = {
   siteUrl: string | undefined;
   isCloud: boolean;
   isDevelopmentMode: boolean;
   isSecondaryInstance: boolean;
-  isTelemetryEnabled: boolean;
   // ALERT_WEBHOOK_ALLOW_HTTP: lets webhook channels use http:// URLs.
   allowHttpWebhooks: boolean;
   // ALERT_WEBHOOK_ALLOW_INTERNAL_IP: lets webhook channels reach private addresses.
   allowInternalIpWebhooks: boolean;
 };
 
-type TAlertingStoreAccess = {
+export type TAlertingStoreAccess = {
   transactionRunner: TTransactionRunner<TAlertingStores>;
   // Outside a transaction: the replica on the server.
   alertStore: TAlertStore;
@@ -125,3 +160,191 @@ export type TAlertingDeps = (
   pagerDutyClient?: TPagerDutyClient;
   now?: () => Date;
 };
+
+const ALERT_DISPATCH_CONCURRENCY = 5;
+
+const DAILY_PROCESSING_RUN_HASH_TTL_S = 60 * 60 * 24;
+
+const buildStoreAccess = (db: TDbClient, keyStore: TDomainKeyStore): TAlertingStoreAccess => ({
+  transactionRunner: new TransactionRunner<TAlertingStores>(db, (trx, locks) => {
+    const connection = singleStoreConnection(trx);
+    return {
+      alertStore: new AlertStore(connection),
+      alertChannelStore: new AlertChannelStore(connection),
+      alertHistoryStore: new AlertHistoryStore(connection),
+      alertSlackMessageStore: new AlertSlackMessageStore(connection),
+      alertingLocks: new PostgresAlertingLocks(trx),
+      locks
+    };
+  }),
+  alertStore: new AlertStore(poolStoreConnection(db)),
+  alertChannelStore: new AlertChannelStore(poolStoreConnection(db)),
+  alertHistoryStore: new AlertHistoryStore(poolStoreConnection(db)),
+  alertSlackMessageStore: new AlertSlackMessageStore(poolStoreConnection(db)),
+  channelTestCooldown: new AlertChannelTestCooldown(keyStore)
+});
+
+// Alerts on resources other products own: their CRUD, channels and recipients, scheduled and event-triggered
+// dispatch, and alert history. Products describe their resources through a TResourceAlertProvider registered here.
+// Depends on Workflow Integrations (Slack app channels), KMS Core (channel config encryption), Events (the outbox),
+// Access Control and User Accounts (recipients) and Projects (projects pending deletion).
+export class AlertingModule {
+  readonly alertService: TAlertService;
+
+  readonly alertLifecycleService: TAlertLifecycleService;
+
+  readonly alertRecipientService: TAlertRecipientService;
+
+  readonly alertDispatchService: TAlertDispatchService;
+
+  readonly alertChannelTestService: TAlertChannelTestService;
+
+  readonly alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
+
+  // Registered on the events module by the server: no domain registers its own outbox consumers.
+  readonly alertEventConsumer: AlertEventConsumer;
+
+  readonly alertMessageResolutionConsumer: AlertMessageResolutionConsumer;
+
+  private readonly registry: AlertProviderRegistry;
+
+  private started = false;
+
+  constructor(private readonly deps: TAlertingDeps) {
+    const {
+      transactionRunner,
+      alertStore,
+      alertChannelStore,
+      alertHistoryStore,
+      alertSlackMessageStore,
+      channelTestCooldown
+    } = "db" in deps ? buildStoreAccess(deps.db, deps.keyStore) : deps;
+    const { config, userService, membershipService, groupMemberService, projectsService, emailDomainService } = deps;
+    const now = deps.now ?? (() => new Date());
+
+    this.registry = new AlertProviderRegistry();
+    this.alertProviderRegistry = this.registry;
+    const ciphers = new AlertChannelCiphers(deps.kmsDataKeyService);
+    const metrics = new OtelMetricsClient();
+    const senders = buildAlertChannelSenders({
+      mailer: deps.mailer,
+      slackWebhookClient: deps.slackWebhookClient ?? new SlackWebhookClient(),
+      webhookClient:
+        deps.webhookClient ??
+        new WebhookClient(config.allowHttpWebhooks, config.allowInternalIpWebhooks, config.isCloud),
+      pagerDutyClient: deps.pagerDutyClient ?? new PagerDutyClient(),
+      chatDeliveryService: deps.chatDeliveryService,
+      workflowIntegrationService: deps.workflowIntegrationService,
+      ciphers,
+      alertSlackMessageStore,
+      allowHttpWebhooks: config.allowHttpWebhooks,
+      isCloud: config.isCloud
+    });
+
+    const alertChannelService = new AlertChannelService(
+      senders,
+      deps.orgPermissionService,
+      membershipService,
+      userService,
+      emailDomainService
+    );
+    this.alertRecipientService = new AlertRecipientService(
+      transactionRunner,
+      alertChannelStore,
+      userService,
+      membershipService,
+      groupMemberService,
+      emailDomainService,
+      now
+    );
+    this.alertService = new AlertService(
+      transactionRunner,
+      alertStore,
+      alertChannelStore,
+      alertHistoryStore,
+      this.registry,
+      ciphers,
+      alertChannelService,
+      projectsService,
+      deps.slackIntegrationService
+    );
+    this.alertLifecycleService = new AlertLifecycleService(
+      transactionRunner,
+      alertStore,
+      alertChannelStore,
+      this.registry,
+      ciphers,
+      alertChannelService,
+      this.alertRecipientService
+    );
+    this.alertChannelTestService = new AlertChannelTestService(
+      this.registry,
+      alertStore,
+      alertChannelStore,
+      projectsService,
+      senders,
+      ciphers,
+      alertChannelService,
+      this.alertRecipientService,
+      channelTestCooldown,
+      config.siteUrl
+    );
+    const alertMessageResolutionService = new AlertMessageResolutionService(
+      this.registry,
+      alertSlackMessageStore,
+      ciphers,
+      deps.chatDeliveryService
+    );
+    this.alertDispatchService = new AlertDispatchService(
+      transactionRunner,
+      alertStore,
+      alertChannelStore,
+      alertHistoryStore,
+      alertSlackMessageStore,
+      this.registry,
+      senders,
+      ciphers,
+      this.alertRecipientService,
+      alertMessageResolutionService,
+      projectsService,
+      deps.eventEmitterService,
+      new DispatchQueue(deps.queue),
+      metrics,
+      now
+    );
+    this.alertEventConsumer = new AlertEventConsumer(this.registry, this.alertDispatchService, metrics);
+    this.alertMessageResolutionConsumer = new AlertMessageResolutionConsumer(
+      this.registry,
+      alertMessageResolutionService
+    );
+  }
+
+  // Products register before start(), which seals the registry.
+  registerProvider(provider: TResourceAlertProvider): void {
+    this.registry.register(provider);
+  }
+
+  // Call once at boot, after every provider is registered and before the events module starts: the consumers'
+  // subscriptions read the sealed registry.
+  start(): void {
+    if (this.started) throw new Error("Alerting was already started");
+    this.registry.seal();
+
+    this.deps.queue.start(
+      AlertingQueues.dispatch,
+      async (job) => {
+        await this.alertDispatchService.runDispatchJob(job.data);
+      },
+      { concurrency: ALERT_DISPATCH_CONCURRENCY }
+    );
+
+    this.deps.cronJob.register({
+      name: CronJobName.DailyAlertProcessing,
+      pattern: this.deps.config.isDevelopmentMode ? "*/5 * * * *" : "0 0 * * *",
+      runHashTtlS: DAILY_PROCESSING_RUN_HASH_TTL_S,
+      enabled: !this.deps.config.isSecondaryInstance,
+      handler: () => this.alertDispatchService.runDailyProcessing()
+    });
+    this.started = true;
+  }
+}
