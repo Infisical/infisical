@@ -449,6 +449,34 @@ describe("getSecretReferenceTree access to imported secrets", () => {
     expect(JSON.stringify(tree)).not.toContain("db.prod.internal");
   });
 
+  it("does not expand a reference into a denied imported folder that has imports of its own", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: {
+        "project:dev:/consumer": "consumer",
+        "project:prod:/middle": "middle",
+        "project:dev:/deep": "deep"
+      },
+      secretsByFolder: {
+        consumer: { CONN: `postgres://\${DB_HOST}:\${DB_PORT}/app` },
+        middle: { DB_HOST: "db.prod.internal" },
+        deep: { DB_PORT: "5432" }
+      },
+      importsByFolder: {
+        consumer: [{ environment: "prod", path: "/middle" }],
+        // /middle has an import of its own, which must not make its denied secrets readable.
+        middle: [{ environment: "dev", path: "/deep" }]
+      },
+      permission: devReadOnly
+    });
+
+    const { value, tree } = await getTree("CONN");
+
+    // DB_HOST lives in the denied prod folder and stays literal, while DB_PORT is read from dev through the
+    // same chain and still expands.
+    expect(value).toBe(`postgres://\${DB_HOST}:5432/app`);
+    expect(JSON.stringify(tree)).not.toContain("db.prod.internal");
+  });
+
   it("expands the same reference for a reader with access to the imported environment", async () => {
     const { getTree } = makeReferenceTreeService({
       folderIdByPath: consumerImportsProd,
