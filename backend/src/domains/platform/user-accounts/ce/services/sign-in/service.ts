@@ -37,7 +37,7 @@ import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "../../models/mfa-policy";
 import { TokenType } from "../../models/one-time-token";
-import { isSsoAuthMethod, isSsoSessionIssuedByOrg } from "../../models/sso-session-issuer";
+import { SsoSessionIssuer } from "../../models/sso-session-issuer";
 import { User } from "../../models/user";
 import { TCaptchaService } from "../captcha/service";
 import { TGoogleSsoLogins, TUserStore } from "../dependencies";
@@ -480,7 +480,7 @@ export class SignInService implements TSignInService {
     const isAuthEnforcedBypass =
       rootOrg.ssoPolicy.authEnforced &&
       rootOrg.ssoPolicy.bypassOrgAuthEnabled &&
-      !isSsoSessionIssuedByOrg({ authMethod: userAuthMethod, issuingRootOrgId, rootOrgId: rootOrg.id }) &&
+      !SsoSessionIssuer.isIssuedByOrg({ authMethod: userAuthMethod, issuingRootOrgId, rootOrgId: rootOrg.id }) &&
       userAuthMethod !== AuthMethod.GOOGLE;
     const isGoogleSsoEnforcedBypass =
       rootOrg.ssoPolicy.googleSsoAuthEnforced &&
@@ -698,7 +698,7 @@ export class SignInService implements TSignInService {
   }: TIssueProviderSessionInput): Promise<TProviderSession> {
     // SSO configs live on root orgs, so the org an IdP sign-in names is the issuing root org. A social sign-in may name
     // an org too (the default auth org) and must not be bound to it.
-    const issuingRootOrgId = isSsoAuthMethod(authMethod) ? organizationId : undefined;
+    const issuingRootOrgId = SsoSessionIssuer.isSsoAuthMethod(authMethod) ? organizationId : undefined;
     const idpMfaOrgId = idpMfa?.verified ? organizationId : undefined;
 
     // A first sign-in that still has to verify its mailbox finishes in completeAccount, which mints the session from

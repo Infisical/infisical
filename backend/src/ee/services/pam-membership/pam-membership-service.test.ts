@@ -5,7 +5,7 @@ import { AccessScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { resolveAliasUserIds } from "@app/domains/platform/user-accounts/ce/module";
+import { ExternalIdentity } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { PamProductRole } from "../pam/pam-enums";
@@ -109,7 +109,10 @@ const buildService = ({
     federatedAccountService: {
       queryOrgMemberAccounts: vi.fn(
         async ({ identifiers }: { identifiers: string[]; orgId: string; rootOrgId?: string | null }) => {
-          const { userIdByIdentifier, ambiguousIdentifiers } = resolveAliasUserIds({ identifiers, aliases });
+          const { userIdByIdentifier, ambiguousIdentifiers } = ExternalIdentity.resolveAliasUserIds({
+            identifiers,
+            aliases
+          });
           const resolved = new Map<string, ReturnType<typeof user>>();
           userIdByIdentifier.forEach((userId, identifier) => {
             const found = usersByUsername.find((candidate) => candidate.id === userId);

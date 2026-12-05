@@ -12,11 +12,7 @@ import LdapStrategy from "passport-ldapauth";
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import {
-  recordSignInAudits,
-  resolveAssertedProfileName,
-  signInAuditsOf
-} from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, ExternalIdentity, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import {
@@ -140,7 +136,7 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
               ? (fastifyReq.body as { callbackPort?: number })?.callbackPort
               : undefined;
 
-          const assertedName = resolveAssertedProfileName({
+          const assertedName = ExternalIdentity.resolveAssertedProfileName({
             givenName: user.givenName,
             familyName: user.sn,
             displayName: user.cn

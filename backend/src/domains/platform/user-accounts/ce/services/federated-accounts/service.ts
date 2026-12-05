@@ -18,7 +18,7 @@ import { logger } from "@app/lib/logger";
 import { sanitizeEmail } from "@app/lib/validator";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
-import { resolveAliasUserIds } from "../../models/external-identity";
+import { ExternalIdentity } from "../../models/external-identity";
 import { TokenType } from "../../models/one-time-token";
 import { User, TUserRecord } from "../../models/user";
 import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-alias";
@@ -257,7 +257,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     });
     if (!aliases.length) return { resolved: new Map(), ambiguousIdentifiers: [] };
 
-    const { userIdByIdentifier, ambiguousIdentifiers } = resolveAliasUserIds({ identifiers, aliases });
+    const { userIdByIdentifier, ambiguousIdentifiers } = ExternalIdentity.resolveAliasUserIds({ identifiers, aliases });
     const userIds = unique([...userIdByIdentifier.values()]);
     if (!userIds.length) return { resolved: new Map(), ambiguousIdentifiers };
 

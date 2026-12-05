@@ -141,7 +141,7 @@ export type {
   TResolveExternalAccountInput,
   TSignInWithExternalAccountInput
 } from "./services/federated-accounts/service";
-export { resolveAliasUserIds, resolveAssertedProfileName } from "./models/external-identity";
+export { ExternalIdentity } from "./models/external-identity";
 export { signInAuditsOf, withSignInAudits } from "./services/sign-in/sign-in-audit";
 export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
