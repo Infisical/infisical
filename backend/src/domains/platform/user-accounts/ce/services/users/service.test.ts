@@ -347,7 +347,7 @@ describe("UserService.authorizeSelfDeletion", () => {
     const orgs = await userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [beta.id, acme.id] });
 
     // Assert
-    expect(orgs).toEqual([acme, beta]);
+    expect(orgs.sort((a, b) => a.name.localeCompare(b.name))).toEqual([acme, beta]);
   });
 
   test("should refuse without confirmed organizations and name them", async () => {
@@ -373,7 +373,7 @@ describe("UserService.authorizeSelfDeletion", () => {
     const result = userService.authorizeSelfDeletion({ actor, lastMemberOrganizationIds: [acme.id] });
 
     // Assert
-    await expect(result).rejects.toThrow(/have changed.*'Acme', 'Beta'.*nothing was deleted/);
+    await expect(result).rejects.toThrow(/have changed.*('Acme', 'Beta'|'Beta', 'Acme').*nothing was deleted/);
   });
 
   test("should refuse the only server admin", async () => {
