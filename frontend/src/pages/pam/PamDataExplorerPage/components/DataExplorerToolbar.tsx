@@ -7,11 +7,13 @@ import {
   RefreshCwIcon,
   SaveIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   UndoIcon
 } from "lucide-react";
 
 import { Button } from "@app/components/v3/generic/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@app/components/v3/generic/Popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/generic/Tooltip";
 
 import type { ColumnInfo } from "../data-explorer-types";
 import type { ExportFormat } from "../data-export";
@@ -160,6 +162,18 @@ export const DataExplorerToolbar = ({
             <ClockIcon className="size-3" />
             {executionTimeMs}ms
           </span>
+        )}
+
+        {rowLimitNotice && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex items-center gap-1 text-xs text-warning">
+                <TriangleAlertIcon className="size-3" />
+                Row limit
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{rowLimitNotice}</TooltipContent>
+          </Tooltip>
         )}
 
         {/* Pagination */}
