@@ -1,4 +1,4 @@
-import { TSubOrganization, TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
+import { TSubOrganization, TSubOrgStoreListQuery, TSubOrgStore } from "../services/dependencies";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 
 const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[number]): TSubOrganization => ({
@@ -11,7 +11,7 @@ const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[numbe
   updatedAt: row.updatedAt
 });
 
-// Reads from the in-memory org store. No `accessibleTo` filtering: it needs the membership tables (Postgres tests).
+// Reads from the in-memory org store.
 export class InMemorySubOrgStore implements TSubOrgStore {
   constructor(private readonly organizationStore: InMemoryOrganizationStore) {}
 
@@ -29,9 +29,10 @@ export class InMemorySubOrgStore implements TSubOrgStore {
     return row ?? null;
   }
 
-  async list({ rootOrgId, search, limit = 25, offset = 0 }: TSubOrgListQuery) {
+  async list({ rootOrgId, orgIds, search, limit = 25, offset = 0 }: TSubOrgStoreListQuery) {
     const all = this.rows()
       .filter((row) => row.rootOrgId === rootOrgId)
+      .filter((row) => !orgIds || orgIds.includes(row.id))
       .filter((row) => !search || row.name.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name));
     return {

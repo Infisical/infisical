@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { Knex } from "knex";
 
-import { AccessScope, TableName, TEventOutbox } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TEventOutbox } from "@app/db/schemas";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ORGANIZATION_LOCK_IDS } from "../../data-access/organization-locks";
 import { buildOrganizationsModule } from "../../testing/organizations-module";
@@ -248,5 +249,64 @@ describe("OrganizationsService.within", () => {
 
     // Assert
     expect(counts).toBeNull();
+  });
+});
+
+describe("OrganizationsService.listSubOrganizations on Postgres", () => {
+  const h = setupIntegration();
+
+  test("should list only the sub-orgs a user or identity reaches directly or through a group, in any status", async () => {
+    // Setup
+    const { organizationsService } = buildOrganizationsModule(h.db);
+    const root = await h.factories.organization();
+    const otherRoot = await h.factories.organization();
+    const user = await h.factories.user();
+    const [direct, viaGroup, invited, unreachable] = await Promise.all(
+      ["Direct", "Via group", "Invited", "Unreachable"].map((name) =>
+        h.factories.organization({ name, rootOrgId: root.id, parentOrgId: root.id })
+      )
+    );
+    const elsewhere = await h.factories.organization({ rootOrgId: otherRoot.id, parentOrgId: otherRoot.id });
+    await h.factories.orgMembership({ orgId: direct.id, userId: user.id, role: OrgMembershipRole.Member });
+    await h.factories.orgMembership({ orgId: elsewhere.id, userId: user.id, role: OrgMembershipRole.Member });
+    await h.db(TableName.Membership).insert({
+      scope: AccessScope.Organization,
+      scopeOrgId: invited.id,
+      actorUserId: user.id,
+      status: OrgMembershipStatus.Invited,
+      isActive: false
+    });
+    const [group] = await h.db(TableName.Groups).insert({ orgId: root.id, name: "g", slug: "g-slug" }).returning("*");
+    await h.db(TableName.UserGroupMembership).insert({ userId: user.id, groupId: group.id, isPending: true });
+    await h
+      .db(TableName.Membership)
+      .insert({ scope: AccessScope.Organization, scopeOrgId: viaGroup.id, actorGroupId: group.id, isActive: true });
+    const [identity] = await h.db(TableName.Identity).insert({ name: "machine", orgId: root.id }).returning("*");
+    await h
+      .db(TableName.Membership)
+      .insert({
+        scope: AccessScope.Organization,
+        scopeOrgId: unreachable.id,
+        actorIdentityId: identity.id,
+        isActive: true
+      });
+
+    // Action
+    const forUser = await organizationsService.listSubOrganizations({
+      rootOrgId: root.id,
+      accessibleTo: { actorType: ActorType.USER, actorId: user.id },
+      limit: 2
+    });
+    const forIdentity = await organizationsService.listSubOrganizations({
+      rootOrgId: root.id,
+      accessibleTo: { actorType: ActorType.IDENTITY, actorId: identity.id }
+    });
+    const all = await organizationsService.listSubOrganizations({ rootOrgId: root.id });
+
+    // Assert
+    expect(forUser.totalCount).toBe(3);
+    expect(forUser.subOrgs.map((org) => org.id)).toEqual([direct.id, invited.id]);
+    expect(forIdentity.subOrgs.map((org) => org.id)).toEqual([unreachable.id]);
+    expect(all.totalCount).toBe(4);
   });
 });

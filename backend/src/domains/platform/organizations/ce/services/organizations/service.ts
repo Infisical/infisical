@@ -1,10 +1,11 @@
 import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
-import { TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { isUserPrincipal } from "@app/lib/auth/principal";
 
 import { OrgLevel } from "../../models/org-level";
@@ -202,8 +203,14 @@ export class OrganizationsService implements TOrganizationsService {
     return this.subOrgStore.findByParentAndSlug(input);
   }
 
-  listSubOrganizations(query: TSubOrgListQuery) {
-    return this.subOrgStore.list(query);
+  async listSubOrganizations({ accessibleTo, ...query }: TSubOrgListQuery) {
+    if (!accessibleTo) return this.subOrgStore.list(query);
+    const actor =
+      accessibleTo.actorType === ActorType.USER
+        ? Actor.user(accessibleTo.actorId)
+        : Actor.identity(accessibleTo.actorId);
+    const memberships = await this.membershipService.listOrgMembershipsReaching(actor);
+    return this.subOrgStore.list({ ...query, orgIds: [...new Set(memberships.map(({ orgId }) => orgId))] });
   }
 
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
