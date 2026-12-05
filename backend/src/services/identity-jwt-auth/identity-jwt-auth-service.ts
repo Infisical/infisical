@@ -26,6 +26,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { getValueByDot } from "@app/lib/template/dot-access";
+import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher } from "@app/lib/validator";
 import {
   emitIdentityAuthMethodChanged,
@@ -42,7 +43,6 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityJwtAuthDALFactory } from "./identity-jwt-auth-dal";
-import { doesFieldValueMatchJwtPolicy } from "./identity-jwt-auth-fns";
 import {
   JwtConfigurationType,
   TAttachJwtAuthDTO,
@@ -261,7 +261,7 @@ export const identityJwtAuthServiceFactory = ({
           });
         }
 
-        if (!doesFieldValueMatchJwtPolicy(tokenData.sub, identityJwtAuth.boundSubject)) {
+        if (!doesClaimValueMatchPolicy(tokenData.sub, identityJwtAuth.boundSubject)) {
           throw new ForbiddenRequestError({
             message: "Access denied: subject not allowed"
           });
@@ -283,7 +283,7 @@ export const identityJwtAuthServiceFactory = ({
 
         if (
           !splitCommaSeparatedPolicyValues(identityJwtAuth.boundAudiences).some((policyValue) =>
-            doesFieldValueMatchJwtPolicy(tokenData.aud, policyValue)
+            doesAudienceMatchPolicy(tokenData.aud, policyValue)
           )
         ) {
           throw new UnauthorizedError({
@@ -318,7 +318,7 @@ export const identityJwtAuthServiceFactory = ({
           // handle both single and multi-valued claims
           if (
             !splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-              doesFieldValueMatchJwtPolicy(value, claimEntry)
+              doesClaimValueMatchPolicy(value, claimEntry)
             )
           ) {
             throw new UnauthorizedError({
