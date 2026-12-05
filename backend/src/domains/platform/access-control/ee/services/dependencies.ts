@@ -12,7 +12,8 @@ export type TGroupStore = {
   findOrgGroup(input: { orgId: string; groupId: string }, options?: TReadOptions): Promise<TOrgGroup | null>;
   listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
   // The groups the org owns, read from groups alone, so a root org's group linked into a sub-org is not one of the
-  // sub-org's. Ordered by id so pages neither skip nor repeat; a limit of 0 means none, an offset of 0 or less none.
+  // sub-org's. Ordered by id so pages neither skip nor repeat. A limit of 0 means no limit, and an offset of 0 or less
+  // starts at the first.
   listOwnedByOrg(
     query: TOwnGroupsQuery & { offset: number; limit: number },
     options?: TReadOptions
