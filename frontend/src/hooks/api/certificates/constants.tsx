@@ -80,6 +80,19 @@ export const crlReasonToNameMap: { [K in CrlReason]: string } = {
   [CrlReason.A_A_COMPROMISE]: "A/A Compromise"
 };
 
+// Certificates store the RFC 5280 reason code, not the name the revoke endpoint takes.
+export const crlReasonCodeToNameMap: Record<number, string> = {
+  0: crlReasonToNameMap[CrlReason.UNSPECIFIED],
+  1: crlReasonToNameMap[CrlReason.KEY_COMPROMISE],
+  2: crlReasonToNameMap[CrlReason.CA_COMPROMISE],
+  3: crlReasonToNameMap[CrlReason.AFFILIATION_CHANGED],
+  4: crlReasonToNameMap[CrlReason.SUPERSEDED],
+  5: crlReasonToNameMap[CrlReason.CESSATION_OF_OPERATION],
+  6: crlReasonToNameMap[CrlReason.CERTIFICATE_HOLD],
+  9: crlReasonToNameMap[CrlReason.PRIVILEGE_WITHDRAWN],
+  10: crlReasonToNameMap[CrlReason.A_A_COMPROMISE]
+};
+
 export const crlReasons = [
   { label: crlReasonToNameMap[CrlReason.UNSPECIFIED], value: CrlReason.UNSPECIFIED },
   { label: crlReasonToNameMap[CrlReason.KEY_COMPROMISE], value: CrlReason.KEY_COMPROMISE },

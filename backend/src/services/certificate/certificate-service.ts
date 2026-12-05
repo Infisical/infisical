@@ -68,6 +68,16 @@ import { caIssuesFromCsr, caSupportsCapability } from "@app/services/certificate
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { TCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/certificate-authority-service";
 import { DigiCertCertificateAuthorityFns } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-fns";
+import {
+  attributeChangeToActor,
+  attributeChangeToApprovalRequester,
+  attributeChangeToPlatform,
+  CERTIFICATE_CHANGE_VIA_BY_ENROLLMENT_TYPE,
+  CertificateChangeVia,
+  resolveCertificateActorName,
+  TCertificateChangeAttribution,
+  toStoredCertificateChange
+} from "@app/services/certificate-common/certificate-change-attribution";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   assertCertificateQuotaForProject,
@@ -238,7 +248,7 @@ type TCertificateServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId" | "find">;
-  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update">;
+  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update" | "findRequesterOfCertificate">;
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
@@ -403,24 +413,27 @@ export const certificateServiceFactory = ({
     }
   };
 
-  const $resolveDeletedByActorName = async (cert: {
-    deletedByActorType?: string | null;
-    deletedByActorId?: string | null;
-  }) => {
-    if (!cert.deletedByActorId) return null;
+  const $toStoredChange = (change: TCertificateChangeAttribution) =>
+    toStoredCertificateChange({ userDAL, identityDAL }, change);
 
-    if (cert.deletedByActorType === ActorType.USER) {
-      const user = await userDAL.findById(cert.deletedByActorId);
-      if (!user) return null;
-      return [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.username;
-    }
-
-    if (cert.deletedByActorType === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(cert.deletedByActorId);
-      return identity?.name ?? null;
-    }
-
-    return null;
+  // Renewal is recorded on the request that produced the replacement. A request from an enrollment protocol client
+  // records no requester, so its enrollment type names the client.
+  const $findRenewal = async (renewedByCertificateId: string) => {
+    const [replacement, requester] = await Promise.all([
+      certificateDAL.findById(renewedByCertificateId),
+      certificateRequestDAL.findRequesterOfCertificate(renewedByCertificateId)
+    ]);
+    const via =
+      (requester?.requestedVia as CertificateChangeVia | null | undefined) ??
+      (requester?.enrollmentType ? CERTIFICATE_CHANGE_VIA_BY_ENROLLMENT_TYPE[requester.enrollmentType] : undefined) ??
+      null;
+    return {
+      renewedAt: replacement?.createdAt ?? null,
+      renewedByActorType: (requester?.requestedByActorType as ActorType | null | undefined) ?? null,
+      renewedByActorId: requester?.requestedByActorId ?? null,
+      renewedByActorName: requester?.requestedByActorName ?? null,
+      renewedVia: via
+    };
   };
 
   const $parseStoredCertificateBody = async (cert: { id: string; projectId: string }) => {
@@ -543,7 +556,18 @@ export const certificateServiceFactory = ({
       }
     }
 
-    const deletedByActorName = await $resolveDeletedByActorName(cert);
+    const deletedByActorName =
+      cert.deletedByActorName ??
+      (await resolveCertificateActorName({ userDAL, identityDAL }, cert.deletedByActorType, cert.deletedByActorId));
+    const renewedBy = cert.renewedByCertificateId
+      ? await $findRenewal(cert.renewedByCertificateId)
+      : {
+          renewedAt: null,
+          renewedByActorType: null,
+          renewedByActorId: null,
+          renewedByActorName: null,
+          renewedVia: null
+        };
 
     const resolvedRenewalId = await certificateDAL.findLatestRenewalOf(cert);
     let latestRenewalCertificateId: string | null = null;
@@ -583,6 +607,10 @@ export const certificateServiceFactory = ({
         latestRenewalCertificateId,
         deletedByActorType: cert.deletedByActorType as ActorType | null | undefined,
         deletedByActorName,
+        deletedVia: cert.deletedVia as CertificateChangeVia | null | undefined,
+        revokedByActorType: cert.revokedByActorType as ActorType | null | undefined,
+        revokedVia: cert.revokedVia as CertificateChangeVia | null | undefined,
+        ...renewedBy,
         metadata: certMetadata
       }
     };
@@ -850,7 +878,7 @@ export const certificateServiceFactory = ({
   // Deleting a certificate directly and deleting it after an approval both run these steps, in this order, under the
   // serial number lock. expectedCoverage refuses the delete when the certificate's Application or profile changed
   // since the caller decided whether the deletion needed approval.
-  const $softDeleteCertificate = ({
+  const $softDeleteCertificate = async ({
     certificateId,
     serialNumber,
     deletedBy,
@@ -858,10 +886,11 @@ export const certificateServiceFactory = ({
   }: {
     certificateId: string;
     serialNumber: string;
-    deletedBy: { actorType: ActorType; actorId?: string | null };
+    deletedBy: TCertificateChangeAttribution;
     expectedCoverage?: { applicationId?: string | null; profileId?: string | null };
-  }) =>
-    certificateDAL.transaction(async (tx): Promise<TSoftDeleteCertificateOutcome> => {
+  }) => {
+    const deletion = await $toStoredChange(deletedBy);
+    return certificateDAL.transaction(async (tx): Promise<TSoftDeleteCertificateOutcome> => {
       await certificateDAL.lockSerialNumber(serialNumber, tx);
       const locked = await certificateDAL.findByIdForUpdate(certificateId, tx);
       if (!locked || locked.deletedAt) {
@@ -880,7 +909,7 @@ export const certificateServiceFactory = ({
         return { kind: CertificateSoftDeleteOutcomeKind.UsedBySigner };
 
       const { deletedCertificates, pkiSyncIdsHoldingCertificates } = await softDeleteCertificates(
-        { certificateIds: [certificateId], ...deletedBy },
+        { certificateIds: [certificateId], ...deletion },
         {
           certificateDAL,
           certificateBodyDAL,
@@ -899,6 +928,7 @@ export const certificateServiceFactory = ({
         pkiSyncIdsHoldingCertificate: pkiSyncIdsHoldingCertificates
       };
     });
+  };
 
   const $finishCertificateDeletion = async (
     {
@@ -1002,7 +1032,7 @@ export const certificateServiceFactory = ({
     const outcome = await $softDeleteCertificate({
       certificateId: cert.id,
       serialNumber: cert.serialNumber,
-      deletedBy: { actorType: actor.principal.type, actorId: actor.principal.id },
+      deletedBy: attributeChangeToActor(actor),
       expectedCoverage: { applicationId: cert.applicationId, profileId: cert.profileId }
     });
     if (outcome.kind === CertificateSoftDeleteOutcomeKind.AlreadyDeleted) {
@@ -1259,10 +1289,15 @@ export const certificateServiceFactory = ({
     ca: TRevocationCa;
     revocationReason: CrlReason;
     orgId: string;
+    revokedBy: TCertificateChangeAttribution;
   };
 
   // Returns true once an external CA accepted the revocation; other CAs revoke only in Infisical.
-  const $revokeAtUpstreamCa = async ({ cert, ca, revocationReason }: Omit<TRevocationArgs, "orgId">) => {
+  const $revokeAtUpstreamCa = async ({
+    cert,
+    ca,
+    revocationReason
+  }: Pick<TRevocationArgs, "cert" | "ca" | "revocationReason">) => {
     if (
       ca.externalCa?.type === CaType.AWS_PCA ||
       ca.externalCa?.type === CaType.AWS_ACM_PUBLIC_CA ||
@@ -1290,8 +1325,10 @@ export const certificateServiceFactory = ({
     ca,
     revocationReason,
     orgId,
+    revokedBy,
     rebuildCrl
   }: TRevocationArgs & { rebuildCrl: boolean }) => {
+    const revoker = await $toStoredChange(revokedBy);
     const revokedAt = new Date();
     const revokedCertId = cert.id;
     const recorded = await certificateDAL.transaction(async (tx) => {
@@ -1319,7 +1356,15 @@ export const certificateServiceFactory = ({
         }
       }
 
-      const revocation = { revokedAt, revocationReason: revocationReasonToCrlCode(revocationReason) };
+      // Every record of the certificate on the CA is revoked by the same act, so each one names the same revoker.
+      const revocation = {
+        revokedAt,
+        revocationReason: revocationReasonToCrlCode(revocationReason),
+        revokedByActorType: revoker.actorType,
+        revokedByActorId: revoker.actorId,
+        revokedByActorName: revoker.actorName,
+        revokedVia: revoker.via
+      };
       await certificateDAL.update(
         {
           id: revokedCertId
@@ -1442,6 +1487,7 @@ export const certificateServiceFactory = ({
     certificateId: string;
     revocationReason: CrlReason;
     orgId: string;
+    revokedBy: TCertificateChangeAttribution;
   };
 
   const $findOwnedCertificateWithCa = async (certificateId: string) => {
@@ -1452,20 +1498,26 @@ export const certificateServiceFactory = ({
     return { cert, ca: await $loadRevocationCa(cert) };
   };
 
-  const revokeOwnedCertificate = async ({ certificateId, revocationReason, orgId }: TOwnedCertificateRevocationDTO) => {
+  const revokeOwnedCertificate = async ({
+    certificateId,
+    revocationReason,
+    orgId,
+    revokedBy
+  }: TOwnedCertificateRevocationDTO) => {
     const { cert, ca } = await $findOwnedCertificateWithCa(certificateId);
     await $assertCertificateRevocable(cert, ca);
-    const { revokedAt, crlWarning } = await $performRevocation({ cert, ca, revocationReason, orgId });
+    const { revokedAt, crlWarning } = await $performRevocation({ cert, ca, revocationReason, orgId, revokedBy });
     return { cert, revokedAt, crlWarning };
   };
 
   const completeOwnedCertificateRevocation = async ({
     certificateId,
     revocationReason,
-    orgId
+    orgId,
+    revokedBy
   }: TOwnedCertificateRevocationDTO) => {
     const { cert, ca } = await $findOwnedCertificateWithCa(certificateId);
-    return $completeRevocationOrThrow({ cert, ca, revocationReason, orgId });
+    return $completeRevocationOrThrow({ cert, ca, revocationReason, orgId, revokedBy });
   };
 
   const revokeCert = async ({ id, serialNumber, thumbprint, revocationReason, actor }: TRevokeCertDTO) => {
@@ -1539,7 +1591,13 @@ export const certificateServiceFactory = ({
       };
     }
 
-    const { revokedAt, crlWarning } = await $performRevocation({ cert, ca, revocationReason, orgId: actor.org.id });
+    const { revokedAt, crlWarning } = await $performRevocation({
+      cert,
+      ca,
+      revocationReason,
+      orgId: actor.org.id,
+      revokedBy: attributeChangeToActor(actor)
+    });
 
     return {
       status: CertificateRevocationStatus.Revoked as const,
@@ -1553,10 +1611,13 @@ export const certificateServiceFactory = ({
 
   const revokeCertAsPlatform = async ({
     certificateId,
-    revocationReason
+    revocationReason,
+    via
   }: {
     certificateId: string;
     revocationReason: CrlReason;
+    // The outside system that asked for the revocation.
+    via: CertificateChangeVia;
   }) => {
     const matchedCert = await certificateDAL.findById(certificateId, certificateDAL.primaryNode());
     if (!matchedCert) {
@@ -1584,6 +1645,7 @@ export const certificateServiceFactory = ({
       ca,
       revocationReason,
       orgId: project.orgId,
+      revokedBy: attributeChangeToPlatform(via),
       rebuildCrl: false
     });
     if (!revocation) return { outcome: PlatformRevocationOutcome.AlreadyRevoked } as const;
@@ -1924,6 +1986,7 @@ export const certificateServiceFactory = ({
         ca,
         revocationReason,
         orgId: approvalRequest.organizationId,
+        revokedBy: attributeChangeToApprovalRequester(approvalRequest),
         rebuildCrl: true
       });
       if (!completed) return { kind: ApprovedRevocationOutcomeKind.AlreadyRevoked };
@@ -2009,11 +2072,8 @@ export const certificateServiceFactory = ({
       profileName
     }: TCertDeletionRequestData
   ): Promise<TApprovedDeletionOutcome> => {
-    // The certificate shows as deleted by whoever asked for it. The audit log records that an approval let it happen.
-    // The requester check before this refuses a request whose requester was deleted, so one of the IDs is set.
-    const deletedBy = approvalRequest.requesterId
-      ? { actorType: ActorType.USER, actorId: approvalRequest.requesterId }
-      : { actorType: ActorType.IDENTITY, actorId: approvalRequest.machineIdentityId };
+    // The certificate shows as deleted by whoever asked for it, through the approval request.
+    const deletedBy = attributeChangeToApprovalRequester(approvalRequest);
     try {
       // The request was approved for its Application and profile. The certificate leaves the profile when the profile
       // is detached and deleted while the request waits, and can leave the Application if it's deleted in the moment

@@ -19,6 +19,7 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import { getCertificateCredentials } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TSignerWithCertificate } from "./signer-dal";
@@ -67,7 +68,8 @@ const tx = { isTransaction: true } as unknown as Knex;
 const actorFields = {
   actor: {
     principal: { type: ActorType.USER, id: "user-1", authMethod: AuthMethod.EMAIL },
-    org: { id: ORG_ID }
+    org: { id: ORG_ID },
+    audit: { origin: () => ({}) }
   } as unknown as TActorContext
 };
 
@@ -291,7 +293,8 @@ const buildService = ({
       async (
         revokedCertificate: { id: string; caId: string; serialNumber: string },
         revocationReason: CrlReason,
-        orgId: string
+        orgId: string,
+        revokedBy: unknown
       ) => {
         const certificateCa = (await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(
           revokedCertificate.caId
@@ -307,13 +310,14 @@ const buildService = ({
           await (certificateService.completeOwnedCertificateRevocation as (...args: unknown[]) => Promise<unknown>)({
             certificateId: revokedCertificate.id,
             revocationReason,
-            orgId
+            orgId,
+            revokedBy
           });
           return {};
         }
         const { crlWarning } = (await (
           certificateService.revokeOwnedCertificate as (...args: unknown[]) => Promise<unknown>
-        )({ certificateId: revokedCertificate.id, revocationReason, orgId })) as { crlWarning?: string };
+        )({ certificateId: revokedCertificate.id, revocationReason, orgId, revokedBy })) as { crlWarning?: string };
         return { crlWarning };
       }
     )
@@ -553,7 +557,11 @@ describe("signerService.revokeCertificate", () => {
       tx
     );
     expect(deps.certificateService.revokeOwnedCertificate).toHaveBeenCalledWith(
-      expect.objectContaining({ certificateId: OLD_CERT_ID, revocationReason: CrlReason.KEY_COMPROMISE })
+      expect.objectContaining({
+        certificateId: OLD_CERT_ID,
+        revocationReason: CrlReason.KEY_COMPROMISE,
+        revokedBy: { actorType: ActorType.USER, actorId: "user-1", via: CertificateChangeVia.Api }
+      })
     );
     expect(signer().status).toBe(SignerStatus.Revoked);
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);

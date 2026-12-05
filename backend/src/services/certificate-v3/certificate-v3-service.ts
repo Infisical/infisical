@@ -2432,7 +2432,9 @@ export const certificateV3ServiceFactory = ({
     reportCertificateIssued: $reportCertificateIssued,
     resolveRequesterInfo,
     approvalPolicyService,
-    approvalPolicyDAL
+    approvalPolicyDAL,
+    userDAL,
+    identityDAL
   });
 
   const issueCertificateFromProfile = async (dto: TIssueCertificateFromProfileDTO) => {

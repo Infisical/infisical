@@ -41,6 +41,38 @@ func TestCertificate_Revoke(t *testing.T) {
 		require.NotNil(t, got.RevokedAt)
 		require.WithinDuration(t, res.JSON200.RevokedAt, *got.RevokedAt, time.Second)
 		require.Equal(t, new(float32(1)), got.RevocationReason)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUser), got.RevokedByActorType)
+		require.Equal(t, &tn.Admin.ID, got.RevokedByActorId)
+		require.Equal(t, new(tn.Admin.Name), got.RevokedByActorName)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedViaApi), got.RevokedVia)
+	})
+
+	t.Run("should record the machine identity that revoked the certificate and the client it named", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `The client is read from the User-Agent header, which the Terraform provider sets to
+			"terraform". An Application Admin identity revokes directly, as a Terraform pipeline does.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		issued := g.Issue(t, pki.ServerCertificate(id.Short()+".revoke.test"))
+		ci := tn.NewMachineIdentity(t, harness.WithName("terraform-ci"))
+		g.Project.Grant(t, ci)
+		pki.AddMember(t, g.App, ci, "admin")
+
+		// Action
+		res, err := ci.API.RevokeCertificateWithResponse(t.Context(), issued.ID.String(),
+			api.RevokeCertificateJSONRequestBody{RevocationReason: api.RevokeCertificateJSONBodyRevocationReasonSUPERSEDED},
+			withUserAgent("terraform"))
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "revoking returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		got := pki.ReadCertificate(t, g.Operator, issued.ID).JSON200.Certificate
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeIdentity), got.RevokedByActorType)
+		require.Equal(t, &ci.ID, got.RevokedByActorId)
+		require.Equal(t, new("terraform-ci"), got.RevokedByActorName)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedViaTerraform), got.RevokedVia)
 	})
 
 	t.Run("should refuse to revoke twice and keep the first revocation", func(t *testing.T) {

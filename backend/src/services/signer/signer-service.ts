@@ -92,6 +92,11 @@ import {
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
 import { MAX_CS_VALIDITY_DAYS } from "../certificate-authority/digicert/digicert-code-signing-fns";
 import { TInternalCertificateAuthorityServiceFactory } from "../certificate-authority/internal/internal-certificate-authority-service";
+import {
+  attributeChangeToActor,
+  attributeChangeToPlatform,
+  CertificateChangeVia
+} from "../certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "../certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -2093,10 +2098,12 @@ export const signerServiceFactory = ({
   ) => {
     if (decision === DigiCertRevocationRequestStatus.Approved && certificate.status !== CertStatus.REVOKED) {
       const project = await projectDAL.findOne({ id: certificate.projectId });
+      // The revocation took effect when the CA approved it, and the signer revocation doesn't record who asked for it.
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason: revocation.revocationReason as CrlReason,
-        orgId: project.orgId
+        orgId: project.orgId,
+        revokedBy: attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority)
       });
     }
     const settledSigner = await $settleRevocation(
@@ -2412,7 +2419,12 @@ export const signerServiceFactory = ({
 
     let revokeResult: Awaited<ReturnType<typeof signerIssuanceService.revokeAtCa>>;
     try {
-      revokeResult = await signerIssuanceService.revokeAtCa(certificate, dto.revocationReason, dto.actor.org.id);
+      revokeResult = await signerIssuanceService.revokeAtCa(
+        certificate,
+        dto.revocationReason,
+        dto.actor.org.id,
+        attributeChangeToActor(dto.actor)
+      );
     } catch (err) {
       const recheckedCertificate = await signerDAL.transaction((tx) => certificateDAL.findById(certificate.id, tx));
       if (recheckedCertificate?.status === CertStatus.REVOKED) {
