@@ -2,19 +2,14 @@ import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-doma
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { logger } from "@app/lib/logger";
 import { TGroupProjectDALFactory } from "@app/services/group-project/group-project-dal";
+import { findProjectAdminUserIds, findUsersWithOrgAccess } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAlertRecipient } from "./alert-channel-types";
-import {
-  findProjectAdminUserIds,
-  findUsersWithOrgAccess,
-  findVerifiedEmailDomains,
-  isOnVerifiedDomain,
-  resolvePrincipalsInScope
-} from "./alert-principal-scope-fns";
+import { findVerifiedEmailDomains, isOnVerifiedDomain, resolvePrincipalsInScope } from "./alert-principal-scope-fns";
 import { AlertPrincipalType } from "./alert-types";
 
 type TAlertRecipientResolverDep = {
