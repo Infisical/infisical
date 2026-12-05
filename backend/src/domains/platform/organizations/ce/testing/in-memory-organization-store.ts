@@ -166,6 +166,13 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return this.pamProjects.get(orgId) ?? null;
   }
 
+  async listByIds(orgIds: string[]): Promise<TOrganization[]> {
+    return [...new Set(orgIds)].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      return org ? [{ id: org.id, name: org.name, slug: org.slug }] : [];
+    });
+  }
+
   async listWithAuthMethodByIds(orgIds: string[]): Promise<TOrganizationWithAuthMethod[]> {
     return [...new Set(orgIds)].flatMap((orgId) => {
       const org = this.orgs.get(orgId);

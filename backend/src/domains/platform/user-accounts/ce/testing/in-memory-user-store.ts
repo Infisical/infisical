@@ -5,7 +5,7 @@ import { StateConflictError } from "@app/domains/lib/errors";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { User } from "../models/user";
-import { TPasswordHandshakeKeys, TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserProfile, TUserStore } from "../services/dependencies";
 
 type TKeyMaterial = Partial<
   Pick<
@@ -30,9 +30,6 @@ export class InMemoryUserStore implements TUserStore {
   private readonly rows = new Map<string, TUsers>();
 
   private readonly keys = new Map<string, TKeyMaterial>();
-
-  // userId -> the orgs listAccountsByEmail reports; tests set it.
-  readonly organizations = new Map<string, { name: string; slug: string }[]>();
 
   // Users holding a membership or a group membership, which Access Control owns; tests set it.
   readonly membershipHolders = new Set<string>();
@@ -95,12 +92,6 @@ export class InMemoryUserStore implements TUserStore {
       protectedKeyTag: keys.protectedKeyTag ?? null,
       hashedPassword: null
     };
-  }
-
-  async listAccountsByEmail(email: string): Promise<TUserAccount[]> {
-    return [...this.rows.values()]
-      .filter((row) => row.email === email)
-      .map((row) => ({ ...row, organizations: this.organizations.get(row.id) ?? [] }));
   }
 
   async saveName(user: User): Promise<User> {

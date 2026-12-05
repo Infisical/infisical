@@ -46,8 +46,6 @@ export type TUserStore = {
   // Case-sensitive, as usernames are stored.
   findByUsername(username: string, options?: TReadOptions): Promise<User | null>;
   findProfile(userId: string, options?: TReadOptions): Promise<Omit<TUserProfile, "encryptionVersion"> | null>;
-  // Every user row with this email, each with the orgs it belongs to.
-  listAccountsByEmail(email: string, options?: TReadOptions): Promise<TUserAccount[]>;
   // Write only the columns the change touched: legacy code still writes the rest of the row.
   saveName(user: User): Promise<User>;
   saveAuthMethods(user: User): Promise<User>;

@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import {
@@ -96,12 +96,24 @@ describe("UserService profile changes", () => {
 });
 
 describe("UserService accounts and actions", () => {
-  test("should list every account sharing the email and mark the user's own", async () => {
+  test("should list every account sharing the email with its direct orgs and mark the user's own", async () => {
     // Setup
-    const { userService, userStore } = await arrange();
+    const { userService, userStore, accessControl, org } = await arrange();
     const mine = userStore.add({ email: "shared@example.com", username: "shared@example.com" });
     const other = userStore.add({ email: "shared@example.com", username: "Shared@example.com" });
-    userStore.organizations.set(other.id, [{ name: "acme", slug: "acme" }]);
+    await accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: org.id,
+      actor: { userId: other.id },
+      status: OrgMembershipStatus.Invited
+    });
+    const group = await accessControl.seed.group({ orgId: org.id });
+    await accessControl.seed.groupMember({ groupId: group.id, userId: mine.id });
+    await accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId: org.id,
+      actor: { groupId: group.id }
+    });
 
     // Action
     const accounts = await userService.listAccountsWithEmail({ userId: mine.id, email: "shared@example.com" });
@@ -109,7 +121,7 @@ describe("UserService accounts and actions", () => {
     // Assert
     expect(accounts.map((account) => [account.id, account.isMyAccount, account.organizations])).toEqual([
       [mine.id, true, []],
-      [other.id, false, [{ name: "acme", slug: "acme" }]]
+      [other.id, false, [{ name: `org ${org.id}`, slug: `org-${org.id}` }]]
     ]);
   });
 

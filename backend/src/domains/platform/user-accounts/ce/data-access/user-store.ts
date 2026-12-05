@@ -1,15 +1,15 @@
 import { Knex } from "knex";
 
-import { AccessScope, TableName, TUsers, UsersSchema } from "@app/db/schemas";
+import { TableName, TUsers } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
-import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { selectAllTableCols } from "@app/lib/knex";
 
 import { User } from "../models/user";
-import { TPasswordHandshakeKeys, TUserAccount, TUserProfile, TUserStore } from "../services/dependencies";
+import { TPasswordHandshakeKeys, TUserProfile, TUserStore } from "../services/dependencies";
 
 const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
 
@@ -62,39 +62,6 @@ export class UserStore implements TUserStore {
       return row ? { ...row, hashedPassword: null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user profile" });
-    }
-  }
-
-  async listAccountsByEmail(email: string, options?: TReadOptions): Promise<TUserAccount[]> {
-    try {
-      const knex = this.connection.reader(options);
-      const rows = await knex(TableName.Users)
-        .where({ email })
-        .leftJoin(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-            .andOn(`${TableName.Membership}.scope`, knex.raw("?", [AccessScope.Organization]));
-        })
-        .leftJoin(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Membership}.scopeOrgId`)
-        .select(selectAllTableCols(TableName.Users))
-        .select(
-          knex.ref("name").withSchema(TableName.Organization).as("orgName"),
-          knex.ref("slug").withSchema(TableName.Organization).as("orgSlug")
-        );
-      return sqlNestRelationships({
-        data: rows,
-        key: "id",
-        parentMapper: (row) => UsersSchema.parse(row),
-        childrenMapper: [
-          {
-            key: "orgSlug",
-            label: "organizations" as const,
-            mapper: ({ orgSlug, orgName }) => ({ slug: orgSlug as string, name: orgName as string })
-          }
-        ]
-      });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List user accounts by email" });
     }
   }
 
