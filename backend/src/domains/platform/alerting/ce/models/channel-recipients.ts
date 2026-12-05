@@ -17,12 +17,7 @@ export class ChannelRecipients {
     recipients: TChannelRecipientRecord[],
     rules: { projectId: string | null; allowEmailAddresses: boolean; allowProjectAdmins?: boolean }
   ): ChannelRecipients {
-    if (!rules.allowEmailAddresses && recipients.some((r) => r.principalType === AlertPrincipalType.Email)) {
-      throw new RuleViolationError({ message: "This alert type doesn't accept email address recipients" });
-    }
-    if (!rules.allowProjectAdmins && recipients.some((r) => r.principalType === AlertPrincipalType.ProjectAdmins)) {
-      throw new RuleViolationError({ message: "This alert type doesn't accept project admins as recipients" });
-    }
+    ChannelRecipients.assertTypesAllowed(recipients, rules);
 
     const seen = new Set<string>();
     const duplicates = new Set<string>();
@@ -52,6 +47,19 @@ export class ChannelRecipients {
       }
     }
     return ChannelRecipients.restore(recipients);
+  }
+
+  // The first of create()'s checks alone. A channel test on an alert type without email recipients runs only this one.
+  static assertTypesAllowed(
+    recipients: TChannelRecipientRecord[],
+    rules: { allowEmailAddresses: boolean; allowProjectAdmins?: boolean }
+  ): void {
+    if (!rules.allowEmailAddresses && recipients.some((r) => r.principalType === AlertPrincipalType.Email)) {
+      throw new RuleViolationError({ message: "This alert type doesn't accept email address recipients" });
+    }
+    if (!rules.allowProjectAdmins && recipients.some((r) => r.principalType === AlertPrincipalType.ProjectAdmins)) {
+      throw new RuleViolationError({ message: "This alert type doesn't accept project admins as recipients" });
+    }
   }
 
   static restore(recipients: TChannelRecipientRecord[]): ChannelRecipients {
