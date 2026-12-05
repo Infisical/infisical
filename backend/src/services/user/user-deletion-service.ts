@@ -1,6 +1,7 @@
 import { AccessScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { AlertPrincipalType, TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { AccountDeletion, TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -8,8 +9,6 @@ import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { AlertPrincipalType } from "@app/services/alert/alert-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
@@ -26,7 +25,7 @@ type TUserDeletionServiceFactoryDep = {
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "findOrgsWhereUserIsLastAdmin">;
   smtpService: Pick<TSmtpService, "sendMail">;
   usageMeteringService: TUsageMeteringService;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
@@ -42,7 +41,7 @@ export const userDeletionServiceFactory = ({
   membershipUserDAL,
   smtpService,
   usageMeteringService,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   pamSessionDAL,
   gatewayConnectionService,
   eventBusService
@@ -54,10 +53,9 @@ export const userDeletionServiceFactory = ({
         .removeDuplicateAccounts({ userId, email });
       if (!duplicatedAccountIds.length) return;
       // principalId carries no FK, so the user rows going away leave recipient rows behind.
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: duplicatedAccountIds },
-        tx
-      );
+      await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .deleteByPrincipals({ principalType: AlertPrincipalType.User, principalIds: duplicatedAccountIds });
     });
   };
 
@@ -99,7 +97,7 @@ export const userDeletionServiceFactory = ({
       if (lastAdminOrgsNow.length) throw AccountDeletion.becameLastAdmin(lastAdminOrgsNow);
 
       const deletion = await deleteUsersInTransaction(
-        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayConnectionService, eventBusService },
+        { userService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: memberOrgIds, tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;

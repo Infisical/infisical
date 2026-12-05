@@ -2,6 +2,7 @@ import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor, Membership, TGroupMemberService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -21,8 +22,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { prepareDeletedGroupAlertRecipientCleanup } from "@app/services/alert/alert-recipient-cleanup-fns";
 import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
@@ -71,7 +70,7 @@ type TGroupServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "bumpIdentityRevocationVersion">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals" | "pruneOutOfScopeRecipients">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   eventEmitter: TEventEmitter;
   membershipGroupService: Pick<TMembershipGroupServiceFactory, "detachGroupFromOrg" | "bumpIdentityRevocationVersions">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
@@ -98,7 +97,7 @@ export const groupServiceFactory = ({
   membershipGroupDAL,
   pamPermissionService,
   identityAccessTokenService,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   eventEmitter,
   membershipGroupService,
   pamAccountDAL,
@@ -142,11 +141,9 @@ export const groupServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const deletedGroup = await groupDAL.transaction(async (tx) => {
-      const finalizeAlertRecipients = await prepareDeletedGroupAlertRecipientCleanup(
-        { userGroupMembershipDAL, alertChannelRecipientDAL },
-        groupId,
-        tx
-      );
+      const finalizeAlertRecipients = await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .prepareDeletedGroupCleanup(groupId);
 
       await reapDeletedGroupFolderGrants(
         { userGroupMembershipDAL, identityGroupMembershipDAL, membershipGroupDAL, additionalPrivilegeDAL },

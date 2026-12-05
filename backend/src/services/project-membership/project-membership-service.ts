@@ -4,6 +4,7 @@ import { Knex } from "knex";
 import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -25,7 +26,6 @@ import { ApprovalPolicyType } from "@app/services/approval-policy/approval-polic
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 
 import { TUserGroupMembershipDALFactory } from "../../ee/services/group/user-group-membership-dal";
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
@@ -70,7 +70,7 @@ type TProjectMembershipServiceFactoryDep = {
     "cleanupActorApplicationMemberships" | "cleanupUsersApplicationMemberships"
   >;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
 };
 
 export type TProjectMembershipServiceFactory = ReturnType<typeof projectMembershipServiceFactory>;
@@ -95,7 +95,7 @@ export const projectMembershipServiceFactory = ({
   applicationMembershipCleanupService,
   usageMeteringService,
   keyStore,
-  alertChannelRecipientDAL
+  alertRecipientService
 }: TProjectMembershipServiceFactoryDep) => {
   const checkUserApproverPolicies = async (
     userIds: string[],
@@ -407,10 +407,9 @@ export const projectMembershipServiceFactory = ({
         tx
       );
 
-      await alertChannelRecipientDAL.pruneOutOfScopeRecipients(
-        { userIds: projectMembers.map(({ user }) => user.id) },
-        tx
-      );
+      await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .pruneOutOfScope({ userIds: projectMembers.map(({ user }) => user.id) });
 
       return deletedMemberships;
     };
@@ -500,7 +499,7 @@ export const projectMembershipServiceFactory = ({
         tx
       );
 
-      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [actor.principal.id] }, tx);
+      await alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ userIds: [actor.principal.id] });
 
       return membership;
     });

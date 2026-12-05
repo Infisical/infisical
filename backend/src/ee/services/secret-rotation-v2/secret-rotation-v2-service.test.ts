@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { TableName } from "@app/db/schemas";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -116,7 +118,7 @@ const rotation = (rotationStatus: SecretRotationStatus, type = SecretRotation.St
     environment: { id: "env-1", slug: "dev", name: "Development" }
   }) as unknown as TSecretRotationV2Raw;
 
-const TX = { name: "rotation-transaction" };
+const TX = { name: "rotation-transaction", executionPromise: Promise.resolve() };
 
 const actor = {
   principal: { type: ActorType.USER, id: "user-1", authMethod: AuthMethod.EMAIL },
@@ -135,6 +137,8 @@ const createService = ({
   type?: SecretRotation;
 }) => {
   const stored = { rotationStatus: storedStatus };
+  const alertLifecycleService = new FakeAlertLifecycleService();
+  const existingRotationIds = new Set<string>();
   const release = vi.fn(async () => undefined);
   const deps = {
     keyStore: {
@@ -170,21 +174,15 @@ const createService = ({
         ...rotation(stored.rotationStatus, type),
         ...Object.assign(stored, data)
       })),
-      deleteById: vi.fn(async () => rotation(stored.rotationStatus, type))
+      deleteById: vi.fn(async () => rotation(stored.rotationStatus, type)),
+      findExistingIds: vi.fn(async (ids: string[]) => ids.filter((id) => existingRotationIds.has(id)))
     },
     eventEmitter: {
       emit: vi.fn<(events: { type: string; data: Record<string, unknown> }[], tx?: unknown) => Promise<void>>(
         async () => undefined
       )
     },
-    alertService: {
-      deleteAlertsForDeletedResources: vi.fn<
-        (input: { resourceType: string; resourceIds: string[] }, tx?: unknown) => Promise<number>
-      >(async () => 0),
-      findOrphanedResourceIds: vi.fn<
-        (input: { resourceType: string; resourceTable: string; limit: number }) => Promise<string[]>
-      >(async () => [])
-    },
+    alertLifecycleService,
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) },
     secretQueueService: { syncSecrets: vi.fn(async () => undefined) },
@@ -192,7 +190,13 @@ const createService = ({
     queueService: { queue: vi.fn(async () => undefined) }
   };
 
-  return { service: secretRotationV2ServiceFactory(deps as never), stored, deps };
+  return {
+    service: secretRotationV2ServiceFactory(deps as never),
+    stored,
+    deps,
+    alertLifecycleService,
+    existingRotationIds
+  };
 };
 
 const outcomeCalls = () => vi.mocked(recordSecretRotationOutcomeMetric).mock.calls.map(([params]) => params);
@@ -457,7 +461,7 @@ describe("rotation alert cleanup", () => {
   });
 
   test("deleting a rotation reaps its alerts in the delete transaction", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
+    const { service, deps, alertLifecycleService } = createService({ storedStatus: SecretRotationStatus.Success });
 
     await service.deleteSecretRotation(
       {
@@ -469,42 +473,56 @@ describe("rotation alert cleanup", () => {
       actor as never
     );
 
-    expect(deps.alertService.deleteAlertsForDeletedResources).toHaveBeenCalledWith(
-      { resourceType: "secret.rotation", resourceIds: ["rotation-1"] },
-      TX
-    );
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(1);
+    const [deletion] = alertLifecycleService.deletedForDeletedResources;
+    expect(deletion).toMatchObject({ resourceType: "secret.rotation", resourceIds: ["rotation-1"] });
+    expect(deletion.transaction).not.toBeNull();
     expect(deps.secretRotationV2DAL.deleteById).toHaveBeenCalledWith("rotation-1", TX);
   });
 
-  test("the orphan sweep reaps batch by batch until a batch comes back short", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
-    let fullBatch: string[] = [];
-    deps.alertService.findOrphanedResourceIds
-      .mockImplementationOnce(async ({ limit }) => {
-        fullBatch = Array.from({ length: limit }, (_, index) => `deleted-${index}`);
-        return fullBatch;
-      })
-      .mockResolvedValueOnce(["deleted-last"]);
+  test("the orphan sweep pages through the alerts' resource ids and reaps each page's missing rotations", async () => {
+    const { service, alertLifecycleService } = createService({ storedStatus: SecretRotationStatus.Success });
+    const deletedIds = Array.from({ length: 501 }, (_, index) => `deleted-${String(index).padStart(3, "0")}`);
+    alertLifecycleService.seedResourceIds("secret.rotation", deletedIds);
 
     await service.reapOrphanedRotationAlerts();
 
-    expect(deps.alertService.findOrphanedResourceIds).toHaveBeenCalledTimes(2);
-    expect(deps.alertService.findOrphanedResourceIds.mock.calls[0][0]).toMatchObject({
-      resourceType: "secret.rotation",
-      resourceTable: TableName.SecretRotationV2
+    expect(alertLifecycleService.resourceIdPages).toEqual([
+      { resourceType: "secret.rotation", afterResourceId: undefined, limit: 500 },
+      { resourceType: "secret.rotation", afterResourceId: deletedIds[499], limit: 500 }
+    ]);
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.rotation", resourceIds: deletedIds.slice(0, 500) },
+      { resourceType: "secret.rotation", resourceIds: [deletedIds[500]] }
+    ]);
+  });
+
+  test("the orphan sweep keeps the alerts of rotations that still exist", async () => {
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
     });
-    expect(deps.alertService.deleteAlertsForDeletedResources.mock.calls).toEqual([
-      [{ resourceType: "secret.rotation", resourceIds: fullBatch }],
-      [{ resourceType: "secret.rotation", resourceIds: ["deleted-last"] }]
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId, "deleted-1"]);
+
+    await service.reapOrphanedRotationAlerts();
+
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.rotation", resourceIds: ["deleted-1"] }
     ]);
   });
 
   test("the orphan sweep deletes nothing when no rotation alert is orphaned", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
+    });
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId]);
 
     await service.reapOrphanedRotationAlerts();
 
-    expect(deps.alertService.deleteAlertsForDeletedResources).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
   });
 });
 

@@ -1,8 +1,9 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 
@@ -23,7 +24,7 @@ type THoneyTokenCleanupServiceFactoryDep = {
     "findUnrevokedByProjectIdForCleanup" | "findUnrevokedByOrgTreeForCleanup" | "update" | "transaction"
   >;
   honeyTokenConfigDAL: Pick<THoneyTokenConfigDALFactory, "findOne">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 } & THoneyTokenProviderHooksDep;
 
 export type THoneyTokenCleanupRow = Awaited<ReturnType<THoneyTokenDALFactory["findFolderlessForCleanup"]>>[number];
@@ -39,7 +40,7 @@ export const honeyTokenCleanupServiceFactory = ({
   kmsDataKeyService,
   instanceConfigService,
   appConnectionDAL,
-  alertService
+  alertLifecycleService
 }: THoneyTokenCleanupServiceFactoryDep) => {
   const providerHooksByType = getHoneyTokenServiceHooksByType({
     kmsDataKeyService,
@@ -126,10 +127,9 @@ export const honeyTokenCleanupServiceFactory = ({
           { status: HoneyTokenStatus.Revoked, revokedAt: new Date() },
           tx
         );
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds },
-          tx
-        );
+        await alertLifecycleService
+          .within(sealKnexTransaction(tx))
+          .deleteAlertsForDeletedResources({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds });
       });
     }
   };

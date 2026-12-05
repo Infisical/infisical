@@ -2,11 +2,12 @@ import { describe, expect, test, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { AlertPrincipalType } from "@app/domains/platform/alerting/ce/module";
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { AccountDeletion } from "@app/domains/platform/user-accounts/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
-import { AlertPrincipalType } from "@app/services/alert/alert-types";
 
 import { userDeletionServiceFactory } from "./user-deletion-service";
 
@@ -50,7 +51,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     find: vi.fn().mockResolvedValue([]),
     findOrgsWhereUserIsLastAdmin: vi.fn().mockResolvedValue([])
   };
-  const alertChannelRecipientDAL = { deleteByPrincipals: vi.fn() };
+  const alertRecipientService = new FakeAlertRecipientService();
   const usageMeteringService = { emit: vi.fn() };
   const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
 
@@ -62,7 +63,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     membershipUserDAL,
     smtpService,
     usageMeteringService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn().mockResolvedValue([]) },
     gatewayConnectionService: {}
   } as unknown as Parameters<typeof userDeletionServiceFactory>[0]);
@@ -77,7 +78,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     orgDAL,
     orgDeletionService,
     membershipUserDAL,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     usageMeteringService,
     smtpService
   };
@@ -107,18 +108,11 @@ describe("userDeletionService.deleteUser", () => {
 
   test("should delete the confirmed organizations before the user, then meter and mail", async () => {
     // Setup
-    const {
-      service,
-      calls,
-      userService,
-      membershipUserDAL,
-      alertChannelRecipientDAL,
-      usageMeteringService,
-      smtpService
-    } = arrange([
-      { id: "org-1", name: "Acme" },
-      { id: "org-2", name: "Beta" }
-    ]);
+    const { service, calls, userService, membershipUserDAL, alertRecipientService, usageMeteringService, smtpService } =
+      arrange([
+        { id: "org-1", name: "Acme" },
+        { id: "org-2", name: "Beta" }
+      ]);
     membershipUserDAL.find.mockResolvedValue([{ scopeOrgId: "org-3" }]);
 
     // Action
@@ -134,10 +128,9 @@ describe("userDeletionService.deleteUser", () => {
     });
     expect(calls).toEqual(["deleteOrganization:org-1", "deleteOrganization:org-2", "deleteUser"]);
     expect(deleted).toEqual(user);
-    expect(alertChannelRecipientDAL.deleteByPrincipals).toHaveBeenCalledWith(
-      { principalType: AlertPrincipalType.USER, principalIds: [USER_ID] },
-      expect.anything()
-    );
+    expect(alertRecipientService.deletedByPrincipals).toMatchObject([
+      { principalType: AlertPrincipalType.User, principalIds: [USER_ID] }
+    ]);
     expect(usageMeteringService.emit.mock.calls).toEqual([
       ["org-3", Meter.Identities],
       ["org-3", Meter.UserIdentities],
@@ -211,7 +204,7 @@ describe("userDeletionService.deleteUser", () => {
 describe("userDeletionService.removeMyDuplicateAccounts", () => {
   test("should drop the alert recipients of the accounts User Accounts removed", async () => {
     // Setup
-    const { service, removeDuplicateAccounts, alertChannelRecipientDAL, tx } = arrange();
+    const { service, removeDuplicateAccounts, alertRecipientService } = arrange();
     removeDuplicateAccounts.mockResolvedValue(["dup-1", "dup-2"]);
 
     // Action
@@ -219,20 +212,20 @@ describe("userDeletionService.removeMyDuplicateAccounts", () => {
 
     // Assert
     expect(removeDuplicateAccounts).toHaveBeenCalledWith({ userId: USER_ID, email: "alice@corp.com" });
-    expect(alertChannelRecipientDAL.deleteByPrincipals).toHaveBeenCalledWith(
-      { principalType: AlertPrincipalType.USER, principalIds: ["dup-1", "dup-2"] },
-      tx
-    );
+    expect(alertRecipientService.deletedByPrincipals).toHaveLength(1);
+    const [deletion] = alertRecipientService.deletedByPrincipals;
+    expect(deletion).toMatchObject({ principalType: AlertPrincipalType.User, principalIds: ["dup-1", "dup-2"] });
+    expect(deletion.transaction).not.toBeNull();
   });
 
   test("should leave alert recipients alone when there was no duplicate", async () => {
     // Setup
-    const { service, alertChannelRecipientDAL } = arrange();
+    const { service, alertRecipientService } = arrange();
 
     // Action
     await service.removeMyDuplicateAccounts("alice@corp.com", USER_ID);
 
     // Assert
-    expect(alertChannelRecipientDAL.deleteByPrincipals).not.toHaveBeenCalled();
+    expect(alertRecipientService.deletedByPrincipals).toHaveLength(0);
   });
 });

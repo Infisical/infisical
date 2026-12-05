@@ -1,9 +1,9 @@
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { emitOrgMembershipRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 
 import { TGroupMembershipCleanupDALFactory, TOrphanedGroupExitActor } from "./group-membership-cleanup-dal";
@@ -14,7 +14,7 @@ export const GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS = 3 * 60_000;
 type TGroupExitSweepQueueDep = {
   cronJob: TCronJobFactory;
   groupMembershipCleanupDAL: Pick<TGroupMembershipCleanupDALFactory, "findOrphanedGroupExitActors">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findOutOfScopeUserRecipients">;
+  alertRecipientService: Pick<TAlertRecipientService, "findOutOfScopeUserRecipients">;
   eventEmitter: TEventEmitter;
 };
 
@@ -28,7 +28,7 @@ export type TGroupExitSweepQueueFactory = ReturnType<typeof groupExitSweepQueueF
 export const groupExitSweepQueueFactory = ({
   cronJob,
   groupMembershipCleanupDAL,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   eventEmitter
 }: TGroupExitSweepQueueDep) => {
   const runSweep = async () => {
@@ -36,9 +36,9 @@ export const groupExitSweepQueueFactory = ({
       limit: GROUP_EXIT_SWEEP_LIMIT,
       statementTimeoutMs: GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS
     });
-    const alertOrphans = await alertChannelRecipientDAL.findOutOfScopeUserRecipients({
+    const alertOrphans = await alertRecipientService.findOutOfScopeUserRecipients({
       limit: GROUP_EXIT_SWEEP_LIMIT,
-      statementTimeoutMs: GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS
+      budgetMs: GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS
     });
     const orphans: TOrphanedGroupExitActor[] = [
       ...projectOrphans,
