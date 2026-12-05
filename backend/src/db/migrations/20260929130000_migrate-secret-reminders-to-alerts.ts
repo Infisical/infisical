@@ -3,11 +3,10 @@ import { Knex } from "knex";
 
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { initLogger, logger } from "@app/lib/logger";
-import { resolvePrincipalsInScope } from "@app/services/alert/alert-principal-scope-fns";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
 
-import { TableName } from "../schemas";
+import { OrgMembershipStatus, TableName } from "../schemas";
 import { getMigrationEnvConfig } from "./utils/env-config";
 import { createCircularCache } from "./utils/ring-buffer";
 import { getMigrationEncryptionServices } from "./utils/services";
@@ -81,6 +80,33 @@ export async function up(knex: Knex): Promise<void> {
   const orgDAL = orgDALFactory(knex as never);
   const projectDAL = projectDALFactory(knex as never);
 
+  // Copied from the alert module's scope check at the time of writing, for the same reason as the constants above.
+  const findProjectUsersInScope = async ({
+    orgId,
+    projectId,
+    userIds
+  }: {
+    orgId: string;
+    projectId: string;
+    userIds: string[];
+  }): Promise<{ userIds: Set<string> }> => {
+    const memberships = await orgDAL.findMembership(
+      { $in: { actorUserId: userIds }, scopeOrgId: orgId, isActive: true, status: OrgMembershipStatus.Accepted },
+      { tx: knex }
+    );
+    const activeOrgUserIds = memberships.flatMap((membership) =>
+      membership.actorUserId ? [membership.actorUserId] : []
+    );
+    const { effectiveUserIds } = await projectDAL.findEffectiveProjectSubjectsMembership({
+      orgId,
+      projectId,
+      userIds: [...new Set(activeOrgUserIds)],
+      groupIds: [],
+      tx: knex
+    });
+    return { userIds: new Set(effectiveUserIds) };
+  };
+
   let lastId: string | undefined;
   let migrated = 0;
   let skipped = 0;
@@ -153,11 +179,7 @@ export async function up(knex: Knex): Promise<void> {
         ...new Set(recipientRows.filter((row) => row.reminderId === reminder.id).map((row) => row.userId))
       ];
       const inScope = userIds.length
-        ? await resolvePrincipalsInScope(
-            { orgDAL, projectDAL },
-            { orgId: reminder.orgId, projectId: reminder.projectId, userIds, groupIds: [] },
-            knex
-          )
+        ? await findProjectUsersInScope({ orgId: reminder.orgId, projectId: reminder.projectId, userIds })
         : { userIds: new Set<string>() };
       const kept = userIds.filter((userId) => inScope.userIds.has(userId));
       if (userIds.length && !kept.length) {
