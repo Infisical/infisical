@@ -450,15 +450,22 @@ describe("createFetchFolderSecretsWithImports", () => {
   const setup = ({
     secretsByFolder,
     importsByFolder,
-    canReadImportedSecret
+    canReadImportedSecret,
+    delaysByFolder
   }: {
     secretsByFolder: Record<string, Record<string, string>>;
     importsByFolder: Record<string, { environment: string; path: string }[]>;
     canReadImportedSecret?: (environment: string, secretPath: string, key: string, tags: string[]) => boolean;
+    delaysByFolder?: Record<string, number>;
   }) => {
-    const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) =>
-      Object.keys(secretsByFolder[folderId] ?? {}).map((key) => row(key, folderId))
-    );
+    const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) => {
+      if (delaysByFolder?.[folderId]) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, delaysByFolder[folderId]);
+        });
+      }
+      return Object.keys(secretsByFolder[folderId] ?? {}).map((key) => row(key, folderId));
+    });
     const findByFolderIds = vi.fn(async (folderIds: string[]) =>
       folderIds.flatMap((folderId) =>
         (importsByFolder[folderId] ?? []).map((imported, index) => ({
@@ -484,7 +491,7 @@ describe("createFetchFolderSecretsWithImports", () => {
       canReadImportedSecret
     } as never);
 
-    return { fetch, canReadImportedSecret };
+    return { fetch, canReadImportedSecret, findByFolderId };
   };
 
   test("leaves out an imported secret the reader cannot read at its source", async () => {
@@ -565,5 +572,43 @@ describe("createFetchFolderSecretsWithImports", () => {
     const secrets = await fetch({ folderId: "dev:/consumer" });
 
     expect(secrets.map(({ key, id }) => ({ key, id }))).toEqual([{ key: "REGION", id: "dev:/consumer:REGION" }]);
+  });
+
+  test("a diamond import graph resolves the same way whichever sibling reaches the shared folder first", async () => {
+    const secretsByFolder = {
+      "dev:/consumer": { URL: `\${K}` },
+      "dev:/a": { K: "from-a" },
+      "dev:/b": {},
+      "dev:/c": { K: "from-c" }
+    };
+    const importsByFolder = {
+      "dev:/consumer": [
+        { environment: "dev", path: "/a" },
+        { environment: "dev", path: "/b" }
+      ],
+      "dev:/a": [{ environment: "dev", path: "/c" }],
+      "dev:/b": [{ environment: "dev", path: "/c" }]
+    };
+
+    // Slow down one branch at a time so the shared folder is reached in the opposite order.
+    const resolveK = async (slowBranch: "a" | "b") => {
+      const { fetch, findByFolderId } = setup({
+        secretsByFolder,
+        importsByFolder,
+        delaysByFolder: { [`dev:/${slowBranch}`]: 10 }
+      });
+      const secrets = await fetch({ folderId: "dev:/consumer" });
+      return { value: secrets.find(({ key }) => key === "K")?.id, findByFolderId };
+    };
+
+    const aFirst = await resolveK("b");
+    const bFirst = await resolveK("a");
+
+    // Both branches must load the shared folder: it is on two separate paths, not a cycle.
+    expect(aFirst.findByFolderId.mock.calls.filter(([{ folderId }]) => folderId === "dev:/c")).toHaveLength(2);
+    expect(bFirst.findByFolderId.mock.calls.filter(([{ folderId }]) => folderId === "dev:/c")).toHaveLength(2);
+    // The result no longer depends on which sibling got there first.
+    expect(aFirst.value).toBe("dev:/c:K");
+    expect(bFirst.value).toBe(aFirst.value);
   });
 });
