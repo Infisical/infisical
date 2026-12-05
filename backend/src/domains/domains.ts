@@ -519,6 +519,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectsService,
     emailDomainService: organizationsEe.emailDomainService
   });
+  alerting.registerProvider(gatewayEe.alertProvider);
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,

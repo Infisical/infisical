@@ -1,3 +1,5 @@
+import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
+import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
@@ -5,8 +7,6 @@ import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce
 import { User } from "@app/domains/platform/user-accounts/ce/module";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
-import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
-import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 
 import { AlertingModule, TAlertingConfig } from "../module";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
