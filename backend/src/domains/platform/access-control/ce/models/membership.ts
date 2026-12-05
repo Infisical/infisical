@@ -195,6 +195,14 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
+  get createdAt(): Date {
+    return this.record.createdAt;
+  }
+
+  get updatedAt(): Date {
+    return this.record.updatedAt;
+  }
+
   // Which orgs the actor is active in.
   static activeOrgIds(memberships: Membership[], actor: TPrincipalActor): Set<string> {
     const own: [string, boolean][] = [];

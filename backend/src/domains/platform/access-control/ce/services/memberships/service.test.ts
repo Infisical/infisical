@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Membership, TMembershipScope } from "../../models/membership";
 import { buildAccessControl } from "../../testing/build-access-control";
@@ -378,6 +379,37 @@ describe("MembershipService.within", () => {
     // Assert
     await expect(result).rejects.toThrow("caller failed");
     expect(await membershipService.getMember(projectScope, actor)).toBeNull();
+  });
+
+  test("should find the scope's user members by id, ordered by id, with those added in its transaction", async () => {
+    // Setup
+    const { membershipService, transactionRunner, seed, orgId, orgScope } = arrange();
+    const seeded = await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: randomUUID() } });
+    const group = await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: randomUUID() } });
+    const elsewhere = await seed.membership({
+      scope: AccessScope.Organization,
+      orgId: randomUUID(),
+      actor: { userId: randomUUID() }
+    });
+
+    // Action
+    const { addedId, found } = await transactionRunner.run(async ({ tx }) => {
+      const memberships = membershipService.within(tx);
+      const { added } = await memberships.addMembers({
+        scope: orgScope,
+        actors: [Actor.user(randomUUID())],
+        roles: [{ role: "member", isTemporary: false }],
+        customRoleIds: new Map()
+      });
+      const ids = [seeded.id, group.id, elsewhere.id, added[0].id];
+      return {
+        addedId: added[0].id,
+        found: await memberships.findMembersByIds(orgScope, ids, { actorType: ActorType.USER })
+      };
+    });
+
+    // Assert
+    expect(found.map((membership) => membership.id)).toEqual([seeded.id, addedId].sort());
   });
 });
 

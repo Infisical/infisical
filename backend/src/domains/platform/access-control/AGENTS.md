@@ -95,7 +95,7 @@ permission from what Access Control returns.
 - **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change and remove
   members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
   or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
-  with the project-add message; `findMember` read in the transaction; `removeAllInScope` for a scope being deleted,
+  with the project-add message; `findMember` and `findMembersByIds` read in the transaction; `removeAllInScope` for a scope being deleted,
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
   resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
