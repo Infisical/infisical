@@ -98,9 +98,12 @@ export type TUserStore = {
   findOrInsertInvited(user: User): Promise<User>;
   // An unaccepted account gets an empty key row, which completing signup fills in. Nothing when it has one.
   ensureKeyPlaceholder(userId: string): Promise<void>;
-  // Deletes up to `limit` accounts a provisioning step left behind: never accepted, no password, not a ghost or a
-  // server admin, untouched since `updatedBefore`, and holding no membership or group membership. Returns how many.
-  deleteOrphans(input: { updatedBefore: Date; limit: number }): Promise<number>;
+  // Up to `limit` ids, after `afterId` in id order, of accounts nobody finished setting up: never accepted, no password,
+  // not a ghost or a server admin, untouched since `updatedBefore`. Locks them FOR UPDATE and skips rows another
+  // transaction holds, such as an account whose membership is being inserted. Call it in a transaction.
+  lockOrphanCandidates(input: { updatedBefore: Date; afterId?: string; limit: number }): Promise<string[]>;
+  // Deletes the given accounts that still meet lockOrphanCandidates' conditions. Returns how many.
+  deleteOrphans(input: { userIds: string[]; updatedBefore: Date }): Promise<number>;
   // A username another account holds is a StateConflictError.
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.

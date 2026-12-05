@@ -23,7 +23,7 @@ export type TUserAccountsStoreFixture = {
   userAliasStore: TUserAliasStore;
   secretsActivationStore: TSecretsActivationStore;
   newUser: (
-    overrides?: Partial<TUsersInsert> & { updatedAt?: Date },
+    overrides?: Partial<TUsersInsert> & { id?: string; updatedAt?: Date },
     keyMaterial?: TUserKeyMaterial
   ) => Promise<string>;
   newOrg: () => Promise<string>;
@@ -32,9 +32,6 @@ export type TUserAccountsStoreFixture = {
   // A legacy writer changing the password outside the store.
   setPassword: (userId: string, hashedPassword: string) => Promise<void>;
   hasKeyRow: (userId: string) => Promise<boolean>;
-  // Access Control's rows, which keep an account from being an orphan.
-  addMembership: (userId: string) => Promise<void>;
-  addGroupMembership: (userId: string) => Promise<void>;
 };
 
 export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsStoreFixture> => {
@@ -52,13 +49,18 @@ export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsS
     },
     aliasCount: async (userId) => userAliasStore.count(userId),
     setPassword: async (userId, hashedPassword) => userStore.setPassword(userId, hashedPassword),
-    hasKeyRow: async (userId) => userStore.hasKeyRow(userId),
-    addMembership: async (userId) => {
-      userStore.membershipHolders.add(userId);
-    },
-    addGroupMembership: async (userId) => {
-      userStore.membershipHolders.add(userId);
-    }
+    hasKeyRow: async (userId) => userStore.hasKeyRow(userId)
+  };
+};
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+// Ids under a fresh random prefix, so a scan starting at `start` meets this test's rows before any other's.
+const idRange = () => {
+  const prefix = randomUUID().slice(0, 8);
+  return {
+    start: `${prefix}-0000-4000-8000-000000000000`,
+    at: (n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`
   };
 };
 
@@ -428,63 +430,94 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
     test("should keep a touched account from the orphan sweep and report one that is gone", async () => {
       // Setup
       const { userStore, newUser } = await setup();
-      const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      const userId = await newUser({ isAccepted: false, hashedPassword: null, updatedAt: old });
+      const ids = idRange();
+      const userId = await newUser({ id: ids.at(1), isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) });
 
       // Action
       const touched = await userStore.touch(userId);
-      await userStore.deleteOrphans({ updatedBefore: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), limit: 1000 });
+      const candidates = await userStore.lockOrphanCandidates({
+        updatedBefore: daysAgo(7),
+        afterId: ids.start,
+        limit: 1
+      });
 
       // Assert
       expect(touched).toBe(true);
-      expect(await userStore.findById(userId)).not.toBeNull();
+      expect(candidates).not.toContain(userId);
       expect(await userStore.touch(randomUUID())).toBe(false);
     });
 
-    test("should delete only the accounts a provisioning step left behind", async () => {
+    test("should give as orphan candidates only accounts nobody finished setting up", async () => {
       // Setup
-      const { userStore, newUser, newAlias, addMembership, addGroupMembership } = await setup();
-      const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: old };
-      const [swept, accepted, withPassword, ghost, admin, recent, member, groupMember] = await Promise.all([
+      const { userStore, newUser } = await setup();
+      const ids = idRange();
+      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
+      const [candidate, accepted, withPassword, ghost, admin, recent] = await Promise.all([
+        newUser({ ...orphan, id: ids.at(1) }),
+        newUser({ ...orphan, id: ids.at(2), isAccepted: true }),
+        newUser({ ...orphan, id: ids.at(3), hashedPassword: "hash" }),
+        newUser({ ...orphan, id: ids.at(4), isGhost: true }),
+        newUser({ ...orphan, id: ids.at(5), superAdmin: true }),
+        newUser({ ...orphan, id: ids.at(6), updatedAt: new Date() })
+      ]);
+      const mine = new Set([candidate, accepted, withPassword, ghost, admin, recent]);
+
+      // Action
+      const candidates = await userStore.lockOrphanCandidates({
+        updatedBefore: daysAgo(7),
+        afterId: ids.start,
+        limit: 10
+      });
+
+      // Assert
+      expect(candidates.filter((id) => mine.has(id))).toEqual([candidate]);
+    });
+
+    test("should page orphan candidates in id order after the given id, at most the limit at once", async () => {
+      // Setup
+      const { userStore, newUser } = await setup();
+      const ids = idRange();
+      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
+      await Promise.all([3, 1, 2].map((n) => newUser({ ...orphan, id: ids.at(n) })));
+
+      // Action
+      const first = await userStore.lockOrphanCandidates({ updatedBefore: daysAgo(7), afterId: ids.start, limit: 2 });
+      const next = await userStore.lockOrphanCandidates({ updatedBefore: daysAgo(7), afterId: first[1], limit: 1 });
+
+      // Assert
+      expect(first).toEqual([ids.at(1), ids.at(2)]);
+      expect(next).toEqual([ids.at(3)]);
+    });
+
+    test("should delete only the given accounts that are still orphan candidates, key row and alias included", async () => {
+      // Setup
+      const { userStore, newUser, newAlias } = await setup();
+      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
+      const [swept, accepted, withPassword, ghost, admin, recent, notGiven] = await Promise.all([
         newUser(orphan),
         newUser({ ...orphan, isAccepted: true }),
         newUser({ ...orphan, hashedPassword: "hash" }),
         newUser({ ...orphan, isGhost: true }),
         newUser({ ...orphan, superAdmin: true }),
         newUser({ ...orphan, updatedAt: new Date() }),
-        newUser(orphan),
         newUser(orphan)
       ]);
-      await addMembership(member);
-      await addGroupMembership(groupMember);
       await userStore.ensureKeyPlaceholder(swept);
       await newAlias(swept);
 
       // Action
-      await userStore.deleteOrphans({ updatedBefore: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), limit: 1000 });
+      const deleted = await userStore.deleteOrphans({
+        userIds: [swept, accepted, withPassword, ghost, admin, recent, randomUUID()],
+        updatedBefore: daysAgo(7)
+      });
+      const none = await userStore.deleteOrphans({ userIds: [], updatedBefore: daysAgo(7) });
 
       // Assert
+      expect([deleted, none]).toEqual([1, 0]);
       expect(await userStore.findById(swept)).toBeNull();
-      const kept = await userStore.listByIds([accepted, withPassword, admin, recent, member, groupMember]);
-      expect(kept.map((user) => user.id).sort()).toEqual(
-        [accepted, withPassword, admin, recent, member, groupMember].sort()
-      );
+      const kept = await userStore.listByIds([accepted, withPassword, admin, recent, notGiven]);
+      expect(kept.map((user) => user.id).sort()).toEqual([accepted, withPassword, admin, recent, notGiven].sort());
       expect(await userStore.findById(ghost)).not.toBeNull();
-    });
-
-    test("should delete at most the given number of orphans at once", async () => {
-      // Setup
-      const { userStore, newUser } = await setup();
-      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: new Date("2001-01-01T00:00:00Z") };
-      const ids = await Promise.all([newUser(orphan), newUser(orphan), newUser(orphan)]);
-
-      // Action
-      const deleted = await userStore.deleteOrphans({ updatedBefore: new Date("2001-01-02T00:00:00Z"), limit: 2 });
-
-      // Assert
-      expect(deleted).toBe(2);
-      expect(await userStore.listByIds(ids)).toHaveLength(1);
     });
 
     test("should save a completed signup and an account a provider's signup verified, each without other columns", async () => {
