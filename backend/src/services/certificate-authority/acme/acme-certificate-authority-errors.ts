@@ -12,6 +12,13 @@ export class AcmeOrderTimeoutError extends Error {
   }
 }
 
+export class AcmeOrderFinalizedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AcmeOrderFinalizedError";
+  }
+}
+
 export class AcmeRateLimitError extends Error {
   constructor(message: string) {
     super(message);

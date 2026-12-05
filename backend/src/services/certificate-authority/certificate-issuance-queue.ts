@@ -74,6 +74,7 @@ import { runWithAcmeCancellation } from "./acme/acme-cancellation";
 import {
   ACME_ORDER_TIMEOUT_MS,
   AcmeOrderTimeoutError,
+  AcmeOrderFinalizedError,
   AcmeRateLimitError,
   AcmeTransientError,
   isAcmeRateLimitError,
@@ -1582,7 +1583,10 @@ export const certificateIssuanceQueueFactory = ({
 
       logger.error(error, `Certificate issuance job failed for [certificateId=${certificateId}] [caId=${caId}]`);
 
-      const isAcmeTerminal = error instanceof AcmeOrderTimeoutError || error instanceof AcmeRateLimitError;
+      const isAcmeTerminal =
+        error instanceof AcmeOrderTimeoutError ||
+        error instanceof AcmeRateLimitError ||
+        error instanceof AcmeOrderFinalizedError;
 
       if (certificateRequestId && certificateRequestService) {
         try {

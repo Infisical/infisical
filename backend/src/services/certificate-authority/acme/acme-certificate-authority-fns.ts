@@ -79,6 +79,7 @@ import { AcmeDnsProvider } from "./acme-certificate-authority-enums";
 import {
   ACME_ERROR_URN_PREFIX,
   AcmeProblemError,
+  AcmeOrderFinalizedError,
   AcmeTransientError,
   isAcmeRateLimitProblemType,
   parseRetryAfterMs,
@@ -575,9 +576,9 @@ export const executeAcmeOrder = async (
   let finalizeSent = false;
   const transientOrFinalizedError = (message: string, retryAfterMs?: number, isRateLimit = false) =>
     finalizeSent
-      ? new BadRequestError({
-          message: `The ACME certificate authority answered "${message}" after the order was finalized, so the certificate may already be issued. Check the CA before requesting it again.`
-        })
+      ? new AcmeOrderFinalizedError(
+          `The ACME certificate authority answered "${message}" after the order was finalized, so the certificate may already be issued. Check the CA before requesting it again.`
+        )
       : new AcmeTransientError(message, retryAfterMs, isRateLimit);
   const finalizeRequestInterceptorId = orderSignal
     ? acme.axios.interceptors.request.use((config) => {

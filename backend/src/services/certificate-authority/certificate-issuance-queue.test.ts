@@ -5,7 +5,7 @@ import { BadRequestError, DatabaseError, InternalServerError } from "@app/lib/er
 import { CaOperationFailureStage } from "../certificate-common/certificate-constants";
 import { ExternalCaPendingError, RetryableCaError } from "../certificate-common/certificate-request-errors";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
-import { AcmeTransientError } from "./acme/acme-certificate-authority-errors";
+import { AcmeOrderFinalizedError, AcmeTransientError } from "./acme/acme-certificate-authority-errors";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { certificateIssuanceQueueFactory, TIssueCertificateFromProfileJobData } from "./certificate-issuance-queue";
 
@@ -615,6 +615,18 @@ describe("certificate issuance queue, an ACME CA that is busy or unreachable", (
       );
     }
   );
+
+  test("stops retrying an order that failed after finalize even when the failed status can't be saved", async () => {
+    const { runJob, run, order } = setup();
+    order.mockRejectedValue(new AcmeOrderFinalizedError("the certificate may already be issued"));
+    runJob.certificateRequestService.updateCertificateRequestStatus.mockRejectedValue(
+      new Error("database unavailable")
+    );
+
+    await expect(run()).rejects.toBeInstanceOf(UnrecoverableError);
+
+    expect(runJob.moveToDelayed).not.toHaveBeenCalled();
+  });
 });
 
 describe("certificate issuance queue, a temporary CA error", () => {
