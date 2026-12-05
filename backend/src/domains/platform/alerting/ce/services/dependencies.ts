@@ -273,6 +273,12 @@ export type TAlertChannelCipher = {
   decrypt(encryptedConfig: Buffer): Record<string, unknown>;
 };
 
+// Ciphers are cached per call site, not here: the data key can rotate between runs.
+export type TAlertChannelCiphers = {
+  // The project's SecretManager data key when projectId is set, otherwise the org's data key.
+  forScope(scope: { orgId: string; projectId?: string | null }): Promise<TAlertChannelCipher>;
+};
+
 export type TAlertRecipient = { userId?: string; email: string; firstName?: string | null };
 
 export type TChannelTargetResult = { targetId: string; success: boolean; error?: string };
@@ -286,8 +292,6 @@ export type TChannelSendInput = {
   payload: TAlertPayload;
   // Present for a directed channel: one send per recipient.
   recipient?: TAlertRecipient;
-  // The channel's key, for a sender that stores what it posted (Slack app).
-  cipher: TAlertChannelCipher;
 };
 
 // One per channel type: how its config is checked and how it delivers.
@@ -307,6 +311,8 @@ export type TAlertChannelSender = {
   getWorkflowIntegrationId?(config: Record<string, unknown>): string;
   send(input: TChannelSendInput): Promise<TChannelSendResult>;
 };
+
+export type TAlertChannelSenders = Readonly<Record<AlertChannelType, TAlertChannelSender>>;
 
 // Narrow views of other domains' services, so Alerting names only what it reads and drift fails to compile.
 
