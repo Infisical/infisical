@@ -597,6 +597,7 @@ export const registerRoutes = async (
   const { usageMeteringService, licenseService } = domains.license;
   const { kmsDataKeyService, kmsKeyService, kmsRootKeyService } = domains.kmsCore;
   const { instanceConfigService } = domains.instanceConfigCore;
+  const { alertLifecycleService, alertRecipientService } = domains.alerting;
   const { organizationsService, orgPermissionService, ssoSessionService } = domains.organizations;
   const { gatewayConnectionService, gatewayRoutingService, gatewayAttachService, gatewayReadService } =
     domains.gatewayEe;
@@ -845,7 +846,7 @@ export const registerRoutes = async (
     eventBusService,
     projectKeyDAL,
     applicationMembershipCleanupService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     pamSessionDAL,
     gatewayConnectionService
   });
@@ -870,7 +871,7 @@ export const registerRoutes = async (
     groupDAL,
     usageMeteringService,
     applicationMembershipCleanupService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     additionalPrivilegeDAL,
     identityGroupMembershipDAL,
     userGroupMembershipDAL,
@@ -1099,12 +1100,12 @@ export const registerRoutes = async (
     appConnectionDAL,
     kmsDataKeyService,
     instanceConfigService,
-    alertService
+    alertLifecycleService
   });
   const honeyTokenCleanupQueue = honeyTokenCleanupQueueFactory({
     honeyTokenDAL,
     honeyTokenCleanupService,
-    alertService,
+    alertLifecycleService,
     queueService
   });
   const alertChannelTestService = alertChannelTestServiceFactory({
@@ -1190,7 +1191,7 @@ export const registerRoutes = async (
     applicationMembershipCleanupService,
     projectDAL,
     keyStore,
-    alertService,
+    alertLifecycleService,
     identityAccessTokenService,
     projectAccessRevokeService,
     auditLogService
@@ -1204,7 +1205,7 @@ export const registerRoutes = async (
     orgPermissionService,
     secretsPermissionService,
     usageMeteringService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     membershipUserDAL,
     orgDAL,
     userDAL,
@@ -1230,7 +1231,7 @@ export const registerRoutes = async (
     membershipGroupDAL,
     pamPermissionService,
     identityAccessTokenService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     eventEmitter,
     membershipGroupService,
     pamAccountDAL,
@@ -1318,7 +1319,7 @@ export const registerRoutes = async (
     pamPermissionService,
     membershipUserDAL,
     additionalPrivilegeDAL,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     projectAccessRevokeService,
     auditLogService,
     emailDomainDAL,
@@ -1340,7 +1341,7 @@ export const registerRoutes = async (
     secretsPermissionService,
     reminderDAL,
     eventEmitter,
-    alertService,
+    alertLifecycleService,
     secretV2BridgeDAL,
     folderDAL
   });
@@ -1364,7 +1365,7 @@ export const registerRoutes = async (
     smtpService,
     membershipUserDAL,
     usageMeteringService,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     pamSessionDAL,
     gatewayConnectionService
   });
@@ -1449,7 +1450,7 @@ export const registerRoutes = async (
     oneTimeTokenService,
     membershipRoleDAL,
     membershipUserDAL,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     pamSessionDAL,
     projectAccessRevokeService,
     auditLogService,
@@ -1510,7 +1511,7 @@ export const registerRoutes = async (
     approvalRequestDAL,
     applicationMembershipCleanupService,
     keyStore,
-    alertChannelRecipientDAL
+    alertRecipientService
   });
 
   const projectKeyService = projectKeyServiceFactory({
@@ -2058,7 +2059,7 @@ export const registerRoutes = async (
 
   const secretSyncQueue = secretSyncQueueFactory({
     eventEmitter,
-    alertService,
+    alertLifecycleService,
     queueService,
     cronJob,
     secretSyncDAL,
@@ -2495,7 +2496,7 @@ export const registerRoutes = async (
     membershipIdentityDAL,
     membershipIdentityService,
     membershipRoleDAL,
-    alertService,
+    alertLifecycleService,
     identityAccessTokenService
   });
 
@@ -2515,7 +2516,7 @@ export const registerRoutes = async (
     keyStore,
     projectDAL,
     roleDAL,
-    alertService
+    alertLifecycleService
   });
 
   const identityProjectService = identityProjectServiceFactory({
@@ -2901,7 +2902,7 @@ export const registerRoutes = async (
     })
   );
   domains.events.registerConsumer(
-    groupExitAlertRecipientCleanupConsumerFactory({ ...groupExitLockDeps, alertChannelRecipientDAL })
+    groupExitAlertRecipientCleanupConsumerFactory({ ...groupExitLockDeps, alertRecipientService })
   );
   domains.events.registerConsumer(
     groupExitPamSessionCleanupConsumerFactory({
@@ -2927,7 +2928,7 @@ export const registerRoutes = async (
   const groupExitSweepQueue = groupExitSweepQueueFactory({
     cronJob,
     groupMembershipCleanupDAL,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     eventEmitter
   });
 
@@ -3217,7 +3218,7 @@ export const registerRoutes = async (
     telemetryService,
     auditLogService,
     keyStore,
-    alertService,
+    alertLifecycleService,
     inAppNotificationService,
     projectMembershipDAL,
     orgDAL,
@@ -3270,7 +3271,7 @@ export const registerRoutes = async (
     projectBotService,
     keyStore,
     licenseService,
-    alertService,
+    alertLifecycleService,
     oidcIssuerService
   });
 
@@ -3296,7 +3297,7 @@ export const registerRoutes = async (
     oidcIssuerService,
     eventEmitter,
     instanceConfigService,
-    alertService,
+    alertLifecycleService,
     secretRotationV2DAL,
     appConnectionService,
     folderDAL,
@@ -4024,7 +4025,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     smtpService,
-    alertService
+    alertLifecycleService
   });
 
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
@@ -4681,7 +4682,7 @@ export const registerRoutes = async (
     appConnectionDAL,
     keyStore,
     projectDAL,
-    alertService
+    alertLifecycleService
   });
 
   const migrationService = externalMigrationServiceFactory({
