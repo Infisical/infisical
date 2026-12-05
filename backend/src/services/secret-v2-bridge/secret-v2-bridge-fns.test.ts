@@ -7,6 +7,7 @@ import { logger } from "@app/lib/logger";
 
 import {
   buildHierarchy,
+  createFetchFolderSecretsWithImports,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
   generatePaths,
@@ -434,5 +435,111 @@ describe("queueDeferredReferenceSyncs", () => {
 
     expect(syncSecrets).toHaveBeenCalledTimes(3);
     expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createFetchFolderSecretsWithImports", () => {
+  const row = (key: string, folderId: string) => ({
+    id: `${folderId}:${key}`,
+    key,
+    folderId,
+    tags: [{ id: `tag-${key}`, slug: `slug-${key}`, name: key, color: "" }]
+  });
+
+  // Paths are keyed by environment and path, the way a folder resolves them one per project.
+  const setup = ({
+    secretsByFolder,
+    importsByFolder,
+    canReadImportedSecret
+  }: {
+    secretsByFolder: Record<string, Record<string, string>>;
+    importsByFolder: Record<string, { environment: string; path: string }[]>;
+    canReadImportedSecret?: (environment: string, secretPath: string, key: string, tags: string[]) => boolean;
+  }) => {
+    const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) =>
+      Object.keys(secretsByFolder[folderId] ?? {}).map((key) => row(key, folderId))
+    );
+    const findByFolderIds = vi.fn(async (folderIds: string[]) =>
+      folderIds.flatMap((folderId) =>
+        (importsByFolder[folderId] ?? []).map((imported, index) => ({
+          id: `${folderId}:import:${index}`,
+          folderId,
+          importPath: imported.path,
+          importEnv: { id: `${imported.environment}-env`, slug: imported.environment, name: imported.environment },
+          isReplication: false,
+          isReserved: false
+        }))
+      )
+    );
+    const findBySecretPath = vi.fn(async (_projectId: string, environment: string, secretPath: string) => {
+      const folderId = secretsByFolder[`${environment}:${secretPath}`] ? `${environment}:${secretPath}` : undefined;
+      return folderId ? { id: folderId } : undefined;
+    });
+
+    const fetch = createFetchFolderSecretsWithImports({
+      projectId: "project",
+      secretDAL: { findByFolderId },
+      secretImportDAL: { findByFolderIds, findByIds: vi.fn().mockResolvedValue([]) },
+      folderDAL: { findBySecretPath },
+      canReadImportedSecret
+    } as never);
+
+    return { fetch, canReadImportedSecret };
+  };
+
+  test("leaves out an imported secret the reader cannot read at its source", async () => {
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/source": { DB_HOST: "imported" }
+      },
+      importsByFolder: { "dev:/consumer": [{ environment: "prod", path: "/source" }] },
+      canReadImportedSecret: (environment) => environment === "dev"
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
+  });
+
+  test("checks every import at the environment and path its value lives in", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` !== "prod:/deep"
+    );
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/source": { MIDDLE: "middle" },
+        "prod:/deep": { DB_HOST: "deep" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/source" }],
+        "prod:/source": [{ environment: "prod", path: "/deep" }]
+      },
+      canReadImportedSecret
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    // MIDDLE is readable where it lives, DB_HOST is not, so only the readable one is merged in.
+    expect(secrets.map(({ key }) => key)).toEqual(["MIDDLE", "URL"]);
+    expect(canReadImportedSecret.mock.calls.map(([environment, secretPath]) => `${environment}:${secretPath}`)).toEqual(
+      ["prod:/source", "prod:/deep"]
+    );
+  });
+
+  test("keeps direct secrets ahead of imported ones whatever the reader can read", async () => {
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { REGION: "direct" },
+        "prod:/source": { REGION: "imported" }
+      },
+      importsByFolder: { "dev:/consumer": [{ environment: "prod", path: "/source" }] },
+      canReadImportedSecret: () => true
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key, id }) => ({ key, id }))).toEqual([{ key: "REGION", id: "dev:/consumer:REGION" }]);
   });
 });
