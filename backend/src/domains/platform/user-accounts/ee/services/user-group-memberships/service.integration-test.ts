@@ -94,9 +94,7 @@ describe("UserGroupMembershipService on Postgres", () => {
 
     // Action
     const added = await inTransaction((tx) =>
-      service
-        .within(tx)
-        .addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
+      service.within(tx).addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
 
     // Assert
@@ -137,9 +135,7 @@ describe("UserGroupMembershipService on Postgres", () => {
 
     // Action
     const result = inTransaction((tx) =>
-      service
-        .within(tx)
-        .addUsers({ group: groupRef, userIds: [member.id, newcomer.id], strict: true })
+      service.within(tx).addUsers({ group: groupRef, userIds: [member.id, newcomer.id], strict: true })
     );
 
     // Assert
@@ -161,9 +157,7 @@ describe("UserGroupMembershipService on Postgres", () => {
 
     // Action
     await inTransaction((tx) =>
-      service
-        .within(tx)
-        .addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
+      service.within(tx).addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
     const beforeDrain = probe.delivered();
     await probe.drain();
@@ -195,15 +189,11 @@ describe("UserGroupMembershipService on Postgres", () => {
 
     // Action
     const refused = inTransaction((tx) =>
-      service
-        .within(tx)
-        .removeUsers({ group: groupRef, userIds: [accepted.id, outsider.id], strict: true })
+      service.within(tx).removeUsers({ group: groupRef, userIds: [accepted.id, outsider.id], strict: true })
     );
     await expect(refused).rejects.toThrow(`User(s) are not part of the group ${groupRef.slug}`);
     await inTransaction((tx) =>
-      service
-        .within(tx)
-        .removeUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
+      service.within(tx).removeUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
     const beforeDrain = probe.delivered();
     await probe.drain();
