@@ -48,7 +48,7 @@ export class InMemoryAlertingStores {
         isMember: this.state.channelIdsOf(alertId).includes(channelId)
       };
     });
-    this.channelTestCooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(now));
+    this.channelTestCooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(() => now().getTime()));
     this.transactionRunner = new InMemoryTransactionRunner<TAlertingStores>(this.state, (locks) => ({
       alertStore: this.alertStore,
       alertChannelStore: this.alertChannelStore,
