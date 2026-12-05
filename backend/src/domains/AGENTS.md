@@ -190,7 +190,7 @@ The KMS code in this file is a sketch of the shape, not code in the repo; see "R
 
 `run` opens a transaction (or joins the `within(tx)` one) and hands you `stores` bound to it and `tx`, a
 sealed token for `afterCommit` and for joining another runner in the same domain. `tx` isn't a Knex handle;
-lint keeps `unsealTransaction` inside `data-access/`. `tx` never goes to another domain.
+lint keeps `unsealTransaction` inside `data-access/`. By default `tx` does not go to another domain; cross-domain joining is limited to services that explicitly expose and document a `within(tx)` contract (such as `kms-core`, `events`, and specific domain-documented methods).
 
 ```ts
 export class KmsKeyService implements TKmsKeyService {
@@ -316,8 +316,8 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This is the one case where `tx` goes to another domain and a method of another domain
-  runs inside `run`.
+  the `tx` you were handed. Along with KMS Core and other explicitly documented `within(tx)` exceptions, this is one of the
+  cases where `tx` goes to another domain and a method of another domain runs inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
