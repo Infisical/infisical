@@ -52,6 +52,8 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
 - **No call to Slack or Microsoft inside a transaction.** A Teams token refresh issues the token first, then saves it in
   its own short transaction on the row as it is then (`microsoftTeamsToken` in `services/helpers/`), so it never
   reverts a rename or status change made meanwhile. Every write reads the row with `findByIdForUpdate` inside `run`.
+- **Bot and access tokens go through `orgTokenCipher`, and the integration routes' org check through
+  `assertOrgSettingsPermission`** (`services/helpers/`), so the KMS key and the permission subject are chosen once.
 - **The Teams bot is per process.** `WorkflowIntegrationsModule.start()` builds it from the instance credentials;
   `startBackgroundSync()` (production only) rebuilds it when another pod saved new credentials, and Instance Admin calls
   `microsoftTeamsIntegrationService.reinitializeBot` after saving them on this pod. The bot joining a team marks the

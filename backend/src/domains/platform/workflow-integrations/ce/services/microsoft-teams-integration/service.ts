@@ -3,12 +3,8 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import {
-  OrgPermissionActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../../models/enums";
@@ -25,10 +21,16 @@ import {
   TWorkflowIntegrationStore
 } from "../dependencies";
 import {
+  assertOrgSettingsPermission,
+  findIntegrationOfProvider,
+  renameIntegration
+} from "../helpers/integration-settings";
+import {
   configuredMicrosoftTeamsCredentials,
   probeMicrosoftTeamsInstall,
   TMicrosoftTeamsAccessDeps
 } from "../helpers/microsoft-teams-access";
+import { orgTokenCipher } from "../helpers/org-token-cipher";
 
 const BOT_NOT_INSTALLED_MESSAGE = "Microsoft Teams bot is not installed in the configured Microsoft Teams Tenant";
 
@@ -98,8 +100,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
   ) {}
 
   async getClientId({ actor }: { actor: TActorContext }): Promise<string> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Read);
 
     const { credentials } = await this.instanceConfigService.getMicrosoftTeamsCredentials();
     if (!credentials.appId) throw new RuleViolationError({ message: "Microsoft Teams app ID is not set" });
@@ -114,8 +115,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     code,
     redirectUri
   }: TCompleteMicrosoftTeamsIntegrationInput): Promise<WorkflowIntegration> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
 
     const credentials = await configuredMicrosoftTeamsCredentials(this.instanceConfigService);
     const refusal = consentRefusal(
@@ -131,8 +131,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
   }
 
   async list({ actor }: { actor: TActorContext }): Promise<WorkflowIntegration[]> {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
+    await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
     return this.workflowIntegrationStore.listByOrg(actor.org.id, {
       provider: WorkflowIntegrationProvider.MicrosoftTeams,
       status: WorkflowIntegrationStatus.Installed
@@ -159,13 +158,14 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     const integration = await this.findTeams(id, `Microsoft Teams integration with ID ${id} not found`);
     await this.assertPermission(actor, integration, OrgPermissionActions.Edit);
 
-    return this.transactionRunner.run(async ({ stores }) => {
-      const current = await stores.workflowIntegrationStore.findByIdForUpdate(id);
-      if (!current) throw new EntityNotFoundError({ message: `Microsoft Teams integration with ID ${id} not found` });
-      current.rename({ slug, description });
-      await stores.workflowIntegrationStore.save(current);
-      return current;
-    });
+    return this.transactionRunner.run(({ stores }) =>
+      renameIntegration(stores, {
+        id,
+        slug,
+        description,
+        notFoundMessage: `Microsoft Teams integration with ID ${id} not found`
+      })
+    );
   }
 
   async delete({ actor, id }: { actor: TActorContext; id: string }): Promise<WorkflowIntegration> {
@@ -303,19 +303,15 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
       await issue(MicrosoftTeamsTokenKind.Graph)
     ];
 
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      orgId: integration.orgId,
-      type: KmsDataKey.Organization
-    });
-    const encrypt = (token: string) => encryptor({ plainText: Buffer.from(token, "utf8") }).cipherTextBlob;
+    const cipher = await orgTokenCipher(this.kmsDataKeyService, integration.orgId);
     if (botToken) {
       integration.changeMicrosoftTeamsInstallation((teams) =>
-        teams.withToken(MicrosoftTeamsTokenKind.BotFramework, encrypt(botToken.accessToken), botToken.expiresAt)
+        teams.withToken(MicrosoftTeamsTokenKind.BotFramework, cipher.encrypt(botToken.accessToken), botToken.expiresAt)
       );
     }
     if (graphToken) {
       integration.changeMicrosoftTeamsInstallation((teams) =>
-        teams.withToken(MicrosoftTeamsTokenKind.Graph, encrypt(graphToken.accessToken), graphToken.expiresAt)
+        teams.withToken(MicrosoftTeamsTokenKind.Graph, cipher.encrypt(graphToken.accessToken), graphToken.expiresAt)
       );
     }
     if (!botToken || !graphToken) return;
@@ -338,17 +334,16 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     };
   }
 
-  // Only Teams integrations count: a Slack id reads as missing.
-  private async findTeams(id: string, notFoundMessage: string): Promise<WorkflowIntegration> {
-    const integration = await this.workflowIntegrationStore.findById(id);
-    if (!integration || !integration.isProvider(WorkflowIntegrationProvider.MicrosoftTeams)) {
-      throw new EntityNotFoundError({ message: notFoundMessage });
-    }
-    return integration;
+  private findTeams(id: string, notFoundMessage: string): Promise<WorkflowIntegration> {
+    return findIntegrationOfProvider(
+      this.workflowIntegrationStore,
+      id,
+      WorkflowIntegrationProvider.MicrosoftTeams,
+      notFoundMessage
+    );
   }
 
-  private async assertPermission(actor: TActorContext, integration: WorkflowIntegration, action: OrgPermissionActions) {
-    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: integration.orgId });
-    permission.assert({ action, subject: OrgPermissionSubjects.Settings });
+  private assertPermission(actor: TActorContext, integration: WorkflowIntegration, action: OrgPermissionActions) {
+    return assertOrgSettingsPermission(this.orgPermissionService, actor, action, integration.orgId);
   }
 }

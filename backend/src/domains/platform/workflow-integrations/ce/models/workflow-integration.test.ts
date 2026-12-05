@@ -90,6 +90,35 @@ describe("WorkflowIntegration.assertProvider", () => {
   });
 });
 
+describe("WorkflowIntegration.belongsTo", () => {
+  test("should belong to its own org with or without its provider", () => {
+    // Setup
+    const orgId = randomUUID();
+    const integration = slackIntegration({ orgId });
+
+    // Action
+    const results = [integration.belongsTo(orgId), integration.belongsTo(orgId, WorkflowIntegrationProvider.Slack)];
+
+    // Assert
+    expect(results).toEqual([true, true]);
+  });
+
+  test("should not belong to another org or to the other provider", () => {
+    // Setup
+    const orgId = randomUUID();
+    const integration = slackIntegration({ orgId });
+
+    // Action
+    const results = [
+      integration.belongsTo(randomUUID()),
+      integration.belongsTo(orgId, WorkflowIntegrationProvider.MicrosoftTeams)
+    ];
+
+    // Assert
+    expect(results).toEqual([false, false]);
+  });
+});
+
 describe("WorkflowIntegration.slackInstallation / microsoftTeamsInstallation", () => {
   test("should refuse the Teams installation of a Slack integration", () => {
     // Setup
