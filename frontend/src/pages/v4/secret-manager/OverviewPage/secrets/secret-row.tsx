@@ -804,7 +804,9 @@ function SecretActionsRow({
     }
     loader.ensure([secret]).then((values) => {
       const loaded =
-        values[valueKey(secret.environment, secret.path, secret.name, false, secret.version)];
+        values[
+          valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+        ];
       if (typeof loaded === "string") run(loaded);
       else ctx.report(`Could not read ${secret.name}.`, "bad");
     });
@@ -1362,7 +1364,9 @@ function EnvironmentValueCell({
     }
     const values = await loader.ensure([secret]);
     const loaded =
-      values[valueKey(secret.environment, secret.path, secret.name, false, secret.version)];
+      values[
+        valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+      ];
     if (typeof loaded === "string") setEditing({ initial: loaded });
     else ctx.report(`Could not read ${secret.name}.`, "bad");
   };
@@ -1507,7 +1511,10 @@ function OverrideRow({
         disabledReason: block,
         onSelect: () =>
           loader.ensure([secret], true).then((values) => {
-            const loaded = values[valueKey(secret.environment, secret.path, secret.name, true)];
+            const loaded =
+              values[
+                valueKey(secret.environment, secret.path, secret.name, true, 0, secret.overrideId)
+              ];
             return copy(
               typeof loaded === "string" ? loaded : (secret.override ?? ""),
               "Personal override copied to clipboard.",
@@ -1590,7 +1597,9 @@ function SingleSecretRowView({
     const stored = { ...first, name: ctx.renamedFrom?.[first.id] ?? first.name };
     const values = await loader.ensure([stored]);
     const loaded =
-      values[valueKey(stored.environment, stored.path, stored.name, false, stored.version)];
+      values[
+        valueKey(stored.environment, stored.path, stored.name, false, stored.version, stored.id)
+      ];
     if (typeof loaded !== "string") ctx.report(`Could not read ${first.name}.`, "bad");
     return typeof loaded === "string" ? loaded : undefined;
   };

@@ -43,6 +43,7 @@ export type Secret = ResourceBase & {
   metadata: { key: string; value: string; encrypted: boolean }[];
   version: number;
   override?: string;
+  overrideId?: string;
   managedBy?: string;
   honeyToken?: boolean;
   reminder?: SecretReminder;
@@ -66,6 +67,7 @@ export type Resource =
       resyncRequestedAt?: number;
       sourceMissing?: boolean;
       importedCount?: number;
+      hasNestedImports?: boolean;
     })
   | (ResourceBase & {
       kind: "dynamic";

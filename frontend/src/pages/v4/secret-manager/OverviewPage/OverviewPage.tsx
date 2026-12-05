@@ -1650,7 +1650,9 @@ export const OverviewPage = () => {
   const loadedValue = (values: Record<string, unknown>, secret: Secret) => {
     const value =
       readableValue(secret) ??
-      values[valueKey(secret.environment, secret.path, secret.name, false, secret.version)];
+      values[
+        valueKey(secret.environment, secret.path, secret.name, false, secret.version, secret.id)
+      ];
     return typeof value === "string" ? value : undefined;
   };
   const exportEnv = async (environment: string, action: "clipboard" | "download") => {

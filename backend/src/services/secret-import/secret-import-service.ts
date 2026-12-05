@@ -1129,6 +1129,24 @@ export const secretImportServiceFactory = ({
         });
       return canDescribeSource ? sourceFolder.id : undefined;
     });
+    // Imported secrets also include the source folder's own imports, except across projects, which resolve one level.
+    const sourceFolderIdsWithImports = new Set(
+      await secretImportDAL.findFolderIdsWithImports(
+        imports.flatMap((imp, idx) => {
+          const sourceFolderId = countableSourceFolderIds[idx];
+          return sourceFolderId && imp.importEnv.projectId === projectId ? [sourceFolderId] : [];
+        })
+      )
+    );
+    const hasNestedImports = imports.map((imp, idx) => {
+      const sourceFolderId = countableSourceFolderIds[idx];
+      return Boolean(
+        sourceFolderId && imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId)
+      );
+    });
+    hasNestedImports.forEach((isNested, idx) => {
+      if (isNested) countableSourceFolderIds[idx] = undefined;
+    });
     const countPairs = imports.flatMap((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
       return sourceFolderId ? [{ sourceFolderId, destinationFolderId: imp.folderId }] : [];
@@ -1152,6 +1170,7 @@ export const secretImportServiceFactory = ({
         ...imp,
         isSourceMissing: !sourceFolders[idx],
         isReplicationRunning: Boolean(imp.isReplication && running[idx]),
+        hasNestedImports: hasNestedImports[idx],
         importedSecretCount: sourceFolderId ? (countByPair.get(`${sourceFolderId}:${imp.folderId}`) ?? 0) : undefined
       };
     });

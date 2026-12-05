@@ -930,7 +930,8 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
         reason: `${entry.sourceProjectName ?? "The source project"} revoked access to these secrets.`
       };
     const state = source.state(entry);
-    const total = state === "loaded" ? source.secrets(entry).length : undefined;
+    const total =
+      state === "loaded" && !entry.hasNestedImports ? source.secrets(entry).length : undefined;
     const count = entry.importedCount ?? total;
     if (entry.replicated) return replicationOf(entry, count);
     if (state === "failed")
@@ -939,6 +940,13 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
         icon: TriangleAlertIcon,
         label: "Unavailable",
         reason: "Couldn't load the secrets in this folder."
+      };
+    if (entry.hasNestedImports)
+      return {
+        tone: "neutral" as const,
+        icon: FolderInputIcon,
+        label: "Nested imports",
+        reason: `${sourceLabelOf(entry)} also imports secrets from other folders.`
       };
     return {
       count,

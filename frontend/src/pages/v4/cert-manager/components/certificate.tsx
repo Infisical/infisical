@@ -22,7 +22,10 @@ import {
   ProjectPermissionPkiSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { resolveCertManagerProjectId } from "@app/helpers/certManagerActiveProject";
+import {
+  getTabCertManagerProjectId,
+  resolveCertManagerProjectId
+} from "@app/helpers/certManagerActiveProject";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { ApprovalRequestStatus } from "@app/hooks/api/approvalRequests/types";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
@@ -225,11 +228,12 @@ export const useCertManagerProjectId = (orgId: string, options?: { enabled?: boo
   const { projects } = useV4Session();
   const { data, isPending } = useV4Adapter("certificates").useInstanceState(orgId, options);
   const projectId = data
-    ? resolveCertManagerProjectId({
+    ? (getTabCertManagerProjectId() ??
+      resolveCertManagerProjectId({
         orgId,
         activeProjectId: data.activeProjectId,
         memberProjectIds: projects.map((project) => project.id)
-      })
+      }))
     : null;
   return { projectId, isPending };
 };

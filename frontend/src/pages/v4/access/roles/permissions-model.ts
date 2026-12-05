@@ -3,6 +3,8 @@ import { ProjectPermissionSub } from "@app/context/ProjectPermissionContext/type
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TPermission, TProjectPermission } from "@app/hooks/api/roles/types";
 import {
+  convertCaslConditionToFormOperator,
+  convertFormOperatorToCaslCondition,
   EXCLUDED_PERMISSION_SUBS,
   formRolePermission2API,
   isConditionalSubjects,
@@ -231,20 +233,45 @@ const projectFromApi = (permissions: readonly TProjectPermission[]): RolePermiss
 
 const orgFromApi = (permissions: readonly TPermission[]): RolePermissions => {
   const grouped = new Map<string, Set<string>>();
+  const restricted = new Map<string, Rule[]>();
   permissions.forEach((permission) => {
     const subject =
       permission.subject === OrgPermissionSubjects.Workspace
         ? OrgPermissionSubjects.Project
         : permission.subject;
+    const { inverted, conditions } = permission;
+    if (inverted || (conditions && Object.keys(conditions).length > 0)) {
+      restricted.set(subject, [
+        ...(restricted.get(subject) ?? []),
+        {
+          id: ruleId(),
+          actions: [permission.action].flat(),
+          inverted: Boolean(inverted),
+          conditions: (conditions
+            ? convertCaslConditionToFormOperator(conditions)
+            : []) as Condition[]
+        }
+      ]);
+      return;
+    }
     const actions = grouped.get(subject) ?? new Set<string>();
     [permission.action].flat().forEach((action) => actions.add(action));
     grouped.set(subject, actions);
   });
+  const subjects = new Set([...grouped.keys(), ...restricted.keys()]);
   return withRules(
-    [...grouped].map(([subject, actions]) => [
-      subject,
-      [{ id: ruleId(), actions: [...actions], inverted: false, conditions: [] }]
-    ])
+    [...subjects].map((subject) => {
+      const actions = grouped.get(subject);
+      return [
+        subject,
+        [
+          ...(actions
+            ? [{ id: ruleId(), actions: [...actions], inverted: false, conditions: [] }]
+            : []),
+          ...(restricted.get(subject) ?? [])
+        ]
+      ];
+    })
   );
 };
 
@@ -272,9 +299,23 @@ export const projectToApi = (permissions: RolePermissions): TProjectPermission[]
   );
 
 export const orgToApi = (permissions: RolePermissions): TPermission[] =>
-  Object.entries(permissions).flatMap(([subject, rules]) =>
-    [...new Set(rules.flatMap((rule) => rule.actions))].map((action) => ({ subject, action }))
-  );
+  Object.entries(permissions).flatMap(([subject, rules]) => {
+    const isRestricted = (rule: Rule) => rule.inverted || rule.conditions.length > 0;
+    const plain = [
+      ...new Set(rules.filter((rule) => !isRestricted(rule)).flatMap((rule) => rule.actions))
+    ].map((action) => ({ subject, action }));
+    const restricted = rules.filter(isRestricted).flatMap((rule) =>
+      rule.actions.map((action) => ({
+        subject,
+        action,
+        ...(rule.inverted ? { inverted: true } : {}),
+        ...(rule.conditions.length
+          ? { conditions: convertFormOperatorToCaslCondition(rule.conditions) }
+          : {})
+      }))
+    );
+    return [...plain, ...restricted];
+  });
 
 export const permissionsToApi = (scope: RoleScope, permissions: RolePermissions) =>
   scope === "org" ? orgToApi(permissions) : projectToApi(permissions);

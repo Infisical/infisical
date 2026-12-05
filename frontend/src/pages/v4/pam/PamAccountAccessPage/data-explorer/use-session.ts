@@ -16,7 +16,7 @@ import type {
 type PendingRequest = {
   resolve: (message: DataExplorerServerMessage) => void;
   reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
   connectionId?: string;
 };
 
@@ -192,15 +192,19 @@ export const useDataExplorerSession = ({
   const send = useCallback(
     async <T extends DataExplorerServerMessage>(
       message: Record<string, unknown>,
-      connectionId?: string
+      connectionId?: string,
+      timeoutMs: number | null = REQUEST_TIMEOUT_MS
     ): Promise<T> => {
       await readyRef.current?.promise;
       const id = crypto.randomUUID();
       return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pendingRef.current.delete(id);
-          reject(new Error("Request timed out"));
-        }, REQUEST_TIMEOUT_MS);
+        const timer =
+          timeoutMs === null
+            ? undefined
+            : setTimeout(() => {
+                pendingRef.current.delete(id);
+                reject(new Error("Request timed out"));
+              }, timeoutMs);
         const channel = channelRef.current;
         if (!channel?.isOpen()) {
           clearTimeout(timer);
@@ -265,6 +269,8 @@ export const useDataExplorerSession = ({
 
   const executeQuery = useCallback(
     async (connectionId: string, sql: string): Promise<QueryResult> => {
+      // The server limits each statement and always replies, so a client deadline here could
+      // report a failed save for a transaction that still commits
       const {
         rows,
         fields,
@@ -274,7 +280,11 @@ export const useDataExplorerSession = ({
         command,
         executionTimeMs,
         messages
-      } = await send<Reply<"query-result">>({ type: "query", connectionId, sql }, connectionId);
+      } = await send<Reply<"query-result">>(
+        { type: "query", connectionId, sql },
+        connectionId,
+        null
+      );
       return {
         rows,
         fields,

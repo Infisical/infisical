@@ -27,7 +27,7 @@ import {
 import type { TProjectFolderGrant } from "@app/hooks/api/projectFolderGrants/types";
 import type { Project } from "@app/hooks/api/projects/types";
 
-import { saved } from "../../../access/toast";
+import { failed, saved } from "../../../access/toast";
 import { AccessRestricted } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
@@ -112,6 +112,8 @@ const RevokeProjectDialog = ({
                 await revokeGrants.mutateAsync({ grants, sourceProjectId });
                 saved("All grants removed");
                 onClose();
+              } catch (error) {
+                failed("Could not remove access", error);
               } finally {
                 setPending(false);
               }

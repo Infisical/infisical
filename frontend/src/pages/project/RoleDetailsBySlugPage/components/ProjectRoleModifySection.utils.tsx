@@ -1010,7 +1010,7 @@ const sortConditionsByDisplayOrder = (
   });
 };
 
-const convertCaslConditionToFormOperator = (caslConditions: TPermissionCondition) => {
+export const convertCaslConditionToFormOperator = (caslConditions: TPermissionCondition) => {
   const formConditions: z.infer<typeof ConditionSchema> = [];
   Object.entries(caslConditions).forEach(([type, condition]) => {
     if (typeof condition === "string") {
@@ -2024,7 +2024,7 @@ export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
   return formVal;
 };
 
-const convertFormOperatorToCaslCondition = (
+export const convertFormOperatorToCaslCondition = (
   conditions: { lhs: string; rhs: string; operator: string }[]
 ) => {
   const caslCondition: Record<string, Partial<TPermissionConditionOperators>> = {};

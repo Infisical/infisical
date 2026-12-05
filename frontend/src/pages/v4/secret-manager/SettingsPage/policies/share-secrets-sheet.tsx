@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -7,7 +8,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -27,11 +29,13 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { useQueryClient } from "@tanstack/react-query";
 
+import { projectFolderGrantKeys } from "@app/hooks/api/projectFolderGrants/queries";
 import type { TProjectFolderGrant } from "@app/hooks/api/projectFolderGrants/types";
 import type { Project } from "@app/hooks/api/projects/types";
 
-import { saved } from "../../../access/toast";
+import { failed, saved } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 import { GrantRevocationImpact } from "./grant-revocation-impact";
 
@@ -243,6 +247,7 @@ export const ShareSecretsSheet = ({
   canRevokeGrant: GrantCheck;
 }) => {
   const policies = useV4Adapter("secretPolicies");
+  const queryClient = useQueryClient();
   const createGrant = policies.useCreateFolderGrant();
   const deleteGrant = policies.useDeleteFolderGrant();
   const { data: projects = [], isPending: projectsPending } = policies.useShareTargetProjects();
@@ -274,7 +279,24 @@ export const ShareSecretsSheet = ({
   const remainingKeys = new Set(
     flatten(groups).map((entry) => entryKey(entry.environment, entry.secretPath))
   );
-  const revokedGrants = (editData?.grants ?? []).filter(
+  const sharedGrants = editData
+    ? existingGrants.filter((grant) => grant.targetProjectId === editData.targetProjectId)
+    : [];
+  const sharedKeys = new Set(
+    sharedGrants.map((grant) => entryKey(grant.environmentSlug, grant.secretPath))
+  );
+  const initialKeys = new Set(
+    (editData?.grants ?? []).map((grant) => entryKey(grant.environmentSlug, grant.secretPath))
+  );
+  const isDirty =
+    targetProjectIds.length > 0 ||
+    remainingKeys.size !== initialKeys.size ||
+    [...remainingKeys].some((key) => !initialKeys.has(key));
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty,
+    onDiscard: () => onOpenChange(false)
+  });
+  const revokedGrants = sharedGrants.filter(
     (grant) =>
       !remainingKeys.has(entryKey(grant.environmentSlug, grant.secretPath)) &&
       canRevokeGrant(grant.environmentSlug, grant.secretPath)
@@ -304,10 +326,7 @@ export const ShareSecretsSheet = ({
       const currentKeys = new Set(
         entries.map((entry) => entryKey(entry.environment, entry.secretPath))
       );
-      const originalKeys = new Set(
-        editData.grants.map((grant) => entryKey(grant.environmentSlug, grant.secretPath))
-      );
-      editData.grants.forEach((grant) => {
+      sharedGrants.forEach((grant) => {
         if (
           !currentKeys.has(entryKey(grant.environmentSlug, grant.secretPath)) &&
           canRevokeGrant(grant.environmentSlug, grant.secretPath)
@@ -319,7 +338,7 @@ export const ShareSecretsSheet = ({
       });
       entries.forEach((entry) => {
         if (
-          !originalKeys.has(entryKey(entry.environment, entry.secretPath)) &&
+          !sharedKeys.has(entryKey(entry.environment, entry.secretPath)) &&
           canCreateGrant(entry.environment, entry.secretPath)
         ) {
           operations.push(
@@ -353,19 +372,28 @@ export const ShareSecretsSheet = ({
     }
     setPending(true);
     try {
-      await Promise.all(operations);
+      const results = await Promise.allSettled(operations);
+      await queryClient.refetchQueries({
+        queryKey: projectFolderGrantKeys.listByProject(project.id)
+      });
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) {
+        failed(
+          isEditMode ? "Could not update shared folders" : "Could not grant access",
+          failure.reason
+        );
+        return;
+      }
       saved(isEditMode ? "Shared folders updated" : "Access granted");
       setConfirming(false);
       onOpenChange(false);
-    } catch {
-      // Each failed request is toasted by the mutation; the sheet stays open to retry.
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestDiscard())}>
       <SheetContent size="md" pending={pending}>
         <SheetHeader>
           <SheetTitle>
@@ -489,6 +517,11 @@ export const ShareSecretsSheet = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <DiscardChangesAlertDialog
+        {...discardDialogProps}
+        title="Discard changes?"
+        description="Your sharing changes will be lost."
+      />
     </Sheet>
   );
 };
