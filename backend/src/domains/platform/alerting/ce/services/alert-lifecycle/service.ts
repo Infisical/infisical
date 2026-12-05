@@ -78,7 +78,8 @@ export type TAlertLifecycleTransaction = {
     fromResourceId: string;
     toResourceId: string;
   }): Promise<void>;
-  // Locked for the rest of the transaction, so the caller can decide from each condition which to delete.
+  listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]>;
+  // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listAlertsForResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;
   listRecipientsForResources(
     input: TRecipientsForResourcesInput
@@ -99,7 +100,8 @@ export type TAlertLifecycleService = {
   deleteAlertsForResource(input: TAlertResourceRef & { orgId: string; projectId?: string }): Promise<number>;
   deleteAlertsForDeletedResource(input: TAlertResourceRef): Promise<number>;
   deleteAlertsForDeletedResources(input: { resourceType: string; resourceIds: string[] }): Promise<number>;
-  // A page of the resource ids alerts of this type are bound to, for an owner looking for ones it deleted.
+  // A page of the resource ids alerts of this type are bound to, in order. An owner pages to the end to find the ones
+  // it deleted.
   listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]>;
   listRecipientsForResources(
     input: TRecipientsForResourcesInput

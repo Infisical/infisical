@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { AlertChannelType, AlertPrincipalType, DIRECTED_ALERT_CHANNEL_TYPES } from "./enums";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
-export type TChannelRecipient = { principalType: AlertPrincipalType; principalId: string };
-
-export type TAlertChannelCreator = { actorId: string | null; actorType: string };
+import { ChannelRecipients, TChannelRecipientRecord } from "./channel-recipients";
+import { AlertChannelType, DIRECTED_ALERT_CHANNEL_TYPES } from "./enums";
 
 export type TAlertChannelRecord = {
   id: string;
@@ -14,143 +13,185 @@ export type TAlertChannelRecord = {
   channelType: AlertChannelType;
   // The channel's settings, encrypted with the project's SecretManager key, or the org's key for an org alert.
   encryptedConfig: Buffer;
-  // Set for a Slack app channel, so deleting the integration removes the channel.
+  // Set for a Slack app channel. Deleting the integration sets it to null (FK SET NULL); the channel stays.
   workflowIntegrationId: string | null;
   enabled: boolean;
-  createdBy: TAlertChannelCreator;
-  recipients: TChannelRecipient[];
+  createdByActorId: string | null;
+  createdByActorType: string;
+  recipients: TChannelRecipientRecord[];
+  // Set by the database; create() fills them with the current time until the store returns the written row.
   createdAt: Date;
   updatedAt: Date;
 };
 
-export type TNewAlertChannel = Omit<
-  TAlertChannelRecord,
-  "id" | "enabled" | "recipients" | "createdAt" | "updatedAt"
-> & {
-  enabled?: boolean;
-  recipients?: TChannelRecipient[];
-};
+const isDirected = (channelType: string) => DIRECTED_ALERT_CHANNEL_TYPES.includes(channelType);
 
-// Undefined leaves a field as it is.
-export type TAlertChannelChange = {
-  name?: string;
-  enabled?: boolean;
-  encryptedConfig?: Buffer;
-  workflowIntegrationId?: string | null;
-  recipients?: TChannelRecipient[];
+// A directed channel (email) addresses principals, so it needs at least one; the others take none.
+const assertRecipientsFit = (channelType: string, recipients: ChannelRecipients) => {
+  if (!isDirected(channelType) && recipients.size > 0) {
+    throw new RuleViolationError({ message: `${channelType} channels do not take recipients` });
+  }
+  if (isDirected(channelType) && recipients.size === 0) {
+    throw new RuleViolationError({ message: `${channelType} channels require at least one recipient` });
+  }
 };
 
 // Where one alert delivers: an email list, a Slack channel, a webhook. Stored in alert_channels and
-// alert_channel_recipients. A channel belongs to one alert, through alert_channel_memberships.
+// alert_channel_recipients, and attached to its alert through alert_channel_memberships.
 export class AlertChannel {
-  private constructor(private readonly record: TAlertChannelRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    readonly projectId: string | null,
+    private currentName: string,
+    readonly channelType: AlertChannelType,
+    private currentEncryptedConfig: Buffer,
+    private currentWorkflowIntegrationId: string | null,
+    private currentEnabled: boolean,
+    readonly createdByActorId: string | null,
+    readonly createdByActorType: string,
+    private currentRecipients: ChannelRecipients,
+    readonly createdAt: Date,
+    readonly updatedAt: Date
+  ) {}
 
-  static create(input: TNewAlertChannel, now: Date = new Date()): AlertChannel {
-    return new AlertChannel({
-      ...input,
-      id: randomUUID(),
-      enabled: input.enabled ?? true,
-      recipients: [...(input.recipients ?? [])],
-      createdAt: now,
-      updatedAt: now
-    });
+  static create(input: {
+    orgId: string;
+    projectId: string | null;
+    name: string;
+    channelType: AlertChannelType;
+    encryptedConfig: Buffer;
+    workflowIntegrationId: string | null;
+    enabled?: boolean;
+    createdByActorId: string | null;
+    createdByActorType: string;
+    recipients: ChannelRecipients;
+  }): AlertChannel {
+    assertRecipientsFit(input.channelType, input.recipients);
+    const now = new Date();
+    return new AlertChannel(
+      randomUUID(),
+      input.orgId,
+      input.projectId,
+      input.name,
+      input.channelType,
+      input.encryptedConfig,
+      input.workflowIntegrationId,
+      input.enabled ?? true,
+      input.createdByActorId,
+      input.createdByActorType,
+      input.recipients,
+      now,
+      now
+    );
   }
 
   static restore(record: TAlertChannelRecord): AlertChannel {
-    return new AlertChannel({ ...record, recipients: [...record.recipients] });
+    return new AlertChannel(
+      record.id,
+      record.orgId,
+      record.projectId,
+      record.name,
+      record.channelType,
+      record.encryptedConfig,
+      record.workflowIntegrationId,
+      record.enabled,
+      record.createdByActorId,
+      record.createdByActorType,
+      ChannelRecipients.restore(record.recipients),
+      record.createdAt,
+      record.updatedAt
+    );
   }
 
-  static isDirectedType(channelType: string): boolean {
-    return DIRECTED_ALERT_CHANNEL_TYPES.includes(channelType);
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
-  }
-
-  get projectId(): string | null {
-    return this.record.projectId;
+  // Checked on a requested channel before its config is parsed, so this error comes first.
+  static assertRecipientsFit(channelType: string, recipients: ChannelRecipients): void {
+    assertRecipientsFit(channelType, recipients);
   }
 
   get name(): string {
-    return this.record.name;
-  }
-
-  get channelType(): AlertChannelType {
-    return this.record.channelType;
+    return this.currentName;
   }
 
   get encryptedConfig(): Buffer {
-    return this.record.encryptedConfig;
+    return Buffer.from(this.currentEncryptedConfig);
   }
 
   get workflowIntegrationId(): string | null {
-    return this.record.workflowIntegrationId;
+    return this.currentWorkflowIntegrationId;
   }
 
   get enabled(): boolean {
-    return this.record.enabled;
+    return this.currentEnabled;
   }
 
-  get createdBy(): TAlertChannelCreator {
-    return this.record.createdBy;
+  get recipients(): ChannelRecipients {
+    return this.currentRecipients;
   }
 
-  get recipients(): TChannelRecipient[] {
-    return [...this.record.recipients];
-  }
-
-  get createdAt(): Date {
-    return this.record.createdAt;
-  }
-
-  get updatedAt(): Date {
-    return this.record.updatedAt;
-  }
-
-  // An email channel addresses principals, so it cannot deliver without recipients.
   isDirected(): boolean {
-    return AlertChannel.isDirectedType(this.record.channelType);
+    return isDirected(this.channelType);
   }
 
-  change(change: TAlertChannelChange): void {
-    if (change.name !== undefined) this.record.name = change.name;
-    if (change.enabled !== undefined) this.record.enabled = change.enabled;
-    if (change.encryptedConfig !== undefined) this.record.encryptedConfig = change.encryptedConfig;
-    if (change.workflowIntegrationId !== undefined) this.record.workflowIntegrationId = change.workflowIntegrationId;
-    if (change.recipients !== undefined) this.record.recipients = [...change.recipients];
+  rename(name: string): void {
+    this.currentName = name;
   }
 
-  // Drops the principals' rows. A directed channel left with nobody is disabled, since it can no longer deliver.
-  // Returns whether anything was removed.
-  removeRecipients(principalType: AlertPrincipalType, principalIds: string[]): boolean {
-    const removing = new Set(principalIds);
-    const kept = this.record.recipients.filter(
-      (recipient) => recipient.principalType !== principalType || !removing.has(recipient.principalId)
-    );
-    if (kept.length === this.record.recipients.length) return false;
-    this.record.recipients = kept;
-    if (this.isDirected() && kept.length === 0) this.record.enabled = false;
-    return true;
+  enable(): void {
+    this.currentEnabled = true;
+  }
+
+  disable(): void {
+    this.currentEnabled = false;
+  }
+
+  // The config is already parsed, permission-checked and encrypted by the caller.
+  changeConfig(encryptedConfig: Buffer, workflowIntegrationId: string | null): void {
+    this.currentEncryptedConfig = Buffer.from(encryptedConfig);
+    this.currentWorkflowIntegrationId = workflowIntegrationId;
+  }
+
+  replaceRecipients(recipients: ChannelRecipients): void {
+    assertRecipientsFit(this.channelType, recipients);
+    this.currentRecipients = recipients;
   }
 
   // A copy for another alert in the same project. The config stays encrypted, which is only valid because both
   // alerts share the project's key.
-  copy(now: Date = new Date()): AlertChannel {
-    return new AlertChannel({
-      ...this.record,
-      id: randomUUID(),
-      recipients: [...this.record.recipients],
-      createdAt: now,
-      updatedAt: now
-    });
+  copy(): AlertChannel {
+    const now = new Date();
+    return new AlertChannel(
+      randomUUID(),
+      this.orgId,
+      this.projectId,
+      this.currentName,
+      this.channelType,
+      Buffer.from(this.currentEncryptedConfig),
+      this.currentWorkflowIntegrationId,
+      this.currentEnabled,
+      this.createdByActorId,
+      this.createdByActorType,
+      this.currentRecipients,
+      now,
+      now
+    );
   }
 
   toJSON(): TAlertChannelRecord {
-    return { ...this.record, recipients: [...this.record.recipients] };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      projectId: this.projectId,
+      name: this.currentName,
+      channelType: this.channelType,
+      encryptedConfig: Buffer.from(this.currentEncryptedConfig),
+      workflowIntegrationId: this.currentWorkflowIntegrationId,
+      enabled: this.currentEnabled,
+      createdByActorId: this.createdByActorId,
+      createdByActorType: this.createdByActorType,
+      recipients: this.currentRecipients.toJSON(),
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

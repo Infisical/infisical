@@ -4,16 +4,24 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
-import type { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type {
+  TGroupMemberService,
+  TGroupMembersTransaction,
+  TMembershipService,
+  TMembershipsTransaction,
+  TPermissionCheck
+} from "@app/domains/platform/access-control/ce/module";
+import type { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 
 import { Alert } from "../models/alert";
 import { AlertChannel } from "../models/alert-channel";
 import { AlertHistoryEntry } from "../models/alert-history-entry";
-import { TAlertPayload } from "../models/alert-payload";
 import { AlertSlackMessage } from "../models/alert-slack-message";
 import {
+  AlertChannelType,
   AlertMessageOutcome,
   AlertPermissionAction,
   AlertPrincipalType,
@@ -22,33 +30,37 @@ import {
   AlertTriggerType
 } from "../models/enums";
 
-// Stores
+// Stores. Every fetch takes trailing read options (replica by default); a caller that acts on an empty result passes
+// { readFrom: ReadFrom.Primary }. A store never opens a transaction. create and save never write createdAt or updatedAt:
+// the database sets them, and the returned model carries what was written.
 
-// Which alerts a reap or a copy covers: by id, or by the resources they are bound to.
+// Which alerts a reap covers: by id, or by the resources they are bound to.
 export type TAlertSelector =
   | { ids: string[] }
   | { resourceType: string; resourceIds: string[]; orgId?: string; projectId?: string };
 
-// The event scope rule: a resource-bound alert matches its own resource; a scope-wide one matches every resource in
-// its project, or, with no project, in its org.
+// An event reaches enabled Event-triggered alerts of its resource type and event that have an enabled channel created
+// at or before `occurredAt`: with a resourceId, the alerts bound to it; without one, the scope-wide alerts. A
+// projectId matches alerts of that project or of no project; without one, any project.
 export type TAlertEventScope = {
   orgId: string;
   projectId?: string | null;
   resourceType: string;
   resourceId?: string | null;
   eventType: string;
+  occurredAt: Date;
 };
 
-// Owns alerts and alert_channel_memberships. Stores never join projects: the services drop alerts whose project is
-// pending deletion (projectsService.listLiveProjectIds).
+// Owns alerts and alert_channel_memberships. Never joins projects: services drop alerts whose project is pending
+// deletion with projectsService.listLiveProjectIds.
 export type TAlertStore = {
   findById(id: string, options?: TReadOptions): Promise<Alert | null>;
   // Locks the alert row for the rest of the transaction.
   findByIdForUpdate(id: string): Promise<Alert | null>;
-  // Enabled alerts of the type across every org, for the daily scan.
-  listEnabledByResourceType(resourceType: string, options?: TReadOptions): Promise<Alert[]>;
-  // Enabled alerts an event reaches under the scope rule. Reads the primary.
-  listEnabledForEvent(scope: TAlertEventScope): Promise<Alert[]>;
+  // Enabled Scheduled alerts of the type across every org that have an enabled channel, oldest first.
+  listEnabledScheduledByResourceType(resourceType: string, options?: TReadOptions): Promise<Alert[]>;
+  listEnabledForEvent(scope: TAlertEventScope, options?: TReadOptions): Promise<Alert[]>;
+  // A falsy projectId matches alerts with no project; resourceId null matches scope-wide alerts, undefined any.
   listByScope(
     filter: {
       orgId: string;
@@ -61,7 +73,11 @@ export type TAlertStore = {
   ): Promise<Alert[]>;
   listByChannelId(channelId: string, options?: TReadOptions): Promise<Alert[]>;
   // An alert already on this resource and event, in the same org and project.
-  findScopedDuplicate(scope: TAlertEventScope & { resourceId: string }, options?: TReadOptions): Promise<Alert | null>;
+  findScopedDuplicate(
+    scope: { orgId: string; projectId: string | null; resourceType: string; resourceId: string; eventType: string },
+    options?: TReadOptions
+  ): Promise<Alert | null>;
+  // Inside the transaction that holds the alerts-per-resource lock.
   countForResource(input: {
     orgId: string;
     projectId: string | null;
@@ -69,61 +85,75 @@ export type TAlertStore = {
     resourceId: string;
   }): Promise<number>;
   listBySelector(selector: TAlertSelector, options?: TReadOptions): Promise<Alert[]>;
-  // Locks the rows for the rest of the transaction, for a reap whose choice reads each alert's condition.
+  // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listByResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;
-  // Distinct non-null resource ids, ordered, after `afterResourceId`. For an owner that pages through them to find
-  // the ones it no longer has.
-  listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]>;
-  // Distinct (resourceId, principalId) pairs of the principals of one type on channels of one type.
+  // Distinct non-null resource ids after `afterResourceId`, in order. Owners page through to the end to find the
+  // ones they deleted, and skip ids that are not theirs (such as non-uuid ones).
+  listResourceIds(
+    input: { resourceType: string; afterResourceId?: string; limit: number },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // Distinct (resourceId, principalId) pairs of one principal type on channels of one type.
   listRecipientsForResources(
-    input: { resourceType: string; resourceIds: string[]; channelType: string; principalType: AlertPrincipalType },
+    input: {
+      resourceType: string;
+      resourceIds: string[];
+      channelType: AlertChannelType;
+      principalType: AlertPrincipalType;
+    },
     options?: TReadOptions
   ): Promise<{ resourceId: string; principalId: string }[]>;
-  // Throws StateConflictError on the single-alert-per-event unique index.
-  create(alert: Alert): Promise<void>;
-  // Writes every field and the channel list.
-  save(alert: Alert): Promise<void>;
-  // Bumps updatedAt, so a concurrent save planned from an earlier read is refused.
-  touch(id: string): Promise<Alert>;
+  // Throws StateConflictError on the single-alert-per-event unique index; the services answer it with the legacy
+  // RuleViolationError "An alert for this resource and event already exists".
+  create(alert: Alert): Promise<Alert>;
+  // Writes every alert field and the channel list. The update trigger bumps updatedAt even when nothing changed.
+  save(alert: Alert): Promise<Alert>;
   moveToResource(input: { resourceType: string; fromResourceId: string; toResourceId: string }): Promise<void>;
-  // The memberships go with them (FK cascade). Returns how many were deleted.
+  // Memberships go with them (FK cascade). Returns how many alerts were deleted.
   deleteByIds(ids: string[]): Promise<number>;
+};
+
+// A recipient row with its channel's scope, for the prune.
+export type TRecipientInScope = {
+  channelId: string;
+  orgId: string;
+  projectId: string | null;
+  principalType: AlertPrincipalType;
+  principalId: string;
 };
 
 // Owns alert_channels and alert_channel_recipients.
 export type TAlertChannelStore = {
   findById(id: string, options?: TReadOptions): Promise<AlertChannel | null>;
-  listByIds(ids: string[], options?: TReadOptions): Promise<AlertChannel[]>;
-  // Every channel attached to the alert, enabled or not, in the order they were attached.
+  // Attached to the alert, oldest first.
   listByAlertId(alertId: string, options?: TReadOptions): Promise<AlertChannel[]>;
-  countAlertsByWorkflowIntegration(workflowIntegrationId: string, options?: TReadOptions): Promise<number>;
-  create(channel: AlertChannel): Promise<void>;
-  // Writes every field and replaces the recipient rows.
-  save(channel: AlertChannel): Promise<void>;
+  listByAlertIds(alertIds: string[], options?: TReadOptions): Promise<AlertChannel[]>;
+  // Locked for the rest of the transaction, oldest first. An update applies its prepared change to these fresh rows,
+  // so a concurrent prune or integration delete is not written back.
+  listByAlertIdForUpdate(alertId: string): Promise<AlertChannel[]>;
+  // The alerts posting through a Slack integration, for a count the service filters by live project.
+  listAlertsByWorkflowIntegration(
+    workflowIntegrationId: string,
+    options?: TReadOptions
+  ): Promise<{ alertId: string; projectId: string | null }[]>;
+  // Inserts the channel, its recipients and its membership of the alert.
+  create(channel: AlertChannel, alertId: string): Promise<AlertChannel>;
+  // Writes the channel row and replaces its recipient rows.
+  save(channel: AlertChannel): Promise<AlertChannel>;
   deleteByIds(ids: string[]): Promise<void>;
-  // Channels holding any of these principals, recipients loaded, locked for the rest of the transaction.
-  listByPrincipalsForUpdate(
-    principals: { principalType: AlertPrincipalType; principalIds: string[] }[]
-  ): Promise<AlertChannel[]>;
-  // Deletes the principals' rows and disables directed channels left with none. Returns the channels touched.
-  deleteRecipientsByPrincipals(input: { principalType: AlertPrincipalType; principalIds: string[] }): Promise<string[]>;
-  // Deletes these exact rows and disables directed channels left with none.
-  deleteRecipients(
-    rows: { channelId: string; principalType: AlertPrincipalType; principalId: string }[]
-  ): Promise<void>;
-  // User recipients and their channel scope, oldest channel first, for the sweep that rechecks them.
-  listUserRecipientsPage(input: {
-    afterKey?: string;
-    limit: number;
-    statementTimeoutMs?: number;
-  }): Promise<{ rows: TUserRecipientRow[]; nextKey?: string }>;
-};
-
-export type TUserRecipientRow = {
-  channelId: string;
-  orgId: string;
-  projectId: string | null;
-  userId: string;
+  // Unlocked: the delete that follows decides.
+  listRecipientsByPrincipals(
+    principals: { principalType: AlertPrincipalType; principalIds: string[] }[],
+    options?: TReadOptions
+  ): Promise<TRecipientInScope[]>;
+  // Deletes these rows, then disables directed channels left with none, in one statement each.
+  deleteRecipients(rows: Pick<TRecipientInScope, "channelId" | "principalType" | "principalId">[]): Promise<void>;
+  deleteRecipientsByPrincipals(input: { principalType: AlertPrincipalType; principalIds: string[] }): Promise<void>;
+  // User recipient rows with their channel's scope, by (channelId, principalId), for the sweep.
+  listUserRecipients(
+    input: { after?: { channelId: string; userId: string }; limit: number },
+    options?: TReadOptions
+  ): Promise<TRecipientInScope[]>;
 };
 
 export type TRecentlyAlertedTarget = { channelId: string; targetId: string };
@@ -131,44 +161,45 @@ export type TRecentlyAlertedTarget = { channelId: string; targetId: string };
 export type TDeliveredTarget = {
   targetId: string;
   lastDeliveredAt: Date;
-  // Whether every one of the channels asked about has delivered it since `since`.
+  // Whether every one of the channels asked about delivered it since `since`.
   deliveredOnEveryChannelSince: boolean;
 };
 
 // Owns alert_history and alert_history_target.
 export type TAlertHistoryStore = {
-  // Writes the entry and its deliveries in one transaction of its own.
+  // Writes the entry and its deliveries; the caller's transaction keeps them together.
   create(entry: AlertHistoryEntry): Promise<void>;
-  // Successful deliveries of these targets since `since`, one row per channel and target.
-  listRecentlyAlertedTargets(input: {
-    alertId: string;
-    targetIds: string[];
-    since: Date;
-  }): Promise<TRecentlyAlertedTarget[]>;
-  // Channels that already delivered this event. Reads the primary.
-  listDeliveredChannelIdsForEvent(input: { alertId: string; eventId: string }): Promise<string[]>;
-  // Targets with a successful delivery on every one of the channels in the kept history, most recent delivery first.
-  listDeliveredTargets(input: { alertId: string; channelIds: string[]; since: Date }): Promise<TDeliveredTarget[]>;
-  // Each alert's latest run. Reads the replica.
-  listLatestRuns(alertIds: string[]): Promise<{ alertId: string; triggeredAt: Date; status: AlertRunStatus }[]>;
-  // Deletes in paced batches, each in its own short transaction.
-  deleteOlderThan(input: {
-    before: Date;
-    batchSize?: number;
-    maxBatches?: number;
-  }): Promise<{ deleted: number; hasMore: boolean }>;
+  // Successful deliveries of these targets since `since`. The dedup passes the primary.
+  listRecentlyAlertedTargets(
+    input: { alertId: string; targetIds: string[]; since: Date },
+    options?: TReadOptions
+  ): Promise<TRecentlyAlertedTarget[]>;
+  // Channels that already delivered this event. The event path passes the primary.
+  listDeliveredChannelIdsForEvent(
+    input: { alertId: string; eventId: string },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // Targets with a successful delivery on every one of the channels in the kept history.
+  listDeliveredTargets(
+    input: { alertId: string; channelIds: string[]; since: Date },
+    options?: TReadOptions
+  ): Promise<TDeliveredTarget[]>;
+  listLatestRuns(
+    alertIds: string[],
+    options?: TReadOptions
+  ): Promise<{ alertId: string; triggeredAt: Date; status: AlertRunStatus }[]>;
+  // One batch of the oldest entries before `before`, under the caller's statement timeout. Returns how many.
+  deleteBatchOlderThan(before: Date, limit: number): Promise<number>;
 };
 
-// A stored message with the state of the alert and channel it came from.
+// A stored message with the state of the alert and channel it came from; null once the alert or channel is gone.
 export type TAlertSlackMessageWithSource = {
   message: AlertSlackMessage;
-  // Null once the alert or channel is gone.
   source: {
     alertEnabled: boolean;
     channelEnabled: boolean;
     channelEncryptedConfig: Buffer;
     channelProjectId: string | null;
-    // Whether the channel is still attached to the alert.
     isMember: boolean;
   } | null;
 };
@@ -176,23 +207,25 @@ export type TAlertSlackMessageWithSource = {
 // Owns alert_slack_messages.
 export type TAlertSlackMessageStore = {
   create(message: AlertSlackMessage): Promise<void>;
-  // Oldest first.
-  listByTargets(input: {
-    orgId: string;
-    resourceType: string;
-    targetIds: string[];
-  }): Promise<TAlertSlackMessageWithSource[]>;
+  // Oldest first. Resolution passes the primary, so a message posted a moment ago is found.
+  listByTargets(
+    input: { orgId: string; resourceType: string; targetIds: string[] },
+    options?: TReadOptions
+  ): Promise<TAlertSlackMessageWithSource[]>;
   deleteById(id: string): Promise<void>;
-  // Before the alerts are deleted: drops messages whose alert no longer posted there, and keeps the rest with a copy
-  // of the channel's config, so a later event can still edit them.
+  // Before a reap by resource deletes the alerts: drops messages whose alert no longer posted there, and keeps the
+  // rest with a copy of the channel's config and project, so a later event can still edit them.
   detachFromAlerts(alertIds: string[]): Promise<void>;
   deleteCreatedBefore(before: Date): Promise<number>;
 };
 
-// The channel test cooldown, kept in the key store under KeyStorePrefixes.AlertChannelTestCooldown.
+// The channel test cooldown, in the key store under KeyStorePrefixes.AlertChannelTestCooldown with its TTL.
 export type TAlertChannelTestCooldown = {
-  // False when a test for this key ran within the cooldown, with the seconds left.
-  claim(key: string): Promise<{ claimed: true } | { claimed: false; retryAfterSeconds: number }>;
+  claim(input: {
+    orgId: string;
+    actorId: string;
+    channelType: string;
+  }): Promise<{ claimed: true } | { claimed: false; retryAfterSeconds: number }>;
 };
 
 // Frozen ids, shared with pods of the previous release (legacy PgSqlLock.AlertsPerResource).
@@ -215,7 +248,7 @@ export type TAlertingStores = {
 export type TDeliveryResult = { success: true } | { success: false; error: string };
 
 export type TWebhookClient = {
-  // POSTs the body as JSON with the headers given. SSRF checked; HTTP only when the instance allows it.
+  // POSTs the body with the headers given. SSRF checked; http:// and private addresses only where the instance allows.
   post(input: { url: string; headers: Record<string, string>; body: string }): Promise<TDeliveryResult>;
 };
 
@@ -224,7 +257,7 @@ export type TSlackWebhookClient = {
 };
 
 export type TPagerDutyClient = {
-  // One Events API v2 trigger.
+  // One Events API v2 event.
   sendEvent(input: { integrationKey: string; event: Record<string, unknown> }): Promise<TDeliveryResult>;
 };
 
@@ -232,55 +265,124 @@ export type TAlertingMetrics = {
   recordDispatchOutcome(input: { resourceType: string; outcome: AlertDispatchOutcome }): void;
 };
 
-// Narrow views of other domains' services, so Alerting names only what it reads. Each matches the owner's method, so
-// domains.ts passes the service itself.
+// Channels
+
+// A channel's config, encrypted with the project's SecretManager data key, or the org's for an org alert. Built
+// outside any transaction (it calls KMS).
+export type TAlertChannelCipher = {
+  encrypt(config: Record<string, unknown>): Buffer;
+  decrypt(encryptedConfig: Buffer): Record<string, unknown>;
+};
+
+export type TAlertRecipient = { userId?: string; email: string; firstName?: string | null };
+
+export type TChannelTargetResult = { targetId: string; success: boolean; error?: string };
+
+export type TChannelSendResult = { success: boolean; error?: string; targetResults?: TChannelTargetResult[] };
+
+export type TChannelSendInput = {
+  channel: { id: string; orgId: string; projectId: string | null; alertId: string | null };
+  // Decrypted and parsed against configSchema.
+  config: Record<string, unknown>;
+  payload: TAlertPayload;
+  // Present for a directed channel: one send per recipient.
+  recipient?: TAlertRecipient;
+  // The channel's key, for a sender that stores what it posted (Slack app).
+  cipher: TAlertChannelCipher;
+};
+
+// One per channel type: how its config is checked and how it delivers.
+export type TAlertChannelSender = {
+  channelType: AlertChannelType;
+  // Addresses recipients (email), so it cannot deliver without them.
+  directed: boolean;
+  // Config fields redacted in responses and kept from the stored config when a save leaves them out.
+  secretFields: string[];
+  configSchema: z.ZodTypeAny;
+  // Caps the targets one run sends; the rest wait for the next run.
+  maxTargetsPerRun?: number;
+  requiredOrgPermission?: { permission: TPermissionCheck<OrgPermissionSet>; message: string };
+  // Refuses reusing stored secrets for a config that points somewhere else.
+  assertStoredSecretsReusable?(incoming: Record<string, unknown>, stored: Record<string, unknown>): void;
+  assertConfigInScope?(input: { orgId: string; config: Record<string, unknown> }): Promise<void>;
+  getWorkflowIntegrationId?(config: Record<string, unknown>): string;
+  send(input: TChannelSendInput): Promise<TChannelSendResult>;
+};
+
+// Narrow views of other domains' services, so Alerting names only what it reads and drift fails to compile.
 
 export type TAlertUserDirectory = Pick<TUserService, "listUsersByIds">;
 
-export type TAlertPrincipalScopeInput = {
-  orgId: string;
-  projectId: string | null;
-  userIds: string[];
-  groupIds: string[];
-  // At the org scope only: keep just the org's own groups.
-  checkGroupsInOrg?: boolean;
+// Validation and send use findPrincipalsInAlertScope (callers leave out ghost users) and findUsersWithAlertOrgAccess;
+// the prune uses findPrincipalsStillReaching in the caller's transaction, so it sees a removal not yet committed.
+export type TAlertMembershipLookup = Pick<
+  TMembershipService,
+  "findPrincipalsInAlertScope" | "findUsersWithAlertOrgAccess" | "findPrincipalsStillReaching" | "listMembers"
+> & {
+  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsInAlertScope" | "findPrincipalsStillReaching">;
 };
 
-export type TAlertPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };
-
-export type TAlertPrincipalReach = { orgId: string; projectId: string | null } & TAlertPrincipalIds;
-
-export type TAlertPrincipalScopeList = {
-  scopes: { orgId: string; projectId: string | null; userIds: string[]; groupIds: string[] }[];
+// Pending members included.
+export type TAlertGroupMemberLookup = Pick<TGroupMemberService, "listUserIdsByGroupIds"> & {
+  within(tx: TTransaction): Pick<TGroupMembersTransaction, "listUserIdsByGroupIds">;
 };
 
-// Access Control. Validation and send use findPrincipalsInAlertScope; the prune uses findPrincipalsStillReaching in
-// the caller's transaction, so it sees a removal not yet committed.
-export type TAlertMembershipLookup = Pick<TMembershipService, "listMembers"> & {
-  findPrincipalsInAlertScope(input: TAlertPrincipalScopeInput): Promise<TAlertPrincipalIds>;
-  findUsersWithAlertOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
-  findPrincipalsStillReaching(input: TAlertPrincipalScopeList): Promise<TAlertPrincipalReach[]>;
-  within(tx: TTransaction): {
-    findPrincipalsInAlertScope(input: TAlertPrincipalScopeInput): Promise<TAlertPrincipalIds>;
-    findPrincipalsStillReaching(input: TAlertPrincipalScopeList): Promise<TAlertPrincipalReach[]>;
-  };
-};
+export type TAlertProjectLookup = Pick<TProjectsService, "listLiveProjectIds">;
 
-// Access Control. Pending members included.
-export type TAlertGroupMemberLookup = {
-  listUserIdsByGroupIds(groupIds: string[]): Promise<Map<string, string[]>>;
-  within(tx: TTransaction): { listUserIdsByGroupIds(groupIds: string[]): Promise<Map<string, string[]>> };
-};
-
-// Projects Core.
-export type TAlertProjectLookup = {
-  // Ids of projects that exist and are not pending deletion.
-  listLiveProjectIds(projectIds: string[]): Promise<Set<string>>;
-};
-
-// Organizations EE's email domain service; ce never imports ee, so domains.ts passes it in, or none without EE.
+// Organizations EE's email domain service. ce never imports ee, so domains.ts passes it in.
 export type TAlertEmailDomainLookup = {
   listVerifiedDomains(orgId: string): Promise<string[]>;
+};
+
+// Payload
+
+export type TAlertSeverity = "critical" | "error" | "warning" | "info";
+
+export type TAlertItem = {
+  id: string;
+  // Primary label, such as a certificate's common name.
+  title: string;
+  // Secondary label, such as a serial number.
+  identifier?: string;
+  fields?: Array<{ label: string; value: string }>;
+  summary?: string;
+  severity?: TAlertSeverity;
+  resource?: Record<string, unknown>;
+  // The item's page in the app; email and Slack link its title there.
+  url?: string;
+};
+
+// What a provider builds once per run; each channel renders it in its own format.
+export type TAlertPayload = {
+  alert: {
+    id: string;
+    name: string;
+    orgId: string;
+    projectId?: string;
+    // Dot-namespaced, such as "pki.certificate".
+    resourceType: string;
+    resourceId?: string;
+    // Display label for the condition, such as "30d".
+    condition?: string;
+    // Trimmed, and absent when the alert has none.
+    description?: string;
+    viewUrl: string;
+  };
+  // Dot-namespaced, such as "pki.certificate.expiration".
+  eventKey: string;
+  eventLabel: string;
+  // CloudEvents `type`, such as "com.infisical.pki.certificate.expiration".
+  webhookType: string;
+  webhookSource?: string;
+  // Display noun of the items, such as "Certificate".
+  resourceKind: string;
+  // Display noun of what the alert is configured on, such as "Machine Identity".
+  resourceOwnerKind: string;
+  severity: TAlertSeverity;
+  summary: string;
+  items: TAlertItem[];
+  // Set when a later event may edit this message in place.
+  resolvableTargetId?: string;
 };
 
 // Provider contract

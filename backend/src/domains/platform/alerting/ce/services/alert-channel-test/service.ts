@@ -19,6 +19,8 @@ export type TTestAlertChannelInput = {
 };
 
 export type TTestAlertChannelResult = {
+  // The actor already sent a test on this channel type within the cooldown; nothing was sent.
+  rateLimited?: { retryAfterSeconds: number };
   success: boolean;
   deliveredTo?: number;
   error?: string;
@@ -28,6 +30,6 @@ export type TTestAlertChannelResult = {
 };
 
 export type TAlertChannelTestService = {
-  // Rate limited per actor and channel by the test cooldown.
+  // One test per actor, org and channel type per cooldown. The router answers rateLimited with a 429.
   testChannel(input: TTestAlertChannelInput): Promise<TTestAlertChannelResult>;
 };

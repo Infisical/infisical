@@ -7,9 +7,9 @@ export type TAlertProviderRegistry = {
   register(provider: TResourceAlertProvider): void;
   seal(): void;
   get(resourceType: string): TResourceAlertProvider | undefined;
-  // Throws a RuleViolationError naming the resource type when none is registered.
+  // Throws RuleViolationError "No alert provider is registered for resource type '<type>'".
   require(resourceType: string): TResourceAlertProvider;
-  // Throws a RuleViolationError when the provider has no such event.
+  // Throws RuleViolationError "Event type '<event>' is not supported by resource type '<type>'".
   requireEvent(provider: TResourceAlertProvider, eventType: string): TAlertEventDefinition;
   resourceTypes(): string[];
   eventTriggeredKeys(): Set<string>;
