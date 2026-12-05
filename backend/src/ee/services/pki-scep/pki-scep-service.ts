@@ -88,6 +88,7 @@ import { convertRawCertsToPkcs7 } from "../certificate-est/certificate-est-fns";
 import { getScepValidationHandler, IScepValidationHandler, ScepChallengeType } from "./challenge";
 import { TScepDynamicChallengeDALFactory } from "./pki-scep-dynamic-challenge-dal";
 import {
+  assertCaSupportsScep,
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
   getScepCapabilities,
@@ -227,6 +228,12 @@ export const pkiScepServiceFactory = ({
       throw new NotFoundError({ message: "Certificate Authority not found" });
     }
     assertCaInProfileProject(ca, profile);
+    await assertCaSupportsScep(ca, {
+      certificateAuthorityDAL,
+      certificateAuthorityCertDAL,
+      kmsDataKeyService,
+      kmsKeyService
+    });
     const caType: CaType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
     const scepConfig = await scepEnrollmentConfigDAL.findById(resolvedScepConfigId);

@@ -114249,7 +114249,7 @@ type GetPkiApplicationEnrollmentResponse struct {
 		} `json:"scep"`
 		ScepConfigured bool `json:"scepConfigured"`
 
-		// ScepUnsupportedReason Why this profile cannot use SCEP, such as a composite certificate authority that SCEP clients cannot use. Null when the certificate authority does not block SCEP.
+		// ScepUnsupportedReason Why this profile cannot use SCEP, such as a composite certificate authority, or one with a composite certificate in its chain, that SCEP clients cannot use. Null when the certificate authority does not block SCEP.
 		ScepUnsupportedReason *string `json:"scepUnsupportedReason"`
 	}
 }

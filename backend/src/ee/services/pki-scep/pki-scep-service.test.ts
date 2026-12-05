@@ -38,6 +38,7 @@ const buildCsrDer = async (keys: CryptoKeyPair, signingAlgorithm: Algorithm) =>
 describe("SCEP enrollment on an external CA", () => {
   const certificateRequestService = { createCertificateRequest: vi.fn() };
   const certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
+  const findCaWithAssociatedCa = vi.fn();
   let service: ReturnType<typeof pkiScepServiceFactory>;
 
   let isPqcOpensslAvailable = false;
@@ -69,12 +70,7 @@ describe("SCEP enrollment on an external CA", () => {
         })
       },
       certificateAuthorityDAL: {
-        findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
-          id: "ca-id",
-          name: "digicert-ca",
-          projectId: "project-id",
-          externalCa: { type: CaType.DIGICERT }
-        })
+        findByIdWithAssociatedCa: findCaWithAssociatedCa
       },
       scepEnrollmentConfigDAL: {
         findById: vi.fn().mockResolvedValue({ id: "scep-config-id", raCertificate: raCert.toString("pem") })
@@ -102,6 +98,12 @@ describe("SCEP enrollment on an external CA", () => {
   beforeEach(() => {
     certificateRequestService.createCertificateRequest.mockReset().mockResolvedValue({ id: "request-id" });
     certificateIssuanceQueue.queueCertificateIssuance.mockReset();
+    findCaWithAssociatedCa.mockReset().mockResolvedValue({
+      id: "ca-id",
+      name: "digicert-ca",
+      projectId: "project-id",
+      externalCa: { type: CaType.DIGICERT }
+    });
   });
 
   const enroll = (csr: Buffer) => {
@@ -137,5 +139,20 @@ describe("SCEP enrollment on an external CA", () => {
     expect(certificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
       expect.objectContaining({ caId: "ca-id", commonName: "device-1" })
     );
+  });
+
+  test("refuses requests for a profile whose CA can no longer serve SCEP", async () => {
+    findCaWithAssociatedCa.mockResolvedValue({
+      id: "ca-id",
+      name: "composite-ca",
+      projectId: "project-id",
+      internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, activeCaCertId: "ca-cert-id" }
+    });
+    const keys = (await webcrypto.subtle.generateKey(EC_ALGORITHM, true, ["sign", "verify"])) as CryptoKeyPair;
+
+    await expect(enroll(await buildCsrDer(keys, EC_ALGORITHM))).rejects.toThrow(
+      "can't use composite certificate authority 'composite-ca'"
+    );
+    expect(certificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
   });
 });

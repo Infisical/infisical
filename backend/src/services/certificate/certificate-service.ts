@@ -2176,6 +2176,8 @@ export const certificateServiceFactory = ({
       commonName: cert.commonName,
       altNames: cert.altNames?.split(",").map((s) => s.trim()),
       serialNumber: cert.serialNumber,
+      friendlyName: cert.friendlyName,
+      status: cert.status,
       metadata: certMetadata
     };
     if (

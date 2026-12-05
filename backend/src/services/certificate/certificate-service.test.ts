@@ -65,7 +65,7 @@ const actor = {
   } as unknown as TActorContext
 };
 
-const buildService = () => {
+const buildService = (permission = Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] })) => {
   const certificateDAL = {
     findById: vi.fn().mockResolvedValue(liveCertificate),
     findByIdForUpdate: vi.fn().mockResolvedValue(liveCertificate),
@@ -93,9 +93,7 @@ const buildService = () => {
     signerDAL,
     resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
     projectPermissionService: {
-      getProjectPermission: vi
-        .fn()
-        .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+      getProjectPermission: vi.fn().mockResolvedValue(permission)
     },
     pkiApplicationDAL: { findById: vi.fn() },
     pkiSyncDAL: { find: vi.fn().mockResolvedValue([]) },
@@ -3275,5 +3273,22 @@ describe("certificateService composite ML-DSA certificates", () => {
         service.getCertPkcs12({ ...actor, id: "cert-1", password: "Str0ng-Passw0rd-123!", alias: "web" })
       ).rejects.toThrow(/PKCS#12 can't hold composite ML-DSA certificates/);
     });
+  });
+});
+
+describe("certificateService.getCertBody read permission", () => {
+  it("lets a role that may read certificates by friendly name read the body", async () => {
+    const { service, certificateBodyDAL } = buildService(
+      Permission.fromRules({
+        rules: [{ action: "read", subject: "certificates", conditions: { friendlyName: liveCertificate.friendlyName } }]
+      })
+    );
+    const bodyLookup = vi.fn().mockResolvedValue(undefined);
+    Object.assign(certificateBodyDAL, { findOne: bodyLookup });
+
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(
+      "Certificate body not found"
+    );
+    expect(bodyLookup).toHaveBeenCalled();
   });
 });
