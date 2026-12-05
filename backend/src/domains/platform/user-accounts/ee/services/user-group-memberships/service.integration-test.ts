@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TableName } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration, TIntegration } from "@app/domains/lib/testing/integration";
-import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TransactionRunner, TTransaction } from "@app/domains/lib/transactions";
 import {
   GROUP_MEMBERSHIP_REMOVED_EVENT,
   GroupMembershipAddedEvent,
@@ -84,6 +84,9 @@ const probeEvents = (h: TIntegration, type: string, dataSchema: TEventConsumer["
 
 describe("UserGroupMembershipService on Postgres", () => {
   const h = setupIntegration();
+  // A domain transaction, as Federation's syncs pass: metering is queued on its afterCommit.
+  const inTransaction = <T>(work: (tx: TTransaction) => Promise<T>) =>
+    new TransactionRunner(h.db, (_trx, locks) => ({ locks })).run(({ tx }) => work(tx));
 
   test("should add accepted users as members and the rest as pending, in the caller's transaction", async () => {
     // Setup
@@ -93,9 +96,9 @@ describe("UserGroupMembershipService on Postgres", () => {
     const invited = await orgUser({ isAccepted: false });
 
     // Action
-    const added = await h.db.transaction((trx) =>
+    const added = await inTransaction((tx) =>
       service
-        .within(sealKnexTransaction(trx))
+        .within(tx)
         .addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
 
@@ -118,9 +121,9 @@ describe("UserGroupMembershipService on Postgres", () => {
     await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId: member.id, isPending: false });
 
     // Action
-    const result = h.db.transaction((trx) =>
+    const result = inTransaction((tx) =>
       service
-        .within(sealKnexTransaction(trx))
+        .within(tx)
         .addUsers({ group: groupRef, userIds: [member.id, newcomer.id], strict: true })
     );
 
@@ -142,9 +145,9 @@ describe("UserGroupMembershipService on Postgres", () => {
     const invited = await orgUser({ isAccepted: false });
 
     // Action
-    await h.db.transaction((trx) =>
+    await inTransaction((tx) =>
       service
-        .within(sealKnexTransaction(trx))
+        .within(tx)
         .addUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
     const beforeDrain = probe.delivered();
@@ -176,15 +179,15 @@ describe("UserGroupMembershipService on Postgres", () => {
     ]);
 
     // Action
-    const refused = h.db.transaction((trx) =>
+    const refused = inTransaction((tx) =>
       service
-        .within(sealKnexTransaction(trx))
+        .within(tx)
         .removeUsers({ group: groupRef, userIds: [accepted.id, outsider.id], strict: true })
     );
     await expect(refused).rejects.toThrow(`User(s) are not part of the group ${groupRef.slug}`);
-    await h.db.transaction((trx) =>
+    await inTransaction((tx) =>
       service
-        .within(sealKnexTransaction(trx))
+        .within(tx)
         .removeUsers({ group: groupRef, userIds: [accepted.id, invited.id], strict: true })
     );
     const beforeDrain = probe.delivered();
