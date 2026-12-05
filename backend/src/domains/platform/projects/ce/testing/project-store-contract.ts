@@ -147,5 +147,39 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       expect(found).toBe(newest.id);
       expect(none).toBeNull();
     });
+
+    test("should find the names of live projects in any org, skipping deleted projects and unknown ids", async () => {
+      // Setup
+      const { store, newOrg } = await setup();
+      const [orgId, otherOrgId] = [await newOrg(), await newOrg()];
+      const live = await store.insert(
+        Project.create({ orgId, name: "Live", slug: `live-${randomUUID()}`, type: ProjectType.SecretManager })
+      );
+      const otherOrgLive = await store.insert(
+        Project.create({
+          orgId: otherOrgId,
+          name: "Elsewhere",
+          slug: `elsewhere-${randomUUID()}`,
+          type: ProjectType.SecretManager
+        })
+      );
+      const deleting = await store.insert(
+        Project.create({ orgId, name: "Going", slug: `going-${randomUUID()}`, type: ProjectType.SecretManager })
+      );
+      deleting.softDelete({
+        hardDelete: false,
+        gracePeriod: true,
+        deletedBy: { type: "user", id: "00000000-0000-0000-0000-000000000001" }
+      });
+      await store.softDelete(deleting);
+
+      // Action
+      const names = await store.findProjectNames([live.id, otherOrgLive.id, deleting.id, randomUUID()]);
+      const none = await store.findProjectNames([]);
+
+      // Assert
+      expect(names.map(({ id }) => id).sort()).toEqual([live.id, otherOrgLive.id].sort());
+      expect(none).toEqual([]);
+    });
   });
 };

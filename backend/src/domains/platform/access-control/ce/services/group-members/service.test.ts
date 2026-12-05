@@ -205,3 +205,43 @@ describe("GroupMemberService.within.removeMembers", () => {
     expect(eventEmitterService.emitted).toEqual([]);
   });
 });
+
+describe("GroupMemberService.listUserIdsByGroupIds", () => {
+  test("should list each group's users, pending ones included, and leave out a group without users", async () => {
+    // Setup
+    const { groupMemberService, seed, group, orgId } = await arrange();
+    const [otherGroup, emptyGroup] = [await seed.group({ orgId }), await seed.group({ orgId })];
+    const [accepted, pending, inBoth] = [randomUUID(), randomUUID(), randomUUID()];
+    await seed.groupMember({ groupId: group.id, userId: accepted });
+    await seed.groupMember({ groupId: group.id, userId: pending, isPending: true });
+    await seed.groupMember({ groupId: group.id, userId: inBoth });
+    await seed.groupMember({ groupId: otherGroup.id, userId: inBoth });
+    await seed.groupMember({ groupId: otherGroup.id, identityId: randomUUID() });
+
+    // Action
+    const byGroup = await groupMemberService.listUserIdsByGroupIds([group.id, otherGroup.id, emptyGroup.id]);
+
+    // Assert
+    expect([...byGroup.keys()].sort()).toEqual([group.id, otherGroup.id].sort());
+    expect([...(byGroup.get(group.id) ?? [])].sort()).toEqual([accepted, pending, inBoth].sort());
+    expect(byGroup.get(otherGroup.id)).toEqual([inBoth]);
+    expect(await groupMemberService.listUserIdsByGroupIds([])).toEqual(new Map());
+  });
+
+  test("should read a member added in the caller's transaction through within", async () => {
+    // Setup
+    const { groupMemberService, groupRef, orgMember, inTransaction } = await arrange();
+    const user = Actor.user(randomUUID());
+    await orgMember({ userId: user.id });
+
+    // Action
+    const byGroup = await inTransaction(async (tx) => {
+      const members = groupMemberService.within(tx);
+      await members.addMembers({ group: groupRef, members: [{ actor: user, isPending: true }] });
+      return members.listUserIdsByGroupIds([groupRef.id]);
+    });
+
+    // Assert
+    expect(byGroup).toEqual(new Map([[groupRef.id, [user.id]]]));
+  });
+});

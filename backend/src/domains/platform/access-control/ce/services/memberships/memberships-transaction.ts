@@ -4,7 +4,14 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
-import { TAccessControlStores, TOrgActors, TProjectResourceActors } from "../dependencies";
+import {
+  TAccessControlStores,
+  TOrgActors,
+  TPrincipalIds,
+  TPrincipalReach,
+  TPrincipalScope,
+  TProjectResourceActors
+} from "../dependencies";
 import {
   addMembers,
   assertParentAccess,
@@ -20,6 +27,12 @@ import {
   TRemoveMembersResult,
   TRevokeProjectAccessInput
 } from "./membership-writes";
+import {
+  findPrincipalsInAlertScope,
+  findUsersWithAlertOrgAccess,
+  TAlertScopeInput,
+  TUserAccountState
+} from "./principal-scope-reads";
 
 export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: string[]; identityIds: string[] };
 
@@ -34,6 +47,12 @@ export type TMembershipsTransaction = {
     ids: string[],
     filter?: { actorType?: Actor["type"] }
   ): Promise<Membership[]>;
+  // As membershipService.findPrincipalsStillReaching, read in the transaction, so a prune sees the removal it follows.
+  findPrincipalsStillReaching(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
+  // As membershipService.findPrincipalsInAlertScope, read in the transaction.
+  findPrincipalsInAlertScope(input: TAlertScopeInput): Promise<TPrincipalIds>;
+  // As membershipService.findUsersWithAlertOrgAccess, read in the transaction.
+  findUsersWithAlertOrgAccess(orgId: string, accounts: TUserAccountState[]): Promise<Set<string>>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   // Of these users, those holding a membership of any scope or a group membership (pending included). A row inserted
@@ -86,6 +105,20 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   findMembersByIds(scope: TMembershipScope, ids: string[], filter: { actorType?: Actor["type"] } = {}) {
     return this.transactionRunner.run(({ stores }) => stores.membershipStore.findByIds(scope, ids, filter));
+  }
+
+  findPrincipalsStillReaching({ scopes }: { scopes: TPrincipalScope[] }) {
+    return this.transactionRunner.run(async ({ stores }) =>
+      scopes.length ? stores.membershipStore.findPrincipalsStillReaching(scopes) : []
+    );
+  }
+
+  findPrincipalsInAlertScope(input: TAlertScopeInput) {
+    return this.transactionRunner.run(({ stores }) => findPrincipalsInAlertScope(stores, input));
+  }
+
+  findUsersWithAlertOrgAccess(orgId: string, accounts: TUserAccountState[]) {
+    return this.transactionRunner.run(({ stores }) => findUsersWithAlertOrgAccess(stores, { orgId, accounts }));
   }
 
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {

@@ -217,6 +217,21 @@ export type TMembershipStore = {
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }, options?: TReadOptions): Promise<number>;
   // Of these users, those holding a membership of any scope.
   findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
+  // Per scope, the principals that still reach it, any org row status or active flag: a user needs its own org row and,
+  // at a project, its own project row or a non-pending group member's path through a group's project row; a group
+  // needs to be the org's own at the org scope, or hold a project row at a project. One entry per scope, in order.
+  findPrincipalsStillReaching(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // The users' own org rows in the org, whatever their status or active flag. Groups are not followed.
+  findOwnUserOrgMemberships(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, TOwnOrgMembershipState>>;
+  // Of these users and groups, those with a project row in the live project of the org: a user's own, or any group's
+  // it is in, pending included. Roles, temporary access and the row's active flag are not read.
+  findProjectSubjectsReaching(
+    input: { orgId: string; projectId: string; userIds: string[]; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<TPrincipalIds>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
@@ -264,6 +279,15 @@ export type TMembershipStore = {
 };
 
 export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
+
+// An org (projectId null) or one of its projects, with the users and groups to check against it.
+export type TPrincipalScope = { orgId: string; projectId: string | null; userIds: string[]; groupIds: string[] };
+
+export type TPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };
+
+export type TPrincipalReach = { orgId: string; projectId: string | null } & TPrincipalIds;
+
+export type TOwnOrgMembershipState = { isActive: boolean; status: string | null };
 
 export type TProjectResourceActors = {
   projectIds: string[];
@@ -341,6 +365,8 @@ export type TGroupMemberStore = {
   findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Every user in the group, pending ones included, in no particular order.
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
+  // Every user of each group, pending ones included, in one query. A group with no users has no key.
+  listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;

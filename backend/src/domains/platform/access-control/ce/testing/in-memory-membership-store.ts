@@ -17,6 +17,10 @@ import {
   TGroupMembershipView,
   TMembershipStore,
   TOrgActors,
+  TOwnOrgMembershipState,
+  TPrincipalIds,
+  TPrincipalReach,
+  TPrincipalScope,
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -529,6 +533,91 @@ export class InMemoryMembershipStore implements TMembershipStore {
 
   private projectRows(): TInMemoryProjectRow[] {
     return this.projectLookup?.() ?? [];
+  }
+
+  async findPrincipalsStillReaching(scopes: TPrincipalScope[]): Promise<TPrincipalReach[]> {
+    const rows = this.rows();
+    const { groups, userGroupMembers } = this.grantStore.rows;
+    const inOrg = (orgId: string, userId: string) =>
+      rows.some(
+        (row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorUserId === userId
+      );
+    const projectRows = (projectId: string) =>
+      rows.filter((row) => row.scope === AccessScope.Project && row.scopeProjectId === projectId);
+    const inProject = (projectId: string, userId: string) => {
+      const projectGroupIds = new Set(projectRows(projectId).map((row) => row.actorGroupId));
+      return (
+        projectRows(projectId).some((row) => row.actorUserId === userId) ||
+        [...userGroupMembers.values()].some(
+          (member) => member.userId === userId && !member.isPending && projectGroupIds.has(member.groupId)
+        )
+      );
+    };
+    return scopes.map(({ orgId, projectId, userIds, groupIds }) => ({
+      orgId,
+      projectId,
+      userIds: new Set(
+        userIds.filter((userId) => inOrg(orgId, userId) && (!projectId || inProject(projectId, userId)))
+      ),
+      groupIds: new Set(
+        groupIds.filter((groupId) =>
+          projectId
+            ? projectRows(projectId).some((row) => row.actorGroupId === groupId)
+            : groups.get(groupId)?.orgId === orgId
+        )
+      )
+    }));
+  }
+
+  async findOwnUserOrgMemberships({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Map<string, TOwnOrgMembershipState>> {
+    const wanted = new Set(userIds);
+    return new Map(
+      this.rows()
+        .filter(
+          (row) =>
+            row.scope === AccessScope.Organization &&
+            row.scopeOrgId === orgId &&
+            row.actorUserId &&
+            wanted.has(row.actorUserId)
+        )
+        .map((row) => [row.actorUserId as string, { isActive: row.isActive, status: row.status ?? null }])
+    );
+  }
+
+  async findProjectSubjectsReaching({
+    orgId,
+    projectId,
+    userIds,
+    groupIds
+  }: {
+    orgId: string;
+    projectId: string;
+    userIds: string[];
+    groupIds: string[];
+  }): Promise<TPrincipalIds> {
+    const project = this.projectRows().find((row) => row.id === projectId);
+    if (!project || project.orgId !== orgId || project.deleteAfter) return { userIds: new Set(), groupIds: new Set() };
+    const projectRows = this.rows().filter(
+      (row) => row.scope === AccessScope.Project && row.scopeOrgId === orgId && row.scopeProjectId === projectId
+    );
+    const projectGroupIds = new Set(projectRows.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : [])));
+    const viaGroup = new Set(
+      [...this.grantStore.rows.userGroupMembers.values()]
+        .filter((member) => projectGroupIds.has(member.groupId))
+        .map((member) => member.userId)
+    );
+    return {
+      userIds: new Set(
+        userIds.filter((userId) => viaGroup.has(userId) || projectRows.some((row) => row.actorUserId === userId))
+      ),
+      groupIds: new Set(groupIds.filter((groupId) => projectGroupIds.has(groupId)))
+    };
   }
 
   async findEffectiveOrgMembership({
