@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { IdentityLdapAuthsSchema } from "@app/db/schemas/identity-ldap-auths";
-import { isValidLdapFilter } from "@app/domains/domains";
+import { isValidLdapFilter, type TLdapClient } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, LDAP_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -30,7 +30,10 @@ import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider) => {
+export const registerIdentityLdapAuthRouter = async (
+  server: FastifyZodProvider,
+  { ldapClient }: { ldapClient: TLdapClient }
+) => {
   const passport = new Authenticator({ key: "ldap-identity-auth", userProperty: "passportMachineIdentity" });
   await server.register(fastifySession, { secret: server.cookieSigningKey });
   await server.register(passport.initialize());
@@ -44,9 +47,9 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     }
 
     process.nextTick(async () => {
-      let target: Awaited<ReturnType<typeof server.services.ldapClient.pinTarget>>;
+      let target: Awaited<ReturnType<typeof ldapClient.pinTarget>>;
       try {
-        target = await server.services.ldapClient.pinTarget(
+        target = await ldapClient.pinTarget(
           ldapConfig.url,
           ldapConfig.caCert ? { ca: [ldapConfig.caCert] } : undefined
         );

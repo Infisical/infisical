@@ -1,3 +1,4 @@
+import type { TDomains } from "@app/domains/domains";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
@@ -41,7 +42,7 @@ import { registerSecretVersionRouter } from "./secret-version-router";
 import { registerSubOrgRouter } from "./sub-org-router";
 import { registerTrustedIpRouter } from "./trusted-ip-router";
 
-export const registerV1EERoutes = async (server: FastifyZodProvider) => {
+export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(registerSubOrgRouter, { prefix: "/sub-organizations" });
 
   // depreciated in favour of infisical workspace
@@ -160,7 +161,7 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
     { prefix: "/kmip" }
   );
 
-  await server.register(registerPamRouters, { prefix: "/pam" });
+  await server.register(registerPamRouters, { prefix: "/pam", domains });
 
   await server.register(registerAgentVaultRouters, { prefix: "/agent-vault" });
 };
