@@ -182,13 +182,15 @@ const makeReferenceTreeService = ({
   folderIdByPath,
   importsByFolder = {},
   projects = [],
-  folderGrants = []
+  folderGrants = [],
+  permission = readsSecrets
 }: {
   secretsByFolder: Record<string, Record<string, string>>;
   folderIdByPath: Record<string, string>;
   importsByFolder?: Record<string, TImportedFolder[]>;
   projects?: { id: string; slug: string }[];
   folderGrants?: { id: string }[];
+  permission?: typeof readsSecrets;
 }) => {
   const rowsOf = (folderId: string) =>
     Object.entries(secretsByFolder[folderId] ?? {}).map(([key, value]) => secretRow(key, folderId, value));
@@ -226,7 +228,7 @@ const makeReferenceTreeService = ({
 
   const deps = {
     secretsPermissionService: {
-      getSecretsPermission: vi.fn().mockResolvedValue({ permission: readsSecrets, folderGrants: FolderGrants.none() })
+      getSecretsPermission: vi.fn().mockResolvedValue({ permission, folderGrants: FolderGrants.none() })
     },
     folderDAL: { findBySecretPath },
     secretDAL: { findOne, findByFolderId },
@@ -398,5 +400,65 @@ describe("getSecretReferenceTree through folder secret imports", () => {
     expect(tree.children[0].projectSlug).toBe("shared-project");
     // The source project's folder is read directly, so this project's imports are never merged into it.
     expect(findByFolderIds.mock.calls.flatMap(([folderIds]) => folderIds)).not.toContain("source-root");
+  });
+});
+
+describe("getSecretReferenceTree access to imported secrets", () => {
+  const devReadOnly = Permission.fromRules({
+    rules: [
+      {
+        action: ProjectPermissionSecretActions.DescribeSecret,
+        subject: ProjectPermissionSub.Secrets,
+        conditions: { environment: "dev" }
+      },
+      {
+        action: ProjectPermissionSecretActions.ReadValue,
+        subject: ProjectPermissionSub.Secrets,
+        conditions: { environment: "dev" }
+      }
+    ] as never
+  });
+
+  const consumerImportsProd = {
+    "project:dev:/consumer": "consumer",
+    "project:prod:/source": "source"
+  };
+
+  const secretsByFolder = {
+    consumer: { URL: `postgres://\${DB_HOST}/app` },
+    source: { DB_HOST: "db.prod.internal" }
+  };
+
+  const importsByFolder = { consumer: [{ environment: "prod", path: "/source" }] };
+
+  it("does not expand a reference to an imported secret the reader cannot read at its source", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsProd,
+      secretsByFolder,
+      importsByFolder,
+      // Reads dev only, so the prod folder the value is imported from is out of reach.
+      permission: devReadOnly
+    });
+
+    const { value, tree } = await getTree("URL");
+
+    // The reference stays literal, the way it did before folder imports were merged into the tree, and the
+    // prod value never reaches the tree.
+    expect(value).toBe(`postgres://\${DB_HOST}/app`);
+    expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "", children: [] }]);
+    expect(JSON.stringify(tree)).not.toContain("db.prod.internal");
+  });
+
+  it("expands the same reference for a reader with access to the imported environment", async () => {
+    const { getTree } = makeReferenceTreeService({
+      folderIdByPath: consumerImportsProd,
+      secretsByFolder,
+      importsByFolder
+    });
+
+    const { value, tree } = await getTree("URL");
+
+    expect(value).toBe("postgres://db.prod.internal/app");
+    expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "db.prod.internal", children: [] }]);
   });
 });
