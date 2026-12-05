@@ -63,6 +63,7 @@ import type { RenewalFormData } from "@app/pages/cert-manager/CertificatesPage/c
 
 import { useOrgId } from "../../../access/permissions";
 import { failed, readableFailure, saved } from "../../../access/toast";
+import { useMultiStepClose } from "../../../components/use-multi-step-close";
 import { useV4Adapter } from "../../../data/adapters";
 import { certificateHref, useGo } from "../../../links";
 import { certificateName } from "../certificate";
@@ -741,9 +742,12 @@ const RenewWizard = ({
 
   const label = isReissuing ? "Reissue certificate" : "Renew certificate";
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="lg"
@@ -751,8 +755,8 @@ const RenewWizard = ({
         description={certificateName(cert)}
         open
         step={Math.min(step, steps.length - 1)}
-        onStepChange={setStep}
-        onOpenChange={(next) => !next && requestClose()}
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => !next && requestClose())}
         completeLabel={label}
         onComplete={submit}
         steps={steps}

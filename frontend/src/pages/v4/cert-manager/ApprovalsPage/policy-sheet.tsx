@@ -32,6 +32,7 @@ import {
 import { useProjectPermission } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
 import { ApprovalSteps } from "../../components/approval-steps";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { policyTypeLabel } from "../components/approval";
 import { CertificateProfileSheet } from "../components/profile-sheet";
@@ -238,17 +239,20 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
       ...entry.groups.map((id) => ({ id, kind: "group" as const, name: nameOf(groupOptions, id) }))
     ]
   }));
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="lg"
         title={policy ? "Edit certificate approval policy" : "Create certificate approval policy"}
         open
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next) return;
           if (completed.current) {
             completed.current = false;
@@ -256,12 +260,11 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
             return;
           }
           if (dirty) {
-            setStep(step);
             setDiscarding(true);
             return;
           }
           close();
-        }}
+        })}
         completeLabel={policy ? "Update" : "Create"}
         onComplete={async () => {
           const fields = {

@@ -35,6 +35,7 @@ import {
 import { useOrgId } from "../../../access/permissions";
 import { readableFailure, saved } from "../../../access/toast";
 import { availableFirst } from "../../../components/available-first";
+import { useMultiStepClose } from "../../../components/use-multi-step-close";
 import { useV4Adapter } from "../../../data/adapters";
 import { certificateHref, useGo } from "../../../links";
 import { ruleKey } from "../policy-model";
@@ -723,17 +724,20 @@ export const RequestCertificateSheet = ({
     validate: () => leaveStep(key)
   }));
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
         title="Request certificate"
         open
         step={Math.min(step, steps.length - 1)}
-        onStepChange={setStep}
-        onOpenChange={(next) => !next && requestClose()}
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => !next && requestClose())}
         completeLabel="Request certificate"
         onComplete={submit}
         steps={steps}
