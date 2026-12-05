@@ -80,6 +80,9 @@ export const MAX_TARGET_IDS_PER_EVENT = 25;
 export const MAX_RECIPIENTS_PER_CHANNEL = 20;
 export const MAX_SLACK_APP_CHANNELS = 20;
 
+// Bounds each delivery request, so one slow destination can't stall a dispatch run.
+export const ALERT_CHANNEL_HTTP_TIMEOUT_MS = 7 * 1000;
+
 export const ALERT_HISTORY_RETENTION_DAYS = 90;
 
 // A dedup window must end inside the history that is kept, or old deliveries stop counting.
