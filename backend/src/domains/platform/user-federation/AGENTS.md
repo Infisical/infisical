@@ -108,8 +108,8 @@ import it directly.
   `orgSsoSettingsService` as the `googleSsoLogins` of `userAccounts.register`, so User Accounts can tell whether an
   org's OIDC config manages group memberships, and stamp `googleSsoAuthLastUsed` on a Google sign-in, without
   importing this domain.
-- **Declared readers elsewhere:** Organizations' `ExternalGroupRoleMappingStore` reads the mappings (to refuse
-  deleting a mapped role), and its org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
+- **Declared readers elsewhere:** Organizations' org reads take `saml_configs`/`oidc_configs` for `orgAuthMethod`.
+  Org Management's role delete asks `externalGroupRoleMappingsService.isRoleMapped` instead of reading the mappings.
 - **Deferred legacy writers, until provisioning moves:** `ee/services/scim/scim-user-change-service.ts` (SCIM user
   update and replace, which record their `scim_events` row through `scimService.within(sealKnexTransaction(trx))`;
   user delete through `deleteOrgMembershipsFn`; group delete with its synchronous teardown), served by the legacy

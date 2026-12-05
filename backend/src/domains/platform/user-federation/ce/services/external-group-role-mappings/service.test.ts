@@ -409,3 +409,21 @@ describe("ExternalGroupRoleMappingsService.list", () => {
     await expect(result).rejects.toThrow(PermissionDeniedError);
   });
 });
+
+describe("ExternalGroupRoleMappingsService.isRoleMapped", () => {
+  test("is true only for a role one of the org's groups maps to", async () => {
+    // Setup
+    const { externalGroupRoleMappingsService } = await setup({
+      actorPermission: member,
+      currentMappings: [{ groupName: "engineers", role: highRole.slug, roleId: highRole.id }]
+    });
+
+    // Action
+    const mapped = await externalGroupRoleMappingsService.isRoleMapped({ orgId: ORG_ID, roleId: highRole.id });
+    const unmapped = await externalGroupRoleMappingsService.isRoleMapped({ orgId: ORG_ID, roleId: "other-role" });
+    const otherOrg = await externalGroupRoleMappingsService.isRoleMapped({ orgId: "other-org", roleId: highRole.id });
+
+    // Assert
+    expect([mapped, unmapped, otherOrg]).toEqual([true, false, false]);
+  });
+});

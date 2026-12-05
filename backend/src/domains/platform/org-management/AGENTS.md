@@ -15,7 +15,8 @@ to Org Core.
   group membership through Org Core's `orgMembershipService`, roles and groups through Access Control. Never add a
   store over another domain's table here; add the read to the owner's service.
 - **Org roles (`orgRoleService`, ce):** an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
-  root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and the built-in
+  root-only subjects a sub-org's role can't grant, a User Federation group mapping that blocks a delete, asked
+  through `TExternalGroupRoleMappings`, which `domains.ts` passes in since no domain imports User Federation) and the built-in
   roles from Org Core's `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles.
   It also answers `GET /api/v1/organization/permissions`.
 - **Incident contacts (`incidentContactsService`, ce):** `/api/v1/organization/:organizationId/incidentContactOrg`.

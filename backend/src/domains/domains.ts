@@ -509,7 +509,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
     licenseService: license.licenseService,
-    roleService: accessControl.roleService
+    roleService: accessControl.roleService,
+    externalGroupRoleMappings: userFederation.externalGroupRoleMappingsService
   });
   const orgManagementEe = new OrgManagementEeModule({
     orgPermissionService: organizations.orgPermissionService,

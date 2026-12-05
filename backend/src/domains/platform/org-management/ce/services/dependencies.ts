@@ -10,7 +10,8 @@ export type TIncidentContactStore = {
   deleteById(orgId: string, id: string): Promise<TIncidentContact | null>;
 };
 
-// Read-only (User Federation's), so a mapped role isn't deleted from under it.
-export type TExternalGroupRoleMappingStore = {
-  isRoleMapped(input: { orgId: string; roleId: string }, options?: TReadOptions): Promise<boolean>;
+// User Federation's external group mappings (externalGroupRoleMappingsService), passed in by domains.ts: a role a
+// group maps to can't be deleted.
+export type TExternalGroupRoleMappings = {
+  isRoleMapped(input: { orgId: string; roleId: string }): Promise<boolean>;
 };
