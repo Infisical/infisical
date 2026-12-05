@@ -38,8 +38,6 @@ import {
 } from "@app/server/routes/v1/secret-validation-rule-routers";
 
 import { registerAdminRouter } from "./admin-router";
-import { registerAlertRouter } from "./alert-router";
-import { registerAlertSlackIntegrationRouter } from "./alert-slack-integration-router";
 import { registerAnnouncementRouter } from "./announcement-router";
 import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
 import { registerProjectBotRouter } from "./bot-router";
@@ -241,7 +239,6 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     },
     { prefix: "/user" }
   );
-  await server.register(registerAlertRouter, { prefix: "/alerts" });
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
   await server.register(registerInviteOrgRouter, {
     prefix: "/invite-org",
@@ -258,9 +255,6 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerDeprecatedSecretImportRouter, { prefix: "/secret-imports" });
   await server.register(registerProjectFolderGrantRouter, { prefix: "/project-folder-grants" });
   await server.register(registerDeprecatedSecretFolderRouter, { prefix: "/folders" });
-
-  // Alerting's count, at the URL of the Workflow Integrations routes mounted in api-routes.ts.
-  await server.register(registerAlertSlackIntegrationRouter, { prefix: "/workflow-integrations/slack" });
 
   await server.register(registerGitHubAppRouter, { prefix: "/github-apps" });
 

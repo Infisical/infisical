@@ -1,12 +1,15 @@
 import { z } from "zod";
 
-import { registerAlertRouter } from "./alert-router";
+import { registerAlertingRouter } from "./alerting-router";
 
 type TRoute = { method: string; url: string; schema: { body?: z.ZodTypeAny } };
 
 const getBodySchema = async (method: string, url: string) => {
   const routes: TRoute[] = [];
-  await registerAlertRouter({ route: (route: TRoute) => routes.push(route) } as unknown as FastifyZodProvider);
+  await registerAlertingRouter(
+    { route: (route: TRoute) => routes.push(route) } as unknown as FastifyZodProvider,
+    {} as never
+  );
   const schema = routes.find((route) => route.method === method && route.url === url)?.schema.body;
   if (!schema) throw new Error(`${method} ${url} has no body schema`);
   return schema;
