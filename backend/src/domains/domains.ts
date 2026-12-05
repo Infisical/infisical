@@ -192,7 +192,6 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 
 // User Accounts' EE router, for the same reason as Organizations'.
 export { registerUserGroupMemberRouter } from "./platform/user-accounts/ee/module";
-export type { TUserGroupMembershipService } from "./platform/user-accounts/ee/module";
 
 // User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
@@ -215,10 +214,7 @@ export {
 } from "./platform/user-federation/ee/module";
 export type {
   TLdapClient,
-  TLdapGroup,
   TLdapLoginConfig,
-  TLdapServer,
-  TOidcClient,
   TScimService,
   TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";

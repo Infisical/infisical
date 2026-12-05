@@ -119,5 +119,3 @@ export const arrangeMfaScenario = async ({
 // The current code for the secret in an otpauth URL, as the user's authenticator app would show it.
 export const totpCodeFromUrl = (otpUrl: string) =>
   authenticator.generate(new URL(otpUrl).searchParams.get("secret") as string);
-
-export const MFA_METHODS = MfaMethod;

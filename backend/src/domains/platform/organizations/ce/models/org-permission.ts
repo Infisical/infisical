@@ -21,7 +21,7 @@ import {
 } from "./permissions/org-permission-set";
 
 // A delegated OAuth token keeps the user's org rules only where a granted scope covers them.
-export const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionSubjects; actions: string[] }[]> = {
+const ORG_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: OrgPermissionSubjects; actions: string[] }[]> = {
   [OauthScope.SecretsDescribe]: [],
   [OauthScope.SecretsRead]: [],
   // Creating a project takes either of these, depending on how the user's org role was written.

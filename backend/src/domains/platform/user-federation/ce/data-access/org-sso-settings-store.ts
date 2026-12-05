@@ -81,10 +81,6 @@ export class OrgSsoSettingsStore implements TOrgSsoSettingsStore {
     }
   }
 
-  async saveScimEnabled(settings: OrgSsoSettings): Promise<void> {
-    await this.update(settings.orgId, { scimEnabled: settings.isScimEnabled }, "UpdateOrgScimEnabled");
-  }
-
   async saveEnforcementDisabled(settings: OrgSsoSettings): Promise<void> {
     await this.update(
       settings.orgId,

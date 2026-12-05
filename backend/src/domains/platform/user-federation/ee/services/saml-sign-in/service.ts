@@ -86,7 +86,7 @@ const MONGO_ID_TO_SAML_CONFIG_ID: Record<string, string> = {
 };
 
 // The "groups" attribute arrives as a JSON array, a JSON string or a bare comma-separated list, depending on the IdP.
-export const parseSamlGroups = (groupsValue: string): string[] => {
+const parseSamlGroups = (groupsValue: string): string[] => {
   let samlGroups: string[] = [];
 
   try {
