@@ -14,7 +14,11 @@ const copyRecord = (record: TWorkflowIntegrationRecord): TWorkflowIntegrationRec
   if (record.provider === WorkflowIntegrationProvider.Slack) {
     return {
       ...record,
-      slack: { ...record.slack, encryptedBotAccessToken: Buffer.from(record.slack.encryptedBotAccessToken) }
+      slack: {
+        ...record.slack,
+        botScopes: [...record.slack.botScopes],
+        encryptedBotAccessToken: Buffer.from(record.slack.encryptedBotAccessToken)
+      }
     };
   }
   const teams = record.microsoftTeams;

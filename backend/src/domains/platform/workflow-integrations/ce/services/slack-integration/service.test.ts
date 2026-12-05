@@ -5,7 +5,11 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 
 import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../../models/enums";
-import { SlackInstallation } from "../../models/slack-installation";
+import {
+  SLACK_CHANNEL_BOT_SCOPES,
+  SLACK_DIRECT_MESSAGE_BOT_SCOPES,
+  SlackInstallation
+} from "../../models/slack-installation";
 import { buildWorkflowIntegrations, SITE_URL } from "../../testing/build-workflow-integrations";
 import {
   microsoftTeamsIntegration,
@@ -34,13 +38,14 @@ const seedSlackWithToken = async (h: TH, orgId: string, token: string, slug?: st
 };
 
 const runCallback = async (h: TH) => {
-  const outcome: { result?: "success" | "failure"; orgId?: string } = {};
+  const outcome: { result?: "success" | "failure"; orgId?: string; returnTo?: string } = {};
   await h.module.slackIntegrationService.handleOAuthCallback({
     request: {} as never,
     response: {} as never,
-    onSuccess: async (orgId) => {
+    onSuccess: async ({ orgId, returnTo }) => {
       outcome.result = "success";
       outcome.orgId = orgId;
+      if (returnTo) outcome.returnTo = returnTo;
     },
     onFailure: async () => {
       outcome.result = "failure";
@@ -153,6 +158,74 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
     expect(await h.decryptForOrg(orgId, all[0].slackInstallation().encryptedBotAccessToken)).toBe("xoxb-new");
   });
 
+  test("should store the scopes Slack granted the bot", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ slug: "alerts", orgId }),
+      botScopes: [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
+    };
+
+    // Action
+    await runCallback(h);
+
+    // Assert
+    const [created] = await h.memory.workflowIntegrationStore.listByOrg(orgId);
+    expect(created.slackInstallation().canSendDirectMessages()).toBe(true);
+  });
+
+  test("should replace the bot scopes on a reinstall", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const existing = await h.seed(
+      slackIntegration({ orgId, installation: slackInstallation({ botScopes: SLACK_CHANNEL_BOT_SCOPES }) })
+    );
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ id: existing.id, orgId }),
+      botScopes: [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
+    };
+
+    // Action
+    await runCallback(h);
+
+    // Assert
+    const stored = await h.memory.workflowIntegrationStore.findById(existing.id);
+    expect(stored?.slackInstallation().canSendDirectMessages()).toBe(true);
+  });
+
+  test("should hand back the path the reinstall asked to return to", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const existing = await seedSlackWithToken(h, orgId, "xoxb-old");
+    const returnTo = `/organizations/${orgId}/pam/approvals`;
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ id: existing.id, orgId, returnTo }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome).toEqual({ result: "success", orgId, returnTo });
+  });
+
+  test("should drop a return path outside the install's org", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const existing = await seedSlackWithToken(h, orgId, "xoxb-old");
+    h.slackClient.nextInstall = {
+      metadata: JSON.stringify({ id: existing.id, orgId, returnTo: `/organizations/${randomUUID()}/settings` })
+    };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome).toEqual({ result: "success", orgId });
+  });
+
   test("should fail an enterprise install and store nothing", async () => {
     // Setup
     const h = await build();
@@ -217,6 +290,41 @@ describe("SlackIntegrationService.getReinstallUrl", () => {
     expect(JSON.parse(url.searchParams.get("metadata") as string)).toEqual({ id: integration.id, orgId: actor.org.id });
   });
 
+  test("should carry a return path in the integration's org", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
+    const returnTo = `/organizations/${actor.org.id}/pam/approvals?tab=slack`;
+
+    // Action
+    const url = new URL(
+      await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id, returnTo })
+    );
+
+    // Assert
+    expect(JSON.parse(url.searchParams.get("metadata") as string)).toMatchObject({ returnTo });
+  });
+
+  test("should leave out a return path that is not in the integration's org", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
+
+    // Action
+    const urls = await Promise.all(
+      ["https://evil.test/", "//evil.test/", `/organizations/${randomUUID()}/settings`].map((returnTo) =>
+        h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id, returnTo })
+      )
+    );
+
+    // Assert
+    for (const url of urls) {
+      expect(JSON.parse(new URL(url).searchParams.get("metadata") as string)).not.toHaveProperty("returnTo");
+    }
+  });
+
   test("should refuse an actor who cannot create settings", async () => {
     // Setup
     const h = await build();
@@ -228,6 +336,40 @@ describe("SlackIntegrationService.getReinstallUrl", () => {
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+});
+
+describe("SlackIntegrationService install scopes", () => {
+  test("should ask only for the channel scopes when the instance has no Slack signing secret", async () => {
+    // Setup
+    const h = await build();
+    const actor = await h.member();
+    const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
+
+    // Action
+    await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+    await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id });
+
+    // Assert
+    expect(h.slackClient.installUrls.map(({ scopes }) => scopes)).toEqual([
+      SLACK_CHANNEL_BOT_SCOPES,
+      SLACK_CHANNEL_BOT_SCOPES
+    ]);
+  });
+
+  test("should also ask for the DM scopes once the instance has a Slack signing secret", async () => {
+    // Setup
+    const h = await build({ slack: { ...SLACK, signingSecret: "signing-secret" } });
+    const actor = await h.member();
+    const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
+
+    // Action
+    await h.module.slackIntegrationService.getInstallUrl({ actor, slug: "alerts" });
+    await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id });
+
+    // Assert
+    const everyScope = [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES];
+    expect(h.slackClient.installUrls.map(({ scopes }) => scopes)).toEqual([everyScope, everyScope]);
   });
 });
 

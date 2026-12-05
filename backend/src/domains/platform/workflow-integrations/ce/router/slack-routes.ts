@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SlackIntegrationsSchema, WorkflowIntegrationsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { readLimit, slackInteractionLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
@@ -23,7 +23,11 @@ export const sanitizedSlackIntegrationSchema = WorkflowIntegrationsSchema.pick({
 
 export const registerSlackRoutes = async (
   server: FastifyZodProvider,
-  { slackIntegrationService, siteUrl }: Pick<TWorkflowIntegrationsRouterDeps, "slackIntegrationService" | "siteUrl">
+  {
+    slackIntegrationService,
+    slackInteractionService,
+    siteUrl
+  }: Pick<TWorkflowIntegrationsRouterDeps, "slackIntegrationService" | "slackInteractionService" | "siteUrl">
 ) => {
   server.route({
     method: "GET",
@@ -83,7 +87,12 @@ export const registerSlackRoutes = async (
         }
       ],
       querystring: z.object({
-        id: z.string()
+        id: z.string(),
+        returnTo: z
+          .string()
+          .max(1024)
+          .optional()
+          .describe("A path in this organization to open after Slack redirects back. Other values are ignored.")
       }),
       response: {
         200: z.string()
@@ -93,7 +102,8 @@ export const registerSlackRoutes = async (
     handler: async (req) => {
       const url = await slackIntegrationService.getReinstallUrl({
         actor: req.actor,
-        id: req.query.id
+        id: req.query.id,
+        returnTo: req.query.returnTo
       });
 
       await server.services.auditLog.createAuditLog({
@@ -323,12 +333,61 @@ export const registerSlackRoutes = async (
         },
         // Fall back to the site root (like the failure path) if orgId is missing, rather than
         // redirecting to a broken /organizations/undefined/settings page.
-        onSuccess: async (orgId) => {
+        onSuccess: async ({ orgId, returnTo }) => {
+          if (!orgId) {
+            await res.redirect(siteUrl as string);
+            return;
+          }
           await res.redirect(
-            orgId ? `${siteUrl}/organizations/${orgId}/settings?selectedTab=workflow-integrations` : (siteUrl as string)
+            returnTo
+              ? `${siteUrl}${returnTo}`
+              : `${siteUrl}/organizations/${orgId}/settings?selectedTab=workflow-integrations`
           );
         }
       });
     }
+  });
+
+  // Slack signs the form body as sent, so this route reads it unparsed. Operators' Slack apps point their
+  // Interactivity Request URL here, so the path must not change.
+  await server.register(async (scope: FastifyZodProvider) => {
+    scope.removeContentTypeParser("application/x-www-form-urlencoded");
+    scope.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => {
+      done(null, body);
+    });
+
+    scope.route({
+      method: "POST",
+      url: "/interactions",
+      config: {
+        rateLimit: slackInteractionLimit
+      },
+      schema: {
+        hide: true,
+        body: z.string().max(64 * 1024),
+        headers: z.object({
+          "x-slack-request-timestamp": z.string().max(32).optional(),
+          "x-slack-signature": z.string().max(128).optional()
+        }),
+        response: {
+          200: z.union([
+            z.string(),
+            z.object({ response_action: z.literal("errors"), errors: z.record(z.string(), z.string()) })
+          ]),
+          401: z.string()
+        }
+      },
+      handler: async (req, res) => {
+        const isValid = await slackInteractionService.isSignatureValid({
+          rawBody: req.body,
+          timestamp: req.headers["x-slack-request-timestamp"],
+          signature: req.headers["x-slack-signature"]
+        });
+        if (!isValid) {
+          return res.status(401).send("");
+        }
+        return slackInteractionService.acknowledge(req.body);
+      }
+    });
   });
 };

@@ -49,6 +49,7 @@ export type TSlackOAuthInstall = {
   botAccessToken: string;
   slackBotId: string;
   slackBotUserId: string;
+  botScopes: string[];
 };
 
 export type TSlackChannel = { id: string; name: string; isArchived: boolean };
@@ -71,6 +72,7 @@ export type TSlackPostResult = { posted: TPostedMessage } | { refused: TChatPost
 export type TSlackClient = {
   generateInstallUrl(input: {
     credentials: TSlackAppCredentials;
+    scopes: string[];
     metadata: string;
     redirectUri: string;
   }): Promise<string>;
@@ -98,6 +100,34 @@ export type TSlackClient = {
     channelId: string;
     messageId: string;
     message: TSlackMessage;
+    limits?: TChatPostLimits;
+  }): Promise<TChatPostRefusal | null>;
+  // The workspace member with this email; slackUserId is null when there is none, or when it is a deleted user, a bot,
+  // a guest, or an account whose email Slack has not confirmed, since those don't prove who owns the email.
+  lookupUserByEmail(input: {
+    botToken: string;
+    email: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ slackUserId: string | null } | { refused: TChatPostRefusal }>;
+  // The bot's DM channel with the user, opened if it wasn't.
+  openDirectMessage(input: {
+    botToken: string;
+    slackUserId: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ channelId: string } | { refused: TChatPostRefusal }>;
+  // A message in the channel that only that user sees. null when Slack accepted it.
+  postEphemeral(input: {
+    botToken: string;
+    channelId: string;
+    slackUserId: string;
+    text: string;
+    limits?: TChatPostLimits;
+  }): Promise<TChatPostRefusal | null>;
+  // Opens a modal for the user whose interaction carried the trigger id. null when Slack accepted it.
+  openModal(input: {
+    botToken: string;
+    triggerId: string;
+    view: Record<string, unknown>;
     limits?: TChatPostLimits;
   }): Promise<TChatPostRefusal | null>;
 };

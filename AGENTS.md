@@ -171,7 +171,10 @@ Slack and Microsoft Teams app installs and posting to their channels belong to t
 channels" settings keyed by an integration id, renders the message itself, and calls
 `chatDeliveryService.post({ orgId, integrationId, message: ChatMessage.slack(...), channelIds })`; it checks a stored id
 with `workflowIntegrationService.findInOrg`. Never read `workflow_integrations`, `slack_integrations` or
-`microsoft_teams_integrations`, or decrypt a bot token, outside the domain. See its `AGENTS.md`.
+`microsoft_teams_integrations`, or decrypt a bot token, outside the domain. Slack DMs, ephemeral replies and modals go
+through `chatDeliveryService` too, and Slack's button clicks arrive at the domain's `POST /slack/interactions`, which
+checks Slack's signature and hands the body to the one handler registered with `slackInteractionService.registerHandler`
+(Approvals). See its `AGENTS.md`.
 
 ### Alerting
 
@@ -199,7 +202,9 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
-Approver Slack DMs live in `services/approval-policy/slack-direct-message/`. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`; they reach Slack only through Workflow
+Integrations (`chatDeliveryService.sendSlackDirectMessage`, `postSlackEphemeral`, `openSlackModal`), which also verifies
+each click's signature before `approvalSlackInteractionServiceFactory` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
 
 Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
 

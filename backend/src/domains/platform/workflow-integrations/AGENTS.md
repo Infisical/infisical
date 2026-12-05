@@ -11,15 +11,21 @@ notification configs, Alerting's `slack-app` channel), renders the message, and 
 `chatDeliveryService.post({ orgId, integrationId, message: ChatMessage.slack(...) | ChatMessage.microsoftTeams(...),
 channelIds, teamId?, limits? })`. Never add product vocabulary (event names, wording, URLs into a product) here.
 
+Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessageReadiness`, `sendSlackDirectMessage`
+(finds the Slack user by email, opens the DM and posts), `findSlackUserByEmail`, `postSlackEphemeral` and
+`openSlackModal` on `chatDeliveryService`, and Slack's interactivity callback at `POST /slack/interactions`.
+
 | Piece                                                                  | Holds                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `models/workflow-integration.ts`                                       | `WorkflowIntegration`: slug, description, status, and the provider's install (`SlackInstallation` or `MicrosoftTeamsInstallation`). A Slack install starts installed, a Teams one pending until the bot is in the tenant |
 | `models/microsoft-teams-installation.ts`                               | Tenant, catalog app id and the cached Graph and Bot Framework tokens; `cachedToken(kind, now)` refuses a token with five minutes or less left                                                                            |
+| `models/slack-installation.ts`                                         | Team, bot ids, the encrypted bot token and `botScopes`; `canSendDirectMessages()` is whether the install holds `SLACK_DIRECT_MESSAGE_BOT_SCOPES`                                                                         |
 | `models/chat-message.ts`                                               | `ChatMessage`, a message already rendered for one provider                                                                                                                                                               |
 | `clients/slack/`, `clients/microsoft-teams/`                           | The Slack SDKs, Entra/Graph/Bot Framework calls and the Teams bot (`MicrosoftTeamsBot`, the `CloudAdapter`, process state). They map provider errors into `ChatPostFailure`                                              |
 | `services/workflow-integration/`                                       | `listByOrg` for the org's list route; `findInOrg` / `listInOrg` for products checking an id they store                                                                                                                   |
 | `services/slack-integration/`, `services/microsoft-teams-integration/` | Install flows and the integration routes                                                                                                                                                                                 |
-| `services/chat-delivery/`                                              | `post`                                                                                                                                                                                                                   |
+| `services/chat-delivery/`                                              | `post`, `update`, and the Slack DM, lookup, ephemeral and modal calls                                                                                                                                                    |
+| `services/slack-interactions/`                                         | Slack's request signature check and the registered interaction handler                                                                                                                                                   |
 | `router/`                                                              | `/api/v1/workflow-integrations`, `/slack/*` and `/microsoft-teams/*`, taking its services as `TWorkflowIntegrationsRouterDeps`                                                                                           |
 
 ## Rules
@@ -28,7 +34,19 @@ channelIds, teamId?, limits? })`. Never add product vocabulary (event names, wor
   (`delivered`, or a `ChatPostFailure` with the provider's own code in `providerError`), or `{ integrationMissing: true }`
   when the id is not an integration of the org. A message for the other provider is a `RuleViolationError`. Callers that
   cannot wait (alert dispatch) pass `limits`, which also turns a rate limit into an immediate `RateLimited`.
-- **Another org's integration reads as missing** in `findInOrg`, `listInOrg` and `post`. The integration routes look an
+- **Ask for the DM scopes only when the instance's Slack app has a signing secret** (`slackInstallScopes`). Requesting
+  a scope the Slack app lacks fails the install, and the signing secret is also what verifies clicks. An install
+  without them answers `NeedsReconnect` (or `InstanceNotConfigured` with no secret) from `slackDirectMessageReadiness`.
+- **Only a confirmed full member counts as the owner of an email.** `SlackClient.lookupUserByEmail` treats deleted
+  users, bots, guests and unconfirmed emails as no user, because a DM to that account would put decision buttons in
+  someone else's hands.
+- **`POST /slack/interactions` must keep its path, raw-body parser and signature check.** Operators' Slack apps point
+  their Interactivity Request URL at it. `slackInteractionService.acknowledge` answers with the handler's
+  `immediateResponse` when it has one (modal field errors) and otherwise runs `handle` after the acknowledgement,
+  because Slack drops a click it hasn't heard back about within 3 seconds. One handler; registering a second throws.
+- **A reinstall URL's `returnTo` must be a path in the integration's org** (`isReturnPathInOrg`), checked when the URL
+  is made and again when Slack redirects back, so the redirect can't be pointed at another org or site.
+- **Another org's integration reads as missing** in `findInOrg`, `listInOrg` and every `chatDeliveryService` call. The integration routes look an
   id up across orgs and then check Settings permission in the integration's org, so another org's id gets the
   org-permission 403, as it always has.
 - **No call to Slack or Microsoft inside a transaction.** A Teams token refresh issues the token first, then saves it in
