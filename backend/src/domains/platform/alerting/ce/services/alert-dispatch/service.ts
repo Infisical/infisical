@@ -127,8 +127,8 @@ export class AlertDispatchService implements TAlertDispatchService {
   }
 
   async runDispatchJob({ alertId, scheduledAt }: TAlertDispatchJob): Promise<AlertDispatchOutcome> {
-    const found = await this.alertStore.findById(alertId, { readFrom: ReadFrom.Primary });
-    const [alert] = found ? await this.dropPendingDeletion([found], ReadFrom.Primary) : [];
+    const found = await this.alertStore.findById(alertId);
+    const [alert] = found ? await this.dropPendingDeletion([found]) : [];
     if (!alert) {
       this.metrics.recordDispatchOutcome({ resourceType: "unknown", outcome: AlertDispatchOutcome.AlertNotFound });
       return AlertDispatchOutcome.AlertNotFound;
@@ -155,9 +155,7 @@ export class AlertDispatchService implements TAlertDispatchService {
     const provider = this.providerFor(alert, "findScheduledTargets");
     if (!provider?.findScheduledTargets) return AlertDispatchOutcome.NoProvider;
 
-    const channels = (await this.alertChannelStore.listByAlertId(alert.id, { readFrom: ReadFrom.Primary })).filter(
-      (channel) => channel.enabled
-    );
+    const channels = (await this.alertChannelStore.listByAlertId(alert.id)).filter((channel) => channel.enabled);
     if (channels.length === 0) return AlertDispatchOutcome.NoChannels;
 
     const since = this.dedupCutoff(provider.dedupWindowHours?.(alert.condition) ?? DEFAULT_DEDUP_WINDOW_HOURS);
