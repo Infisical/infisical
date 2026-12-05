@@ -2,10 +2,7 @@ import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
-import {
-  registerAlertingRouter,
-  registerAlertSlackIntegrationRouter
-} from "@app/domains/platform/alerting/ce/module";
+import { registerAlertingRouter, registerAlertSlackIntegrationRouter } from "@app/domains/platform/alerting/ce/module";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
