@@ -27,7 +27,8 @@ src/domains/
 │   ├── oauth-server/           # Infisical as an OAuth 2.0 provider; above User Accounts, no domain imports it
 │   ├── projects/
 │   ├── in-app-notifications/
-│   └── project-management/     # admin plane above products; no domain imports it
+│   ├── project-management/     # admin plane above products; no domain imports it
+│   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
 ├── pam/pam/
 ├── agent-vault/agent-vault/

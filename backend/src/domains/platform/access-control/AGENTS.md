@@ -135,7 +135,7 @@ permission from what Access Control returns.
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
   `listUserOrgMemberships` returns each membership's `status` and `isActive`, which sign-in reads for the invited and
   inactive checks.
-- **Invitation reads and writes** for User Accounts' invitation service: `getMembersByActors` (the actors' own rows in a
+- **Invitation reads and writes** for Org Management's invitation service: `getMembersByActors` (the actors' own rows in a
   scope), `findUsersWithActiveOrgAccess`, `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
   `lastInvitedAt`). Invitations never write `memberships` any other way; the add itself goes through Organizations'
   `addUserMember`.
