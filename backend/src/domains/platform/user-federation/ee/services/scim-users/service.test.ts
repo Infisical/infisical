@@ -227,16 +227,17 @@ describe("ScimUserService.createUser", () => {
         email: "ada@example.com",
         mailboxTrust: false,
         newUser: { authMethods: [] },
-        newAlias: { orgId: SCIM_ORG_ID },
-        admission: {
-          orgId: SCIM_ORG_ID,
-          status: OrgMembershipStatus.Invited,
-          refuseInactive: false,
-          seatCheck: null,
-          inviteEmail: "ada@example.com",
-          isActive: true
-        }
+        newAlias: { orgId: SCIM_ORG_ID }
       })
+    ]);
+    expect(scim.admissions).toEqual([
+      {
+        orgId: SCIM_ORG_ID,
+        users: [{ userId: membership!.userId, inviteEmail: "ada@example.com" }],
+        status: OrgMembershipStatus.Invited,
+        refuseInactive: false,
+        isActive: true
+      }
     ]);
     expect(await scim.events()).toEqual([
       {

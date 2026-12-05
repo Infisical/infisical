@@ -26,7 +26,7 @@ import it directly.
     Accounts' sign-in router).
   - ee SCIM protocol (`scim-router.ts`, `/scim/ServiceProviderConfig`, `/scim/Users`, `/scim/Groups`):
     `ScimUserService` (list, get, create) and `ScimGroupService` (list, get, create, replace, patch). A user create
-    provisions only through `resolveExternalAccount` with an invited admission. Group replace and patch run under
+    provisions only through `resolveAndAdmitExternalAccount` with an invited admission. Group replace and patch run under
     `ScimGroupLocks` first (create relies on the `(orgId, name)` unique index), then read the group and every member they add or remove inside that transaction, and
     change members through User Accounts' `userGroupMemberships.within(tx)` (never strict), the group through
     `groupManagementService.within(tx)` and invited members' mapped roles through `membershipService.within(tx)`.
@@ -52,7 +52,8 @@ import it directly.
     saves, the GitHub and OIDC checks run before any write, and the LDAP group search runs before the sign-in.
 - **Sign-in services** take the IdP's assertion from their router (which owns passport, its keys, session prefixes,
   cookies and redirects) and provision only through User Accounts' federated account port, in this order:
-  `findExternalAccount`, `resolveExternalAccount`, group sync, `signInWithExternalAccount`. The asserted address and
+  `findExternalAccount`, `resolveExternalAccount` and the org membership (both through
+  `resolveAndAdmitExternalAccount`), group sync, `signInWithExternalAccount`. The asserted address and
   an existing user's stored one must be on a domain the org verified (`assertEmailDomainOwned`); the IdP is
   authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in its own transactions,
   after any group is created. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
@@ -61,6 +62,13 @@ import it directly.
   `SocialSignInService` applies the login method and sign-up policies, the GitHub default org, and the `orgSlug` the
   Google flow carries (named in the session only for an org the user actively belongs to). A concurrent sign-in that
   created the same social alias for the same account is carried on with, not refused.
+- **Org membership on provisioning** (`ce/services/helpers/account-admission.ts`, every SSO, social and SCIM create
+  path): User Accounts writes the user and alias in its transaction, then Org Core's `orgMembershipService.addUserMember`
+  adds the membership in its own, with the caller's status, inactive refusal, seat check and attributes. A stale alias
+  skipped by `skipWritesWhenStale` gets no membership. A failed add rethrows with the resolution's audits on it
+  (`withSignInAudits`), so the placeholder adoption audit is still recorded; the user and alias stay, the next sign-in
+  admits again, and `orphanSweepService` removes accounts that never got a membership. Social sign-in calls it inside
+  its race fallback, so a concurrent sign-in it carries on with is not admitted twice.
 
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,
   `github_org_sync_configs` (ee), `external_group_org_role_mappings` (ce). Stores write only the columns a change

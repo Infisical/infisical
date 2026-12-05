@@ -9,6 +9,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
@@ -44,6 +45,7 @@ const arrange = ({
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
+  const orgMemberships = new FakeOrgMembershipService();
   const memberships = new FakeUserGroupMemberships();
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
@@ -68,6 +70,7 @@ const arrange = ({
     oidcConfigStore,
     transactionRunner as never,
     accounts,
+    orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
     organizations,
     orgPermissionService as never,
@@ -103,6 +106,7 @@ const arrange = ({
 
   return {
     service,
+    orgMemberships,
     oidcConfigStore,
     organizations,
     verifiedEmailDomains,
@@ -384,9 +388,9 @@ describe("OidcSignInService.signIn", () => {
     }
   );
 
-  test("should hand the port the sanitized address, the OIDC alias and the invited admission", async () => {
+  test("should hand the port the sanitized address and the OIDC alias, then admit the user as invited", async () => {
     // Setup
-    const { service, accounts } = arrange();
+    const { service, accounts, orgMemberships } = arrange();
 
     // Action
     await service.signIn(signInInput({ callbackPort: "8080" }));
@@ -398,15 +402,17 @@ describe("OidcSignInService.signIn", () => {
     expect(accounts.resolved[0]).toMatchObject({
       email: "alice@example.com",
       adoptPlaceholder: { orgId: ORG_ID, rootOrgId: ORG_ID },
-      skipWritesWhenStale: true,
-      admission: {
+      skipWritesWhenStale: true
+    });
+    expect(orgMemberships.added).toEqual([
+      {
         orgId: ORG_ID,
+        users: [{ userId: "user-1", inviteEmail: "alice@example.com" }],
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
-        seatCheck: UserAliasType.OIDC,
-        inviteEmail: "alice@example.com"
+        seatCheckVia: UserAliasType.OIDC
       }
-    });
+    ]);
     expect(accounts.signedIn[0]).toMatchObject({
       authMethod: AuthMethod.OIDC,
       requireAcceptedAccount: true,
@@ -416,7 +422,7 @@ describe("OidcSignInService.signIn", () => {
 
   test("should not invite an address that already has an alias", async () => {
     // Setup
-    const { service, accounts } = arrange();
+    const { service, accounts, orgMemberships } = arrange();
     accounts.account = {
       user: { id: "user-9", username: "alice@example.com" },
       alias: { id: "alias-9" },
@@ -427,7 +433,8 @@ describe("OidcSignInService.signIn", () => {
     await service.signIn(signInInput());
 
     // Assert
-    expect(accounts.resolved[0]).toMatchObject({ expectedAliasId: "alias-9", admission: { inviteEmail: undefined } });
+    expect(accounts.resolved[0]).toMatchObject({ expectedAliasId: "alias-9" });
+    expect(orgMemberships.added[0].users).toEqual([{ userId: "user-1", inviteEmail: undefined }]);
   });
 
   test("should record the config's last use from the primary and sync seats", async () => {

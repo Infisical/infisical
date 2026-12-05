@@ -95,16 +95,17 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `resolveExternalAccount`, `signInWithExternalAccount`, and `queryOrgMemberAccounts` for invite and removal paths
   that name people by IdP identifier, and `listLinkedAccounts` (accounts with their verified aliases of one type,
   ghosts left out) for the GitHub team sync. Every provider difference is a value the caller passes (`mailboxTrust`,
-  `admission`, `adoptPlaceholder`, `providerLink`, `profileSync`, `verificationMailFailure`); never branch on the
+  `adoptPlaceholder`, `providerLink`, `profileSync`, `verificationMailFailure`); never branch on the
   provider inside it. Rules that must hold:
-  - `resolveExternalAccount` writes the user and alias in this domain's transaction, then admits the user through
-    Organizations' `orgMembershipService.addUserMember` in its own. A failure there leaves the user and alias, so the
-    next sign-in takes the aliased path, which seat-checks and admits again.
+  - `resolveExternalAccount` only creates or links the user and alias, in this domain's transaction. It never adds an
+    org membership: User Federation does that afterwards through Org Core (see its `AGENTS.md`), so an unaccepted
+    account it reuses is touched first, or the orphan sweep could delete it before the membership lands.
   - Callers pass `expectedAliasId` (the alias `findExternalAccount` returned, or null). A sign-in whose alias changed
     since is a `StateConflictError`, and a new alias is inserted under an advisory lock on the provider identity with a
     re-read, because SSO aliases have no unique index.
   - A stale alias (`UserAlias.isStaleFor`: unverified, and the asserted address is none of the account's) gets no
-    writes, no membership and no session; callers pass `skipWritesWhenStale` and skip their group sync on `isStale`.
+    writes and no session; callers pass `skipWritesWhenStale`, and skip the membership and their group sync on
+    `isStale`.
   - Placeholder adoption (OIDC only) refuses anything a person claimed, anything already aliased, identifiers that are
     not canonical lowercase, and placeholders with no membership in the login org or with one outside its sub-org
     family; an inactive membership in the login org fails the sign-in. `UserStore.saveIdentity` runs in a savepoint so

@@ -10,7 +10,11 @@ import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TOrganizationsService,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import {
   TFederatedAccountService,
   TProviderSession,
@@ -22,6 +26,7 @@ import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import {
   TOidcClient,
@@ -87,6 +92,7 @@ export class OidcSignInService implements TOidcSignInService {
     private readonly oidcConfigStore: TOidcConfigStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly orgPermissionService: TOrgPermissionService,
@@ -223,26 +229,29 @@ export class OidcSignInService implements TOidcSignInService {
     // group mapping below skips it until the IdP proves control of it (the email-verification fallback issues no
     // session). Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port
     // adopts it rather than stranding what it was granted on an account nobody can sign in to.
-    const resolution = await this.federatedAccountService.resolveExternalAccount({
-      ref,
-      expectedAliasId: account.alias?.id ?? null,
-      email: sanitizedEmail,
-      firstName,
-      lastName,
-      mailboxTrust: isIdpAuthoritative,
-      newUser: { authMethods: [] },
-      newAlias: { orgId },
-      fillMissingName: true,
-      adoptPlaceholder: { orgId, rootOrgId },
-      admission: {
+    const resolution = await resolveAndAdmitExternalAccount(
+      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+      {
+        ref,
+        expectedAliasId: account.alias?.id ?? null,
+        email: sanitizedEmail,
+        firstName,
+        lastName,
+        mailboxTrust: isIdpAuthoritative,
+        newUser: { authMethods: [] },
+        newAlias: { orgId },
+        fillMissingName: true,
+        adoptPlaceholder: { orgId, rootOrgId },
+        skipWritesWhenStale: true
+      },
+      {
         orgId,
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
         seatCheck: UserAliasType.OIDC,
         inviteEmail: account.alias ? undefined : sanitizedEmail
-      },
-      skipWritesWhenStale: true
-    });
+      }
+    );
 
     const audits: TSignInAudit[] = [...resolution.audits];
     try {

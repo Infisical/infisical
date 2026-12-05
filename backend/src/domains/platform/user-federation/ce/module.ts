@@ -4,7 +4,11 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TOrganizationsService,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { PostgresExternalGroupRoleMappingLocks } from "./data-access/external-group-role-mapping-locks";
@@ -51,6 +55,7 @@ export type TUserFederationDeps = {
   federatedAccountService: TFederatedAccountService;
   instanceConfigService: TInstanceConfigService;
   organizationsService: TOrganizationsService;
+  orgMembershipService: TOrgMembershipService;
   membershipService: TMembershipService;
   isCloud: boolean;
 };
@@ -72,6 +77,7 @@ export class UserFederationModule {
     federatedAccountService,
     instanceConfigService,
     organizationsService,
+    orgMembershipService,
     membershipService,
     isCloud
   }: TUserFederationDeps) {
@@ -98,6 +104,7 @@ export class UserFederationModule {
     );
     this.socialSignInService = new SocialSignInService(
       federatedAccountService,
+      orgMembershipService,
       instanceConfigService,
       organizationsService,
       membershipService,

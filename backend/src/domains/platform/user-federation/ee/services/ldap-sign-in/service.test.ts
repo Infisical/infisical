@@ -6,6 +6,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
@@ -44,6 +45,7 @@ const arrange = ({
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
+  const orgMemberships = new FakeOrgMembershipService();
   const memberships = new FakeUserGroupMemberships();
   memberships.rootOrgId = ROOT_ORG_ID;
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
@@ -61,6 +63,7 @@ const arrange = ({
     ldapGroupMapStore,
     transactionRunner as never,
     accounts,
+    orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods, trustLdapEmails } }),
     organizations,
     verifiedEmailDomains,
@@ -95,6 +98,7 @@ const arrange = ({
 
   return {
     service,
+    orgMemberships,
     ldapConfigStore,
     ldapGroupMapStore,
     organizations,
@@ -382,9 +386,9 @@ describe("LdapSignInService.signIn", () => {
     }
   );
 
-  test("should hand the port the sanitized address, the LDAP alias and the invited admission", async () => {
+  test("should hand the port the sanitized address and the LDAP alias, then admit the user as invited", async () => {
     // Setup
-    const { service, accounts, usageMetering } = arrange();
+    const { service, accounts, orgMemberships, usageMetering } = arrange();
 
     // Action
     await service.signIn(signInInput({ callbackPort: 8080 }));
@@ -396,15 +400,17 @@ describe("LdapSignInService.signIn", () => {
     expect(accounts.resolved[0]).toMatchObject({
       email: "alice@example.com",
       newAlias: { orgId: ORG_ID, username: "alice@example.com" },
-      skipWritesWhenStale: true,
-      admission: {
+      skipWritesWhenStale: true
+    });
+    expect(orgMemberships.added).toEqual([
+      {
         orgId: ORG_ID,
+        users: [{ userId: "user-1", inviteEmail: "alice@example.com" }],
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
-        seatCheck: UserAliasType.LDAP,
-        inviteEmail: "alice@example.com"
+        seatCheckVia: UserAliasType.LDAP
       }
-    });
+    ]);
     expect(accounts.signedIn[0]).toMatchObject({
       authMethod: AuthMethod.LDAP,
       requireAcceptedAccount: true,
@@ -415,7 +421,7 @@ describe("LdapSignInService.signIn", () => {
 
   test("should not invite an address that already has an alias", async () => {
     // Setup
-    const { service, accounts } = arrange();
+    const { service, accounts, orgMemberships } = arrange();
     accounts.account = {
       user: { id: "user-9", username: "alice@example.com" },
       alias: { id: "alias-9" },
@@ -426,7 +432,8 @@ describe("LdapSignInService.signIn", () => {
     await service.signIn(signInInput());
 
     // Assert
-    expect(accounts.resolved[0]).toMatchObject({ expectedAliasId: "alias-9", admission: { inviteEmail: undefined } });
+    expect(accounts.resolved[0]).toMatchObject({ expectedAliasId: "alias-9" });
+    expect(orgMemberships.added[0].users).toEqual([{ userId: "user-1", inviteEmail: undefined }]);
   });
 
   test("should report the new account for the caller's telemetry", async () => {

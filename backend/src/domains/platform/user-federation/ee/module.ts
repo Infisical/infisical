@@ -12,7 +12,11 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TOrganizationsService,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import type { TEnvConfig } from "@app/lib/config/env";
 
@@ -157,6 +161,7 @@ export type TUserFederationEeDeps = {
   groupMemberService: TGroupMemberService;
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
+  orgMembershipService: TOrgMembershipService;
   userGroupMemberships: TUserGroupMemberships;
 };
 
@@ -205,6 +210,7 @@ export class UserFederationEeModule {
     groupMemberService,
     instanceConfigService,
     federatedAccountService,
+    orgMembershipService,
     userGroupMemberships
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
@@ -253,6 +259,7 @@ export class UserFederationEeModule {
       samlConfigStore,
       transactionRunner,
       federatedAccountService,
+      orgMembershipService,
       instanceConfigService,
       organizationsService,
       verifiedEmailDomains,
@@ -282,6 +289,7 @@ export class UserFederationEeModule {
       oidcConfigStore,
       transactionRunner,
       federatedAccountService,
+      orgMembershipService,
       instanceConfigService,
       organizationsService,
       orgPermissionService,
@@ -312,6 +320,7 @@ export class UserFederationEeModule {
       new LdapGroupMapStore(connection),
       transactionRunner,
       federatedAccountService,
+      orgMembershipService,
       instanceConfigService,
       organizationsService,
       verifiedEmailDomains,
@@ -337,6 +346,7 @@ export class UserFederationEeModule {
       this.scimService,
       organizationsService,
       federatedAccountService,
+      orgMembershipService,
       verifiedEmailDomains,
       usageMeteringService,
       mailer,

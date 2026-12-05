@@ -135,7 +135,6 @@ export type { TMfaFactorService } from "./services/mfa-factors/service";
 export type { TMfaLockoutService } from "./services/mfa-lockout/service";
 export type { TMfaSessionService } from "./services/mfa-session/service";
 export type {
-  TAccountAdmission,
   TExternalAccount,
   TExternalAccountRef,
   TExternalAccountResolution,
@@ -480,7 +479,6 @@ export class UserAccountsModule {
         userAliasStore: new UserAliasStore(singleStoreConnection(trx)),
         locks
       })),
-      orgMembershipService,
       membershipService,
       organizationsService,
       emailDomainOwnership,

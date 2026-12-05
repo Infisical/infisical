@@ -7,16 +7,19 @@ import {
   SignUpRefusal,
   TInstanceConfigService
 } from "@app/domains/platform/instance-config-core/ce/module";
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   TExternalAccountResolution,
   TFederatedAccountService,
   TProviderSession,
+  TResolveExternalAccountInput,
   TUserRecord,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+
+import { resolveAndAdmitExternalAccount, TAccountAdmission } from "../helpers/account-admission";
 
 export type TSocialSignInInput = {
   email: string;
@@ -78,6 +81,7 @@ const refused = (message: string) => new RuleViolationError({ message, name: ERR
 export class SocialSignInService implements TSocialSignInService {
   constructor(
     private readonly federatedAccountService: TFederatedAccountService,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly membershipService: TMembershipService,
@@ -154,26 +158,30 @@ export class SocialSignInService implements TSocialSignInService {
       ? !account.isStale && (account.alias.isEmailVerified || isEmailVerifiedByProvider)
       : isEmailVerifiedByProvider;
 
-    const resolution = await this.resolve(account.user?.id, {
-      ref,
-      expectedAliasId: account.alias?.id ?? null,
-      email,
-      firstName,
-      lastName,
-      mailboxTrust: isEmailVerifiedByProvider,
-      newUser: {
-        authMethods: [authMethod],
-        providerVerified: { authMethod, isVerified: isEmailVerifiedByProvider }
+    const resolution = await this.resolve(
+      account.user?.id,
+      {
+        ref,
+        expectedAliasId: account.alias?.id ?? null,
+        email,
+        firstName,
+        lastName,
+        mailboxTrust: isEmailVerifiedByProvider,
+        newUser: {
+          authMethods: [authMethod],
+          providerVerified: { authMethod, isVerified: isEmailVerifiedByProvider }
+        },
+        newAlias: { orgId: defaultOrgId ?? null },
+        fillMissingName: false,
+        providerLink: {
+          authMethod,
+          isVerifiedByProvider: isEmailVerifiedByProvider,
+          linkAccount: isTrustedForAccount,
+          moveToAssertedEmail: isTrustedForAccount && !isDisposableAddress
+        },
+        skipWritesWhenStale: true
       },
-      newAlias: { orgId: defaultOrgId ?? null },
-      fillMissingName: false,
-      providerLink: {
-        authMethod,
-        isVerifiedByProvider: isEmailVerifiedByProvider,
-        linkAccount: isTrustedForAccount,
-        moveToAssertedEmail: isTrustedForAccount && !isDisposableAddress
-      },
-      admission: defaultOrgId
+      defaultOrgId
         ? {
             orgId: defaultOrgId,
             status: OrgMembershipStatus.Accepted,
@@ -181,9 +189,8 @@ export class SocialSignInService implements TSocialSignInService {
             seatCheck: null,
             inviteEmail: email
           }
-        : undefined,
-      skipWritesWhenStale: true
-    });
+        : undefined
+    );
 
     let orgId = defaultOrgId ?? "";
     let orgName: string | undefined;
@@ -242,10 +249,15 @@ export class SocialSignInService implements TSocialSignInService {
   // on with it rather than failing a sign-in that would have done the same.
   private async resolve(
     foundUserId: string | undefined,
-    input: Parameters<TFederatedAccountService["resolveExternalAccount"]>[0]
+    input: TResolveExternalAccountInput,
+    admission: TAccountAdmission | undefined
   ): Promise<TExternalAccountResolution> {
     try {
-      return await this.federatedAccountService.resolveExternalAccount(input);
+      return await resolveAndAdmitExternalAccount(
+        { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+        input,
+        admission
+      );
     } catch (error) {
       if (!(error instanceof StateConflictError)) throw error;
       const raced = await this.federatedAccountService.findExternalAccount(input.ref, input.email);

@@ -6,7 +6,7 @@ import { TGroupManagementService, TGroupService } from "@app/domains/platform/ac
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   TFederatedAccountService,
   TProviderSession,
@@ -16,6 +16,7 @@ import {
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 
+import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import {
   TLdapClient,
   TLdapConfigStore,
@@ -95,6 +96,7 @@ export class LdapSignInService implements TLdapSignInService {
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
@@ -190,25 +192,28 @@ export class LdapSignInService implements TLdapSignInService {
 
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
     // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
-    const resolution = await this.federatedAccountService.resolveExternalAccount({
-      ref,
-      expectedAliasId: account.alias?.id ?? null,
-      email: sanitizedEmail,
-      firstName,
-      lastName,
-      mailboxTrust: skipEmailVerification,
-      newUser: { authMethods: [] },
-      newAlias: { orgId, username: sanitizedEmail },
-      fillMissingName: true,
-      admission: {
+    const resolution = await resolveAndAdmitExternalAccount(
+      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+      {
+        ref,
+        expectedAliasId: account.alias?.id ?? null,
+        email: sanitizedEmail,
+        firstName,
+        lastName,
+        mailboxTrust: skipEmailVerification,
+        newUser: { authMethods: [] },
+        newAlias: { orgId, username: sanitizedEmail },
+        fillMissingName: true,
+        skipWritesWhenStale: true
+      },
+      {
         orgId,
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
         seatCheck: UserAliasType.LDAP,
         inviteEmail: account.alias ? undefined : sanitizedEmail
-      },
-      skipWritesWhenStale: true
-    });
+      }
+    );
 
     try {
       await this.usageMeteringService.syncSeats(organization.id);
