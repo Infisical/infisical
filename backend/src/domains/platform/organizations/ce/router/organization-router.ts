@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ProjectType } from "@app/db/schemas";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -7,9 +8,15 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { TOrganizationsService } from "../services/organizations/service";
 import { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./organization-schemas";
 
+// Projects owns PAM projects, so the org route asks it for the org's newest one.
+type TPamProjectLookup = {
+  findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
+};
+
 // Passed in at mount. Routes never read from server.services.
 export type TOrganizationRouterDeps = {
   organizationsService: TOrganizationsService;
+  projectsService: TPamProjectLookup;
   // Holds whether the org is on the new privilege system, so an upgrade has to invalidate it.
   auditLogSettingsCache: { invalidate(orgId: string): Promise<void> };
 };
@@ -17,7 +24,7 @@ export type TOrganizationRouterDeps = {
 // Mounted at /api/v1/organization beside the legacy router.
 export const registerOrganizationRouter = async (
   server: FastifyZodProvider,
-  { organizationsService }: Pick<TOrganizationRouterDeps, "organizationsService">
+  { organizationsService, projectsService }: Pick<TOrganizationRouterDeps, "organizationsService" | "projectsService">
 ) => {
   server.route({
     method: "GET",
@@ -95,7 +102,11 @@ export const registerOrganizationRouter = async (
         actor: req.actor,
         orgId: req.params.organizationId
       });
-      return { organization };
+      const pamProjectId = await projectsService.findNewestProjectId({
+        orgId: organization.id,
+        type: ProjectType.PAM
+      });
+      return { organization: { ...organization, pamProjectId } };
     }
   });
 };

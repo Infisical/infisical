@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { Knex } from "knex";
 
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectType, TableName } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
@@ -202,8 +202,6 @@ describe("Organization stores on Postgres", () => {
           .returning("id");
         await h.db(TableName.MembershipRole).insert({ membershipId: membership.id, role });
       },
-      addPamProject: async (orgId) =>
-        (await h.factories.project({ orgId, type: ProjectType.PAM, environments: [] })).project.id,
       setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
         await h
           .db(TableName.Organization)

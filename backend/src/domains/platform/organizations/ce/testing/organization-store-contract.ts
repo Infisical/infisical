@@ -17,13 +17,12 @@ export type TUserMembershipInput = {
   isActive?: boolean;
 };
 
-// Users, memberships and projects aren't owned by these stores, so each backend creates its own.
+// Users and memberships aren't owned by these stores, so each backend creates its own.
 export type TOrganizationStoreFixture = {
   organizationStore: TOrganizationStore;
   newOrg: (input?: TNewOrgInput) => Promise<string>;
   newUser: () => Promise<string>;
   addUserMembership: (input: TUserMembershipInput) => Promise<void>;
-  addPamProject: (orgId: string) => Promise<string>;
   setMfaSettings: (
     orgId: string,
     settings: { enforceMfa: boolean; allowedMfaMethods?: string[]; ssoMfaTrust?: string }
@@ -51,11 +50,6 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
       status = OrgMembershipStatus.Accepted,
       isActive = true
     }) => organizationStore.addUserMembership({ orgId, userId, role, status, isActive, joinedAt: new Date() }),
-    addPamProject: async (orgId) => {
-      const projectId = randomUUID();
-      organizationStore.pamProjects.set(orgId, projectId);
-      return projectId;
-    },
     setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
       organizationStore.mfaSettings.set(orgId, {
         enforceMfa,
@@ -534,22 +528,6 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         ssoMfaTrust: "none"
       });
       expect(missing).toBeNull();
-    });
-
-    test("should find the org's PAM project", async () => {
-      // Setup
-      const { organizationStore, newOrg, addPamProject } = await setup();
-      const orgId = await newOrg();
-      const emptyOrgId = await newOrg();
-      const projectId = await addPamProject(orgId);
-
-      // Action
-      const found = await organizationStore.findLatestPamProjectId(orgId);
-      const none = await organizationStore.findLatestPamProjectId(emptyOrgId);
-
-      // Assert
-      expect(found).toBe(projectId);
-      expect(none).toBeNull();
     });
   });
 };
