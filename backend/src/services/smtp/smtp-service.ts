@@ -63,6 +63,9 @@ import {
   UnlockAccountTemplate
 } from "./emails";
 import DynamicSecretLeaseRevocationFailedTemplate from "./emails/DynamicSecretLeaseRevocationFailedTemplate";
+import { SmtpTemplates } from "./smtp-templates";
+
+export { SmtpTemplates };
 
 export type TSmtpConfig = SMTPTransport.Options & Pick<SMTPTransport.MailOptions, "from">;
 export type TSmtpAttachment = {
@@ -78,63 +81,6 @@ export type TSmtpSendMail = {
   attachments?: TSmtpAttachment[];
 };
 export type TSmtpService = ReturnType<typeof smtpServiceFactory>;
-
-export enum SmtpTemplates {
-  SignupEmailVerification = "signupEmailVerification",
-  SignupExistingAccount = "signupExistingAccount",
-  EmailVerification = "emailVerification",
-  EmailChangeRequestNotification = "emailChangeRequestNotification",
-  EmailChangeExistingAccount = "emailChangeExistingAccount",
-  SecretReminder = "secretReminder",
-  EmailMfa = "emailMfa",
-  MfaRecoveryCodeUsed = "mfaRecoveryCodeUsed",
-  UnlockAccount = "unlockAccount",
-  AccessApprovalRequest = "accessApprovalRequest",
-  AccessApprovalRequestUpdated = "accessApprovalRequestUpdated",
-  AccessSecretRequestBypassed = "accessSecretRequestBypassed",
-  AccessPamRequestBypassed = "accessPamRequestBypassed",
-  AccessPamRequestAutoApproved = "accessPamRequestAutoApproved",
-  AccessPamRequest = "accessPamRequest",
-  PkiApprovalRequestNeedsReview = "pkiApprovalRequestNeedsReview",
-  SecretApprovalRequestNeedsReview = "secretApprovalRequestNeedsReview",
-  // HistoricalSecretList = "historicalSecretLeakIncident", not used anymore?
-  NewDeviceJoin = "newDevice",
-  LegacyPkiDeprecation = "legacyPkiDeprecation",
-  NativeIntegrationDeprecationOrgAdmin = "nativeIntegrationDeprecationOrgAdmin",
-  NativeIntegrationDeprecationProjectAdmin = "nativeIntegrationDeprecationProjectAdmin",
-  OrgInvite = "organizationInvitation",
-  SubOrgInvite = "subOrganizationInvitation",
-  OrgAssignment = "organizationAssignment",
-  OAuthPasswordReset = "oAuthPasswordReset",
-  ResetPassword = "passwordReset",
-  SetupPassword = "passwordSetup",
-  SecretLeakIncident = "secretLeakIncident",
-  WorkspaceInvite = "workspaceInvitation",
-  ScimUserProvisioned = "scimUserProvisioned",
-  ScimTokenExpired = "scimTokenExpired",
-  AgentVaultFreeUsageWarning = "agentVaultFreeUsageWarning",
-  AgentVaultFreeUsageLimit = "agentVaultFreeUsageLimit",
-  PkiExpirationAlert = "pkiExpirationAlert",
-  IntegrationSyncFailed = "integrationSyncFailed",
-  ExternalImportSuccessful = "externalImportSuccessful",
-  ExternalImportFailed = "externalImportFailed",
-  ExternalImportStarted = "externalImportStarted",
-  SecretRequestCompleted = "secretRequestCompleted",
-  ProjectAccessRequest = "projectAccess",
-  OrgAdminProjectDirectAccess = "orgAdminProjectFolderGrantAccess",
-  PamFolderAdminAccess = "pamFolderAdminAccess",
-  OrgAdminBreakglassAccess = "orgAdminBreakglassAccess",
-  ServiceTokenExpired = "serviceTokenExpired",
-  SecretScanningV2ScanFailed = "secretScanningV2ScanFailed",
-  SecretScanningV2SecretsDetected = "secretScanningV2SecretsDetected",
-  AccountDeletionConfirmation = "accountDeletionConfirmation",
-  HealthAlert = "healthAlert",
-  DynamicSecretLeaseRevocationFailed = "dynamicSecretLeaseRevocationFailed",
-  CredentialRotationFailed = "credentialRotationFailed",
-  AuditLogMigrationAlert = "auditLogMigrationAlert",
-  AuditReport = "auditReport",
-  AlertNotification = "alertNotification"
-}
 
 export enum SmtpHost {
   Sendgrid = "smtp.sendgrid.net",

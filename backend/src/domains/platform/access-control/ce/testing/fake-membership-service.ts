@@ -41,8 +41,35 @@ export class FakeMembershipService implements TMembershipService {
 
   pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
+  findEffectiveOrgMembership = (input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean }) =>
+    this.access.membershipService.findEffectiveOrgMembership(input);
+
   findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
+
+  listUserOrgMemberships = (userId: string) => this.access.membershipService.listUserOrgMemberships(userId);
+
+  getProjectFavorites = (input: { orgId: string; userId: string }) =>
+    this.access.membershipService.getProjectFavorites(input);
+
+  setProjectFavorites = (input: { orgId: string; userId: string; projectIds: string[] }) =>
+    this.access.membershipService.setProjectFavorites(input);
+
+  recordUserLogin = (input: { userId: string; orgId: string; authMethod: string }) =>
+    this.access.membershipService.recordUserLogin(input);
+
+  acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
+    this.access.membershipService.acceptUserInvitation(input);
+
+  getMembersByActors = (scope: TMembershipScope, actors: Actor[]) =>
+    this.access.membershipService.getMembersByActors(scope, actors);
+
+  listInvitationsDue = () => this.access.membershipService.listInvitationsDue();
+
+  markInvited = (membershipIds: string[]) => this.access.membershipService.markInvited(membershipIds);
+
+  findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
+    this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

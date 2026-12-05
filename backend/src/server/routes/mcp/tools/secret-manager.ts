@@ -10,6 +10,7 @@ import {
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
+import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
@@ -17,7 +18,6 @@ import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
-import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 import { SOFT_DELETE_GRACE_DAYS } from "@app/services/project-env/project-env-queue";
 import {
   PersonalOverridesBehavior,

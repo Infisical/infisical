@@ -27,6 +27,12 @@ What every request and every domain needs about orgs.
   (`findOrganization`), and the billable actor count (`countBillableOrgActors`) with its billing portal breakdown.
   Identity create calls `within(tx).lockAndCountBillableOrgActors` with the scope from
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
+- **Org age and size:** `findAgeAndMemberCount` (creation time, and accepted, active, non-ghost direct user members)
+  for User Accounts' activation banner.
+- **Account deletion reads:** `listOrgsWhereUserIsLastMember` and `listOrgsWhereUserIsLastAdmin` (primary) for User
+  Accounts' deletion rules. Legacy `orgDAL.findOrgsWhereUserIsLastMember` and
+  `membershipUserDAL.findOrgsWhereUserIsLastAdmin` run the same SQL for the rechecks inside the deletion transaction,
+  so change both together.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
@@ -44,6 +50,19 @@ What every request and every domain needs about orgs.
     move with them. A user's org exit is written by `within(tx).removeUsers` (the org row under the keep-an-admin
     rule, the self-removal refusal, the sub-org rows, the org's own groups); legacy `deleteOrgMembershipsFn` only adds
     the aliases and project access around it.
+  - Sign-ins that provision an account (SSO, social sign-in) and invitations add users through `addUserMember`, in its
+    own transaction after User Accounts committed the users: idempotent on user and org (returns who it added), the
+    org's default role (`findDefaultMembershipRole`, a custom role stored by id) unless an `addition` from
+    `authorizeUserAdd` names one, an optional inactive refusal, the users' org attributes, and the plan's seat check
+    (`seatCheckVia`) read before the transaction and not locked, as legacy SSO always read it.
+  - Invitations: `authorizeUserAdd` refuses in legacy's order (permission, privilege boundary, `InviteSeats.assertNotFull`,
+    the caller's `assertInvitees`, a sub-org's root membership, the custom role and RBAC). On a free cloud plan the
+    invitation passes `inviteSeatPlan`, and `addUserMember` takes the frozen `PgSqlLock.OrgInviteSeats` key
+    (`organizationLocks.lockInviteSeats`, the same JS hash legacy pods take) before it counts seat holders
+    (`billableActorStore.countSeatHolders`: every user member, invited or not, and the org's machine identities) and
+    adds all the invitees or none (`InviteSeats.assertRoom`). Never count seat holders before taking that lock.
+  - `organizationsService.findOrganizationWithAuthMethod` reads any org, root or sub-org, with its active SSO method,
+    for mail that sends people to sign in to it.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which User Accounts will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`
@@ -74,12 +93,17 @@ What every request and every domain needs about orgs.
   built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
   also answers `GET /api/v1/organization/permissions`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
-  - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete. Claims and verifications take the
+  - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete, and `findManagedEmailReason` (User
+    Accounts' `TManagedEmailPolicy`: SCIM on in any of the user's orgs, or the address on a domain an SSO-enforcing
+    org verified), and `isDomainSsoEnforced` (User Accounts' `TSsoEnforcedDomains`: email signup refuses addresses on
+    a domain an SSO-enforcing org verified). Claims and verifications take the
     frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which pods of the previous
     release still take. The admin console (`superAdminService`) assigns and deletes through
     `assignEmailDomainAsInstanceAdmin` and `deleteEmailDomainAsInstanceAdmin`, which check no org permission or org
     plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
-    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves.
+    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves, except
+    `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
+    whether the IdP profile sync may move an address.
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
   - `subOrgService`: list, rename, join, plus `authorizeCreate`/`authorizeDelete` and `within(tx).createSubOrg` for
@@ -98,9 +122,14 @@ What every request and every domain needs about orgs.
   `saml_configs`/`oidc_configs`/`ldap_configs` for an org's `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
-  email domain) and `external_group_org_role_mappings` (User Federation's). Sub-org rows are written only through
-  `organizationsService` (`within(tx).createSubOrganization`, `renameSubOrganization`), which uses `OrganizationStore`;
-  `ee/data-access/sub-org-store.ts` only reads them.
+  email domain) and `external_group_org_role_mappings` (User Federation's).
+- **Declared exception, SSO columns on the org row:** `authEnforced`, `scimEnabled`, `googleSsoAuthEnforced`,
+  `googleSsoAuthLastUsed`, `bypassOrgAuthEnabled` and `ssoMfaTrust` belong to User Federation, whose
+  `OrgSsoSettingsStore` is their only domain writer. `OrganizationStore` never writes them, and the legacy writers move
+  to User Federation (see `../user-federation/AGENTS.md`). The `organizations` foreign keys that cascade an org delete
+  into User Federation's tables stay until it consumes `OrganizationModifiedEventV1`. Sub-org rows are written only
+  through `organizationsService` (`within(tx).createSubOrganization`, `renameSubOrganization`), which uses
+  `OrganizationStore`; `ee/data-access/sub-org-store.ts` only reads them.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.

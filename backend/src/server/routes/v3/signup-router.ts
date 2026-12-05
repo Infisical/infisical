@@ -1,109 +1,17 @@
 import { z } from "zod";
 
-import { SignUpRefusal } from "@app/domains/platform/instance-config-core/ce/module";
-import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
-import { normalizeEmail } from "@app/lib/validator";
+import { BadRequestError } from "@app/lib/errors";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
-import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
+import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
-import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CompleteAccountType } from "@app/services/auth/auth-signup-type";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedUserSchema } from "../sanitizedSchemas";
 
 export const registerSignupRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    url: "/email/signup",
-    method: "POST",
-    config: {
-      rateLimit: smtpRateLimit({
-        keyGenerator: (req) => {
-          const email = (req.body as { email?: string })?.email;
-          return email ? normalizeEmail(email).substring(0, 100) : req.realIp;
-        }
-      })
-    },
-    schema: {
-      operationId: "beginEmailSignupV3",
-      body: z.object({
-        email: z.string().trim().email().max(255),
-        captchaToken: z.string().trim().max(5000).optional()
-      }),
-      response: {
-        200: z.object({
-          message: z.string(),
-          cooldownSeconds: z.number()
-        })
-      }
-    },
-    handler: async (req) => {
-      const { email } = req.body;
-
-      const signUpPolicy = await server.services.instanceConfigService.getSignUpPolicy();
-      const signUpRefusal = signUpPolicy.refusalFor(email);
-      if (signUpRefusal === SignUpRefusal.Closed) {
-        throw new ForbiddenRequestError({
-          message: "Signup's are disabled"
-        });
-      }
-      if (signUpRefusal === SignUpRefusal.DomainNotAllowed) {
-        throw new ForbiddenRequestError({
-          message: `Email with a domain (@${email.split("@")[1]}) is not supported`
-        });
-      }
-      const { cooldownSeconds } = await server.services.signup.beginEmailSignupProcess({
-        email,
-        ip: req.realIp,
-        captchaToken: req.body.captchaToken
-      });
-      return { message: `Sent an email verification code to ${email}`, cooldownSeconds };
-    }
-  });
-
-  server.route({
-    url: "/email/verify",
-    method: "POST",
-    config: {
-      rateLimit: smtpRateLimit({
-        keyGenerator: (req) => {
-          const email = (req.body as { email?: string })?.email;
-          return email ? normalizeEmail(email).substring(0, 100) : req.realIp;
-        }
-      })
-    },
-    schema: {
-      operationId: "verifyEmailSignupV3",
-      body: z.object({
-        email: z.string().trim().email().max(255),
-        code: z.string().trim().length(6)
-      }),
-      response: {
-        200: z.object({
-          message: z.string(),
-          token: z.string(),
-          user: SanitizedUserSchema
-        })
-      }
-    },
-    handler: async (req) => {
-      const signUpPolicy = await server.services.instanceConfigService.getSignUpPolicy();
-      if (!signUpPolicy.isOpen()) {
-        throw new ForbiddenRequestError({
-          message: "Signup's are disabled"
-        });
-      }
-
-      const { token, user } = await server.services.signup.verifyEmailSignup(req.body.email, req.body.code);
-      return { message: "Successfully verified email", token, user };
-    }
-  });
-
   server.route({
     url: "/complete-account",
     method: "POST",
@@ -224,122 +132,6 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
       addAuthOriginDomainCookie(res);
 
       return { message: "Successfully set up account", user, token: accessToken };
-    }
-  });
-
-  server.route({
-    url: "/onboarding",
-    method: "POST",
-    config: {
-      rateLimit: authRateLimit
-    },
-    schema: {
-      operationId: "recordSignupOnboardingV3",
-      body: z.object({
-        selectedProduct: z
-          .enum(["secret-manager", "cert-manager", "kms", "secret-scanning", "pam", "agent-vault", "exploring"])
-          .optional(),
-        // An empty array means "just exploring".
-        selectedProducts: z
-          .enum(["secret-manager", "cert-manager", "kms", "secret-scanning", "pam", "agent-vault"])
-          .array()
-          .max(6)
-          .optional(),
-        launchDestination: z
-          .enum([
-            "secret-manager",
-            "cert-manager",
-            "kms",
-            "secret-scanning",
-            "pam",
-            "agent-vault",
-            "organization-overview"
-          ])
-          .optional(),
-        attributionSource: z.string().trim().max(512).optional()
-      }),
-      response: {
-        200: z.object({
-          message: z.string()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const distinctId = getTelemetryDistinctId(req);
-      const organizationId = req.actor.orgId;
-
-      // Persisted for SQL analytics alongside the PostHog events; a DB failure must not
-      // take the telemetry down with it.
-      if (organizationId) {
-        try {
-          await server.services.signup.recordOnboardingResponse({
-            userId: req.actor.id,
-            orgId: organizationId,
-            selectedProducts: req.body.selectedProducts,
-            launchDestination: req.body.launchDestination,
-            attributionSource: req.body.attributionSource
-          });
-        } catch (err) {
-          logger.error(err, "Failed to record signup onboarding response");
-        }
-      }
-
-      if (req.body.selectedProduct) {
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SignupProductSelected,
-          distinctId,
-          ...(organizationId ? { organizationId } : {}),
-          properties: {
-            product: req.body.selectedProduct
-          }
-        });
-      }
-
-      if (req.body.selectedProducts) {
-        const { selectedProducts } = req.body;
-        const isExploring = selectedProducts.length === 0;
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SignupProductsSubmitted,
-          distinctId,
-          ...(organizationId ? { organizationId } : {}),
-          properties: {
-            products: selectedProducts,
-            productCount: selectedProducts.length,
-            isExploring,
-            $set_once: {
-              signupProducts: selectedProducts,
-              signupProductCount: selectedProducts.length,
-              signupIsExploring: isExploring
-            }
-          }
-        });
-      }
-
-      if (req.body.launchDestination) {
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SignupLaunchDestinationSelected,
-          distinctId,
-          ...(organizationId ? { organizationId } : {}),
-          properties: {
-            launchDestination: req.body.launchDestination
-          }
-        });
-      }
-
-      if (req.body.attributionSource) {
-        void server.services.telemetry.sendPostHogEvents({
-          event: PostHogEventTypes.SignupAttributionProvided,
-          distinctId,
-          ...(organizationId ? { organizationId } : {}),
-          properties: {
-            attributionSource: req.body.attributionSource,
-            attributionType: SignupAttributionType.UserProvided
-          }
-        });
-      }
-
-      return { message: "Onboarding response recorded" };
     }
   });
 };

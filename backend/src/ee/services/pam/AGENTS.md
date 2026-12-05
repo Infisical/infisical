@@ -271,9 +271,11 @@ membership lapses on its own; expiration is enforced by a delayed BullMQ job sch
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
 itself. `pam-session-access-fns.ts` holds the helpers: `terminatePamSessionsWithoutLaunchAccess` re-derives
 `LaunchSessions` after a membership or role change, `terminatePamSessionsLosingGroupAccess` runs it for group
-changes made outside PAM (removal from a group, group delete or sub-org unlink, including SCIM and IdP sync),
-and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
-deactivate/delete, org deactivate/remove). All run inside the caller's transaction and hand back a callback
+changes made outside PAM (group delete or sub-org unlink, and removal from a group, which every route including
+SCIM and IdP sync leaves to the `group-exit-pam-session-cleanup` consumer after commit, so a session stays up until it
+runs), and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
+deactivate/delete, org deactivate/remove). All run inside the caller's transaction (for a group removal, the
+consumer's own) and hand back a callback
 to fire after COMMIT — the row flip rolls back, the gateway signal does not.
 
 **An orphaned session (null `accountId`) is scoped to product admin.** Every

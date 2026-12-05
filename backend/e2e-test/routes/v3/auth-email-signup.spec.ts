@@ -5,10 +5,10 @@ import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
+import { EmailDispatchPurpose } from "@app/domains/platform/user-accounts/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { normalizeEmail } from "@app/lib/validator";
-import { EmailDispatchPurpose } from "@app/services/auth/email-dispatch-guard";
 
 import { TTestSmtpService } from "../../mocks/smtp";
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";

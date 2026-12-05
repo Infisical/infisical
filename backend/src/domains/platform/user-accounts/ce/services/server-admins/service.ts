@@ -1,0 +1,59 @@
+import { TUsers } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { InstanceFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+
+import { User } from "../../models/user";
+import { TUserStore } from "../dependencies";
+
+// The instance's users as a server admin manages them. Callers check that the actor is a server admin.
+export type TServerAdminService = {
+  listUsers(input: {
+    limit: number;
+    offset: number;
+    searchTerm: string;
+    adminsOnly: boolean;
+  }): Promise<{ users: TUsers[]; total: number }>;
+  // Needs the instance user management entitlement. A user that doesn't exist is left as it is.
+  grantServerAdmin(userId: string): Promise<void>;
+  // Refuses to remove the instance's only server admin.
+  revokeServerAdmin(userId: string): Promise<User>;
+};
+
+export class ServerAdminService implements TServerAdminService {
+  constructor(
+    private readonly userStore: TUserStore,
+    private readonly licenseService: TLicenseService
+  ) {}
+
+  async listUsers(input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean }) {
+    return this.userStore.listForServerAdmin(input);
+  }
+
+  async grantServerAdmin(userId: string): Promise<void> {
+    if (!this.licenseService.getInstanceEntitlements().has(InstanceFeature.InstanceUserManagement)) {
+      throw new RuleViolationError({
+        message: "Failed to grant server admin access to user due to plan restriction. Upgrade to Infisical's Pro plan."
+      });
+    }
+    const user = await this.userStore.findById(userId, { readFrom: ReadFrom.Primary });
+    if (!user) return;
+    user.grantServerAdmin();
+    await this.userStore.saveServerAdmin(user);
+  }
+
+  // Reads the primary, so an admin granted a moment ago counts.
+  async revokeServerAdmin(userId: string): Promise<User> {
+    const user = await this.userStore.findById(userId, { readFrom: ReadFrom.Primary });
+    if (!user) throw new EntityNotFoundError({ name: "User", message: "User not found" });
+
+    if (user.isServerAdmin && (await this.userStore.countServerAdmins({ readFrom: ReadFrom.Primary })) === 1) {
+      throw new RuleViolationError({
+        message:
+          "Cannot remove the only server admin on this instance. Add another server admin to remove status for this user."
+      });
+    }
+    user.revokeServerAdmin();
+    return this.userStore.saveServerAdmin(user);
+  }
+}

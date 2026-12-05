@@ -1,6 +1,6 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import {
   AgentVaultCredentialType,

@@ -19,7 +19,9 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TRoleHolderRule,
+  TDueInvitation,
+  TEffectiveOrgMembership,
+  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -27,7 +29,9 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProjectsPage
+  TReachableProjectsPage,
+  TRoleHolderRule,
+  TUserOrgMembership
 } from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS } from "./actor-columns";
 
@@ -512,6 +516,63 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findEffectiveOrgMembership(
+    { actor, orgId, anyStatus = false }: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const query = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        });
+      if (!anyStatus) {
+        void query.where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .orWhereNull(`${TableName.Membership}.status`);
+        });
+      }
+      // The actor's own row decides, even when inactive; a group's row only stands in when there is none.
+      const row = (await query
+        .orderByRaw(`(?? = ?) desc nulls last`, [`${TableName.Membership}.${actorColumn}`, actor.id])
+        .select(`${TableName.Membership}.id`, `${TableName.Membership}.isActive`, `${TableName.Membership}.status`)
+        .first()) as TEffectiveOrgMembership | undefined;
+      return row ? { id: row.id, isActive: row.isActive, status: row.status ?? null } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find effective org membership" });
+    }
+  }
+
+  async listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where({ actorUserId: userId, scope: AccessScope.Organization })
+        .select("scopeOrgId", "status", "isActive", "lastLoginAuthMethod", "updatedAt")) as Pick<
+        TMemberships,
+        "scopeOrgId" | "status" | "isActive" | "lastLoginAuthMethod" | "updatedAt"
+      >[];
+      return rows.map((row) => ({
+        orgId: row.scopeOrgId,
+        status: row.status ?? null,
+        isActive: row.isActive,
+        lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
+        updatedAt: row.updatedAt
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List user org memberships" });
+    }
+  }
+
   async findOrgMembershipsReaching(
     { actor, orgIds }: { actor: TPrincipalActor; orgIds: string[] },
     options?: TReadOptions
@@ -540,6 +601,153 @@ export class MembershipStore implements TMembershipStore {
       return await MembershipStore.withRoles(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org memberships reaching actor" });
+    }
+  }
+
+  async filterDirectProjectMemberships(
+    { orgId, actor, projectIds }: { orgId: string; actor: Actor; projectIds: string[] },
+    options?: TReadOptions
+  ): Promise<string[]> {
+    if (!projectIds.length) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.${MembershipStore.actorColumn(actor.type)}`, actor.id)
+        .whereIn(`${TableName.Membership}.scopeProjectId`, projectIds)
+        .distinct(`${TableName.Membership}.scopeProjectId`)) as { scopeProjectId: string }[];
+      const held = new Set(rows.map((row) => row.scopeProjectId));
+      return [...new Set(projectIds)].filter((projectId) => held.has(projectId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Filter direct project memberships" });
+    }
+  }
+
+  async findUserGroupsInOrg(
+    { orgId, userId }: { orgId: string; userId: string },
+    options?: TReadOptions
+  ): Promise<TGroup[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const groupsInOrg = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorGroupId`)
+        .select(`${TableName.Membership}.actorGroupId`);
+      return (await knex(TableName.UserGroupMembership)
+        .where(`${TableName.UserGroupMembership}.userId`, userId)
+        .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsInOrg)
+        .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
+        .select(
+          `${TableName.Groups}.id`,
+          `${TableName.Groups}.name`,
+          `${TableName.Groups}.slug`,
+          `${TableName.Groups}.orgId`
+        )) as TGroup[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find user groups in org" });
+    }
+  }
+
+  async saveProjectFavorites(membership: Membership): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where("id", membership.id)
+        .update({ projectFavorites: membership.projectFavorites });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save project favorites" });
+    }
+  }
+
+  async recordUserLogin({
+    userId,
+    orgId,
+    authMethod,
+    at
+  }: {
+    userId: string;
+    orgId: string;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where({ actorUserId: userId, scopeOrgId: orgId, scope: AccessScope.Organization })
+        .update({ lastLoginAuthMethod: authMethod, lastLoginTime: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Record user login" });
+    }
+  }
+
+  async acceptUserInvitation({
+    userId,
+    orgId,
+    onlyIfInvited
+  }: {
+    userId: string;
+    orgId: string;
+    onlyIfInvited: boolean;
+  }): Promise<void> {
+    try {
+      const query = this.connection
+        .writer()(TableName.Membership)
+        .where({ actorUserId: userId, scopeOrgId: orgId, scope: AccessScope.Organization });
+      if (onlyIfInvited) void query.where({ status: OrgMembershipStatus.Invited });
+      await query.update({ status: OrgMembershipStatus.Accepted });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Accept user invitation" });
+    }
+  }
+
+  async listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]> {
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const twelveMonthsAgo = new Date(now.getTime() - 360 * 24 * 60 * 60 * 1000);
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .where("status", OrgMembershipStatus.Invited)
+        .where((qb) => {
+          void qb
+            .whereNull(`${TableName.Membership}.lastInvitedAt`)
+            .whereBetween(`${TableName.Membership}.createdAt`, [twelveMonthsAgo, oneWeekAgo]);
+          void qb.orWhere((inner) => {
+            void inner
+              .where(`${TableName.Membership}.lastInvitedAt`, "<", oneWeekAgo)
+              .where(`${TableName.Membership}.createdAt`, ">", oneMonthAgo);
+          });
+        })
+        .select("id", "scopeOrgId", "actorUserId", "inviteEmail")) as Pick<
+        TMemberships,
+        "id" | "scopeOrgId" | "actorUserId" | "inviteEmail"
+      >[];
+      return rows.map((row) => ({
+        membershipId: row.id,
+        orgId: row.scopeOrgId,
+        userId: row.actorUserId as string,
+        inviteEmail: row.inviteEmail ?? null
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List invitations due" });
+    }
+  }
+
+  async markInvited({ membershipIds, at }: { membershipIds: string[]; at: Date }): Promise<void> {
+    if (!membershipIds.length) return;
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .whereIn("id", membershipIds)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorUserId`)
+        .update({ lastInvitedAt: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Mark invited" });
     }
   }
 

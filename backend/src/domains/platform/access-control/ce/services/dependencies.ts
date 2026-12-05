@@ -1,14 +1,30 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
-import { Actor, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
+import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { TStoreLocks } from "@app/domains/lib/transactions";
+import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
+import { GroupMember } from "../models/group-member";
 import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role, TRoleOwner } from "../models/role";
+
+// What the session check needs of an org membership: whether it lets the actor in.
+export type TEffectiveOrgMembership = { id: string; isActive: boolean; status: string | null };
+
+// One of the user's own org memberships (root or sub-org), whatever its status, as the sign-in history reads it.
+export type TUserOrgMembership = {
+  orgId: string;
+  status: string | null;
+  isActive: boolean;
+  lastLoginAuthMethod: string | null;
+  updatedAt: Date;
+};
+
+// A pending org invitation; inviteEmail is the address it went to.
+export type TDueInvitation = { membershipId: string; orgId: string; userId: string; inviteEmail: string | null };
 
 export type TGrantScope = TMembershipScope;
 
@@ -146,11 +162,37 @@ export type TMembershipStore = {
     input: TReachableProjectsPage,
     options?: TReadOptions
   ): Promise<{ projectIds: string[]; totalCount: number }>;
+  // The actor's own org membership, or else one of its groups', in one query and without roles. Status accepted or
+  // unset unless anyStatus. Null when neither exists.
+  findEffectiveOrgMembership(
+    input: { actor: TPrincipalActor; orgId: string; anyStatus?: boolean },
+    options?: TReadOptions
+  ): Promise<TEffectiveOrgMembership | null>;
+  // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
+  listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Membership[]>;
+  // Of these projects, those the actor itself holds a project membership in, active or not, in the order given.
+  filterDirectProjectMemberships(
+    input: { orgId: string; actor: Actor; projectIds: string[] },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<TGroup[]>;
+  saveProjectFavorites(membership: Membership): Promise<void>;
+  // Stamps the sign-in on the user's own org membership. Nothing happens without one.
+  recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
+  // Sets the user's own org membership to accepted: only an invited one when onlyIfInvited, else whatever its status.
+  // Nothing happens without one.
+  acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
+  // Pending org invitations due a reminder at `now`: never reminded and sent between a week and 360 days ago, or last
+  // reminded over a week ago and sent within the last 30 days. Users only. Read from the replica.
+  listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]>;
+  // Stamps lastInvitedAt on these user org memberships.
+  markInvited(input: { membershipIds: string[]; at: Date }): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter,
@@ -237,9 +279,22 @@ export type TPrivilegeStore = {
   deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<number>;
   // Every project of the orgs, pending deletion and folder grants included. Also revokes their approval grants.
   deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+  // The actors' privileges, folder grants included, in the orgs' projects they no longer reach (no project membership
+  // of their own or through a group), revoking their approval grants. Returns how many were deleted.
+  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<number>;
 };
 
 export type TGroupMemberStore = {
+  // The group's rows for these actors, pending ones included.
+  findMembers(
+    input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
+    options?: TReadOptions
+  ): Promise<GroupMember[]>;
+  // The org that owns the group and every org it is linked into, for the removed event.
+  findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
+  insert(members: GroupMember[]): Promise<void>;
+  // Returns the rows it deleted.
+  removeMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
 };
@@ -330,7 +385,17 @@ export type TGroupManagementService = {
   }): Promise<TGroups>;
   findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
   // One entry per role of each group's org membership.
-  listOrgGroups(orgId: string): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  within(tx: TTransaction): TGroupManagementTransaction;
+};
+
+// What SCIM does to a group inside its own transaction, so the group, its members, its name and the role mapping
+// that follows the name commit together. No network, no cache.
+export type TGroupManagementTransaction = {
+  // As createGroup, on the caller's transaction.
+  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
+  // Refuses a name another group of the org uses. Returns the group as stored.
+  renameGroup(input: { groupId: string; name: string }): Promise<TGroups>;
 };
 
 export type TAccessControlStores = {

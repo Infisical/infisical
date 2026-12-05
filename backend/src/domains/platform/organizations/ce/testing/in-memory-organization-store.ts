@@ -1,4 +1,4 @@
-import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationsSchema, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
 import { Organization } from "../models/organization";
@@ -6,12 +6,16 @@ import {
   TListRootOrganizationsQuery,
   TNewSubOrganizationRow,
   TOrganization,
+  TOrganizationAgeAndMembers,
+  TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
+  TOrganizationSettings,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgIdAndName,
   TUserOrganization
 } from "../services/dependencies";
 
@@ -68,12 +72,32 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
   }
 
+  setDefaultMembershipRole(orgId: string, role: string): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, defaultMembershipRole: role };
+  }
+
+  setSessionSettings(orgId: string, settings: { mcpEnabled?: boolean; userTokenExpiration?: string | null }): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, ...settings };
+  }
+
+  setUserTokenExpiration(orgId: string, userTokenExpiration: string): void {
+    const org = this.orgs.get(orgId);
+    if (org) org.row = { ...org.row, userTokenExpiration };
+  }
+
   addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
     this.userMemberships.push({ isActive: true, ...membership });
   }
 
   async findRootOrgId(orgId: string): Promise<string | null> {
     return this.orgs.get(orgId)?.rootOrgId ?? null;
+  }
+
+  async findBySlug(slug: string): Promise<TOrganization | null> {
+    const org = [...this.orgs.values()].find((candidate) => candidate.slug === slug);
+    return org ? { id: org.id, name: org.name, slug: org.slug } : null;
   }
 
   async findById(orgId: string): Promise<TOrganization | null> {
@@ -114,10 +138,25 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   }
 
   // No SSO configs in memory, so orgAuthMethod is always "".
+  // orgId -> "saml" or "oidc", the org's active SSO config; tests set it.
+  readonly authMethods = new Map<string, string>();
+
+  async findWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    const org = this.orgs.get(orgId);
+    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" } : null;
+  }
+
   async findRootWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
     const org = this.orgs.get(orgId);
     if (!org || org.rootOrgId !== org.id) return null;
-    return { ...org.row, orgAuthMethod: "" };
+    return { ...org.row, orgAuthMethod: this.authMethods.get(orgId) ?? "" };
+  }
+
+  async findRootBySlugWithAuthMethod(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+    const org = [...this.orgs.values()].find(
+      (candidate) => candidate.slug === slug && candidate.rootOrgId === candidate.id
+    );
+    return org ? { ...org.row, orgAuthMethod: this.authMethods.get(org.id) ?? "" } : null;
   }
 
   async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
@@ -172,6 +211,118 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
             membership.status === OrgMembershipStatus.Accepted
         )
     ).length;
+  }
+
+  // orgId -> the MFA settings changed from the defaults; set on a root org.
+  readonly mfaSettings = new Map<string, Omit<TOrgMfaSettings, "id">>();
+
+  private mfaSettingsOf(rootOrgId: string): TOrgMfaSettings {
+    return {
+      enforceMfa: false,
+      allowedMfaMethods: null,
+      ssoMfaTrust: "none",
+      ...this.mfaSettings.get(rootOrgId),
+      id: rootOrgId
+    };
+  }
+
+  async findSettings(orgId: string): Promise<TOrganizationSettings | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    const { enforceMfa, allowedMfaMethods, ssoMfaTrust } = this.mfaSettingsOf(orgId);
+    return {
+      id: org.id,
+      name: org.name,
+      rootOrgId: org.row.rootOrgId ?? null,
+      mcpEnabled: org.row.mcpEnabled,
+      userTokenExpiration: org.row.userTokenExpiration || null,
+      enforceMfa,
+      allowedMfaMethods,
+      ssoMfaTrust
+    };
+  }
+
+  async findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
+    const org = this.orgs.get(orgId);
+    return org ? this.mfaSettingsOf(org.rootOrgId) : null;
+  }
+
+  async listMfaEnforcingRootOrgsForUser(userId: string): Promise<TOrgMfaSettings[]> {
+    const rootOrgIds = new Set(
+      this.userMemberships
+        .filter(
+          (membership) =>
+            membership.userId === userId &&
+            membership.isActive &&
+            (membership.status === OrgMembershipStatus.Accepted || membership.status === null)
+        )
+        .flatMap((membership) => {
+          const org = this.orgs.get(membership.orgId);
+          return org ? [org.rootOrgId] : [];
+        })
+    );
+    return [...rootOrgIds].map((id) => this.mfaSettingsOf(id)).filter((settings) => settings.enforceMfa);
+  }
+
+  // Ghost users, groups and temporary roles are not modeled; those cases are tested on Postgres.
+  async listOrgsWhereUserIsLastMember(userId: string): Promise<TOrgIdAndName[]> {
+    const canSignIn = (membership: TInMemoryUserMembership) =>
+      membership.isActive && membership.status !== OrgMembershipStatus.Invited;
+    const orgIds = new Set(
+      this.userMemberships
+        .filter((membership) => membership.userId === userId && canSignIn(membership))
+        .map((membership) => membership.orgId)
+    );
+    return [...orgIds].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      if (!org || org.rootOrgId !== org.id) return [];
+      const someoneElse = this.userMemberships.some(
+        (membership) =>
+          membership.userId !== userId && canSignIn(membership) && this.orgs.get(membership.orgId)?.rootOrgId === org.id
+      );
+      return someoneElse ? [] : [{ id: org.id, name: org.name }];
+    });
+  }
+
+  async listOrgsWhereUserIsLastAdmin(userId: string): Promise<TOrganizationName[]> {
+    const isActiveAdmin = (membership: TInMemoryUserMembership) =>
+      membership.isActive && membership.role === OrgMembershipRole.Admin;
+    const orgIds = new Set(
+      this.userMemberships
+        .filter(
+          (membership) =>
+            membership.userId === userId &&
+            isActiveAdmin(membership) &&
+            membership.status !== OrgMembershipStatus.Invited
+        )
+        .map((membership) => membership.orgId)
+    );
+    return [...orgIds].flatMap((orgId) => {
+      const org = this.orgs.get(orgId);
+      const otherAdmin = this.userMemberships.some(
+        (membership) => membership.orgId === orgId && membership.userId !== userId && isActiveAdmin(membership)
+      );
+      return !org || otherAdmin ? [] : [toName(org)];
+    });
+  }
+
+  async findDefaultMembershipRole(orgId: string): Promise<string | null> {
+    return this.orgs.get(orgId)?.row.defaultMembershipRole ?? null;
+  }
+
+  async findUserTokenExpiration(orgId: string): Promise<string | null> {
+    return this.orgs.get(orgId)?.row.userTokenExpiration || null;
+  }
+
+  // Users aren't modeled here, so no member counts as a ghost.
+  async findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    const memberCount = this.userMemberships.filter(
+      (membership) =>
+        membership.orgId === orgId && membership.isActive && membership.status === OrgMembershipStatus.Accepted
+    ).length;
+    return { createdAt: org.row.createdAt, memberCount };
   }
 
   async insert(organization: Organization): Promise<TOrganizationRow> {

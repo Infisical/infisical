@@ -1,25 +1,27 @@
+import {
+  MfaPolicy,
+  MfaSessionStatus,
+  TMfaFactorService,
+  TMfaSessionService
+} from "@app/domains/platform/user-accounts/ce/module";
 import { MfaMethod } from "@app/lib/auth/actor-types";
-import { getUserAllowedMfaMethods, resolveMfaChallenge } from "@app/services/auth/auth-fns";
-import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
-import { MfaSessionStatus } from "@app/services/mfa-session/mfa-session-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import { TUserServiceFactory } from "@app/services/user/user-service";
 
 import { BadRequestError } from "../../../lib/errors";
 
 type TMfaDeps = {
   mfaSessionService: Pick<
-    TMfaSessionServiceFactory,
+    TMfaSessionService,
     "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
   >;
   orgDAL: Pick<TOrgDALFactory, "findRootOrgDetails">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  userService: Pick<TUserServiceFactory, "getEnrolledMfaMethods">;
+  mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
 };
 
 export const enforceMfa = async (
-  { mfaSessionService, orgDAL, userDAL, userService }: TMfaDeps,
+  { mfaSessionService, orgDAL, userDAL, mfaFactorService }: TMfaDeps,
   {
     userId,
     orgId,
@@ -43,10 +45,10 @@ export const enforceMfa = async (
     const org = await orgDAL.findRootOrgDetails(orgId);
     const user = await userDAL.findById(userId);
 
-    const allowedMethods =
-      org?.enforceMfa || user?.isMfaEnabled ? getUserAllowedMfaMethods(org ?? {}, user ?? {}) : [MfaMethod.EMAIL];
-    const enrolledMethods = user ? await userService.getEnrolledMfaMethods(user) : [];
-    const { challengeMethod } = resolveMfaChallenge({
+    const policy = MfaPolicy.forOrg(org);
+    const allowedMethods = policy.isRequiredFor(user ?? {}) ? policy.allowedMethodsFor(user ?? {}) : [MfaMethod.EMAIL];
+    const enrolledMethods = user ? await mfaFactorService.getEnrolledMethods(user) : [];
+    const { challengeMethod } = MfaPolicy.resolveChallenge({
       allowedMethods,
       enrolledMethods,
       preferredMethod: user?.selectedMfaMethod
@@ -54,13 +56,13 @@ export const enforceMfa = async (
     const mfaMethod = challengeMethod ?? allowedMethods[0];
 
     // Bound to the session that raised the challenge
-    const newMfaSessionId = await mfaSessionService.createMfaSession(
+    const newMfaSessionId = await mfaSessionService.createMfaSession({
       userId,
-      accountId,
+      resourceId: accountId,
       mfaMethod,
-      tokenVersionId,
+      initiatingTokenVersionId: tokenVersionId,
       allowCliHandoff
-    );
+    });
 
     if (mfaMethod === MfaMethod.EMAIL && actorEmail) {
       await mfaSessionService.sendMfaCode(userId, actorEmail);

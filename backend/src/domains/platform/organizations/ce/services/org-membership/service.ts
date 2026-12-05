@@ -1,7 +1,7 @@
-import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransaction } from "@app/domains/lib/transactions";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   Membership,
   TGroupMembershipFilter,
@@ -13,9 +13,10 @@ import {
   TRoleInput,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { Plan, PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { InviteSeats } from "../../models/invite-seats";
 import { OrgLevel } from "../../models/org-level";
 import { OrgRoles } from "../../models/org-roles";
 import {
@@ -25,6 +26,7 @@ import {
   OrgPermissionSubOrgActions
 } from "../../models/permissions/org-permission-set";
 import { TActorContextService } from "../actor-context/service";
+import { TOrganizationsStores } from "../dependencies";
 import { TOrgPermissionService } from "../org-permission/service";
 
 export type TOrgGroupMember = { id: string; name: string };
@@ -81,6 +83,41 @@ export type TOrgMemberAddition = {
   inviteEmail?: string;
 };
 
+export type TAuthorizeUserAddInput = {
+  actor: TActorContext;
+  // A built-in role's slug or a custom role's slug; without one, the org's default role.
+  role?: string;
+  // Users the actor named who are not members of the org yet, and addresses no account holds yet.
+  newMembers: { id: string; email?: string | null }[];
+  newUserEmails: string[];
+  // Runs once the permission, privilege and seat checks passed, before the sub-org's root membership check.
+  assertInvitees: TActorCheck;
+};
+
+// The roles an authorized user add assigns, for addUserMember.
+export type TOrgUserAddition = { orgId: string; roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };
+
+export type TAddUserMemberInput = {
+  orgId: string;
+  // Each user, with the address its invitation went to.
+  users: { userId: string; inviteEmail?: string }[];
+  status: OrgMembershipStatus;
+  // What authorizeUserAdd resolved; without it, the org's default role.
+  addition?: TOrgUserAddition;
+  // Refuses a membership the user already holds that is inactive.
+  refuseInactive?: boolean;
+  // Checks a new membership against the plan's seats, naming the provisioning method in the refusal. The count is read
+  // before the transaction and not locked, so two sign-ins at the cap can both get in, as SSO provisioning always has.
+  seatCheckVia?: string;
+  // Invitations on a free plan: the new members are counted against this plan's seats under the org's invite seat
+  // lock, pending invitations included, and either all of them are added or none.
+  inviteSeatPlan?: Plan;
+  // Replaces each user's org attributes, whether or not the membership is new.
+  attributes?: { key: string; value: string }[];
+  // False adds new memberships deactivated; an existing membership keeps its state.
+  isActive?: boolean;
+};
+
 export type TAuthorizeIdentityUpdateInput = {
   actor: TActorContext;
   identityId: string;
@@ -110,6 +147,12 @@ export type TOrgMembershipService = {
   authorizeIdentityAdd(input: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition>;
   authorizeIdentityUpdate(input: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange>;
   authorizeIdentityRemoval(input: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }>;
+  // Who may add these users to the actor's org, and with which role. Refuses in the order legacy did: permission, the
+  // privilege boundary, the plan's seats, assertInvitees, a sub-org's root membership, then the custom role.
+  authorizeUserAdd(input: TAuthorizeUserAddInput): Promise<TOrgUserAddition>;
+  // Adds the users to the org unless they are already members, in its own transaction, for invites and for sign-ins
+  // that provision their account. Idempotent: a user who is already a member is left as it is. Returns who it added.
+  addUserMember(input: TAddUserMemberInput): Promise<{ addedUserIds: string[] }>;
   within(tx: TTransaction): TOrgMembershipTransaction;
 };
 
@@ -133,6 +176,20 @@ export type TOrgMembershipTransaction = {
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
 
+const defaultRoleOf = async (
+  stores: TOrganizationsStores,
+  orgId: string
+): Promise<{ roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> }> => {
+  const defaultRole = await stores.organizationStore.findDefaultMembershipRole(orgId);
+  if (!defaultRole) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+  // The default role is stored as a custom role's id, so it needs no slug lookup or plan check: the org's settings
+  // accepted it when it was set.
+  const customRoleIds = OrgRoles.isBuiltInRole(defaultRole)
+    ? new Map<string, string>()
+    : new Map([[defaultRole, defaultRole]]);
+  return { roles: [{ role: defaultRole, isTemporary: false }], customRoleIds };
+};
+
 const membershipNotFound = (membershipId: string) =>
   new EntityNotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
 
@@ -143,8 +200,148 @@ export class OrgMembershipService implements TOrgMembershipService {
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly groupService: TGroupService,
-    private readonly roleService: TRoleService
+    private readonly roleService: TRoleService,
+    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>
   ) {}
+
+  async authorizeUserAdd({
+    actor,
+    role: requestedRole,
+    newMembers,
+    newUserEmails,
+    assertInvitees
+  }: TAuthorizeUserAddInput): Promise<TOrgUserAddition> {
+    const orgId = actor.org.id;
+    const role = requestedRole ?? (await this.defaultRoleSlug(orgId));
+    const { subject, create, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.User];
+    const permission = await this.orgPermissionService.getOrgPermission({ actor });
+    permission.assert({ action: create, subject });
+
+    if (OrgRoles.rolesNeedingBounds([{ role }]).length) {
+      const requested = await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] });
+      permission.assertCanGrant({
+        actions: grantPrivileges,
+        subject,
+        roles: requested,
+        message: "Failed to assign the requested role to a new org member"
+      });
+    }
+
+    const plan = await this.licenseService.getPlan(orgId);
+    if (plan.isLimited(PlanLimit.Identities)) {
+      InviteSeats.assertNotFull(plan, (await this.licenseService.getSeatUsage(orgId)).identitiesUsed);
+    }
+
+    await assertInvitees();
+
+    if (OrgLevel.of(actor.org).isSubOrg()) {
+      const rootMembers = await this.membershipService.getMembersByActors(
+        { scope: AccessScope.Organization, orgId: actor.org.rootOrgId },
+        newMembers.map((member) => Actor.user(member.id))
+      );
+      const rootMemberIds = new Set(rootMembers.map((membership) => membership.actor.id));
+      if (rootMemberIds.size !== newMembers.length || newUserEmails.length) {
+        const emails = [
+          ...newMembers.filter((member) => !rootMemberIds.has(member.id)).map((member) => member.email),
+          ...newUserEmails
+        ].join(",");
+        throw new RuleViolationError({
+          message: `Users with email ${emails}  doesn't have membership in root organization`
+        });
+      }
+    }
+
+    let customRoleIds: ReadonlyMap<string, string> = new Map();
+    if (!OrgRoles.isBuiltInRole(role)) {
+      if (!plan.has(PlanFeature.Rbac)) {
+        throw new RuleViolationError({
+          message:
+            "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role."
+        });
+      }
+      const [resolved] = await this.roleService.resolveRoles({
+        owner: { orgId },
+        slugs: [role],
+        builtInSlugs: OrgRoles.builtInSlugs,
+        ignoreUnresolvedRoles: true
+      });
+      if (!resolved?.role) throw new EntityNotFoundError({ message: "One or more custom roles not found" });
+      customRoleIds = new Map([[role, resolved.role.id]]);
+    }
+    return { orgId, roles: [{ role, isTemporary: false }], customRoleIds };
+  }
+
+  async addUserMember({
+    orgId,
+    users,
+    status,
+    addition,
+    refuseInactive,
+    seatCheckVia,
+    inviteSeatPlan,
+    attributes,
+    isActive
+  }: TAddUserMemberInput): Promise<{ addedUserIds: string[] }> {
+    const plan = seatCheckVia ? await this.licenseService.getPlan(orgId) : null;
+    const seatUsage = plan?.isLimited(PlanLimit.Identities) ? await this.licenseService.getSeatUsage(orgId) : null;
+    const scope = { scope: AccessScope.Organization as const, orgId };
+    const inviteEmails = new Map(
+      users.flatMap(({ userId, inviteEmail }) => (inviteEmail ? [[userId, inviteEmail] as const] : []))
+    );
+    return this.transactionRunner.run(async ({ stores, tx }) => {
+      const memberships = this.membershipService.within(tx);
+      if (inviteSeatPlan) await stores.organizationLocks.lockInviteSeats(orgId);
+      const existingIds = new Set<string>();
+      for (const { userId } of users) {
+        // eslint-disable-next-line no-await-in-loop
+        const existing = await memberships.findMember(scope, Actor.user(userId));
+        if (existing && refuseInactive && !existing.isActive) {
+          throw new PermissionDeniedError({ message: "User organization membership is inactive" });
+        }
+        if (existing) existingIds.add(userId);
+      }
+      const newUserIds = [...new Set(users.map(({ userId }) => userId))].filter((userId) => !existingIds.has(userId));
+      if (newUserIds.length) {
+        const roles = addition ?? (await defaultRoleOf(stores, orgId));
+        if (plan && seatUsage) seatUsage.assertAvailable(plan, seatCheckVia);
+        if (inviteSeatPlan) {
+          InviteSeats.assertRoom(
+            inviteSeatPlan,
+            await stores.billableActorStore.countSeatHolders(orgId),
+            newUserIds.length
+          );
+        }
+        await memberships.addMembers({
+          scope,
+          actors: newUserIds.map((userId) => Actor.user(userId)),
+          roles: roles.roles,
+          customRoleIds: roles.customRoleIds,
+          status,
+          inviteEmails: inviteEmails.size ? inviteEmails : undefined,
+          isActive,
+          ifAlreadyMember: "skip"
+        });
+      }
+      if (attributes) {
+        for (const { userId } of users) {
+          // eslint-disable-next-line no-await-in-loop
+          await memberships.replaceAttributes({ orgId, actor: Actor.user(userId), attributes });
+        }
+      }
+      return { addedUserIds: newUserIds };
+    });
+  }
+
+  // The default role is stored as a custom role's id, and checks name roles by slug.
+  private async defaultRoleSlug(orgId: string): Promise<string> {
+    const defaultRole =
+      (await this.transactionRunner.run(({ stores }) => stores.organizationStore.findDefaultMembershipRole(orgId))) ??
+      OrgMembershipRole.NoAccess;
+    if (OrgRoles.isBuiltInRole(defaultRole)) return defaultRole;
+    const custom = await this.roleService.findRoleById({ orgId }, defaultRole);
+    if (!custom) throw new EntityNotFoundError({ message: "Default custom role not found" });
+    return custom.slug;
+  }
 
   async addGroup({ actor, groupId, roles }: TAddOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
     const groupRef = Actor.group(groupId);

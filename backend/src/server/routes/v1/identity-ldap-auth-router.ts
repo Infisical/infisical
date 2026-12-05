@@ -15,8 +15,8 @@ import { z } from "zod";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { IdentityLdapAuthsSchema } from "@app/db/schemas/identity-ldap-auths";
+import { isValidLdapFilter } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { isValidLdapFilter, pinLdapTarget } from "@app/ee/services/ldap-config/ldap-fns";
 import { ApiDocsTags, LDAP_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
@@ -44,9 +44,12 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
     }
 
     process.nextTick(async () => {
-      let target: Awaited<ReturnType<typeof pinLdapTarget>>;
+      let target: Awaited<ReturnType<typeof server.services.ldapClient.pinTarget>>;
       try {
-        target = await pinLdapTarget(ldapConfig.url, ldapConfig.caCert ? { ca: [ldapConfig.caCert] } : undefined);
+        target = await server.services.ldapClient.pinTarget(
+          ldapConfig.url,
+          ldapConfig.caCert ? { ca: [ldapConfig.caCert] } : undefined
+        );
       } catch (err) {
         done(err);
         return;

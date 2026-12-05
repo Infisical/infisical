@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Group member removal cleans up after it commits
+description: Removing a user from a group (UI, API, SCIM or SSO group sync) now removes their leftover additional privileges, Agent Vault personal values, alert recipients and open PAM sessions a few seconds after the removal instead of in the same request. A member added back before that runs keeps their earlier privileges.
+action: No action required. Expect open PAM sessions of a removed member to end within seconds rather than immediately.
