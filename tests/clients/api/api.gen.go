@@ -275,6 +275,7 @@ const (
 	TriggerAdminCronJobParamsJobNameDigicertRevocationSync                        TriggerAdminCronJobParamsJobName = "digicert-revocation-sync"
 	TriggerAdminCronJobParamsJobNameFrequentResourceCleanup                       TriggerAdminCronJobParamsJobName = "frequent-resource-cleanup"
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
+	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
@@ -302,6 +303,7 @@ const (
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
+	TriggerAdminCronJobParamsJobNameUserOrphanSweep                               TriggerAdminCronJobParamsJobName = "user-orphan-sweep"
 )
 
 // Defines values for ListAlertsParamsEnabled.
