@@ -1,3 +1,8 @@
+export type TTerraformCloudOrganizationName = {
+  id: string;
+  name: string;
+};
+
 export type TTerraformCloudTeam = {
   id: string;
   name: string;

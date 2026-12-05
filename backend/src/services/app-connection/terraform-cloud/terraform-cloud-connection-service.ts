@@ -3,6 +3,7 @@ import { logger } from "@app/lib/logger";
 
 import { AppConnection } from "../app-connection-enums";
 import {
+  listOrganizationNames as getTerraformCloudOrganizationNames,
   listOrganizations as getTerraformCloudOrganizations,
   listTeams as getTerraformCloudTeams
 } from "./terraform-cloud-connection-fns";
@@ -26,6 +27,12 @@ export const terraformCloudConnectionService = (getAppConnection: TGetAppConnect
     }
   };
 
+  const listOrganizationNames = async (connectionId: string, actor: TActorContext) => {
+    const appConnection = await getAppConnection(AppConnection.TerraformCloud, connectionId, actor);
+
+    return getTerraformCloudOrganizationNames(appConnection);
+  };
+
   const listTeams = async (connectionId: string, organizationName: string, actor: TActorContext) => {
     const appConnection = await getAppConnection(AppConnection.TerraformCloud, connectionId, actor);
 
@@ -34,6 +41,7 @@ export const terraformCloudConnectionService = (getAppConnection: TGetAppConnect
 
   return {
     listOrganizations,
+    listOrganizationNames,
     listTeams
   };
 };

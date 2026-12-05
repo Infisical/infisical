@@ -19,8 +19,9 @@ Rotate an [HCP Terraform](https://developer.hashicorp.com/terraform/cloud-docs/u
 ## Prerequisites
 
 - A [project with secrets configured](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret)
-- An HCP Terraform organization and team
-- A token that can manage that team: an organization owner token, or a user or team token with the **Manage teams** permission
+- An HCP Terraform organization and [team](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/teams/manage#create-teams)
+- A token that can manage that team: an [organization token](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#organization-api-tokens), a user token from an organization owner, or a user or [team token](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#team-api-tokens) with the [**Manage teams**](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/permissions/organization#manage-teams) permission
+- A [Terraform Cloud app connection](/integrations/app-connections/terraform-cloud), or the token above so you can create one in [Step 2](#step-2-set-up-the-rotation-in-infisical)
 
 ## Step 1: Create an API token for Infisical
 

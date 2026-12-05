@@ -151,6 +151,39 @@ describe("issueCredentials", () => {
 
     await expect(build().issueCredentials(vi.fn() as any)).rejects.toThrow(/Manage teams/);
   });
+  it("deletes a created token whose value is missing from the response", async () => {
+    postMock.mockResolvedValue({ data: { data: { id: NEW_TOKEN_ID, attributes: {} } } });
+    const callback = vi.fn();
+
+    await expect(build().issueCredentials(callback as any)).rejects.toThrow(/did not return a team token/);
+
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+    expect(deleteMock).toHaveBeenCalledWith(deleteUrl(NEW_TOKEN_ID), expect.any(Object));
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it("names the token id for manual cleanup when deleting a token with a missing value fails", async () => {
+    postMock.mockResolvedValue({ data: { data: { id: NEW_TOKEN_ID, attributes: {} } } });
+    deleteMock.mockRejectedValue(axiosError(500, `provider echoed ${API_TOKEN}`));
+
+    try {
+      await build().issueCredentials(vi.fn() as any);
+      throw new Error("expected issueCredentials to throw");
+    } catch (error) {
+      const message = messageOf(error);
+      expect(message).toContain(NEW_TOKEN_ID);
+      expect(message).toContain("removed manually");
+      expectNoSecrets(message);
+    }
+  });
+
+  it("does not call delete when the response has no token id", async () => {
+    postMock.mockResolvedValue({ data: { data: { attributes: { token: ISSUED_TOKEN } } } });
+
+    await expect(build().issueCredentials(vi.fn() as any)).rejects.toThrow(/did not return a team token/);
+
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("revokeCredentials", () => {

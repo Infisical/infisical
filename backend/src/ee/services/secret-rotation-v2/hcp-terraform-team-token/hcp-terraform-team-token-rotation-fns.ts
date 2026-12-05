@@ -101,53 +101,6 @@ export const hcpTerraformTeamTokenRotationFactory: TRotationFactory<
   };
   const secretsInErrors = [apiToken];
 
-  const $createToken = async (): Promise<THcpTerraformTeamTokenCredentials> => {
-    const prefix = description?.trim();
-    const tokenDescription = prefix ? `${prefix}-infisical-${Date.now()}` : `infisical-${Date.now()}`;
-
-    try {
-      const { data } = await request.post<THcpTerraformTeamTokenResponse>(
-        `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/teams/${encodeURIComponent(teamId)}/authentication-tokens`,
-        {
-          data: {
-            type: "authentication-tokens",
-            attributes: {
-              description: tokenDescription,
-              "expired-at": getExpiredAt(rotationInterval)
-            }
-          }
-        },
-        {
-          headers,
-          // a retried create whose first response was lost would mint a second token that nothing tracks
-          "axios-retry": { retries: 0 }
-        }
-      );
-
-      const tokenId = data?.data?.id;
-      const token = data?.data?.attributes?.token;
-
-      if (!tokenId || !token) {
-        throw new BadRequestError({
-          message: `HCP Terraform did not return a team token for team '${teamId}'.`
-        });
-      }
-
-      return { tokenId, token };
-    } catch (error: unknown) {
-      if (error instanceof BadRequestError) throw toSafeError(error, secretsInErrors);
-
-      throw new BadRequestError({
-        message: formatProviderError(
-          `Failed to create an HCP Terraform team token for team '${teamId}'`,
-          error,
-          secretsInErrors,
-          isPermissionError(error)
-        )
-      });
-    }
-  };
-
   const $deleteToken = async (tokenId: string, extraSecrets: string[] = []) => {
     try {
       await request.delete(
@@ -186,6 +139,56 @@ export const hcpTerraformTeamTokenRotationFactory: TRotationFactory<
         message: `${toSafeError(cleanupError, [...secrets, apiToken]).message} The newly created HCP Terraform team token '${credentials.tokenId}' could not be revoked and may need to be removed manually.`
       });
     }
+  };
+
+  const $createToken = async (): Promise<THcpTerraformTeamTokenCredentials> => {
+    const prefix = description?.trim();
+    const tokenDescription = prefix ? `${prefix}-infisical-${Date.now()}` : `infisical-${Date.now()}`;
+
+    let response: THcpTerraformTeamTokenResponse;
+    try {
+      const { data } = await request.post<THcpTerraformTeamTokenResponse>(
+        `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/teams/${encodeURIComponent(teamId)}/authentication-tokens`,
+        {
+          data: {
+            type: "authentication-tokens",
+            attributes: {
+              description: tokenDescription,
+              "expired-at": getExpiredAt(rotationInterval)
+            }
+          }
+        },
+        {
+          headers,
+          // a retried create whose first response was lost would mint a second token that nothing tracks
+          "axios-retry": { retries: 0 }
+        }
+      );
+      response = data;
+    } catch (error: unknown) {
+      throw new BadRequestError({
+        message: formatProviderError(
+          `Failed to create an HCP Terraform team token for team '${teamId}'`,
+          error,
+          secretsInErrors,
+          isPermissionError(error)
+        )
+      });
+    }
+
+    const tokenId = response?.data?.id;
+    const token = response?.data?.attributes?.token;
+
+    if (!tokenId || !token) {
+      // A token id without its value is still a live token in HCP Terraform that nothing can use or track.
+      if (tokenId) await $retireCreatedToken({ tokenId, token: token ?? "" });
+
+      throw new BadRequestError({
+        message: `HCP Terraform did not return a team token for team '${teamId}'.`
+      });
+    }
+
+    return { tokenId, token };
   };
 
   const issueCredentials: TRotationFactoryIssueCredentials<THcpTerraformTeamTokenRotationGeneratedCredentials> = async (

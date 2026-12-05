@@ -15,7 +15,7 @@ import {
   Input
 } from "@app/components/v3";
 import {
-  useTerraformCloudConnectionListOrganizations,
+  useTerraformCloudConnectionListOrganizationNames,
   useTerraformCloudConnectionListTeams
 } from "@app/hooks/api/appConnections/terraform-cloud";
 import { SecretRotation } from "@app/hooks/api/secretRotationsV2";
@@ -35,7 +35,7 @@ export const HcpTerraformTeamTokenRotationParametersFields = () => {
     data: organizations,
     error: organizationsError,
     isPending: isOrganizationsPending
-  } = useTerraformCloudConnectionListOrganizations(connectionId, {
+  } = useTerraformCloudConnectionListOrganizationNames(connectionId, {
     enabled: Boolean(connectionId)
   });
 

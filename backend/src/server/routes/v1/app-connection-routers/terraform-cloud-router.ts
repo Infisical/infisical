@@ -8,6 +8,7 @@ import {
   CreateTerraformCloudConnectionSchema,
   SanitizedTerraformCloudConnectionSchema,
   TTerraformCloudOrganization,
+  TTerraformCloudOrganizationName,
   TTerraformCloudTeam,
   UpdateTerraformCloudConnectionSchema
 } from "@app/services/app-connection/terraform-cloud";
@@ -69,6 +70,38 @@ export const registerTerraformCloudConnectionRouter = async (server: FastifyZodP
     }
   });
 
+  // The below endpoint is not exposed and for Infisical App use (rotation organization dropdown)
+  server.route({
+    method: "GET",
+    url: `/:connectionId/organizations/names`,
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listTerraformCloudOrganizationNames",
+      params: z.object({
+        connectionId: z.string().uuid()
+      }),
+      response: {
+        200: z
+          .object({
+            id: z.string(),
+            name: z.string()
+          })
+          .array()
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const { connectionId } = req.params;
+
+      const organizations: TTerraformCloudOrganizationName[] =
+        await server.services.appConnection.terraformCloud.listOrganizationNames(connectionId, req.actor);
+
+      return organizations;
+    }
+  });
+
   // The below endpoint is not exposed and for Infisical App use (rotation team dropdown)
   server.route({
     method: "GET",
@@ -80,7 +113,7 @@ export const registerTerraformCloudConnectionRouter = async (server: FastifyZodP
       operationId: "listTerraformCloudTeams",
       params: z.object({
         connectionId: z.string().uuid(),
-        organizationName: z.string().trim().min(1)
+        organizationName: z.string().trim().min(1).max(255)
       }),
       response: {
         200: z

@@ -10,6 +10,7 @@ import {
   TTerraformCloudConnection,
   TTerraformCloudConnectionConfig,
   TTerraformCloudOrganization,
+  TTerraformCloudOrganizationName,
   TTerraformCloudTeam,
   TTerraformCloudVariableSet,
   TTerraformCloudWorkspace
@@ -162,6 +163,33 @@ export const listOrganizations = async (
   }
 
   return orgsWithVariableSetsAndWorkspaces;
+};
+
+// Organizations only, without the per-organization variable set and workspace lookups listOrganizations makes.
+export const listOrganizationNames = async (
+  appConnection: TTerraformCloudConnection
+): Promise<TTerraformCloudOrganizationName[]> => {
+  const {
+    credentials: { apiToken }
+  } = appConnection;
+
+  try {
+    const organizations = await fetchAllPages<{ id: string; attributes: { name: string } }>(
+      `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/organizations`,
+      terraformCloudHeaders(apiToken)
+    );
+
+    return organizations.map((organization) => ({
+      id: organization.id,
+      name: organization.attributes.name
+    }));
+  } catch (error: unknown) {
+    const detail = terraformCloudErrorDetail(error).split(apiToken).join("********");
+
+    throw new BadRequestError({
+      message: `Failed to list HCP Terraform organizations. HCP Terraform responded: "${detail}".`
+    });
+  }
 };
 
 export const listTeams = async (
