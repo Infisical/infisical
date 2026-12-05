@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { SlackIntegrationsSchema, WorkflowIntegrationsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, slackInteractionLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -26,8 +26,12 @@ export const registerSlackRoutes = async (
   {
     slackIntegrationService,
     slackInteractionService,
-    siteUrl
-  }: Pick<TWorkflowIntegrationsRouterDeps, "slackIntegrationService" | "slackInteractionService" | "siteUrl">
+    siteUrl,
+    auditLogRecorderService
+  }: Pick<
+    TWorkflowIntegrationsRouterDeps,
+    "slackIntegrationService" | "slackInteractionService" | "siteUrl" | "auditLogRecorderService"
+  >
 ) => {
   server.route({
     method: "GET",
@@ -57,9 +61,7 @@ export const registerSlackRoutes = async (
         ...req.query
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ATTEMPT_CREATE_SLACK_INTEGRATION,
           metadata: {
@@ -106,9 +108,7 @@ export const registerSlackRoutes = async (
         returnTo: req.query.returnTo
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ATTEMPT_REINSTALL_SLACK_INTEGRATION,
           metadata: {
@@ -175,9 +175,7 @@ export const registerSlackRoutes = async (
         id: req.params.id
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: deletedSlackIntegration.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.DELETE_SLACK_INTEGRATION,
           metadata: {
@@ -217,9 +215,7 @@ export const registerSlackRoutes = async (
         id: req.params.id
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: slackIntegration.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_SLACK_INTEGRATION,
           metadata: {
@@ -301,9 +297,7 @@ export const registerSlackRoutes = async (
         ...req.body
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: slackIntegration.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_SLACK_INTEGRATION,
           metadata: {
