@@ -20,7 +20,7 @@ export const Route = createFileRoute("/v4/organizations/$orgId")({
     ) {
       throw redirect({ href: toV3Href(location.href), replace: true });
     }
-    const { withV4Redirects } = await import("../auth/paths");
+    const { toV3Location, withV4Redirects } = await import("../auth/paths");
     const serverConfig =
       context.serverConfig ??
       (await context.queryClient.ensureQueryData({
@@ -31,7 +31,11 @@ export const Route = createFileRoute("/v4/organizations/$orgId")({
       authenticateSession({ context: { ...context, serverConfig }, location })
     );
     const { organizationId } = await withV4Redirects(() =>
-      injectOrgDetails({ context: { ...context, ...session }, params, location })
+      injectOrgDetails({
+        context: { ...context, ...session },
+        params,
+        location: toV3Location(location)
+      })
     );
     await context.queryClient.ensureQueryData({
       queryKey: organizationKeys.getUserOrganizations,
