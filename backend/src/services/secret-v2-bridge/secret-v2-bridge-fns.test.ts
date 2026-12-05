@@ -528,6 +528,30 @@ describe("createFetchFolderSecretsWithImports", () => {
     );
   });
 
+  test("leaves out unreadable secrets of an imported folder that has imports of its own", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` !== "prod:/middle"
+    );
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/middle": { MIDDLE_ONLY: "middle" },
+        "dev:/deep": { DEEP_ONLY: "deep" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/middle" }],
+        "prod:/middle": [{ environment: "dev", path: "/deep" }]
+      },
+      canReadImportedSecret
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    // /middle is denied, so its own secret stays out even though it has an import that the reader can follow.
+    expect(secrets.map(({ key }) => key).sort()).toEqual(["DEEP_ONLY", "URL"]);
+    expect(secrets.some(({ key }) => key === "MIDDLE_ONLY")).toBe(false);
+  });
+
   test("keeps direct secrets ahead of imported ones whatever the reader can read", async () => {
     const { fetch } = setup({
       secretsByFolder: {

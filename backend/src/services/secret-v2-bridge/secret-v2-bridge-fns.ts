@@ -1725,7 +1725,9 @@ export const createFetchFolderSecretsWithImports = ({
       })
     );
     const importedMerged = new Map<string, SecretRow>(importedSecretArrays.flat().map((s) => [s.key, s]));
-    directSecrets.forEach((s) => importedMerged.set(s.key, s));
+    // Merge the filtered rows here too: an imported folder that has imports of its own still must not hand
+    // back a secret the reader cannot read where it lives.
+    readableDirectSecrets.forEach((s) => importedMerged.set(s.key, s));
     return [...importedMerged.values()];
   };
 
