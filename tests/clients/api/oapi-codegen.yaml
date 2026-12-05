@@ -251,6 +251,10 @@ output-options:
     - createProjectRole
     - createGitHubAppConnection
     - createServiceNowAppConnection
+    - createJiraAppConnection
+    - createIncidentIoAppConnection
+    - createAnthropicAppConnection
+    - updateOrganizationAiConfig
     - createGitHubSecretSync
     - getGitHubSecretSync
     - deleteGitHubSecretSync
@@ -293,6 +297,7 @@ output-options:
     - createSecretApprovalPolicy
     - updateSecretApprovalPolicy
     - deleteSecretApprovalPolicy
+    - getSecretApprovalPolicy
     - getSecretApprovalPolicyBoard
     - listSecretApprovalPolicyImports
     - listSecretApprovalRequests
@@ -1090,6 +1095,10 @@ output-options:
     - createAzureDnsAppConnection
     - createPowerdnsAppConnection
     - createUltradnsAppConnection
+    - submitSecretApprovalRequestAutoApproval
+    - getSecretChangeApprovalPolicyAutoApprovalCatalog
+    - createPamFolder
+    - createPamAccessApprovalPolicy
     - createIdentityProjectAdditionalPrivilege
     - createIdentityProjectPermanentPrivilegeV1
     - createProjectRoleV1

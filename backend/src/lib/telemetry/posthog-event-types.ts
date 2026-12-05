@@ -44,6 +44,7 @@ export enum PostHogEventTypes {
   SecretApprovalRequestReviewed = "Secret Approval Request Reviewed",
   SecretApprovalRequestStatusChanged = "Secret Approval Request Status Changed",
   SecretApprovalRequestMerged = "Secret Approval Request Merged",
+  SecretApprovalRequestAutoApprovalSubmitted = "Secret Approval Request Auto-Approval Submitted",
   AccessApprovalPolicyCreated = "Access Approval Policy Created",
   AccessApprovalPolicyDeleted = "Access Approval Policy Deleted",
   AccessApprovalRequestCreated = "Access Approval Request Created",

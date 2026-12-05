@@ -39,6 +39,9 @@ export type TGitHubPullRequestScanPayload = {
   checkRunId: number;
   // The data source's findings page for the repository, linked from the check's summary.
   findingsUrl?: string;
+  // The pull request's last completed check that scanned every commit it listed, so this one skips the commits it listed
+  // and carries the locations it matched there.
+  previousScan?: { baseSha: string; headSha: string; scanSettingsDigest: string; fingerprints: string[] };
 };
 
 export type TQueueGitHubResourceDiffScan = {
@@ -58,9 +61,15 @@ export type TGitHubRealtimeScanDetails = {
   scannedCommitCount: number;
   totalCommitCount: number;
   skippedMergeCommitCount?: number;
+  // Commits of the pull request an earlier check already scanned, so this scan didn't, and the locations that check
+  // matched in them, which count as matched by this one.
+  covered?: { commitShas: string[]; fingerprints: string[] };
   oversizedFiles: TGitHubOversizedFile[];
   // Commits that change more files than GitHub lists, so only the listed files were scanned.
   truncatedCommitShas: string[];
+  // Digest of what decides a scan's result besides the commits (the merge commit setting and the scan configuration), so
+  // a later check only skips commits scanned the same way.
+  scanSettingsDigest?: string;
 };
 
 // Webhook events are reduced to what processing them needs, so the queue never holds GitHub's full payload.
@@ -72,6 +81,8 @@ export type TQueueGitHubPullRequestEvent = {
       event: GitHubPullRequestEvent.PullRequest;
       pullRequest: TGitHubPullRequestScanPayload["pullRequest"];
       isFromFork: boolean;
+      // The head before a push to the pull request; opening or reopening one has none.
+      previousHeadSha?: string;
     }
   | { event: GitHubPullRequestEvent.CheckRunRerequested; checkRunId: number; externalId: string | null }
   | { event: GitHubPullRequestEvent.CheckSuiteRerequested; checkSuiteId: number }
