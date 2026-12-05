@@ -9,7 +9,8 @@ import {
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
-  TOrgGroup
+  TOrgGroup,
+  TOwnGroupsQuery
 } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
@@ -116,6 +117,20 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
       });
   }
 
+  async listOwnGroups({ offset, limit, ...query }: TOwnGroupsQuery & { offset: number; limit: number }) {
+    const matching = this.ownGroups(query);
+    const start = offset > 0 ? offset : 0;
+    return {
+      groups: matching.slice(start, limit ? start + limit : undefined).map((group) => ({ ...group })),
+      totalCount: matching.length
+    };
+  }
+
+  async findOwnGroup({ orgId, groupId }: { orgId: string; groupId: string }) {
+    const [group] = this.ownGroups({ orgId, id: groupId });
+    return group ? { ...group } : null;
+  }
+
   // The rows are not part of a caller's in-memory snapshot, so a rolled-back caller keeps what it wrote here.
   within(): TGroupManagementTransaction {
     return {
@@ -124,8 +139,20 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
         const group = this.grantStore.rows.groups.get(groupId);
         if (!group) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
         return this.updateGroup({ orgId: group.orgId, groupId, rename: { name } });
+      },
+      findOwnGroup: (input) => this.findOwnGroup(input),
+      findOwnGroupByName: async ({ orgId, name }) => {
+        const [group] = this.ownGroups({ orgId, name });
+        return group ? { ...group } : null;
       }
     };
+  }
+
+  private ownGroups({ orgId, name, id }: TOwnGroupsQuery) {
+    return [...this.grantStore.rows.groups.values()]
+      .filter((group) => group.orgId === orgId)
+      .filter((group) => (name === undefined || group.name === name) && (id === undefined || group.id === id))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
   private assertFree(group: { id?: string; orgId: string; name: string; slug: string }) {

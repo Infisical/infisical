@@ -418,6 +418,9 @@ export type TOrgGroupRole = {
 // The org's own group, or a root org's group linked into a sub-org.
 export type TOrgGroup = { group: TGroups; membershipId: string; roles: TOrgGroupRole[] };
 
+// A filter on the groups an org owns. name is matched exactly, case included.
+export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };
+
 // customRoleId is null for a built-in slug.
 export type TGroupRoleInput = { slug: string; customRoleId: string | null };
 
@@ -435,6 +438,13 @@ export type TGroupManagementService = {
   findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
   // One entry per role of each group's org membership.
   listOrgGroups(orgId: string, options?: TReadOptions): Promise<(TGroups & { role: string; roleId: string | null })[]>;
+  // A page of the groups the org owns (not a root org's groups linked into it), ordered by id, with how many match. A
+  // limit of 0 means no limit, and an offset of 0 or less starts at the first.
+  listOwnGroups(
+    query: TOwnGroupsQuery & { offset: number; limit: number }
+  ): Promise<{ groups: TGroups[]; totalCount: number }>;
+  // A group the org owns. Null for any other group, a root org's group linked into it included.
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
   within(tx: TTransaction): TGroupManagementTransaction;
 };
 
@@ -445,6 +455,10 @@ export type TGroupManagementTransaction = {
   createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
   // Refuses a name another group of the org uses. Returns the group as stored.
   renameGroup(input: { groupId: string; name: string }): Promise<TGroups>;
+  // As findOwnGroup, read in the caller's transaction.
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
+  // The group the org owns with exactly this name, case included.
+  findOwnGroupByName(input: { orgId: string; name: string }): Promise<TGroups | null>;
 };
 
 export type TAccessControlStores = {

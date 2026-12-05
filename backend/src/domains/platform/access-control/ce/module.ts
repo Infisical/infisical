@@ -93,7 +93,8 @@ export type {
   TGroupManagementTransaction,
   TGroupRoleInput,
   TOrgGroup,
-  TOrgGroupRole
+  TOrgGroupRole,
+  TOwnGroupsQuery
 } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
 export type {

@@ -42,7 +42,11 @@ permission from what Access Control returns.
   `ProjectRoleService`). A new project copies its template's roles as stored with `Role.copyStored` and
   `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
-  renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
+  renames it and replaces its org role, and reads an org's groups: through its org membership (`findOrgGroup`,
+  `listOrgGroups`, a root org's linked groups included), or only the groups the org owns, from `groups` alone
+  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). `GroupStore` has
+  no in-memory double; `testing/own-groups-contract.ts` runs the own-group reads on `InMemoryGroupManagementService`
+  and on Postgres. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
   `testing/in-memory-group-management-service.ts`. Group deletion stays with its legacy writer (see Deferred
   legacy writers).

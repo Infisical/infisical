@@ -37,4 +37,12 @@ export class GroupManagementTransaction implements TGroupManagementTransaction {
   renameGroup({ groupId, name }: { groupId: string; name: string }): Promise<TGroups> {
     return this.transactionRunner.run(({ stores }) => stores.groupStore.rename(groupId, { name }));
   }
+
+  findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null> {
+    return this.transactionRunner.run(({ stores }) => stores.groupStore.findOwnedByOrg(input));
+  }
+
+  findOwnGroupByName(input: { orgId: string; name: string }): Promise<TGroups | null> {
+    return this.transactionRunner.run(({ stores }) => stores.groupStore.findOwnedByOrgByName(input));
+  }
 }
