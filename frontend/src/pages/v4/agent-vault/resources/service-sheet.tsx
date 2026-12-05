@@ -821,7 +821,7 @@ export const ServiceSheet = ({
     />
   );
   const memberProvidedField = (label: string, toggle: ReactNode) => (
-    <Field label={label} help={toggle} wide>
+    <Field label={label} actions={toggle} wide>
       <Input
         disabledReason={`Each member sets their own ${label.toLowerCase()} from the access bundle page.`}
         icon="lock"
@@ -860,7 +860,7 @@ export const ServiceSheet = ({
           )
         }
         error={err(key)}
-        help={toggle}
+        actions={toggle}
         wide
       >
         <VariableSecretInput
