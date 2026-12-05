@@ -7,6 +7,7 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
@@ -47,6 +48,7 @@ const arrange = ({
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
+  const orgMemberships = new FakeOrgMembershipService();
   const memberships = new FakeUserGroupMemberships();
   memberships.rootOrgId = ORG_ID;
   const replayCache = new InMemorySamlAssertionReplayCache();
@@ -66,6 +68,7 @@ const arrange = ({
     samlConfigStore,
     transactionRunner as never,
     accounts,
+    orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
     organizations,
     verifiedEmailDomains,
@@ -109,6 +112,7 @@ const arrange = ({
 
   return {
     service,
+    orgMemberships,
     samlConfigStore,
     organizations,
     verifiedEmailDomains,
@@ -430,9 +434,9 @@ describe("SamlSignInService.signIn", () => {
     }
   );
 
-  test("should hand the port the sanitized address, the SAML alias and the invited admission", async () => {
+  test("should hand the port the sanitized address and the SAML alias, then admit the user as invited", async () => {
     // Setup
-    const { service, accounts } = arrange();
+    const { service, accounts, orgMemberships } = arrange();
     const metadata = [{ key: "department", value: "eng" }];
 
     // Action
@@ -442,18 +446,17 @@ describe("SamlSignInService.signIn", () => {
     expect(accounts.found).toEqual([
       { ref: { aliasType: UserAliasType.SAML, externalId: "ext-1", orgId: ORG_ID }, email: "alice@example.com" }
     ]);
-    expect(accounts.resolved[0]).toMatchObject({
-      email: "alice@example.com",
-      skipWritesWhenStale: true,
-      admission: {
+    expect(accounts.resolved[0]).toMatchObject({ email: "alice@example.com", skipWritesWhenStale: true });
+    expect(orgMemberships.added).toEqual([
+      {
         orgId: ORG_ID,
+        users: [{ userId: "user-1", inviteEmail: "alice@example.com" }],
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
-        seatCheck: UserAliasType.SAML,
-        inviteEmail: "alice@example.com",
+        seatCheckVia: UserAliasType.SAML,
         attributes: metadata
       }
-    });
+    ]);
     expect(accounts.signedIn[0]).toMatchObject({ authMethod: AuthMethod.GOOGLE_SAML, requireAcceptedAccount: true });
   });
 

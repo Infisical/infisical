@@ -397,6 +397,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     federatedAccountService: userAccounts.federatedAccountService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     organizationsService,
+    orgMembershipService: organizations.orgMembershipService,
     membershipService: accessControl.membershipService,
     isCloud: deps.envConfig.isCloud
   });
@@ -429,6 +430,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupMemberService: accessControl.groupMemberService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     federatedAccountService: userAccounts.federatedAccountService,
+    orgMembershipService: organizations.orgMembershipService,
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });

@@ -8,7 +8,7 @@ import { TGroupManagementService, TGroupService } from "@app/domains/platform/ac
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   TFederatedAccountService,
   TProviderSession,
@@ -20,6 +20,7 @@ import { logger } from "@app/lib/logger";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { SamlAssertion } from "../../models/saml-assertion";
 import { SamlConfig } from "../../models/saml-config";
 import {
@@ -114,6 +115,7 @@ export class SamlSignInService implements TSamlSignInService {
     private readonly samlConfigStore: TSamlConfigStore,
     private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
@@ -236,26 +238,29 @@ export class SamlSignInService implements TSamlSignInService {
 
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
     // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
-    const resolution = await this.federatedAccountService.resolveExternalAccount({
-      ref,
-      expectedAliasId: account.alias?.id ?? null,
-      email: sanitizedEmail,
-      firstName,
-      lastName,
-      mailboxTrust: isIdpAuthoritative,
-      newUser: { authMethods: [] },
-      newAlias: { orgId },
-      fillMissingName: true,
-      admission: {
+    const resolution = await resolveAndAdmitExternalAccount(
+      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+      {
+        ref,
+        expectedAliasId: account.alias?.id ?? null,
+        email: sanitizedEmail,
+        firstName,
+        lastName,
+        mailboxTrust: isIdpAuthoritative,
+        newUser: { authMethods: [] },
+        newAlias: { orgId },
+        fillMissingName: true,
+        skipWritesWhenStale: true
+      },
+      {
         orgId,
         status: OrgMembershipStatus.Invited,
         refuseInactive: true,
         seatCheck: UserAliasType.SAML,
         inviteEmail: sanitizedEmail,
         attributes: metadata
-      },
-      skipWritesWhenStale: true
-    });
+      }
+    );
 
     try {
       if (shouldSyncGroups && metadata && !resolution.isStale) {

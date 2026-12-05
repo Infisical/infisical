@@ -46,6 +46,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   });
   const socialSignInService = new SocialSignInService(
     accounts.federatedAccountService,
+    orgMembershipService!,
     accounts.instanceConfigService,
     organizations.organizationsService!,
     accessControl.membershipService,

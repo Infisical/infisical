@@ -4,6 +4,7 @@ import { OrgMembershipStatus, TGroups } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
 import {
   TFederatedAccountService,
   TResolveExternalAccountInput,
@@ -130,7 +131,7 @@ export const buildScim = () => {
     resolveExternalAccount: async (input) => {
       resolutions.push(input);
       if (failures.resolve) throw failures.resolve;
-      const { ref, email, firstName, lastName, admission } = input;
+      const { ref, email, firstName, lastName } = input;
       let alias = directory.state.aliases.find(
         (row) => row.aliasType === ref.aliasType && row.externalId === ref.externalId && row.orgId === ref.orgId
       );
@@ -166,25 +167,32 @@ export const buildScim = () => {
         };
         directory.state.aliases.push(alias);
       }
-      if (
-        admission &&
-        !directory.state.memberships.some((row) => row.orgId === admission.orgId && row.userId === user!.id)
-      ) {
-        const now = new Date();
-        directory.state.memberships.push({
-          id: randomUUID(),
-          orgId: admission.orgId,
-          userId: user.id,
-          status: admission.status,
-          isActive: admission.isActive ?? true,
-          role: "member",
-          customRoleId: null,
-          createdAt: now,
-          updatedAt: now
-        });
-      }
       return { user: { ...user }, alias: { ...alias }, isNewUser, isStale: false, audits: [] } as never;
     }
+  };
+
+  // Every user add, in order, each adding the users that are not members yet to the directory.
+  const orgMembershipService = new FakeOrgMembershipService();
+  orgMembershipService.addUserMember = async (addition) => {
+    orgMembershipService.added.push(addition);
+    const addedUserIds: string[] = [];
+    addition.users.forEach(({ userId }) => {
+      if (directory.state.memberships.some((row) => row.orgId === addition.orgId && row.userId === userId)) return;
+      const now = new Date();
+      directory.state.memberships.push({
+        id: randomUUID(),
+        orgId: addition.orgId,
+        userId,
+        status: addition.status,
+        isActive: addition.isActive ?? true,
+        role: "member",
+        customRoleId: null,
+        createdAt: now,
+        updatedAt: now
+      });
+      addedUserIds.push(userId);
+    });
+    return { addedUserIds };
   };
 
   // Domains verified per org, as `${orgId}:${domain}`.
@@ -285,6 +293,7 @@ export const buildScim = () => {
     groupRoles,
     groupChanges,
     resolutions,
+    admissions: orgMembershipService.added,
     failures,
     ownedDomains,
     seatSyncs,
@@ -298,6 +307,7 @@ export const buildScim = () => {
       federation.scimService,
       organizationsService,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
+      orgMembershipService,
       verifiedEmailDomains,
       Object.assign(unused<TUsageMeteringService>(), usageMeteringService),
       federation.mailer,

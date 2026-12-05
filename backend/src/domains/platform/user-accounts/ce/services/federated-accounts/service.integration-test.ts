@@ -38,13 +38,6 @@ describe("FederatedAccountService on Postgres", () => {
     newUser: { authMethods: [] },
     newAlias: { orgId },
     fillMissingName: true,
-    admission: {
-      orgId,
-      status: OrgMembershipStatus.Invited,
-      refuseInactive: true,
-      seatCheck: null,
-      inviteEmail: email
-    },
     skipWritesWhenStale: true
   });
 
@@ -93,21 +86,6 @@ describe("FederatedAccountService on Postgres", () => {
     rejected.forEach((reason) => expect(reason).toBeInstanceOf(StateConflictError));
     expect(await h.db(TableName.Users).where({ username: "first-sign-in@corp.com" })).toHaveLength(1);
     expect(await h.db(TableName.UserAliases).where({ externalId: input.ref.externalId })).toHaveLength(1);
-  });
-
-  test("should admit the account a resolved sign-in names to the org once", async () => {
-    // Setup
-    const { federatedAccountService } = buildUserAccountsModule(h.db);
-    const org = await h.factories.organization();
-    const user = await h.factories.user();
-
-    // Action
-    const resolved = await federatedAccountService.resolveExternalAccount(firstSignIn(org.id, user.username));
-
-    // Assert
-    expect(resolved).toMatchObject({ isNewUser: false, user: { id: user.id } });
-    const memberships = await h.db(TableName.Membership).where({ scopeOrgId: org.id, actorUserId: user.id });
-    expect(memberships).toEqual([expect.objectContaining({ status: OrgMembershipStatus.Invited })]);
   });
 
   // The lookup runs as SQL here, so the org scoping, NULL-orgId semantics of whereIn and the sub-org widening are
@@ -336,8 +314,7 @@ describe("FederatedAccountService on Postgres", () => {
       buildUserAccountsModule(h.db).federatedAccountService.resolveExternalAccount({
         ...firstSignIn(orgId, email),
         ref: { aliasType: UserAliasType.OIDC, externalId, orgId },
-        adoptPlaceholder: { orgId, rootOrgId: orgId },
-        admission: undefined
+        adoptPlaceholder: { orgId, rootOrgId: orgId }
       });
 
     const rowOf = (userId: string) => h.db(TableName.Users).where({ id: userId }).first();

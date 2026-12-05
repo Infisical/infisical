@@ -38,15 +38,13 @@ const EXTERNAL_ID = "ada-subject";
 const arrange = () => {
   const accessControl = buildAccessControl();
   const organizations = buildOrganizations(accessControl);
-  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, orgMembershipService } =
-    organizations;
+  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService } = organizations;
   const accounts = buildUserAccounts({
     ...accessControl,
     orgPermissionService,
     actorContextService,
     ssoSessionService,
-    organizationsService: organizations.organizationsService!,
-    orgMembershipService
+    organizationsService: organizations.organizationsService!
   });
   const org = actorOrg({ name: "Corp" });
   organizationStore.add(org);
@@ -54,11 +52,6 @@ const arrange = () => {
 
   const addMember = (orgId: string, userId: string, overrides: { status?: string; isActive?: boolean } = {}) =>
     accessControl.seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId }, ...overrides });
-
-  const orgMembership = (orgId: string, userId: string) =>
-    [...accessControl.grantStore.rows.memberships.values()].find(
-      (row) => row.scopeOrgId === orgId && row.actorUserId === userId && row.scope === AccessScope.Organization
-    );
 
   const ssoInput = (overrides: Partial<TResolveExternalAccountInput> = {}): TResolveExternalAccountInput => ({
     ref: { aliasType: UserAliasType.OIDC, externalId: EXTERNAL_ID, orgId: org.id },
@@ -70,18 +63,11 @@ const arrange = () => {
     newUser: { authMethods: [] },
     newAlias: { orgId: org.id },
     fillMissingName: true,
-    admission: {
-      orgId: org.id,
-      status: OrgMembershipStatus.Invited,
-      refuseInactive: true,
-      seatCheck: UserAliasType.OIDC,
-      inviteEmail: EMAIL
-    },
     skipWritesWhenStale: true,
     ...overrides
   });
 
-  return { ...accounts, accessControl, organizationStore, org, addMember, orgMembership, ssoInput };
+  return { ...accounts, accessControl, organizationStore, org, addMember, ssoInput };
 };
 
 type TArranged = ReturnType<typeof arrange>;
@@ -149,7 +135,7 @@ describe("FederatedAccountService.findExternalAccount", () => {
 });
 
 describe("FederatedAccountService.resolveExternalAccount", () => {
-  test("should create the user and alias, then admit the user to the org as invited", async () => {
+  test("should create the user and alias", async () => {
     // Setup
     const accounts = arrange();
 
@@ -176,11 +162,6 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
       username: EMAIL,
       emails: [EMAIL],
       isEmailVerified: true
-    });
-    expect(accounts.orgMembership(accounts.org.id, resolved.user.id)).toMatchObject({
-      status: OrgMembershipStatus.Invited,
-      inviteEmail: EMAIL,
-      isActive: true
     });
   });
 
@@ -211,35 +192,47 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     expect(new Date(saved.updatedAt).getTime()).toBeGreaterThan(old.getTime());
   });
 
-  test("should admit an aliased account without writing to it, refusing an inactive membership", async () => {
+  test("should resolve an aliased account without writing to it", async () => {
     // Setup
     const accounts = arrange();
     const { user, alias } = aliasedUser(accounts, { user: { firstName: null } });
-    await accounts.addMember(accounts.org.id, user.id, { isActive: false });
-
-    // Action
-    const error = await accounts.federatedAccountService
-      .resolveExternalAccount(accounts.ssoInput({ expectedAliasId: alias.id }))
-      .catch((caught: unknown) => caught);
-
-    // Assert
-    expect(error).toEqual(new PermissionDeniedError({ message: "User organization membership is inactive" }));
-    expect(accounts.userStore.row(user.id)?.firstName).toBeNull();
-  });
-
-  test("should neither write to nor admit the account of a stale alias", async () => {
-    // Setup
-    const accounts = arrange();
-    const { user, alias } = aliasedUser(accounts, { isEmailVerified: false });
 
     // Action
     const resolved = await accounts.federatedAccountService.resolveExternalAccount(
-      accounts.ssoInput({ email: "attacker@corp.com", expectedAliasId: alias.id })
+      accounts.ssoInput({ expectedAliasId: alias.id })
     );
 
     // Assert
+    expect(resolved).toMatchObject({ isNewUser: false, isStale: false, user: { id: user.id } });
+    expect(accounts.userStore.row(user.id)?.firstName).toBeNull();
+  });
+
+  test("should not write to the account of a stale alias", async () => {
+    // Setup
+    const accounts = arrange();
+    const user = accounts.userStore.add({ username: EMAIL, email: EMAIL, authMethods: [] });
+    const alias = accounts.userAliasStore.add(user.id, {
+      aliasType: UserAliasType.GOOGLE,
+      externalId: "google-id",
+      emails: [EMAIL],
+      isEmailVerified: false
+    });
+
+    // Action
+    const resolved = await accounts.federatedAccountService.resolveExternalAccount({
+      ...accounts.ssoInput({ email: "attacker@corp.com", expectedAliasId: alias.id }),
+      ref: { aliasType: UserAliasType.GOOGLE, externalId: "google-id" },
+      providerLink: {
+        authMethod: AuthMethod.GOOGLE,
+        isVerifiedByProvider: true,
+        linkAccount: true,
+        moveToAssertedEmail: true
+      }
+    });
+
+    // Assert
     expect(resolved).toMatchObject({ isStale: true, user: { id: user.id } });
-    expect(accounts.orgMembership(accounts.org.id, user.id)).toBeUndefined();
+    expect(accounts.userStore.row(user.id)).toMatchObject({ username: EMAIL, authMethods: [] });
   });
 
   test("should link a trusted social provider and move the account to the address the provider now asserts", async () => {
@@ -255,7 +248,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
 
     // Action
     const resolved = await accounts.federatedAccountService.resolveExternalAccount({
-      ...accounts.ssoInput({ admission: undefined, expectedAliasId: alias.id }),
+      ...accounts.ssoInput({ expectedAliasId: alias.id }),
       ref: { aliasType: UserAliasType.GOOGLE, externalId: "google-id" },
       providerLink: {
         authMethod: AuthMethod.GOOGLE,
@@ -290,7 +283,7 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     // Action
     const error = await accounts.federatedAccountService
       .resolveExternalAccount({
-        ...accounts.ssoInput({ admission: undefined, expectedAliasId: alias.id }),
+        ...accounts.ssoInput({ expectedAliasId: alias.id }),
         ref: { aliasType: UserAliasType.GOOGLE, externalId: "google-id" },
         providerLink: {
           authMethod: AuthMethod.GOOGLE,
@@ -325,7 +318,6 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     // Assert
     expect(error).toBeInstanceOf(StateConflictError);
     expect(accounts.userAliasStore.all().map(({ id }) => id)).toEqual([alias.id]);
-    expect(accounts.orgMembership(accounts.org.id, alias.userId)).toBeUndefined();
   });
 
   test("should refuse a sign-in whose alias was replaced since it was looked up", async () => {
@@ -367,56 +359,6 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     // Assert
     expect(error).toBeInstanceOf(StateConflictError);
   });
-
-  test("should carry the adoption's audit on an admission that fails afterwards", async () => {
-    // Setup
-    const accounts = arrange();
-    const placeholder = accounts.userStore.add({
-      username: "ada-subject@corp.com",
-      email: "ada-subject@corp.com",
-      isAccepted: false,
-      isEmailVerified: false
-    });
-    await accounts.addMember(accounts.org.id, placeholder.id, { status: OrgMembershipStatus.Invited });
-    accounts.organizationStore.setDefaultMembershipRole(accounts.org.id, null as unknown as string);
-
-    // Action
-    const error = await accounts.federatedAccountService
-      .resolveExternalAccount(
-        accounts.ssoInput({
-          ref: { aliasType: UserAliasType.OIDC, externalId: "ada-subject@corp.com", orgId: accounts.org.id },
-          adoptPlaceholder: { orgId: accounts.org.id, rootOrgId: accounts.org.rootOrgId },
-          admission: { ...accounts.ssoInput().admission!, orgId: "missing-org" }
-        })
-      )
-      .catch((caught: unknown) => caught);
-
-    // Assert
-    expect(error).toBeInstanceOf(Error);
-    expect(signInAuditsOf(error).map(({ event }) => event.type)).toEqual([
-      EventType.OIDC_PROVISIONED_PLACEHOLDER_ADOPTED
-    ]);
-  });
-});
-
-describe("FederatedAccountService.resolveExternalAccount admitting a deactivated member", () => {
-  test("should admit a new member deactivated when the admission says so", async () => {
-    // Setup
-    const accounts = arrange();
-    const input = accounts.ssoInput();
-
-    // Action
-    const resolved = await accounts.federatedAccountService.resolveExternalAccount({
-      ...input,
-      admission: { ...input.admission!, refuseInactive: false, seatCheck: null, isActive: false }
-    });
-
-    // Assert
-    expect(accounts.orgMembership(accounts.org.id, resolved.user.id)).toMatchObject({
-      isActive: false,
-      status: OrgMembershipStatus.Invited
-    });
-  });
 });
 
 describe("FederatedAccountService.resolveExternalAccount adopting a placeholder", () => {
@@ -437,8 +379,7 @@ describe("FederatedAccountService.resolveExternalAccount adopting a placeholder"
         accounts.ssoInput({
           ref: { aliasType: UserAliasType.OIDC, externalId, orgId: accounts.org.id },
           email: ASSERTED,
-          adoptPlaceholder: { orgId: accounts.org.id, rootOrgId },
-          admission: undefined
+          adoptPlaceholder: { orgId: accounts.org.id, rootOrgId }
         })
       );
     return { accounts, placeholder, adopt };
@@ -496,8 +437,7 @@ describe("FederatedAccountService.resolveExternalAccount adopting a placeholder"
     const resolved = await accounts.federatedAccountService.resolveExternalAccount(
       accounts.ssoInput({
         ref: { aliasType: UserAliasType.OIDC, externalId: EMAIL, orgId: accounts.org.id },
-        adoptPlaceholder: { orgId: accounts.org.id, rootOrgId: accounts.org.rootOrgId },
-        admission: undefined
+        adoptPlaceholder: { orgId: accounts.org.id, rootOrgId: accounts.org.rootOrgId }
       })
     );
 

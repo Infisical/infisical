@@ -89,7 +89,7 @@ const actorContextNotGiven = new Proxy({} as TActorContextService<TActorContextB
 
 const orgMembershipNotGiven = new Proxy({} as TOrgMembershipService, {
   get: () => {
-    throw new Error("buildUserAccounts: pass orgMembershipService to admit federated accounts or invite users");
+    throw new Error("buildUserAccounts: pass orgMembershipService to invite users");
   }
 });
 
@@ -302,7 +302,6 @@ export const buildUserAccounts = ({
       },
       (locks) => ({ userStore, userAliasStore, locks })
     ),
-    orgMembershipService,
     membershipService,
     organizationsService,
     emailDomainOwnership,

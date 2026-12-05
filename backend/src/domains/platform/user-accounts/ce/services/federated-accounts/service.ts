@@ -1,4 +1,3 @@
-import { OrgMembershipStatus } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import {
   EntityNotFoundError,
@@ -12,7 +11,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
@@ -32,20 +31,6 @@ import { TSignInAudit, withSignInAudits } from "../sign-in/sign-in-audit";
 export type TExternalAccountRef = { aliasType: UserAliasType; externalId: string; orgId?: string };
 
 export type TExternalAccount = { user: TUserRecord | null; alias: TUserAliasRecord | null; isStale: boolean };
-
-export type TAccountAdmission = {
-  orgId: string;
-  status: OrgMembershipStatus;
-  // Refuses a membership the user already holds that is inactive, rather than leaving it as it is.
-  refuseInactive: boolean;
-  // The provisioning method a new membership is checked against the plan's seats as; null checks nothing.
-  seatCheck: string | null;
-  inviteEmail?: string;
-  // Replaces the user's org attributes; undefined leaves them alone.
-  attributes?: { key: string; value: string }[];
-  // False admits a new member deactivated; an existing membership keeps its state.
-  isActive?: boolean;
-};
 
 // A social sign-in's provider, and what this sign-in is trusted to change on the account it found.
 export type TProviderLink = {
@@ -75,8 +60,7 @@ export type TResolveExternalAccountInput = {
   providerLink?: TProviderLink;
   // A placeholder that provisioning keyed on the provider's id instead of the mailbox is adopted, not duplicated.
   adoptPlaceholder?: { orgId: string; rootOrgId: string };
-  admission?: TAccountAdmission;
-  // A stale alias's account gets no writes and no membership.
+  // A stale alias's account gets no writes.
   skipWritesWhenStale: boolean;
 };
 
@@ -114,9 +98,9 @@ export type TOrgMemberAccounts = { resolved: Map<string, TUserRecord>; ambiguous
 
 export type TFederatedAccountConfig = { isCloud: boolean };
 
-// The port identity providers sign people in through: find the account an external identity names, provision it (user
-// and alias here, then the org membership through Organizations), and issue the session. Each provider's difference
-// is a value the caller passes.
+// The port identity providers sign people in through: find the account an external identity names, provision its user
+// and alias (the caller adds the org membership afterwards), and issue the session. Each provider's difference is a
+// value the caller passes.
 export type TFederatedAccountService = {
   findExternalAccount(ref: TExternalAccountRef, assertedEmail: string): Promise<TExternalAccount>;
   // The alias an identity provider's subject maps to, without falling back to an account by email.
@@ -183,7 +167,6 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly userStore: TUserStore,
     private readonly userAliasStore: TUserAliasStore,
     private readonly transactionRunner: TTransactionRunner<TFederatedAccountStores>,
-    private readonly orgMembershipService: TOrgMembershipService,
     private readonly membershipService: TMembershipService,
     private readonly organizationsService: TOrganizationsService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
@@ -214,23 +197,7 @@ export class FederatedAccountService implements TFederatedAccountService {
   async resolveExternalAccount(input: TResolveExternalAccountInput): Promise<TExternalAccountResolution> {
     const alias = await this.userAliasStore.findByExternalId(input.ref);
     if ((alias?.id ?? null) !== input.expectedAliasId) throw concurrentSignIn();
-    const resolved = alias ? await this.resolveAliasedAccount(alias, input) : await this.provisionAlias(input);
-    if (!input.admission || (resolved.isStale && input.skipWritesWhenStale)) return resolved;
-    const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes, isActive } = input.admission;
-    try {
-      await this.orgMembershipService.addUserMember({
-        orgId,
-        users: [{ userId: resolved.user.id, inviteEmail }],
-        status,
-        refuseInactive,
-        seatCheckVia: seatCheck ?? undefined,
-        attributes,
-        isActive
-      });
-    } catch (error) {
-      throw withSignInAudits(error, resolved.audits);
-    }
-    return resolved;
+    return alias ? this.resolveAliasedAccount(alias, input) : this.provisionAlias(input);
   }
 
   async signInWithExternalAccount({
@@ -393,7 +360,7 @@ export class FederatedAccountService implements TFederatedAccountService {
       if (!user && placeholder) {
         ({ user, adoptedFromUsername } = await adoptPlaceholder(stores.userStore, placeholder, email));
       }
-      // Organizations adds the membership in its own transaction after this one, so an unaccepted account reused here
+      // The caller adds the membership in Org Core's own transaction after this one, so an unaccepted account reused here
       // must look fresh to the orphan sweep. One the sweep already deleted is a retry for the caller.
       if (user && !user.isAccepted && !(await stores.userStore.touch(user.id))) throw concurrentSignIn();
       if (!user) {

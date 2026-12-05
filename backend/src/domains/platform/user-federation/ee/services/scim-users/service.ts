@@ -8,12 +8,13 @@ import {
 } from "@app/domains/lib/errors";
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { isScimCapableOrgAuthMethod } from "@app/services/org/org-types";
 
+import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimMember, TVerifiedEmailDomains } from "../dependencies";
 import { scimDetails, scimDisabled, scimOrgNotFound } from "../helpers/scim-errors";
@@ -83,6 +84,7 @@ export class ScimUserService implements TScimUserService {
     private readonly scimService: TScimService,
     private readonly organizationsService: TOrganizationsService,
     private readonly federatedAccountService: TFederatedAccountService,
+    private readonly orgMembershipService: TOrgMembershipService,
     private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">,
     private readonly usageMeteringService: TUsageMeteringService,
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
@@ -176,18 +178,21 @@ export class ScimUserService implements TScimUserService {
     const alias = await this.federatedAccountService.findAlias(ref);
     await this.assertEmailDomainOwned(email, orgId);
 
-    const { user: account, isNewUser } = await this.federatedAccountService.resolveExternalAccount({
-      ref,
-      expectedAliasId: alias?.id ?? null,
-      email: sanitizedEmail,
-      firstName,
-      lastName,
-      mailboxTrust: false,
-      newUser: { authMethods: [] },
-      newAlias: { orgId },
-      fillMissingName: false,
-      skipWritesWhenStale: false,
-      admission: {
+    const { user: account, isNewUser } = await resolveAndAdmitExternalAccount(
+      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+      {
+        ref,
+        expectedAliasId: alias?.id ?? null,
+        email: sanitizedEmail,
+        firstName,
+        lastName,
+        mailboxTrust: false,
+        newUser: { authMethods: [] },
+        newAlias: { orgId },
+        fillMissingName: false,
+        skipWritesWhenStale: false
+      },
+      {
         orgId,
         status: OrgMembershipStatus.Invited,
         refuseInactive: false,
@@ -195,7 +200,7 @@ export class ScimUserService implements TScimUserService {
         inviteEmail: sanitizedEmail,
         isActive: active
       }
-    });
+    );
     // The primary: the membership was written moments ago.
     const membership = await this.scimDirectoryStore.findUserMembership(
       { orgId, userId: account.id },
