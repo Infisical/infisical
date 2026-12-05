@@ -8,6 +8,10 @@ Machine identities can have metadata set manually, just like users. In addition,
 
 #### Setting metadata on machine identities
 
+<Warning>
+  Anyone with **Edit Identities** can change a machine identity's metadata, including users with the built-in organization **Member** role. If a policy grants access based on metadata, these users can change the access that the policy gives a machine identity. To prevent this, base the policy on [login attributes](#accessing-attributes-from-machine-identity-login) such as OIDC claims, or give these users a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) without **Edit Identities**.
+</Warning>
+
 <Tabs>
   <Tab title="Manually Configure Metadata">
     <Steps>
