@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope, TableName } from "@app/db/schemas";
 import { Actor, TGroupMemberKind } from "@app/domains/lib/actor-context";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -59,6 +59,19 @@ export class GroupMemberStore implements TGroupMemberStore {
       return members;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find group members" });
+    }
+  }
+
+  async findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.UserGroupMembership)
+        .where(inList(knex, "userId", userIds, "uuid"))
+        .distinct("userId")) as { userId: string }[];
+      return new Set(rows.map((row) => row.userId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find users in groups" });
     }
   }
 

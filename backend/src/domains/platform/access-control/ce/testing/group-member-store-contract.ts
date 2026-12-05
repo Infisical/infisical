@@ -166,5 +166,21 @@ export const describeGroupMemberStoreContract = (name: string, setup: () => Prom
       expect(await groupMemberStore.findMembers({ groupId: group.id, actors: [user, identity] })).toEqual([]);
       expect(await groupMemberStore.findMembers({ groupId: rootGroup.id, actors: [user] })).toHaveLength(1);
     });
+
+    test("should find the users in any group, pending ones included", async () => {
+      // Setup
+      const { groupMemberStore, group, newUser } = await arrange();
+      const [accepted, pending, outsider] = [await newUser(), await newUser(), await newUser()];
+      await groupMemberStore.insert([
+        GroupMember.create({ groupId: group.id, actor: Actor.user(accepted), isPending: false }),
+        GroupMember.create({ groupId: group.id, actor: Actor.user(pending), isPending: true })
+      ]);
+
+      // Action
+      const found = await groupMemberStore.findUsersInGroups([accepted, pending, outsider]);
+
+      // Assert
+      expect([...found].sort()).toEqual([accepted, pending].sort());
+    });
   });
 };

@@ -2,7 +2,7 @@ import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TReachableProjectsPage } from "../services/dependencies";
+import { TReachableProjectsPage, TUserIdPage } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -48,6 +48,20 @@ export class FakeMembershipService implements TMembershipService {
     this.access.membershipService.findOrgsWithActiveMembership(input);
 
   listUserOrgMemberships = (userId: string) => this.access.membershipService.listUserOrgMemberships(userId);
+
+  listOrgMembershipsReaching = (actor: TPrincipalActor) =>
+    this.access.membershipService.listOrgMembershipsReaching(actor);
+
+  pageSignInUserIds = (input: TUserIdPage & { orgIds: string[]; excludeUserId: string }) =>
+    this.access.membershipService.pageSignInUserIds(input);
+
+  listOrgsWhereUserIsLastRoleHolder = (input: { userId: string; role: string }) =>
+    this.access.membershipService.listOrgsWhereUserIsLastRoleHolder(input);
+
+  countAcceptedUserMembers = (orgId: string) => this.access.membershipService.countAcceptedUserMembers(orgId);
+
+  pageAcceptedUserMemberIds = (input: TUserIdPage & { orgId: string }) =>
+    this.access.membershipService.pageAcceptedUserMemberIds(input);
 
   getProjectFavorites = (input: { orgId: string; userId: string }) =>
     this.access.membershipService.getProjectFavorites(input);

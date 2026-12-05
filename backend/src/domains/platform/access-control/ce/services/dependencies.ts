@@ -23,6 +23,20 @@ export type TUserOrgMembership = {
   updatedAt: Date;
 };
 
+// An org-scope row the actor holds itself (viaGroupId null) or through one of its groups, whatever its status or active
+// flag. roles is the stored role column of each role row ("custom" for a custom role).
+export type TReachingOrgMembership = {
+  orgId: string;
+  viaGroupId: string | null;
+  status: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  roles: string[];
+};
+
+// A page of user ids in ascending order, after afterUserId when given.
+export type TUserIdPage = { afterUserId?: string; limit: number };
+
 // A pending org invitation; inviteEmail is the address it went to.
 export type TDueInvitation = { membershipId: string; orgId: string; userId: string; inviteEmail: string | null };
 
@@ -170,6 +184,25 @@ export type TMembershipStore = {
   ): Promise<TEffectiveOrgMembership | null>;
   // The user's own org-scope memberships, root and sub-orgs, whatever their status. Groups are not followed.
   listUserOrgMemberships(userId: string, options?: TReadOptions): Promise<TUserOrgMembership[]>;
+  // Every org-scope row the actor holds, itself or through a group it is in (pending or not), whatever its status or
+  // active flag.
+  listOrgMembershipsReaching(actor: TPrincipalActor, options?: TReadOptions): Promise<TReachingOrgMembership[]>;
+  // Users other than excludeUserId who can sign in to one of these orgs: an active org row that is not invited, their
+  // own or a group's they are in (pending or not).
+  pageSignInUserIds(
+    input: TUserIdPage & { orgIds: string[]; excludeUserId: string },
+    options?: TReadOptions
+  ): Promise<string[]>;
+  // The orgs where the user's own active, not invited org row holds the role permanently and no other user's active
+  // org row, whatever its status, does.
+  listOrgsWhereUserIsLastRoleHolder(input: { userId: string; role: string }, options?: TReadOptions): Promise<string[]>;
+  // Users whose own org row in the org is accepted and active.
+  countAcceptedUserMembers(orgId: string, options?: TReadOptions): Promise<number>;
+  pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }, options?: TReadOptions): Promise<string[]>;
+  // How many of these orgs the user holds an accepted, active org row of its own in.
+  countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }, options?: TReadOptions): Promise<number>;
+  // Of these users, those holding a membership of any scope.
+  findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
@@ -290,6 +323,8 @@ export type TGroupMemberStore = {
     input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
     options?: TReadOptions
   ): Promise<GroupMember[]>;
+  // Of these users, those in any group, pending or not.
+  findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;

@@ -89,9 +89,9 @@ export class KnexGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async groupMember({ groupId, ...actor }: { groupId: string } & TSeedActor) {
+  async groupMember({ groupId, isPending = false, ...actor }: { groupId: string; isPending?: boolean } & TSeedActor) {
     if ("userId" in actor) {
-      await this.db(TableName.UserGroupMembership).insert({ groupId, userId: actor.userId });
+      await this.db(TableName.UserGroupMembership).insert({ groupId, userId: actor.userId, isPending });
     } else {
       await this.db(TableName.IdentityGroupMembership).insert({ groupId, identityId: actor.identityId });
     }

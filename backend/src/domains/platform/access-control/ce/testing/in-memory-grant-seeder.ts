@@ -122,7 +122,7 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async groupMember({ groupId, ...actor }: { groupId: string } & TSeedActor) {
+  async groupMember({ groupId, isPending = false, ...actor }: { groupId: string; isPending?: boolean } & TSeedActor) {
     const now = new Date();
     const id = randomUUID();
     if ("userId" in actor) {
@@ -130,7 +130,7 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
         id,
         groupId,
         userId: actor.userId,
-        isPending: false,
+        isPending,
         createdAt: now,
         updatedAt: now
       });
