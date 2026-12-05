@@ -91,6 +91,19 @@ describe("toTableDetail", () => {
     ]);
   });
 
+  test("reads the string values the explorer's type parser returns", () => {
+    const detail = toTableDetail(
+      [
+        column(1, "id", { attnum: "1", attnotnull: "true", typlen: "8", typname: "int8" }),
+        column(2, "note", { attnum: "2", attnotnull: "false", attndims: "0" })
+      ],
+      [{ conname: "t_pkey", contype: "p", conkey: "{1}", confkey: null, confrelid: "0", nspname: null, relname: null }],
+      []
+    );
+    expect(detail.columns.map((col) => col.nullable)).toEqual([false, true]);
+    expect(detail.primaryKeys).toEqual(["id"]);
+  });
+
   test("an unknown table has no detail", () => {
     expect(toTableDetail([], [], [])).toEqual({ columns: [], primaryKeys: [], foreignKeys: [] });
   });

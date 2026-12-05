@@ -75,15 +75,16 @@ export const getColumnNamesQuery = (relationIds: string[]) => ({
   values: [relationIds]
 });
 
+// The explorer's type parser returns every value as a string, booleans as "true" or "false".
 export type TColumnRow = {
   attrelid: number | string;
-  attnum: number;
+  attnum: number | string;
   attname: string;
-  attndims: number;
-  attnotnull: boolean;
+  attndims: number | string;
+  attnotnull: boolean | string;
   attidentity: string;
   typname: string;
-  typlen: number;
+  typlen: number | string;
   elemtypname: string | null;
 };
 
@@ -100,7 +101,7 @@ export type TConstraintRow = {
   relname: string | null;
 };
 
-export type TColumnNameRow = { attrelid: number | string; attnum: number; attname: string };
+export type TColumnNameRow = { attrelid: number | string; attnum: number | string; attname: string };
 
 const IDENTITY_GENERATION: Record<string, string> = { a: "ALWAYS", d: "BY DEFAULT" };
 
@@ -115,7 +116,7 @@ export const toColumns = (rows: TColumnRow[]) =>
     name: row.attname,
     type:
       (Number(row.attndims) > 0 || Number(row.typlen) === -1) && row.elemtypname ? `${row.elemtypname}[]` : row.typname,
-    nullable: !row.attnotnull,
+    nullable: !(row.attnotnull === true || row.attnotnull === "true"),
     identityGeneration: IDENTITY_GENERATION[row.attidentity] ?? null
   }));
 
