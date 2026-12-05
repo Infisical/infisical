@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { SecretScanningDataSource } from "./secret-scanning-v2-enums";
@@ -32,6 +33,7 @@ const buildService = (
       encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText })
     }))
   };
+  const alertLifecycleService = new FakeAlertLifecycleService();
   const overrides: Record<string, unknown> = {
     licenseService: { getPlan: vi.fn(async () => ({ has: () => true })) },
     projectPermissionService: {
@@ -45,11 +47,7 @@ const buildService = (
     },
     kmsDataKeyService: { ...cipher, within: vi.fn(() => cipher) },
     projectDAL: { findById: vi.fn(async () => ({ id: "project-1", orgId: "org-1" })) },
-    alertService: {
-      prepareDefaultAlert: vi.fn(async ({ eventType }: { eventType: string }) => ({ eventType })),
-      prepareAlertForNewResource: vi.fn(async ({ eventType }: { eventType: string }) => ({ eventType })),
-      applyPreparedAlert: vi.fn(async () => {})
-    }
+    alertLifecycleService
   };
   const deps = new Proxy(overrides, {
     get: (target, key: string) => (key in target ? target[key] : new Proxy({}, { get: () => vi.fn() }))
@@ -61,11 +59,7 @@ const buildService = (
   return {
     service,
     dataSourceDAL: (overrides.secretScanningV2DAL as { dataSources: { create: unknown } }).dataSources,
-    alertService: overrides.alertService as {
-      prepareDefaultAlert: ReturnType<typeof vi.fn>;
-      prepareAlertForNewResource: ReturnType<typeof vi.fn>;
-      applyPreparedAlert: ReturnType<typeof vi.fn>;
-    }
+    alertLifecycleService
   };
 };
 
@@ -76,6 +70,9 @@ const DTO = {
   config: { workspaceSlug: "ws" },
   isAutoScanEnabled: false
 };
+
+const preparedInputs = (alertLifecycleService: FakeAlertLifecycleService, kind: "default" | "new-resource") =>
+  alertLifecycleService.prepared.filter((prepared) => prepared.kind === kind).map((prepared) => prepared.input);
 
 const runCreate = (service: ReturnType<typeof buildService>["service"], dto: Record<string, unknown> = {}) =>
   service.createSecretScanningDataSource({ ...DTO, ...dto } as never, actor as never);
@@ -137,19 +134,18 @@ describe("createSecretScanningDataSource default alerts", () => {
     factory.initialize.mockImplementation(async (_params: unknown, callback: (p: unknown) => Promise<unknown>) =>
       callback({ credentials })
     );
-    const { service, dataSourceDAL, alertService } = buildService(async (fn) =>
+    const { service, dataSourceDAL, alertLifecycleService } = buildService(async (fn) =>
       fn({ executionPromise: Promise.resolve() })
     );
 
     await runCreate(service);
 
     const [[created]] = (dataSourceDAL.create as ReturnType<typeof vi.fn>).mock.calls as [[{ id: string }]];
-    const prepared = alertService.prepareDefaultAlert.mock.calls.map(([dto]) => dto as { resourceId: string });
-    expect(prepared).toEqual([
+    expect(preparedInputs(alertLifecycleService, "default")).toEqual([
       expect.objectContaining({ resourceId: created.id, eventType: "secret-scanning.data-source.secrets-detected" }),
       expect.objectContaining({ resourceId: created.id, eventType: "secret-scanning.data-source.scan-failed" })
     ]);
-    expect(alertService.applyPreparedAlert).toHaveBeenCalledTimes(2);
+    expect(alertLifecycleService.applied).toHaveLength(2);
   });
 
   const emailToAdmins = {
@@ -171,15 +167,15 @@ describe("createSecretScanningDataSource default alerts", () => {
   };
 
   test("creates the alerts its creator chose instead of the defaults", async () => {
-    const { result, dataSourceDAL, alertService } = await createdWith({
+    const { result, dataSourceDAL, alertLifecycleService } = await createdWith({
       alerts: [{ eventType: "secret-scanning.data-source.scan-failed", channels: [emailToAdmins] }]
     });
     await result;
 
-    expect(alertService.prepareDefaultAlert).not.toHaveBeenCalled();
+    expect(preparedInputs(alertLifecycleService, "default")).toHaveLength(0);
     const [[created]] = (dataSourceDAL.create as ReturnType<typeof vi.fn>).mock.calls as [[Record<string, unknown>]];
     expect(created).not.toHaveProperty("alerts");
-    expect(alertService.prepareAlertForNewResource.mock.calls.map(([dto]) => dto as unknown)).toEqual([
+    expect(preparedInputs(alertLifecycleService, "new-resource")).toEqual([
       expect.objectContaining({
         resourceId: created.id,
         projectId: "project-1",
@@ -189,15 +185,15 @@ describe("createSecretScanningDataSource default alerts", () => {
         actor
       })
     ]);
-    expect(alertService.applyPreparedAlert).toHaveBeenCalledTimes(1);
+    expect(alertLifecycleService.applied).toHaveLength(1);
   });
 
   test("creates no alerts when given an empty list", async () => {
-    const { result, alertService } = await createdWith({ alerts: [] });
+    const { result, alertLifecycleService } = await createdWith({ alerts: [] });
     await result;
 
-    expect(alertService.prepareDefaultAlert).not.toHaveBeenCalled();
-    expect(alertService.applyPreparedAlert).not.toHaveBeenCalled();
+    expect(preparedInputs(alertLifecycleService, "default")).toHaveLength(0);
+    expect(alertLifecycleService.applied).toHaveLength(0);
   });
 
   test("refuses chosen alerts to a creator who can't edit data sources, before creating anything", async () => {
