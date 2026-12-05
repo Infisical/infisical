@@ -107,6 +107,12 @@ export type TMembershipService = {
     input: { orgIds: string[]; role: string },
     options?: TReadOptions
   ): Promise<TOrgRoleAssignee[]>;
+  // Of these users, those whose org row with status accepted or unset is active: their own such row decides, and
+  // without one any active such group row does. Pass a page of ids, not an unbounded list.
+  findUsersWithActiveOrgMembership(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>>;
   // Users whose own org row in the org is accepted and active.
   countAcceptedUserMembers(orgId: string): Promise<number>;
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }): Promise<string[]>;
@@ -186,6 +192,13 @@ export class MembershipService implements TMembershipService {
     options?: TReadOptions
   ): Promise<TOrgRoleAssignee[]> {
     return this.membershipStore.listUserRoleAssignmentsInOrgs(input, options);
+  }
+
+  findUsersWithActiveOrgMembership(
+    input: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    return this.membershipStore.findUsersWithActiveOrgMembership(input, options);
   }
 
   countAcceptedUserMembers(orgId: string): Promise<number> {

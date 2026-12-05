@@ -118,6 +118,8 @@ export type TSessionService = {
   pageSessionsByDevice(device: TSessionDevice, page: { afterId?: string; limit: number }): Promise<Session[]>;
   createSession(device: TSessionDevice): Promise<Session>;
   findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
+  // For a caller that holds a session's id but not its user.
+  findSessionById(sessionId: string, options?: TReadOptions): Promise<Session | null>;
   listSessions(userId: string): Promise<Session[]>;
   // Every token of the session stops working; the row stays.
   signOutSession(key: TSessionKey): Promise<void>;
@@ -397,6 +399,10 @@ export class SessionService implements TSessionService {
 
   findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null> {
     return this.sessionStore.findById(key, options);
+  }
+
+  findSessionById(sessionId: string, options?: TReadOptions): Promise<Session | null> {
+    return this.sessionStore.findByIdForAnyUser(sessionId, options);
   }
 
   listSessions(userId: string): Promise<Session[]> {

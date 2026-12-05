@@ -19,8 +19,6 @@ export type TOauthAuthorizationJoins = {
     lastName: string | null;
   } | null>;
   orgExists(orgId: string): Promise<boolean>;
-  // An accepted, active membership, direct or through a group, where a direct one decides over the groups.
-  isOrgMember(orgId: string, userId: string): Promise<boolean>;
 };
 
 const matches = (value: string | null | undefined, search: string) =>
@@ -87,13 +85,12 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
     orgId: string;
     sessionId: string;
     resource: OauthAuthorizationResource;
-  }): Promise<TOauthAuthorizationRow | null> {
-    const [row] = await this.joinAll(
-      this.rows.filter(
-        (candidate) => candidate.orgId === orgId && candidate.sessionId === sessionId && candidate.resource === resource
-      )
+  }): Promise<OauthAuthorization | null> {
+    const row = this.rows.find(
+      (candidate) => candidate.orgId === orgId && candidate.sessionId === sessionId && candidate.resource === resource
     );
-    return row ?? null;
+    // A row whose session is gone has cascaded away in Postgres.
+    return row && (await this.joins.findSession(row.sessionId)) ? OauthAuthorization.create(row) : null;
   }
 
   async listRecordedSessionIds(sessionIds: string[]): Promise<string[]> {
@@ -131,8 +128,7 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
           email: user.email,
           username: user.username,
           firstName: user.firstName,
-          lastName: user.lastName,
-          isOrgMember: await this.joins.isOrgMember(row.orgId, user.id)
+          lastName: user.lastName
         };
       })
     );

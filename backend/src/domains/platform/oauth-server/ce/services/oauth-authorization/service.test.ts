@@ -827,7 +827,7 @@ describe("OauthAuthorizationService recording MCP connections", () => {
     expect(sessions).toHaveLength(2);
     expect(recorded.map(({ id }) => id).sort()).toEqual(sessions.map(({ id }) => id).sort());
     expect(recorded.map(({ scopes }) => scopes).sort()).toEqual([["secrets:describe"], ["secrets:read"]]);
-    expect(recorded[0]).toMatchObject({ clientName: "Claude", userId: user.id, isOrgMember: true });
+    expect(recorded[0]).toMatchObject({ clientName: "Claude", userId: user.id });
     expect(
       await context.oauthAuthorizationStore.findOneInOrg({
         orgId: org.id,
@@ -1062,6 +1062,63 @@ describe("OauthAuthorizationService.listMcpConnections", () => {
       ]
     });
   });
+
+  test.each([
+    { case: "an active member", membership: {}, expected: true },
+    { case: "a deactivated member", membership: { isActive: false }, expected: false },
+    { case: "an invited member", membership: { status: OrgMembershipStatus.Invited }, expected: false },
+    { case: "someone removed from the org", membership: null, expected: false }
+  ])(
+    "should list and revoke a connection whose user is $case, saying whether they are a member",
+    async ({ membership, expected }) => {
+      // Setup
+      const {
+        oauthAuthorizationService,
+        oauthAuthorizationStore,
+        sessionService,
+        userStore,
+        addMember,
+        adminActor,
+        org
+      } = await arrange();
+      const connected = userStore.add({ email: "connected@example.com" });
+      if (membership) await addMember(org.id, connected.id, membership);
+      const session = await sessionService.createSession({
+        userId: connected.id,
+        ip: "203.0.113.1",
+        userAgent: `Infisical OAuth - ${PUBLIC_CLIENT_ID}`
+      });
+      await oauthAuthorizationStore.insert(
+        OauthAuthorization.create({
+          sessionId: session.id,
+          orgId: org.id,
+          clientName: "Claude",
+          scopes: ["secrets:describe"],
+          resource: OauthAuthorizationResource.Mcp
+        })
+      );
+
+      // Action
+      const { connections } = await oauthAuthorizationService.listMcpConnections({
+        actor: adminActor,
+        offset: 0,
+        limit: 20
+      });
+      const revoked = await oauthAuthorizationService.revokeMcpConnection({
+        actor: adminActor,
+        connectionId: session.id
+      });
+
+      // Assert
+      expect(connections).toEqual([revoked]);
+      expect(revoked).toMatchObject({
+        id: session.id,
+        clientId: PUBLIC_CLIENT_ID,
+        isOrgMember: expected,
+        user: { id: connected.id, email: "connected@example.com" }
+      });
+    }
+  );
 
   test("should leave out another org's connections", async () => {
     // Setup

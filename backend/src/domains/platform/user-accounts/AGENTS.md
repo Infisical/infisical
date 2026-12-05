@@ -62,7 +62,8 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   which the OAuth Server uses to create an MCP connection's session in the transaction that records its
   `oauth_authorizations` row; it takes no lock and makes no network call. `pageSessionsByDevice` lists a device's
   sessions by id for the OAuth Server's REST consent and token exchange, which pass over the ones it recorded as MCP
-  connections themselves; never read `oauth_authorizations` here.
+  connections themselves; never read `oauth_authorizations` here. `findSessionById` finds a session by id alone, for
+  the OAuth Server's MCP connection revoke, which holds a connection's session id but not its user.
   `authenticateAccessToken` returns `sessionLastUsed` from the row it already read, and `markSessionUsed` (each MCP
   tool call) writes `lastUsed` only when it is more than `SESSION_LAST_USED_RESOLUTION_MS` (5 minutes) old, as a
   conditional update, so most calls cost no query. `revokeSession` returns whether a row was deleted. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the

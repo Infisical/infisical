@@ -21,6 +21,11 @@ export class InMemorySessionStore implements TSessionStore {
     return row ? Session.restore(row) : null;
   }
 
+  async findByIdForAnyUser(id: string): Promise<Session | null> {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    return row ? Session.restore(row) : null;
+  }
+
   async findByDevice(device: TSessionDevice): Promise<Session | null> {
     const row = this.rows.find((candidate) => InMemorySessionStore.isOn(candidate, device));
     return row ? Session.restore(row) : null;

@@ -41,6 +41,10 @@ export class Session {
     return this.record.lastUsed;
   }
 
+  get createdAt(): Date {
+    return this.record.createdAt;
+  }
+
   acceptsAccessVersion(accessVersion: number): boolean {
     return accessVersion === this.record.accessVersion;
   }

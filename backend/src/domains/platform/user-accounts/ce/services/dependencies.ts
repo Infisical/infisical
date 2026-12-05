@@ -237,6 +237,8 @@ export type TSessionDevice = { userId: string; ip: string; userAgent: string };
 
 export type TSessionStore = {
   findById(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
+  // For a caller that holds a session's id but not its user.
+  findByIdForAnyUser(id: string, options?: TReadOptions): Promise<Session | null>;
   findByDevice(device: TSessionDevice, options?: TReadOptions): Promise<Session | null>;
   // By id, after `afterId` when given.
   pageByDevice(

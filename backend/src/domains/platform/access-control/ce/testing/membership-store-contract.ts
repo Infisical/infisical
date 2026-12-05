@@ -518,6 +518,60 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.findUsersWithActiveOrgMembership contract (${name})`, () => {
+    test("should let a user's own accepted or unset row decide, and an active group's only without one", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newUser } = await arrange();
+      const [direct, unset, deactivated, invitedViaGroup, viaGroup, viaInactiveGroup, viaInvitedGroup, outsider] =
+        await Promise.all(Array.from({ length: 8 }, () => newUser()));
+      const member = (
+        actor: { userId: string } | { groupId: string },
+        extra: { isActive?: boolean; status?: OrgMembershipStatus } = {}
+      ) =>
+        seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor,
+          status: OrgMembershipStatus.Accepted,
+          ...extra
+        });
+      const [group, inactiveGroup, invitedGroup] = [
+        await seed.group({ orgId }),
+        await seed.group({ orgId }),
+        await seed.group({ orgId })
+      ];
+      await member({ groupId: group.id });
+      await member({ groupId: inactiveGroup.id }, { isActive: false });
+      await member({ groupId: invitedGroup.id }, { status: OrgMembershipStatus.Invited });
+      await member({ userId: direct });
+      await member({ userId: unset }, { status: undefined });
+      await member({ userId: deactivated }, { isActive: false });
+      await member({ userId: invitedViaGroup }, { status: OrgMembershipStatus.Invited });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: await newOrg(),
+        actor: { userId: outsider },
+        status: OrgMembershipStatus.Accepted
+      });
+      for (const userId of [deactivated, invitedViaGroup, viaGroup]) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.groupMember({ groupId: group.id, userId });
+      }
+      await seed.groupMember({ groupId: inactiveGroup.id, userId: viaInactiveGroup });
+      await seed.groupMember({ groupId: invitedGroup.id, userId: viaInvitedGroup });
+
+      // Action
+      const active = await membershipStore.findUsersWithActiveOrgMembership({
+        orgId,
+        userIds: [direct, unset, deactivated, invitedViaGroup, viaGroup, viaInactiveGroup, viaInvitedGroup, outsider]
+      });
+
+      // Assert
+      expect([...active].sort()).toEqual([direct, unset, invitedViaGroup, viaGroup].sort());
+      expect(await membershipStore.findUsersWithActiveOrgMembership({ orgId, userIds: [] })).toEqual(new Set());
+    });
+  });
+
   describe(`MembershipStore.filterDirectProjectMemberships contract (${name})`, () => {
     test("should keep the projects the actor itself is a member of, in the order given, without duplicates", async () => {
       // Setup
