@@ -743,3 +743,62 @@ describe("certificate issuance queue, a temporary CA error", () => {
     );
   });
 });
+
+describe("certificate issuance queue, a renewal retried after its original was deleted", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const setup = (caType: CaType, requestRow: Record<string, unknown> = {}) => {
+    const runJob = buildQueue();
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "external-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: caType }
+    });
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      ...requestRow
+    });
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, deletedAt: new Date() });
+    const order = orderFns[caType as keyof typeof orderFns].orderCertificate;
+    const run = () => runJob({ caType }, "lock-token", { attemptsMade: 1, attempts: 3 });
+    return { runJob, order, run };
+  };
+
+  const resumeRow = (key: string, savedOrder: object) => ({
+    metadata: JSON.stringify({ [key]: { ...savedOrder, waitStartedAt: new Date().toISOString() } }),
+    encryptedPrivateKey: Buffer.from("enc:PEM")
+  });
+
+  test.each([
+    { name: "AWS Private CA with nothing submitted", caType: CaType.AWS_PCA, row: {} },
+    {
+      name: "Azure AD CS with a saved key but no request id",
+      caType: CaType.AZURE_AD_CS,
+      row: resumeRow("azureAdCs", {})
+    }
+  ])("fails without calling the CA: $name", async ({ caType, row }) => {
+    const { runJob, order, run } = setup(caType, row);
+
+    await expect(run()).rejects.toThrow();
+
+    expect(order).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  test("keeps checking an order the CA already accepted", async () => {
+    const { order, run } = setup(CaType.AWS_PCA, resumeRow("awsPca", { certificateArn: ARN }));
+    order.mockRejectedValue(new RetryableCaError("AWS Private CA is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalled();
+  });
+});

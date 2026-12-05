@@ -542,7 +542,11 @@ export const certificateIssuanceQueueFactory = ({
       const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume;
       if (externalCaResume) externalCaWaitStartedAt = new Date(externalCaResume.waitStartedAt);
 
-      if (isRenewal && originalCertificateId && attemptsMade === 0 && !externalCaResume) {
+      const resumesSubmittedOrder = Boolean(
+        venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
+      );
+      const isAcmValidationRetry = data.caType === CaType.AWS_ACM_PUBLIC_CA && attemptsMade > 0;
+      if (isRenewal && originalCertificateId && !resumesSubmittedOrder && !isAcmValidationRetry) {
         const originalCertificate = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
         if (originalCertificate) assertCertificateNotDeleted(originalCertificate);
       }
