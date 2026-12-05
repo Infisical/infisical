@@ -1,5 +1,6 @@
+import { recordDalQueries } from "@app/lib/knex/record-dal-queries.test-utils";
+
 import { pkiAlertV2DALFactory } from "./pki-alert-v2-dal";
-import { recordDalQueries } from "./pki-alert-v2-dal.test-utils";
 
 const PROJECT_ID = "3f2d7a4e-1b6c-4d8e-9a0f-5c7b2e1d4a6b";
 
