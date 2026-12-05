@@ -89,6 +89,7 @@ import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { failed, readableFailure, saved } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { NATIVE_SERVICE_META } from "./agent-vault-utils";
@@ -1445,9 +1446,12 @@ export const ServiceSheet = ({
     return <ProviderLabel provider={{ name, image }}>Add {name}</ProviderLabel>;
   })();
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         size="lg"
@@ -1455,7 +1459,7 @@ export const ServiceSheet = ({
         open
         navigable={!isCreate}
         step={step}
-        onStepChange={(next) => {
+        onStepChange={stepClose.step((next) => {
           if (hasTemplateStep && next === 0) {
             if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
               setLeavingTemplate(true);
@@ -1464,15 +1468,15 @@ export const ServiceSheet = ({
             setPicked(false);
           }
           setStep(next);
-        }}
-        onOpenChange={(next) => {
+        })}
+        onOpenChange={stepClose.open((next) => {
           if (next) return;
           if (completed.current || !dirty) {
             close();
             return;
           }
           setDiscarding(true);
-        }}
+        })}
         completeLabel={isCreate ? "Add service" : "Save"}
         onComplete={() => undefined}
         steps={steps}

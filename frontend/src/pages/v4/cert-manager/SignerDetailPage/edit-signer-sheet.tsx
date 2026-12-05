@@ -23,6 +23,7 @@ import {
 import { slugSchema } from "@app/lib/schemas";
 
 import { readableFailure } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import {
   caCapabilities,
@@ -341,9 +342,12 @@ const EditSheet = ({
     )
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
@@ -356,11 +360,11 @@ const EditSheet = ({
         }
         open
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next || submitting.current) return;
           requestDiscard();
-        }}
+        })}
         completeLabel={completeLabel}
         onComplete={save}
         steps={

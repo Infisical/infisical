@@ -8,6 +8,7 @@ import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { saved } from "../../access/toast";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { stepAside } from "../components/step-aside";
@@ -78,17 +79,20 @@ export const AddHsmConnectorSheet = ({
     onOpenChange(false);
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
         title="Add HSM connector"
         open={open}
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next) {
             onOpenChange(true);
             return;
@@ -104,7 +108,7 @@ export const AddHsmConnectorSheet = ({
             return;
           }
           close();
-        }}
+        })}
         completeLabel="Add HSM connector"
         onComplete={async () => {
           try {

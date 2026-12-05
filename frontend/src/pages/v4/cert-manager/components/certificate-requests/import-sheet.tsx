@@ -24,6 +24,7 @@ import type { TCertificateProfile } from "@app/hooks/api/certificateProfiles/typ
 import { useOrgId } from "../../../access/permissions";
 import { errorMessage, saved } from "../../../access/toast";
 import { availableFirst } from "../../../components/available-first";
+import { useMultiStepClose } from "../../../components/use-multi-step-close";
 import { useV4Adapter } from "../../../data/adapters";
 import { certificateHref, useGo } from "../../../links";
 
@@ -823,20 +824,23 @@ export const ImportCertificatesSheet = ({
     }
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant={allDone ? "primary" : "accent"}
         size="lg"
         title="Import certificate"
         open
         step={Math.min(step, stepKeys.length - 1)}
-        onStepChange={(next) => {
+        onStepChange={stepClose.step((next) => {
           if (next < step) clearLastRun();
           setStep(next);
-        }}
-        onOpenChange={(next) => !next && requestClose()}
+        })}
+        onOpenChange={stepClose.open((next) => !next && requestClose())}
         completeLabel={completeLabel}
         steps={stepKeys.map((key) => STEPS[key])}
       />

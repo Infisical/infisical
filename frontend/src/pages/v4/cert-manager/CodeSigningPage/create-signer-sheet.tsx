@@ -25,6 +25,7 @@ import { slugSchema } from "@app/lib/schemas";
 import { duplicateNameMessage, errorMessage, readableFailure } from "../../access/toast";
 import { Muted } from "../../access/ui";
 import { RoleSelect } from "../../components/role-select";
+import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref } from "../../links";
@@ -186,9 +187,12 @@ const CreateSheet = ({
     }
   };
 
+  const stepClose = useMultiStepClose();
+
   return (
     <>
       <MultiStep
+        onCancel={stepClose.onCancel}
         variant="sheet"
         completeVariant="accent"
         layout="aside"
@@ -196,11 +200,11 @@ const CreateSheet = ({
         badges={<DocumentationLink href={CODE_SIGNING_DOCS.createSigner} subject="Signers" />}
         open
         step={step}
-        onStepChange={setStep}
-        onOpenChange={(next) => {
+        onStepChange={stepClose.step(setStep)}
+        onOpenChange={stepClose.open((next) => {
           if (next || submitting.current) return;
           requestDiscard();
-        }}
+        })}
         completeLabel="Create signer"
         onComplete={submit}
         steps={[
