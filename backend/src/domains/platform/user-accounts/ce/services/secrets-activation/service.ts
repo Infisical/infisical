@@ -1,5 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
@@ -8,7 +9,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 
 import { SecretsActivation, TSecretsActivationStage, TSecretsActivationTimes } from "../../models/secrets-activation";
-import { TSecretsActivationStores } from "../dependencies";
+import { TSecretsActivationStores, TUserStore } from "../dependencies";
 
 export type TSecretsActivationStatus = {
   shouldShowActivation: boolean;
@@ -30,11 +31,18 @@ export type TSecretsActivationConfig = {
 
 const NO_ACTIVATION: TSecretsActivationStatus = { shouldShowActivation: false, stage: null, activation: null };
 
+const MEMBER_PAGE_SIZE = 100;
+
 export class SecretsActivationService implements TSecretsActivationService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TSecretsActivationStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly membershipService: Pick<
+      TMembershipService,
+      "countAcceptedUserMembers" | "pageAcceptedUserMemberIds"
+    >,
+    private readonly userStore: Pick<TUserStore, "listByIds">,
     private readonly config: TSecretsActivationConfig
   ) {}
 
@@ -46,12 +54,12 @@ export class SecretsActivationService implements TSecretsActivationService {
 
     const userId = actor.principal.id;
     const orgId = actor.org.id;
-    const org = await this.organizationsService.findAgeAndMemberCount(orgId);
-    if (!org) return NO_ACTIVATION;
+    const createdAt = await this.organizationsService.findCreatedAt(orgId);
+    if (!createdAt) return NO_ACTIVATION;
 
     const ageCutoff = new Date();
     ageCutoff.setMonth(ageCutoff.getMonth() - this.config.orgMaxAgeMonths);
-    if (org.createdAt.getTime() < ageCutoff.getTime() && org.memberCount >= this.config.orgMaxMembers) {
+    if (createdAt.getTime() < ageCutoff.getTime() && (await this.hasAtLeastMembers(orgId, this.config.orgMaxMembers))) {
       return NO_ACTIVATION;
     }
 
@@ -67,5 +75,28 @@ export class SecretsActivationService implements TSecretsActivationService {
       const saved = await stores.secretsActivationStore.save(existing);
       return { shouldShowActivation: true, stage, activation: saved.times };
     });
+  }
+
+  // Accepted, active, non-ghost users with a direct membership. Ghosts are few, so paging stops soon after the
+  // threshold instead of reading every member of a large org.
+  private async hasAtLeastMembers(orgId: string, threshold: number): Promise<boolean> {
+    if (threshold <= 0) return true;
+    if ((await this.membershipService.countAcceptedUserMembers(orgId)) < threshold) return false;
+
+    let found = 0;
+    let afterUserId: string | undefined;
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop
+      const userIds = await this.membershipService.pageAcceptedUserMemberIds({
+        orgId,
+        afterUserId,
+        limit: MEMBER_PAGE_SIZE
+      });
+      // eslint-disable-next-line no-await-in-loop
+      found += (await this.userStore.listByIds(userIds)).length;
+      if (found >= threshold) return true;
+      if (userIds.length < MEMBER_PAGE_SIZE) return false;
+      afterUserId = userIds[userIds.length - 1];
+    }
   }
 }

@@ -15,7 +15,6 @@ import {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
   TOrganization,
-  TOrganizationAgeAndMembers,
   TOrganizationSettings,
   TOrgMfaSettings,
   TOrganizationName,
@@ -56,8 +55,8 @@ export type TOrganizationsService = {
   // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
   // to sign in to it. Null when it doesn't exist.
   findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
-  // When the org was created and how many accepted, active, non-ghost users are its direct members.
-  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null>;
+  // When the org was created. Null when it doesn't exist.
+  findCreatedAt(orgId: string): Promise<Date | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;
   // The org's own settings, not its root's. Null when the org does not exist.
@@ -182,8 +181,8 @@ export class OrganizationsService implements TOrganizationsService {
     return (await this.organizationStore.findUserTokenExpiration(orgId)) ?? this.defaultUserTokenExpiration;
   }
 
-  findAgeAndMemberCount(orgId: string): Promise<TOrganizationAgeAndMembers | null> {
-    return this.organizationStore.findAgeAndMemberCount(orgId);
+  findCreatedAt(orgId: string): Promise<Date | null> {
+    return this.organizationStore.findCreatedAt(orgId);
   }
 
   listOrgTreeNames(orgId: string) {

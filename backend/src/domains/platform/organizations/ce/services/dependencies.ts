@@ -74,8 +74,6 @@ export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
   subOrganizations: TSubOrganizationSummary[];
 };
 
-export type TOrganizationAgeAndMembers = { createdAt: Date; memberCount: number };
-
 // The SSO method each org signs in through: "saml", "oidc" or "ldap" for its active config, in that order when more
 // than one is active. Orgs with none are left out. User Federation owns the config tables and registers this.
 export type TOrgAuthMethodDirectory = {
@@ -110,8 +108,8 @@ export type TOrganizationStore = {
   // The roots of the given orgs that enforce MFA, once each.
   listMfaEnforcingRoots(orgIds: string[], options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]>;
-  // Counts accepted, active, non-ghost users with a direct membership in the org. Null when the org doesn't exist.
-  findAgeAndMemberCount(orgId: string, options?: TReadOptions): Promise<TOrganizationAgeAndMembers | null>;
+  // Null when the org doesn't exist.
+  findCreatedAt(orgId: string, options?: TReadOptions): Promise<Date | null>;
   // The org's own session lifetime setting. Null when it has none or doesn't exist.
   findUserTokenExpiration(orgId: string, options?: TReadOptions): Promise<string | null>;
   // Null when the org doesn't exist.
