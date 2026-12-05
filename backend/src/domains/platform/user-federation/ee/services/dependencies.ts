@@ -23,6 +23,8 @@ export type TSamlConfigStore = {
   findById(id: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
+  // The given orgs whose config is active.
+  listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]>;
   insert(config: SamlConfig): Promise<SamlConfig>;
   // Everything an admin sets, and lastUsed only when the change reset it: sign-ins write lastUsed concurrently. Null
   // when the config was deleted meanwhile.
@@ -34,6 +36,7 @@ export type TSamlConfigStore = {
 export type TOidcConfigStore = {
   findByOrgId(orgId: string, options?: TReadOptions): Promise<OidcConfig | null>;
   findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<OidcConfig | null>;
+  listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]>;
   insert(config: OidcConfig): Promise<OidcConfig>;
   saveConfiguration(config: OidcConfig): Promise<OidcConfig | null>;
   saveLastUsed(config: OidcConfig): Promise<void>;
@@ -43,6 +46,7 @@ export type TOidcConfigStore = {
 export type TLdapConfigStore = {
   findByOrgId(orgId: string, options?: TReadOptions): Promise<LdapConfig | null>;
   findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<LdapConfig | null>;
+  listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]>;
   // Another org's config reads as missing.
   findInOrg(input: { id: string; orgId: string }, options?: TReadOptions): Promise<LdapConfig | null>;
   insert(config: LdapConfig): Promise<LdapConfig>;

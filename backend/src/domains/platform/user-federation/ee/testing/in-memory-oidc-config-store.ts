@@ -18,6 +18,10 @@ export class InMemoryOidcConfigStore implements TOidcConfigStore {
     return row ? OidcConfig.restore(row) : null;
   }
 
+  async listActiveOrgIds(orgIds: string[]): Promise<string[]> {
+    return [...new Set(orgIds)].filter((orgId) => this.rows.some((row) => row.orgId === orgId && row.isActive));
+  }
+
   async insert(config: OidcConfig): Promise<OidcConfig> {
     if (this.rows.some((row) => row.orgId === config.orgId)) {
       throw new StateConflictError({

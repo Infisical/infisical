@@ -1,5 +1,5 @@
 import { TableName, TOidcConfigs } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -39,6 +39,20 @@ export class OidcConfigStore implements TOidcConfigStore {
 
   async findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<OidcConfig | null> {
     return this.findOne({ orgId, isActive: true }, options);
+  }
+
+  async listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]> {
+    if (!orgIds.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.OidcConfig)
+        .where(inList(knex, "orgId", orgIds, "uuid"))
+        .where({ isActive: true })
+        .distinct("orgId")) as { orgId: string }[];
+      return rows.map((row) => row.orgId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListActiveOidcConfigOrgIds" });
+    }
   }
 
   async insert(config: OidcConfig): Promise<OidcConfig> {

@@ -16,6 +16,10 @@ export class InMemoryLdapConfigStore implements TLdapConfigStore {
     return this.find((row) => row.orgId === orgId && row.isActive);
   }
 
+  async listActiveOrgIds(orgIds: string[]): Promise<string[]> {
+    return [...new Set(orgIds)].filter((orgId) => this.rows.some((row) => row.orgId === orgId && row.isActive));
+  }
+
   async findInOrg({ id, orgId }: { id: string; orgId: string }): Promise<LdapConfig | null> {
     return this.find((row) => row.id === id && row.orgId === orgId);
   }

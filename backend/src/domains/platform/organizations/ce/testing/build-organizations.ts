@@ -91,7 +91,8 @@ export const buildOrganizations = ({
         membershipService,
         eventEmitterService,
         orgPermissionService,
-        "90d"
+        "90d",
+        organizationStore.orgAuthMethodDirectory
       )
     : undefined;
   return {

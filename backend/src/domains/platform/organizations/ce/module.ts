@@ -17,7 +17,8 @@ import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
 import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
-import { TOrganizationsStores } from "./services/dependencies";
+import { TOrganizationsDependents, TOrganizationsStores } from "./services/dependencies";
+import { OrganizationsDependents } from "./services/helpers/organizations-dependents";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
@@ -46,6 +47,7 @@ export type {
   TOrganizationPage,
   TOrganizationRow,
   TOrganizationWithAuthMethod,
+  TOrgAuthMethodDirectory,
   TOrgIdAndName,
   TSubOrganization,
   TSubOrgListQuery
@@ -88,6 +90,8 @@ export class OrganizationsModule {
 
   readonly orgMembershipService: TOrgMembershipService;
 
+  private readonly dependents = new OrganizationsDependents();
+
   constructor({
     db,
     actorGrantsService,
@@ -122,7 +126,8 @@ export class OrganizationsModule {
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
-      defaultUserTokenExpiration
+      defaultUserTokenExpiration,
+      this.dependents.orgAuthMethodDirectory
     );
     this.orgMembershipService = new OrgMembershipService(
       this.orgPermissionService,
@@ -133,5 +138,15 @@ export class OrganizationsModule {
       roleService,
       transactionRunner
     );
+  }
+
+  // User Federation is built after this domain, so createDomains hands its directory in here, once. start() refuses to
+  // run without it.
+  register(dependents: TOrganizationsDependents): void {
+    this.dependents.register(dependents);
+  }
+
+  start(): void {
+    this.dependents.assertRegistered();
   }
 }

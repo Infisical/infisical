@@ -119,5 +119,20 @@ export const describeOidcConfigStoreContract = (name: string, setup: () => Promi
       expect(saved).toBeNull();
       expect(await oidcConfigStore.findByOrgId(orgId)).toBeNull();
     });
+
+    test("should list the given orgs that have an active config, once each", async () => {
+      // Setup
+      const { oidcConfigStore, newOrg } = await setup();
+      const [activeOrgId, inactiveOrgId, bareOrgId] = await Promise.all([newOrg(), newOrg(), newOrg()]);
+      await oidcConfigStore.insert(OidcConfig.create({ orgId: activeOrgId, ...oidcSettings() }));
+      await oidcConfigStore.insert(OidcConfig.create({ orgId: inactiveOrgId, ...oidcSettings({ isActive: false }) }));
+
+      // Action
+      const orgIds = await oidcConfigStore.listActiveOrgIds([activeOrgId, inactiveOrgId, bareOrgId, activeOrgId]);
+
+      // Assert
+      expect(orgIds).toEqual([activeOrgId]);
+      expect(await oidcConfigStore.listActiveOrgIds([])).toEqual([]);
+    });
   });
 };

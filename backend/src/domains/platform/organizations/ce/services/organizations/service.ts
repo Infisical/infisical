@@ -25,6 +25,7 @@ import {
   TOrganizationsStores,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
+  TOrgAuthMethodDirectory,
   TOrgIdAndName,
   TUserOrganization,
   TSubOrganization,
@@ -110,7 +111,8 @@ export class OrganizationsService implements TOrganizationsService {
     private readonly eventEmitterService: TEventEmitterService,
     private readonly orgPermissionService: TOrgPermissionService,
     // JWT_REFRESH_LIFETIME. Used when the org sets no session lifetime.
-    private readonly defaultUserTokenExpiration: string
+    private readonly defaultUserTokenExpiration: string,
+    private readonly orgAuthMethodDirectory: TOrgAuthMethodDirectory
   ) {}
 
   async findRootOrgId(orgId: string): Promise<string | null> {
@@ -142,16 +144,16 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.listByIds(unique(orgIds), options);
   }
 
-  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.organizationStore.findRootWithAuthMethod(orgId);
+  async findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.withAuthMethod(await this.organizationStore.findRootRow(orgId));
   }
 
-  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.organizationStore.findRootBySlugWithAuthMethod(slug);
+  async findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.withAuthMethod(await this.organizationStore.findRootRowBySlug(slug));
   }
 
-  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.organizationStore.findWithAuthMethod(orgId);
+  async findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    return this.withAuthMethod(await this.organizationStore.findRow(orgId));
   }
 
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
@@ -232,7 +234,7 @@ export class OrganizationsService implements TOrganizationsService {
     await this.orgPermissionService.getOrgPermission({ actor, orgId });
     const { rootOrgId, id: actorOrgId } = actor.org;
 
-    const rootOrg = await this.organizationStore.findRootWithAuthMethod(rootOrgId);
+    const rootOrg = await this.organizationStore.findRootRow(rootOrgId);
     if (!rootOrg) throw new EntityNotFoundError({ message: `Organization with ID '${rootOrgId}' not found` });
 
     let organization: TOrganizationRow = rootOrg;
@@ -290,8 +292,21 @@ export class OrganizationsService implements TOrganizationsService {
   }
 
   private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationWithAuthMethod>> {
-    const orgs = await this.organizationStore.listWithAuthMethodByIds(unique(orgIds));
-    return new Map(orgs.map((org) => [org.id, org]));
+    const orgs = await this.organizationStore.listRowsByIds(unique(orgIds));
+    // Callers return a sub-org's id, name and slug only, never its method.
+    const authMethods = await this.findAuthMethods(orgs.filter((org) => !org.rootOrgId));
+    return new Map(orgs.map((org) => [org.id, { ...org, orgAuthMethod: authMethods.get(org.id) ?? "" }]));
+  }
+
+  private async withAuthMethod(org: TOrganizationRow | null): Promise<TOrganizationWithAuthMethod | null> {
+    if (!org) return null;
+    const authMethods = await this.findAuthMethods([org]);
+    return { ...org, orgAuthMethod: authMethods.get(org.id) ?? "" };
+  }
+
+  private async findAuthMethods(orgs: TOrganizationRow[]): Promise<Map<string, string>> {
+    if (!orgs.length) return new Map();
+    return this.orgAuthMethodDirectory.findOrgAuthMethods(orgs.map((org) => org.id));
   }
 
   async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {

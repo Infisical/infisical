@@ -20,6 +20,10 @@ export class InMemorySamlConfigStore implements TSamlConfigStore {
     return this.find((row) => row.orgId === orgId && row.isActive);
   }
 
+  async listActiveOrgIds(orgIds: string[]): Promise<string[]> {
+    return [...new Set(orgIds)].filter((orgId) => this.rows.some((row) => row.orgId === orgId && row.isActive));
+  }
+
   async insert(config: SamlConfig): Promise<SamlConfig> {
     if (this.rows.some((row) => row.orgId === config.orgId)) {
       throw new StateConflictError({

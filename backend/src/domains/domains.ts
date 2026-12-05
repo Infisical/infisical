@@ -421,6 +421,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
+  organizations.register({ orgAuthMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ googleSsoLogins: userFederation.orgSsoSettingsService });
   const projects = new ProjectsModule({
     db: deps.db,

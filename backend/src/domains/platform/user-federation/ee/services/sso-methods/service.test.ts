@@ -88,4 +88,27 @@ describe("SsoMethodService", () => {
     );
     expect(() => selection.assertCanActivate(SsoProvider.Ldap)).not.toThrow();
   });
+
+  test("gives each org its active method, SAML before OIDC before LDAP, and leaves out orgs with none", async () => {
+    // Setup
+    const { service, samlConfigStore, oidcConfigStore, ldapConfigStore } = setup();
+    await samlConfigStore.insert(saml("saml-and-oidc", true));
+    await oidcConfigStore.insert(oidc("saml-and-oidc", true));
+    await oidcConfigStore.insert(oidc("oidc-and-ldap", true));
+    await ldapConfigStore.insert(ldap("oidc-and-ldap", true));
+    await ldapConfigStore.insert(ldap("ldap-only", true));
+    await samlConfigStore.insert(saml("inactive-saml", false));
+    await ldapConfigStore.insert(ldap("not-asked", true));
+
+    // Action
+    const methods = await service.findOrgAuthMethods(["saml-and-oidc", "oidc-and-ldap", "ldap-only", "inactive-saml"]);
+
+    // Assert
+    expect(Object.fromEntries(methods)).toEqual({
+      "saml-and-oidc": SsoProvider.Saml,
+      "oidc-and-ldap": SsoProvider.Oidc,
+      "ldap-only": SsoProvider.Ldap
+    });
+    expect(await service.findOrgAuthMethods([])).toEqual(new Map());
+  });
 });
