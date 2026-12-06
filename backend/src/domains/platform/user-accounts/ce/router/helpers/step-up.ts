@@ -101,7 +101,7 @@ export const ensureStepUpMfa = async (
   });
 
   if (mfaMethod === MfaMethod.EMAIL && user.email) {
-    await mfaSessionService.sendMfaCode(userId, user.email);
+    await mfaSessionService.sendStepUpMfaCode(userId, user.email);
   }
 
   throw new RuleViolationError({

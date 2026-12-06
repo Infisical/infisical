@@ -298,13 +298,13 @@ describe("MfaSessionService.verifyMfaSession", () => {
   });
 });
 
-describe("MfaSessionService.sendMfaCode", () => {
+describe("MfaSessionService.sendStepUpMfaCode", () => {
   test("mails a code and throttles a second request", async () => {
     const arranged = arrangeMfa();
     const user = arranged.addUser();
 
-    await arranged.mfaSessionService.sendMfaCode(user.id, "user@example.com");
-    await arranged.mfaSessionService.sendMfaCode(user.id, "user@example.com");
+    await arranged.mfaSessionService.sendStepUpMfaCode(user.id, "user@example.com");
+    await arranged.mfaSessionService.sendStepUpMfaCode(user.id, "user@example.com");
 
     expect(arranged.mailer.sent).toHaveLength(1);
     expect(arranged.mailer.sent[0]).toMatchObject({

@@ -34,7 +34,7 @@ export type TMfaSessionService = {
   getMfaSession(mfaSessionId: string): Promise<MfaSession | null>;
   deleteMfaSession(mfaSessionId: string): Promise<void>;
   // Throttled per user, so re-hitting a step-up gated endpoint cannot flood the inbox.
-  sendMfaCode(userId: string, email: string): Promise<void>;
+  sendStepUpMfaCode(userId: string, email: string): Promise<void>;
   verifyMfaSession(input: {
     mfaSessionId: string;
     userId: string;
@@ -64,7 +64,7 @@ export class MfaSessionService implements TMfaSessionService {
   constructor(
     private readonly userStore: TUserStore,
     private readonly mfaSessionCache: TMfaSessionCache,
-    private readonly challengeCache: TMfaChallengeCache,
+    private readonly mfaChallengeCache: TMfaChallengeCache,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly sessionService: TSessionService,
     private readonly mailer: TDomainMailer,
@@ -135,8 +135,8 @@ export class MfaSessionService implements TMfaSessionService {
     return this.mfaSessionCache.delete(mfaSessionId);
   }
 
-  async sendMfaCode(userId: string, email: string): Promise<void> {
-    if (!(await this.challengeCache.claimEmailCodeSlot(userId))) return;
+  async sendStepUpMfaCode(userId: string, email: string): Promise<void> {
+    if (!(await this.mfaChallengeCache.claimEmailCodeSlot(userId))) return;
 
     const code = await this.oneTimeTokenService.issue({ type: TokenType.TOKEN_EMAIL_MFA, userId });
     await this.mailer.sendMail({
@@ -200,7 +200,7 @@ export class MfaSessionService implements TMfaSessionService {
     }
 
     await this.mfaLockoutService.resetStepUpMfaLockStatus(userId);
-    if (mfaMethod === MfaMethod.EMAIL) await this.challengeCache.releaseEmailCodeSlot(userId);
+    if (mfaMethod === MfaMethod.EMAIL) await this.mfaChallengeCache.releaseEmailCodeSlot(userId);
 
     await this.mfaSessionCache.put(mfaSession.activate(), KeyStoreTtls.MfaSessionInSeconds);
 

@@ -19,8 +19,6 @@ import {
   TWebAuthnCredentialStore
 } from "../dependencies";
 
-authenticator.options = { window: 1 };
-
 const TOTP_ISSUER = "Infisical";
 
 export type TMfaFactorConfig = {
@@ -80,7 +78,7 @@ export class MfaFactorService implements TMfaFactorService {
     private readonly webAuthnCredentialStore: TWebAuthnCredentialStore,
     private readonly recoveryCodeStore: TRecoveryCodeStore,
     private readonly transactionRunner: TTransactionRunner<TMfaStores>,
-    private readonly challengeCache: TMfaChallengeCache,
+    private readonly mfaChallengeCache: TMfaChallengeCache,
     private readonly kmsRootKeyService: TKmsRootKeyService,
     private readonly organizationsService: TOrganizationsService,
     private readonly config: TMfaFactorConfig
@@ -259,7 +257,7 @@ export class MfaFactorService implements TMfaFactorService {
       return existing ?? stores.totpFactorStore.insert({ userId, encryptedSecret });
     });
 
-    const secret = this.kmsRootKeyService.decryptWithRootKey()(factor.encryptedSecret).toString();
+    const secret = factor.secret(this.kmsRootKeyService.decryptWithRootKey());
     return { otpUrl: authenticator.keyuri(user.username, TOTP_ISSUER, secret) };
   }
 
@@ -268,8 +266,8 @@ export class MfaFactorService implements TMfaFactorService {
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
     if (factor.isVerified) throw new RuleViolationError({ message: "TOTP configuration has already been verified" });
 
-    const secret = this.kmsRootKeyService.decryptWithRootKey()(factor.encryptedSecret).toString();
-    if (!authenticator.verify({ token: totp, secret })) throw new RuleViolationError({ message: "Invalid TOTP token" });
+    if (!factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey()))
+      throw new RuleViolationError({ message: "Invalid TOTP token" });
 
     factor.markVerified();
     await this.totpFactorStore.saveVerified(factor);
@@ -281,10 +279,10 @@ export class MfaFactorService implements TMfaFactorService {
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
     factor.assertVerified();
 
-    const secret = this.kmsRootKeyService.decryptWithRootKey()(factor.encryptedSecret).toString();
-    if (!authenticator.verify({ token: totp, secret })) throw new PermissionDeniedError({ message: "Invalid TOTP" });
+    if (!factor.matches(totp, this.kmsRootKeyService.decryptWithRootKey()))
+      throw new PermissionDeniedError({ message: "Invalid TOTP" });
 
-    if (!(await this.challengeCache.claimTotpCode(userId, totp))) {
+    if (!(await this.mfaChallengeCache.claimTotpCode(userId, totp))) {
       throw new PermissionDeniedError({ message: "Invalid TOTP" });
     }
   }

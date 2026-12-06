@@ -1,3 +1,5 @@
+import { authenticator } from "otplib";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 export type TTotpFactorRecord = {
@@ -6,6 +8,9 @@ export type TTotpFactorRecord = {
   encryptedSecret: Buffer;
   isVerified: boolean;
 };
+
+// Accepts the code before and after the current one, so a phone clock a little off still works.
+authenticator.options = { window: 1 };
 
 // An authenticator app: a secret, kept encrypted, that the user proves they hold before it counts.
 export class TotpFactor {
@@ -29,6 +34,14 @@ export class TotpFactor {
 
   get isVerified(): boolean {
     return this.record.isVerified;
+  }
+
+  secret(decrypt: (cipherText: Buffer) => Buffer): string {
+    return decrypt(this.record.encryptedSecret).toString();
+  }
+
+  matches(totp: string, decrypt: (cipherText: Buffer) => Buffer): boolean {
+    return authenticator.verify({ token: totp, secret: this.secret(decrypt) });
   }
 
   assertVerified(): void {

@@ -364,14 +364,14 @@ export class UserAccountsModule {
         locks
       };
     });
-    const challengeCache = new MfaChallengeCache(keyStore);
+    const mfaChallengeCache = new MfaChallengeCache(keyStore);
     this.mfaFactorService = new MfaFactorService(
       userStore,
       totpFactorStore,
       webAuthnCredentialStore,
       recoveryCodeStore,
       mfaRunner,
-      challengeCache,
+      mfaChallengeCache,
       kmsRootKeyService,
       organizationsService,
       mfa
@@ -379,7 +379,7 @@ export class UserAccountsModule {
     this.passkeyService = new PasskeyService(
       userStore,
       webAuthnCredentialStore,
-      challengeCache,
+      mfaChallengeCache,
       this.oneTimeTokenService,
       this.mfaFactorService,
       mfa
@@ -397,7 +397,7 @@ export class UserAccountsModule {
     this.mfaSessionService = new MfaSessionService(
       userStore,
       new MfaSessionCache(keyStore),
-      challengeCache,
+      mfaChallengeCache,
       this.oneTimeTokenService,
       this.sessionService,
       mailer,

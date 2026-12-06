@@ -126,7 +126,7 @@ type TPamAccountServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "findRootOrgDetails">;
   mfaSessionService: Pick<
     TMfaSessionService,
-    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
+    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendStepUpMfaCode"
   >;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;

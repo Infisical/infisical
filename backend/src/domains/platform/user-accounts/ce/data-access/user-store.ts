@@ -5,6 +5,7 @@ import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-ac
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
 
@@ -12,9 +13,6 @@ import { User } from "../models/user";
 import { TPasswordHandshakeKeys, TUserProfile, TUserStore } from "../services/dependencies";
 
 const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
-
-const isUniqueViolation = (error: unknown) =>
-  (error as { code?: string } | undefined)?.code === DatabaseErrorCode.UniqueViolation;
 
 export class UserStore implements TUserStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -242,7 +240,7 @@ export class UserStore implements TUserStore {
         .returning("*")) as TUsers[];
       return User.restore(row);
     } catch (error) {
-      if (isUniqueViolation(error)) throw usernameTaken();
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw usernameTaken();
       throw new DatabaseError({ error, name: "Create user" });
     }
   }
@@ -411,7 +409,7 @@ export class UserStore implements TUserStore {
         )) as TUsers[];
       return User.restore(row);
     } catch (error) {
-      if (isUniqueViolation(error)) throw usernameTaken();
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw usernameTaken();
       throw new DatabaseError({ error, name: "Save user identity" });
     }
   }
@@ -486,7 +484,7 @@ export class UserStore implements TUserStore {
       return User.restore(row);
     } catch (error) {
       // username is the only unique index on users besides the key.
-      if (isUniqueViolation(error)) throw usernameTaken();
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw usernameTaken();
       throw new DatabaseError({ error, name });
     }
   }

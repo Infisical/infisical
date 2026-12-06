@@ -39,10 +39,7 @@ export class SecretsActivationService implements TSecretsActivationService {
     private readonly transactionRunner: TTransactionRunner<TSecretsActivationStores>,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly organizationsService: TOrganizationsService,
-    private readonly membershipService: Pick<
-      TMembershipService,
-      "countAcceptedUserMembers" | "pageAcceptedUserMemberIds"
-    >,
+    private readonly membershipService: TMembershipService,
     private readonly userStore: Pick<TUserStore, "listByIds">,
     private readonly config: TSecretsActivationConfig
   ) {}

@@ -30,7 +30,6 @@ import {
 import { hasAtLeastNonGhostUsers } from "../helpers/non-ghost-users";
 import { TUserTransaction, UserTransaction } from "./user-transaction";
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
 const SIGN_IN_USER_PAGE_SIZE = 100;
 
 export type TUserService = {
@@ -129,14 +128,13 @@ export class UserService implements TUserService {
   }
 
   async listAccountsWithEmail({ userId, email }: { userId: string; email: string }) {
-    const primary = { readFrom: ReadFrom.Primary };
-    const users = await this.userStore.listByEmail(email, primary);
+    const users = await this.userStore.listByEmail(email, { readFrom: ReadFrom.Primary });
     const memberships = await Promise.all(
-      users.map((user) => this.membershipService.listUserOrgMemberships(user.id, primary))
+      users.map((user) => this.membershipService.listUserOrgMemberships(user.id, { readFrom: ReadFrom.Primary }))
     );
     const orgs = await this.organizationsService.listOrganizations(
       memberships.flat().map(({ orgId }) => orgId),
-      primary
+      { readFrom: ReadFrom.Primary }
     );
     const orgsById = new Map(orgs.map((org) => [org.id, org]));
     return users.map((user, index) => {
@@ -237,24 +235,24 @@ export class UserService implements TUserService {
   // Everything here reads the primary: the org lists pick orgs to delete, and replica lag could hide someone who just
   // joined or a server admin who was just granted or revoked.
   private async assessDeletion(userId: string): Promise<AccountDeletion> {
-    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds(PRIMARY));
+    const serverAdmins = ServerAdmins.of(await this.userStore.listServerAdminIds({ readFrom: ReadFrom.Primary }));
     const lastMemberOrgs = await this.listOrgsWhereLastMember(userId);
     const lastAdminOrgIds = await this.membershipService.listOrgsWhereUserIsLastRoleHolder(
       { userId, role: OrgMembershipRole.Admin },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
-    const lastAdminOrgs = await this.organizationsService.listOrgNames(lastAdminOrgIds, PRIMARY);
+    const lastAdminOrgs = await this.organizationsService.listOrgNames(lastAdminOrgIds, { readFrom: ReadFrom.Primary });
     return AccountDeletion.assess({ isOnlyServerAdmin: serverAdmins.isOnly(userId), lastMemberOrgs, lastAdminOrgs });
   }
 
   // Root orgs the user can sign in to (an active membership that is not invited) where no other non-ghost user can,
   // directly or through a group, in the org or any org under it.
   private async listOrgsWhereLastMember(userId: string): Promise<{ id: string; name: string }[]> {
-    const signInOrgIds = (await this.membershipService.listUserOrgMemberships(userId, PRIMARY))
+    const signInOrgIds = (await this.membershipService.listUserOrgMemberships(userId, { readFrom: ReadFrom.Primary }))
       .filter((membership) => membership.isActive && membership.status !== OrgMembershipStatus.Invited)
       .map((membership) => membership.orgId);
     if (!signInOrgIds.length) return [];
-    const trees = await this.organizationsService.listRootOrgTrees(signInOrgIds, PRIMARY);
+    const trees = await this.organizationsService.listRootOrgTrees(signInOrgIds, { readFrom: ReadFrom.Primary });
     const lastMemberOrgs: { id: string; name: string }[] = [];
     for (const tree of trees) {
       // eslint-disable-next-line no-await-in-loop
@@ -269,11 +267,11 @@ export class UserService implements TUserService {
       pageUserIds: (afterUserId) =>
         this.membershipService.pageSignInUserIds(
           { orgIds, excludeUserId: userId, afterUserId, limit: SIGN_IN_USER_PAGE_SIZE },
-          PRIMARY
+          { readFrom: ReadFrom.Primary }
         ),
       threshold: 1,
       pageSize: SIGN_IN_USER_PAGE_SIZE,
-      options: PRIMARY
+      options: { readFrom: ReadFrom.Primary }
     });
   }
 }

@@ -102,7 +102,7 @@ type TPamWebAccessServiceFactoryDep = {
   mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
   mfaSessionService: Pick<
     TMfaSessionService,
-    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
+    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendStepUpMfaCode"
   >;
   orgDAL: Pick<
     TOrgDALFactory,
