@@ -26,6 +26,12 @@ ML-DSA (formerly known as CRYSTALS-Dilithium) is a lattice-based digital signatu
 ML-DSA is the recommended PQC algorithm for most use cases due to its efficient key generation, signing, and verification performance.
 </Note>
 
+## SLH-DSA
+
+SLH-DSA (stateless hash-based digital signature algorithm, formerly known as SPHINCS+) is a hash-based digital signature scheme standardized in [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). [Certificate discovery](/documentation/platform/pki/discovery/overview) recognizes SLH-DSA certificates, and the certificate inventory counts them as post-quantum.
+
+SLH-DSA isn't supported for certificate authorities, and the Infisical UI doesn't offer it when you request a certificate. The API accepts an SLH-DSA key algorithm when issuing a certificate from an ML-DSA or ECDSA certificate authority.
+
 ## Using PQC algorithms
 
 ### Creating a PQC certificate authority
