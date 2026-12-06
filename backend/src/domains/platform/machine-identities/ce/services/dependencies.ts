@@ -101,6 +101,14 @@ export type TTokenUsesCache = {
     usesRemaining: number;
     ttlSeconds: number;
   }): Promise<void>;
+  // Writes the counter only when it is missing, so concurrent first uses of a token seed it once and then each take a
+  // use with decrement.
+  seedRemainingIfMissing(input: {
+    identityId: string;
+    tokenId: string;
+    usesRemaining: number;
+    ttlSeconds: number;
+  }): Promise<void>;
   // Null when the counter is gone. Can go below zero.
   decrement(input: { identityId: string; tokenId: string }): Promise<number | null>;
 };

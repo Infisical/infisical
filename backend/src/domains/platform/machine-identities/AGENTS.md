@@ -60,9 +60,8 @@ transactions").
 - `accessTokenService.within(tx)`: the identity-wide, org-membership and auth-method revocation markers, which must
   commit with the membership, identity or certificate write so a removed identity's token never works after commit,
   and `issuePersisted` for Token Auth and the instance-admin bootstrap. `issuePersisted` writes no uses counter, so a
-  rolled-back token leaves nothing in Redis; the first use of a usage-limited token seeds its counter from the JWT,
-  and that reseed is not atomic, so concurrent first uses can each pass (legacy seeded at issue and had this window
-  only after Redis lost the counter).
+  rolled-back token leaves nothing in Redis; the first use of a usage-limited token seeds its counter from the JWT
+  with SET NX and then decrements it, so concurrent first uses each take one use.
   The caller calls `accessTokenService.bumpRevocationVersion` after its commit (a legacy transaction has no
   `afterCommit`).
 - `identityService.within(tx)`: `createIdentity` and `attachTokenAuth`, for the super-admin bootstrap and the project
