@@ -74,8 +74,8 @@ const customRoleSchema = OrgRolesSchema.pick({
   description: true
 });
 
-// Mounted at /api/v1/identities. DELETE /:identityId stays in the legacy router: it also removes a parent org's
-// identity from a sub-org, which Access Control's membership removal still owns.
+// Mounted at /api/v1/identities. DELETE /:identityId is served by membershipIdentityService.deleteIdentity: it also
+// removes a parent org's identity from a sub-org, which runs the legacy project access revocation.
 export const registerIdentityRouter = async (
   server: FastifyZodProvider,
   { identityService, auditLogRecorderService, telemetry }: TMachineIdentitiesRouterDeps

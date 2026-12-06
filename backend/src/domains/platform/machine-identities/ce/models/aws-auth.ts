@@ -22,7 +22,7 @@ export type TAwsCaller = { accountId: string; arn: string };
 // Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TAwsCallerRefusal = { reasonCode: string; message: string; principalArn?: string };
 
-export const AWS_TRUST_BINDING_REQUIRED_MESSAGE = "Configure at least one allowed AWS account ID or principal ARN.";
+const AWS_TRUST_BINDING_REQUIRED_MESSAGE = "Configure at least one allowed AWS account ID or principal ARN.";
 
 const splitList = (list: string) => list.split(",").map((entry) => entry.trim());
 

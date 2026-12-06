@@ -28,7 +28,7 @@ import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.LDAP_AUTH;
 
-export const LdapAllowedFieldSchema = z.object({
+const LdapAllowedFieldSchema = z.object({
   key: z.string().trim(),
   value: z
     .string()

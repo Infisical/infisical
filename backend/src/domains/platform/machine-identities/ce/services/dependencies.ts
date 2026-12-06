@@ -814,7 +814,8 @@ export type TOrgIdentityMembershipService = {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata>;
-  // For an identity the actor's org owns. The legacy v1 delete removes a parent org's identity from the org itself.
+  // For an identity the actor's org owns. membershipIdentityService.deleteIdentity removes a parent org's identity
+  // from the sub-org instead.
   deleteOwnedOrgIdentity(input: { actor: TActorContext; identityId: string }): Promise<TIdentityRecord>;
   getOrgIdentityMembership(input: {
     actor: TActorContext;

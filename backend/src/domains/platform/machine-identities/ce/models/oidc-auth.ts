@@ -39,7 +39,7 @@ export type TOidcClaimsRefusal =
 export const OIDC_TEMPLATE_BINDING_REQUIRED_MESSAGE =
   "When using an auth template, set a subject or at least one claim binding to restrict which workloads can authenticate as this identity.";
 
-export const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], policyValue: string) => {
+const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], policyValue: string) => {
   if (Array.isArray(fieldValue)) {
     return fieldValue.some((entry) => entry === policyValue || picomatch.isMatch(entry, policyValue, { bash: true }));
   }

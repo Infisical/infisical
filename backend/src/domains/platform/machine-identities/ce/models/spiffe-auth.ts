@@ -34,9 +34,9 @@ export const DEFAULT_BUNDLE_REFRESH_HINT_SECONDS = 300;
 
 const SPIFFE_ID_REGEX = new RE2("^spiffe:\\/\\/([^/]+)(\\/.*)?");
 
-export const isValidSpiffeId = (value: string): boolean => SPIFFE_ID_REGEX.test(value);
+const isValidSpiffeId = (value: string): boolean => SPIFFE_ID_REGEX.test(value);
 
-export const extractTrustDomainFromSpiffeId = (spiffeId: string): string => {
+const extractTrustDomainFromSpiffeId = (spiffeId: string): string => {
   const match = SPIFFE_ID_REGEX.exec(spiffeId);
   if (!match) {
     throw new Error(`Invalid SPIFFE ID: ${spiffeId}`);
@@ -44,7 +44,7 @@ export const extractTrustDomainFromSpiffeId = (spiffeId: string): string => {
   return match[1];
 };
 
-export const doesSpiffeIdMatchPattern = (spiffeId: string, patterns: string): boolean => {
+const doesSpiffeIdMatchPattern = (spiffeId: string, patterns: string): boolean => {
   const patternList = patterns
     .split(",")
     .map((p) => p.trim())
