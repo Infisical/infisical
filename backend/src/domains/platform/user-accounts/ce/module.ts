@@ -379,7 +379,6 @@ export class UserAccountsModule {
     this.passkeyService = new PasskeyService(
       userStore,
       webAuthnCredentialStore,
-      mfaRunner,
       challengeCache,
       this.oneTimeTokenService,
       this.mfaFactorService,

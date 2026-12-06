@@ -366,13 +366,6 @@ export const buildUserAccounts = ({
     passkeyService: new PasskeyService(
       userStore,
       webAuthnCredentialStore,
-      new InMemoryTransactionRunner<TMfaStores>(mfaState, (locks) => ({
-        userStore,
-        totpFactorStore,
-        webAuthnCredentialStore,
-        recoveryCodeStore,
-        locks
-      })),
       challengeCache,
       oneTimeTokenService,
       mfaFactorService,

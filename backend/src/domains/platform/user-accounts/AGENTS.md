@@ -29,9 +29,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
   last-member orgs to delete; refuses the only server admin, the only admin of an org that keeps other members, an
   unconfirmed or changed org list, and an org the current login can't open) or `authorizeAdminDeletion` (keeps one
-  server admin) before the transaction, and `userService.within(sealKnexTransaction(tx)).deleteUsers` /
-  `removeDuplicateAccounts` inside it, so the org tree locks, the last-member and last-admin rechecks
-  (`AccountDeletion.memberJoined` / `becameLastAdmin`), PAM session termination and alert recipient cleanup share it.
+  server admin) before the transaction, and `userService.within(sealKnexTransaction(tx)).deleteUsers` (through
+  `deleteUsersInTransaction` in `services/user/user-deletion-fns.ts`) / `removeDuplicateAccounts` inside it, so the
+  org tree locks, the last-member and last-admin rechecks (`AccountDeletion.memberJoined` / `becameLastAdmin`), PAM
+  session termination and alert recipient cleanup share it.
   The pre-transaction reads (`UserService.assessDeletion`, all on the primary) compose Access Control's membership
   reads (`listUserOrgMemberships`, `pageSignInUserIds`, `listOrgsWhereUserIsLastRoleHolder`), Organizations' org trees
   and names, and this domain's ghost check (`listByIds`); the rechecks still use legacy
@@ -79,11 +80,13 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `MfaPolicy.methodPriority`), enable and disable with a fresh recovery code set (`activateMfa`, `deactivateMfa`),
   the selected method, the authenticator app (`registerTotp`, `verifyTotpConfig`, `verifyTotp`, each code good once
   through `MfaChallengeCache.claimTotpCode`) and recovery codes (`consumeRecoveryCode` under a row lock). Removing a
-  factor goes through `resolveMethodAfterRemoval`, which refuses when MFA is on and nothing else is usable. The
-  enforcing-org read is Organizations' `findRootMfaSettings` and `listMfaEnforcingOrgs`; don't query `organizations`
-  here. `passkeyService` owns `webauthn_credentials` and the WebAuthn ceremonies (ES256 and RS256 only, EdDSA fails
-  under FIPS). `mfaLockoutService` owns the progressive sign-in lock on `users` and the step-up lockout and recent-auth
-  markers in the key store, which are keyed by the login session (`tokenVersionId`), never by user alone.
+  factor goes through `removeFactor` (the authenticator app and passkeys both), which runs `resolveMethodAfterRemoval`
+  (refusing when MFA is on and nothing else is usable), then deletes the factor and selects the replacement in one
+  transaction. The enforcing-org read is Organizations' `findRootMfaSettings` and `listMfaEnforcingOrgs`; don't
+  query `organizations` here. `passkeyService` owns `webauthn_credentials` and the WebAuthn ceremonies (ES256 and
+  RS256 only, EdDSA fails under FIPS). `mfaLockoutService` owns the progressive sign-in lock on `users` and the
+  step-up lockout and recent-auth markers in the key store, which are keyed by the login session (`tokenVersionId`),
+  never by user alone.
   `mfaSessionService` owns step-up sessions (`MfaSession` model, `authorizes` is the one guard every consumer gates
   on) and `getStepUpMethod` / `getFactorEnrollmentStepUpMethods`. `MfaPolicy` is the pure rule set over an org's MFA
   settings (required, allowed methods, SSO trust, which challenge to raise). Legacy callers (`org-service`, PAM) take `Pick<TMfaFactorService, ...>` and `MfaPolicy`, and catch the domain

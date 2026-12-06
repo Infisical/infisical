@@ -389,6 +389,66 @@ describe("MfaFactorService authenticator app", () => {
   });
 });
 
+describe("MfaFactorService.removeFactor", () => {
+  test("should delete the factor and select the replacement in one transaction", async () => {
+    // Setup
+    const { mfaFactorService, userStore, totpFactorStore, user } = await arrangeEnrolledTotp();
+    await mfaFactorService.setSelectedMethod({ userId: user.id, selectedMfaMethod: MfaMethod.TOTP });
+    const factor = await totpFactorStore.findByUser(user.id);
+
+    // Action
+    await mfaFactorService.removeFactor({
+      userId: user.id,
+      method: MfaMethod.TOTP,
+      reselect: true,
+      deleteFactor: (stores) => stores.totpFactorStore.delete(factor!)
+    });
+
+    // Assert
+    expect(await totpFactorStore.findByUser(user.id)).toBeNull();
+    expect(userStore.row(user.id)?.selectedMfaMethod).toBe(MfaMethod.EMAIL);
+  });
+
+  test("should leave the selection alone when told not to reselect", async () => {
+    // Setup
+    const { mfaFactorService, userStore, totpFactorStore, user } = await arrangeEnrolledTotp();
+    await mfaFactorService.setSelectedMethod({ userId: user.id, selectedMfaMethod: MfaMethod.TOTP });
+    const factor = await totpFactorStore.findByUser(user.id);
+
+    // Action
+    await mfaFactorService.removeFactor({
+      userId: user.id,
+      method: MfaMethod.TOTP,
+      reselect: false,
+      deleteFactor: (stores) => stores.totpFactorStore.delete(factor!)
+    });
+
+    // Assert
+    expect(await totpFactorStore.findByUser(user.id)).toBeNull();
+    expect(userStore.row(user.id)?.selectedMfaMethod).toBe(MfaMethod.TOTP);
+  });
+
+  test("should keep the factor when the selection fails to save", async () => {
+    // Setup
+    const { mfaFactorService, userStore, totpFactorStore, user } = await arrangeEnrolledTotp();
+    await mfaFactorService.setSelectedMethod({ userId: user.id, selectedMfaMethod: MfaMethod.TOTP });
+    const factor = await totpFactorStore.findByUser(user.id);
+    vi.spyOn(userStore, "saveSelectedMfaMethod").mockRejectedValueOnce(new Error("write failed"));
+
+    // Action
+    const result = mfaFactorService.removeFactor({
+      userId: user.id,
+      method: MfaMethod.TOTP,
+      reselect: true,
+      deleteFactor: (stores) => stores.totpFactorStore.delete(factor!)
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("write failed");
+    expect(await totpFactorStore.hasVerifiedFactor(user.id)).toBe(true);
+  });
+});
+
 describe("MfaFactorService recovery codes", () => {
   const arrangeWithCodes = async () => {
     const arranged = arrangeMfa();
