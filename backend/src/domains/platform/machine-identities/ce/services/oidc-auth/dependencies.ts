@@ -2,9 +2,16 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 
 import { Identity } from "../../models/identity";
 import { OidcAuth, TOidcAuthRecord, TOidcTokenClaims } from "../../models/oidc-auth";
-import type { TAuthMethodStore, TIssuedAccessToken, TLoginClient } from "../dependencies";
+import type { TAuthMethodStore, TIssuedAccessToken, TLoginClient, TTemplateLinkedConfigStore } from "../dependencies";
 
 export type TOidcAuthStore = TAuthMethodStore<OidcAuth>;
+
+// An OIDC template edit rewrites the whole connection.
+export type TOidcTemplatePatch = Required<
+  Pick<TOidcAuthRecord, "oidcDiscoveryUrl" | "boundIssuer" | "boundAudiences" | "encryptedCaCertificate">
+>;
+
+export type TOidcTemplateLinkStore = TTemplateLinkedConfigStore<TOidcTemplatePatch>;
 
 export type TOidcDiscoveryClient = {
   // GET <discoveryUrl>/.well-known/openid-configuration through the SSRF safe request client. Its errors pass through:

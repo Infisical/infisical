@@ -8,7 +8,10 @@ import { Identity } from "../models/identity";
 import { LdapAuth } from "../models/ldap-auth";
 import { LOCKOUT_DEFAULTS } from "../testing/auth-method-factories";
 import { describeAuthMethodStoreContract } from "../testing/auth-method-store-contract";
+import { insertAuthTemplate } from "../testing/insert-auth-template";
 import { ldapAuthFactory } from "../testing/ldap-auth-factory";
+import { describeTemplateLinkedConfigStoreContract } from "../testing/template-linked-config-store-contract";
+import { ldapTemplateLinkedFactory } from "../testing/template-linked-factories";
 import { IdentityStore } from "./identity-store";
 import { LdapAuthStore } from "./ldap-auth-store";
 
@@ -55,6 +58,16 @@ describe("LdapAuthStore", () => {
     "LdapAuthStore contract: postgres",
     async () => ({ store: new LdapAuthStore(connection()), newIdentityId }),
     ldapAuthFactory
+  );
+
+  describeTemplateLinkedConfigStoreContract(
+    "LdapAuthStore template link contract: postgres",
+    async () => ({
+      store: new LdapAuthStore(connection()),
+      newIdentityId,
+      newTemplateId: () => insertAuthTemplate(h, "ldap")
+    }),
+    ldapTemplateLinkedFactory
   );
 
   test("should store a config with no allowed fields as null, so it restricts no user", async () => {

@@ -6,9 +6,28 @@ import type { TCreateTokenReviewResponse } from "@app/lib/credential-checks/kube
 
 import { Identity } from "../../models/identity";
 import { KubernetesAuth, KubernetesTokenReviewMode, TKubernetesAuthRecord } from "../../models/kubernetes-auth";
-import type { TAuthMethodStore, TIssuedAccessToken, TLoginClient } from "../dependencies";
+import type { TAuthMethodStore, TIssuedAccessToken, TLoginClient, TTemplateLinkedConfigStore } from "../dependencies";
 
 export type TKubernetesAuthStore = TAuthMethodStore<KubernetesAuth>;
+
+// A Kubernetes template edit rewrites the whole connection, gateway columns included.
+export type TKubernetesTemplatePatch = Required<
+  Pick<
+    TKubernetesAuthRecord,
+    | "kubernetesHost"
+    | "tokenReviewMode"
+    | "allowedAudience"
+    | "verifyTlsCertificate"
+    | "encryptedKubernetesCaCertificate"
+    | "encryptedKubernetesTokenReviewerJwt"
+    | "isTokenReviewerJwtTemplateSourced"
+    | "gatewayId"
+    | "gatewayV2Id"
+    | "gatewayPoolId"
+  >
+>;
+
+export type TKubernetesTemplateLinkStore = TTemplateLinkedConfigStore<TKubernetesTemplatePatch>;
 
 // The Kubernetes Auth configs that send through a gateway or a gateway pool, for the gateway's delete guard and its
 // "connected resources" views. Replica reads.
