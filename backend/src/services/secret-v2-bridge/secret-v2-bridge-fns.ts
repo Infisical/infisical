@@ -1477,11 +1477,12 @@ type TCreateFetchFolderSecretsWithImportsArg = {
   secretDAL: Pick<TSecretV2BridgeDALFactory, "findByFolderId">;
   secretImportDAL: Pick<TSecretImportDALFactory, "findByFolderIds" | "findByIds">;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
-  // Called with the environment and path of the folder an imported secret actually lives in, never with the
-  // folder that imports it, so a caller can check read access where the value comes from. An imported secret
-  // this refuses is left out of the merge entirely, so its value never reaches a reference expansion. Cross-project
-  // imports are the exception: the source project's coordinates are not governed by this project's role, so a
-  // granted cross-project folder is read without this check (the caller already checked the importing folder).
+  // Called with the access coordinates where an imported secret is authorized, never with the source project's
+  // coordinates. For same-project imports that is the folder the value lives in; for cross-project imports it is
+  // the importing folder, whose ReadValue is checked with this project's role the way fnSecretsV2FromImports uses
+  // its accessScope. An imported secret this refuses is left out of the merge entirely, so its value never reaches
+  // a reference expansion. A top-level import of the requested folder is not checked here because the caller
+  // already checked that folder.
   canReadImportedSecret?: (
     environment: string,
     secretPath: string,
@@ -1527,7 +1528,11 @@ export const createFetchFolderSecretsWithImports = ({
   type ResolvedImport = {
     folderCoordinates: FolderCoordinates;
     sourceProjectId: string;
-    reportedCoordinates: FolderCoordinates;
+    // Where the reader is checked for rows imported from this folder. Same-project and reserved imports are
+    // checked at the folder the value lives in. Cross-project imports are checked at the importing folder, never
+    // at the source project's coordinates, which this project's role does not govern. Undefined for a top-level
+    // import of the requested folder because the caller already checked it.
+    accessCoordinates: FolderCoordinates | undefined;
     isCrossProject: boolean;
   };
 
@@ -1618,7 +1623,11 @@ export const createFetchFolderSecretsWithImports = ({
     return pending;
   };
 
-  const resolveImports = async (folderId: string, folderProjectId: string): Promise<ResolvedImport[]> => {
+  const resolveImports = async (
+    folderId: string,
+    folderProjectId: string,
+    importingFolderCoordinates: FolderCoordinates | undefined
+  ): Promise<ResolvedImport[]> => {
     const rawImports = await getImports(folderId);
     return Promise.all(
       rawImports.map(async (imp) => {
@@ -1637,12 +1646,13 @@ export const createFetchFolderSecretsWithImports = ({
           }
         }
         const sourceProjectId = imp.importEnv.projectId ?? folderProjectId;
+        // Replication is not supported across projects, so a reserved row is never treated as one.
+        const isCrossProject = !imp.isReserved && sourceProjectId !== projectId;
         return {
           folderCoordinates: coordinates,
           sourceProjectId,
-          reportedCoordinates,
-          // Replication is not supported across projects, so a reserved row is never treated as one.
-          isCrossProject: !imp.isReserved && sourceProjectId !== projectId
+          accessCoordinates: isCrossProject ? importingFolderCoordinates : reportedCoordinates,
+          isCrossProject
         };
       })
     );
@@ -1662,8 +1672,9 @@ export const createFetchFolderSecretsWithImports = ({
 
   const recursiveFetch = async (
     folderId: string,
-    // Where these rows are reported as living, for permission checks. Undefined only for the folder the caller
-    // asked for, whose own secrets it has already checked.
+    // Where the reader is checked for these rows. Undefined only for the folder the caller asked for, whose own
+    // secrets it has already checked. For a cross-project folder this is the importing folder's coordinates, not
+    // the source project's coordinates where the values are stored.
     importedFrom: FolderCoordinates | undefined,
     folderProjectId: string,
     userIdArg: string | undefined,
@@ -1711,11 +1722,15 @@ export const createFetchFolderSecretsWithImports = ({
       ? fetchedSecrets.map((secret) => ({ ...secret, decryptedValue: sourceDecrypt(secret.encryptedValue) }))
       : fetchedSecrets;
     if (isCrossProjectFolder) {
-      // The grant plus the caller's target-folder ReadValue authorize this read. Checking these rows at the
-      // source project's coordinates would deny every import the target project was explicitly granted, because
-      // this project's role does not govern folders in the source project. fnSecretsV2FromImports keeps its
-      // access scope at the importing folder for the same reason, so no source-coordinate check belongs here.
-      const result = { secrets: directSecrets, cycleFree: true };
+      // The grant plus the reader's ReadValue on the importing folder authorize this read. Check every row at
+      // those coordinates, the way fnSecretsV2FromImports checks imported rows through its accessScope. Checking
+      // the source project's coordinates instead would deny every grant this project holds, because this project's
+      // role does not govern folders in the source project. A top-level import has no importing-folder coordinates
+      // here because the caller already checked the requested folder.
+      const result = {
+        secrets: importedFrom ? directSecrets.filter((secret) => isReadableAt(importedFrom, secret)) : directSecrets,
+        cycleFree: true
+      };
       subtreeCache.set(key, result);
       return result;
     }
@@ -1723,7 +1738,7 @@ export const createFetchFolderSecretsWithImports = ({
     const readableDirectSecrets = importedFrom
       ? directSecrets.filter((secret) => isReadableAt(importedFrom, secret))
       : directSecrets;
-    const resolvedImports = await resolveImports(folderId, folderProjectId);
+    const resolvedImports = await resolveImports(folderId, folderProjectId, importedFrom);
     if (!resolvedImports.length) {
       const result = { secrets: readableDirectSecrets, cycleFree: true };
       subtreeCache.set(key, result);
@@ -1746,7 +1761,7 @@ export const createFetchFolderSecretsWithImports = ({
       // eslint-disable-next-line no-await-in-loop
       const childResult = await recursiveFetch(
         importedFolder.id,
-        imported.reportedCoordinates,
+        imported.accessCoordinates,
         imported.sourceProjectId,
         userIdArg,
         branchFolderIds,
