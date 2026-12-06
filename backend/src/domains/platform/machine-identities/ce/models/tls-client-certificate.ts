@@ -16,10 +16,6 @@ import {
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
-import {
-  CERT_EXTENDED_KEY_USAGES,
-  CertExtendedKeyUsageType
-} from "@app/services/certificate-common/certificate-constants";
 
 type TNativeX509 = InstanceType<typeof crypto.nativeCrypto.X509Certificate>;
 
@@ -44,8 +40,8 @@ type TVerificationFailure = Extract<TVerifyClientCertificateChainResult, { ok: f
 const NAME_CONSTRAINTS_EXTENSION_OID = "2.5.29.30";
 const SUBJECT_ALT_NAME_EXTENSION_OID = "2.5.29.17";
 
-const CLIENT_AUTH_EKU_OID = CERT_EXTENDED_KEY_USAGES[CertExtendedKeyUsageType.CLIENT_AUTH].oid;
-const ANY_PURPOSE_EKU_OID = CERT_EXTENDED_KEY_USAGES[CertExtendedKeyUsageType.ANY_PURPOSE].oid;
+const CLIENT_AUTH_EKU_OID = "1.3.6.1.5.5.7.3.2";
+const ANY_PURPOSE_EKU_OID = "2.5.29.37.0";
 
 const PERMITTED_SUBTREE_VIOLATION_CODE = 41;
 const EXCLUDED_SUBTREE_VIOLATION_CODE = 42;

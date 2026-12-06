@@ -26,7 +26,7 @@ import {
   TCertificateSanItem,
   verifyClientCertificateChain,
   verifyDirectlyIssuedClientCertificate
-} from "./identity-tls-cert-auth-fns";
+} from "./tls-client-certificate";
 
 // The singleton logger is only initialized by the server bootstrap, so it is undefined under vitest.
 vi.mock("@app/lib/logger", () => ({

@@ -1,24 +1,22 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityTlsCertAuthsSchema } from "@app/db/schemas";
-import { readClientCertificateHeader } from "@app/domains/platform/machine-identities/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, TLS_CERT_AUTH } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import {
-  isValidAllowedSubjectAltNameEntry,
-  parseAllowedSubjectAltNames
-} from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-fns";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
+import { isValidAllowedSubjectAltNameEntry, parseAllowedSubjectAltNames } from "../models/tls-client-certificate";
+import { readClientCertificateHeader } from "./client-certificate-header";
+import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const AUTH_METHOD = IdentityAuthMethod.TLS_CERT_AUTH;
 
 const validateCommonNames = z
   .string()
@@ -62,6 +60,7 @@ const IdentityTlsCertAuthResponseSchema = IdentityTlsCertAuthsSchema.extend({
   allowedSubjectAltNames: z.string().array().nullable()
 });
 
+// The column holds the allow list as JSON text; the API has always answered it as an array.
 const toTlsCertAuthResponse = <T extends { allowedSubjectAltNames?: string | null }>(auth: T) => ({
   ...auth,
   allowedSubjectAltNames: auth.allowedSubjectAltNames ? parseAllowedSubjectAltNames(auth.allowedSubjectAltNames) : null
@@ -78,10 +77,14 @@ const validateCaCertificate = (caCert: string) => {
   }
 };
 
-export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/auth.
+export const registerTlsCertAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { tlsCertAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
-    url: "/login",
+    url: "/tls-cert-auth/login",
     config: {
       rateLimit: identityLoginLimit
     },
@@ -108,83 +111,40 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
       try {
         const clientCertificate = readClientCertificateHeader(req.headers);
         if (!clientCertificate) {
-          throw new BadRequestError({ message: "Missing TLS certificate in header" });
+          throw new RuleViolationError({ message: "Missing TLS certificate in header" });
         }
 
-        const { identityTlsCertAuth, accessToken, identityAccessToken, identity } =
-          await server.services.identityTlsCertAuth.login({
-            ...req.body,
-            clientCertificate
-          });
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityTlsCertAuth.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_TLS_CERT_AUTH,
-            metadata: {
-              identityId: identityTlsCertAuth.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityTlsCertAuthId: identityTlsCertAuth.id
-            }
-          }
+        const { tlsCertAuth, accessToken, identityAccessToken, identity } = await tlsCertAuthService.login({
+          ...req.body,
+          clientCertificate,
+          client: loginClientOf(req)
         });
 
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityTlsCertAuth.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityTlsCertAuth.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.TLS_CERT_AUTH
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_TLS_CERT_AUTH,
+            metadata: {
+              identityId: tlsCertAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityTlsCertAuthId: tlsCertAuth.id
             }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityTlsCertAuth.identityId}]`);
-          });
+          }
+        );
+        loginTelemetry.recordLogin({ identityId: identity.id, orgId: identity.orgId, authMethod: AUTH_METHOD });
 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityTlsCertAuth.accessTokenTTL,
-          accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL
+          expiresIn: tlsCertAuth.accessTokenTTL,
+          accessTokenMaxTTL: tlsCertAuth.accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_TLS_CERT_AUTH_FAILED,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_TLS_CERT_AUTH_FAILED,
+          metadata: refused
+        }));
         throw error;
       }
     }
@@ -192,7 +152,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
   server.route({
     method: "POST",
-    url: "/identities/:identityId",
+    url: "/tls-cert-auth/identities/:identityId",
     config: {
       rateLimit: writeLimit
     },
@@ -274,18 +234,14 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
       }
     },
     handler: async (req) => {
-      const identityTlsCertAuth = await server.services.identityTlsCertAuth.attachTlsCertAuth({
+      const identityTlsCertAuth = await tlsCertAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
-
       const tlsCertAuthResponse = toTlsCertAuthResponse(identityTlsCertAuth);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -296,26 +252,20 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
             accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityTlsCertAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            identityId: identityTlsCertAuth.identityId,
-            orgId: req.actor.orgId,
-            authMethod: IdentityAuthMethod.TLS_CERT_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTlsCertAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityTlsCertAuth.orgId,
+        properties: {
+          identityId: identityTlsCertAuth.identityId,
+          orgId: identityTlsCertAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityTlsCertAuth: tlsCertAuthResponse };
     }
@@ -323,7 +273,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
   server.route({
     method: "PATCH",
-    url: "/identities/:identityId",
+    url: "/tls-cert-auth/identities/:identityId",
     config: {
       rateLimit: writeLimit
     },
@@ -406,18 +356,14 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
       }
     },
     handler: async (req) => {
-      const identityTlsCertAuth = await server.services.identityTlsCertAuth.updateTlsCertAuth({
+      const identityTlsCertAuth = await tlsCertAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
-
       const tlsCertAuthResponse = toTlsCertAuthResponse(identityTlsCertAuth);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -428,26 +374,20 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
             accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityTlsCertAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            identityId: identityTlsCertAuth.identityId,
-            orgId: req.actor.orgId,
-            authMethod: IdentityAuthMethod.TLS_CERT_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTlsCertAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityTlsCertAuth.orgId,
+        properties: {
+          identityId: identityTlsCertAuth.identityId,
+          orgId: identityTlsCertAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityTlsCertAuth: tlsCertAuthResponse };
     }
@@ -455,7 +395,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
   server.route({
     method: "GET",
-    url: "/identities/:identityId",
+    url: "/tls-cert-auth/identities/:identityId",
     config: {
       rateLimit: readLimit
     },
@@ -482,16 +422,12 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
       }
     },
     handler: async (req) => {
-      const identityTlsCertAuth = await server.services.identityTlsCertAuth.getTlsCertAuth({
+      const identityTlsCertAuth = await tlsCertAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      const tlsCertAuthResponse = toTlsCertAuthResponse(identityTlsCertAuth);
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -499,13 +435,13 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
           }
         }
       });
-      return { identityTlsCertAuth: tlsCertAuthResponse };
+      return { identityTlsCertAuth: toTlsCertAuthResponse(identityTlsCertAuth) };
     }
   });
 
   server.route({
     method: "DELETE",
-    url: "/identities/:identityId",
+    url: "/tls-cert-auth/identities/:identityId",
     config: {
       rateLimit: writeLimit
     },
@@ -530,17 +466,12 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
       }
     },
     handler: async (req) => {
-      const identityTlsCertAuth = await server.services.identityTlsCertAuth.revokeTlsCertAuth({
+      const identityTlsCertAuth = await tlsCertAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      const tlsCertAuthResponse = toTlsCertAuthResponse(identityTlsCertAuth);
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -548,23 +479,17 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
           }
         }
       });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityTlsCertAuth.orgId,
+        properties: {
+          identityId: identityTlsCertAuth.identityId,
+          orgId: identityTlsCertAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            identityId: identityTlsCertAuth.identityId,
-            orgId: req.actor.orgId,
-            authMethod: IdentityAuthMethod.TLS_CERT_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTlsCertAuth.identityId}]`);
-        });
-
-      return { identityTlsCertAuth: tlsCertAuthResponse };
+      return { identityTlsCertAuth: toTlsCertAuthResponse(identityTlsCertAuth) };
     }
   });
 };
