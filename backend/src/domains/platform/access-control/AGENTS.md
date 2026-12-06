@@ -108,7 +108,7 @@ permission from what Access Control returns.
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
   resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
-  membership) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
+  membership, a machine identity and its memberships in Machine Identities' `IdentityLifecycle`) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
   `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
   `applicationMembershipCleanupService`, `detachGroupFromOrg`, the super-admin bootstrap, org create and join, and the
   ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
