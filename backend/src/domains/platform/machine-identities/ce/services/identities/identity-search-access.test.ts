@@ -8,13 +8,21 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { conditionsMatcher } from "@app/lib/casl";
 
-import { filterIdentitiesByProjectPermission, TProjectPermissionAbility } from "./identity-fns";
-import { SearchIdentitiesScope } from "./identity-types";
+import { SearchIdentitiesScope } from "../dependencies";
+import { filterByIdentityPermission } from "./identity-search-access";
 
 type Rule = RawRuleOf<MongoAbility<ProjectPermissionSet>>;
 
-const buildAbility = (rules: Rule[]): TProjectPermissionAbility =>
+const buildAbility = (rules: Rule[]): MongoAbility<ProjectPermissionSet> =>
   createMongoAbility<ProjectPermissionSet>(rules, { conditionsMatcher });
+
+const filterIdentitiesByProjectPermission = <
+  TRow extends { identityId: string; scope: SearchIdentitiesScope; projectId?: string | null }
+>(
+  rows: TRow[],
+  projectPermissions: Map<string, MongoAbility<ProjectPermissionSet>>,
+  conditionalProjectIds: Set<string>
+) => filterByIdentityPermission(rows, { projectPermissions, conditionalProjectIds });
 
 const row = (overrides: {
   identityId: string;
@@ -23,7 +31,7 @@ const row = (overrides: {
   name?: string;
 }) => ({ name: "identity", ...overrides });
 
-describe("filterIdentitiesByProjectPermission", () => {
+describe("filterByIdentityPermission", () => {
   test("org-scope rows pass through unchanged", () => {
     const rows = [
       row({ identityId: "id-1", scope: SearchIdentitiesScope.OrganizationScope, projectId: null }),
@@ -35,7 +43,7 @@ describe("filterIdentitiesByProjectPermission", () => {
 
   test("project-scope rows in unconditional projects pass through without consulting CASL", () => {
     const unconditional = buildAbility([
-      // A throwing matcher would fail this test if the helper invoked .can() — we rely on the
+      // A throwing matcher would fail this test if the helper invoked .can(), and we rely on the
       // empty conditionalProjectIds set to short-circuit before any CASL evaluation.
       { action: [ProjectPermissionIdentityActions.Read], subject: ProjectPermissionSub.Identity }
     ]);

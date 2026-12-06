@@ -145,7 +145,6 @@ import { TIdentitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe
 import { TIdentityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-types";
 import { TIdentityTokenAuthServiceFactory } from "@app/services/identity-token-auth/identity-token-auth-service";
 import { TIdentityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
-import { TScopedIdentityV2ServiceFactory } from "@app/services/identity-v2/identity-service";
 import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
@@ -350,7 +349,6 @@ declare module "fastify" {
     webhook: TWebhookServiceFactory;
     serviceToken: TServiceTokenServiceFactory;
     identityV1: TIdentityServiceFactory;
-    identityV2: TScopedIdentityV2ServiceFactory;
     identityProject: TIdentityProjectServiceFactory;
     identityTokenAuth: TIdentityTokenAuthServiceFactory;
     identityUa: TIdentityUaServiceFactory;

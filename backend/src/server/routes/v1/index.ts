@@ -1,5 +1,10 @@
 import type { TDomains } from "@app/domains/domains";
-import { registerIdentityAccessTokenRouter } from "@app/domains/platform/machine-identities/ce/module";
+import {
+  registerIdentityAccessTokenRouter,
+  registerIdentityRouter as registerDomainIdentityRouter,
+  registerOrgIdentityRouter,
+  registerProjectIdentityRouter
+} from "@app/domains/platform/machine-identities/ce/module";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
   registerIncidentContactRouter,
@@ -26,6 +31,7 @@ import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
+import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
 import {
   APP_CONNECTION_REGISTER_ROUTER_MAP,
   registerAppConnectionRouter
@@ -93,7 +99,6 @@ import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
-import { registerOrgIdentityRouter } from "./org-identity-router";
 import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
@@ -106,7 +111,6 @@ import { PKI_SYNC_REGISTER_ROUTER_MAP, registerPkiSyncRouter } from "./pki-sync-
 import { registerProjectEnvRouter } from "./project-env-router";
 import { registerProjectFolderGrantRouter } from "./project-folder-grant-router";
 import { registerProjectGroupMembershipsRouter } from "./project-group-memberships-router";
-import { registerProjectIdentityRouter } from "./project-identity-router";
 import { registerProjectKeyRouter } from "./project-key-router";
 import { registerProjectMembershipRouter } from "./project-membership-router";
 import { registerProjectRouter } from "./project-router";
@@ -132,6 +136,7 @@ const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TPro
 });
 
 export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
+  const machineIdentitiesRouterDeps = buildMachineIdentitiesRouterDeps(server, domains);
   await server.register(
     async (authRouter) => {
       await authRouter.register(registerAuthRouter, {
@@ -193,7 +198,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         incidentContactsService: domains.orgManagement.incidentContactsService
       });
       await orgRouter.register(registerOrgAiConfigRouter);
-      await orgRouter.register(registerOrgIdentityRouter);
+      await orgRouter.register(registerOrgIdentityRouter, machineIdentitiesRouterDeps);
       await orgRouter.register(registerIdentityOrgMembershipRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
     },
@@ -281,7 +286,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await projectRouter.register(registerProjectMembershipRouter, {
         invitationService: domains.orgManagement.invitationService
       });
-      await projectRouter.register(registerProjectIdentityRouter);
+      await projectRouter.register(registerProjectIdentityRouter, machineIdentitiesRouterDeps);
       await projectRouter.register(registerProjectEnvRouter);
       await projectRouter.register(registerSecretTagRouter);
       await projectRouter.register(registerGroupProjectRouter);
@@ -416,6 +421,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerIntegrationAuthRouter, { prefix: "/integration-auth" });
   await server.register(registerWebhookRouter, { prefix: "/webhooks" });
   await server.register(registerIdentityRouter, { prefix: "/identities" });
+  await server.register(registerDomainIdentityRouter, { prefix: "/identities", ...machineIdentitiesRouterDeps });
 
   await server.register(
     async (secretSharingRouter) => {

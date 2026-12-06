@@ -1,13 +1,14 @@
 import { z } from "zod";
 
-import { AccessScope, IdentitiesSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { IdentitiesSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, IDENTITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
+
+import { TMachineIdentitiesRouterDeps } from "./types";
 
 const metadataSchema = z.object({
   key: z.string().trim().min(1, "Metadata key cannot be empty"),
@@ -27,7 +28,11 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   metadata: z.array(metadataSchema).optional()
 });
 
-export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/organization: identities the actor's org owns.
+export const registerOrgIdentityRouter = async (
+  server: FastifyZodProvider,
+  { identityService, auditLogRecorderService }: TMachineIdentitiesRouterDeps
+) => {
   server.route({
     method: "POST",
     url: "/identities",
@@ -39,11 +44,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       operationId: "createOrganizationMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Create an identity",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
@@ -56,22 +57,14 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.createIdentity({
+      const identity = await identityService.createOrgIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          name: req.body.name,
-          hasDeleteProtection: req.body.hasDeleteProtection,
-          metadata: req.body.metadata
-        }
+        name: req.body.name,
+        hasDeleteProtection: req.body.hasDeleteProtection,
+        metadata: req.body.metadata
       });
 
-      await server.services.auditLog.createAuditLog({
-        orgId: req.actor.orgId,
-        ...req.auditLogInfo,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.CREATE_IDENTITY,
           metadata: {
@@ -98,11 +91,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       operationId: "updateOrganizationMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Update an identity",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         identityId: z.string().trim().describe(IDENTITIES.UPDATE.identityId)
       }),
@@ -118,26 +107,15 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.updateIdentity({
+      const identity = await identityService.updateOrgIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        isActorSuperAdmin: isSuperAdmin(req.auth),
-        selector: {
-          identityId: req.params.identityId
-        },
-        data: {
-          name: req.body.name,
-          hasDeleteProtection: req.body.hasDeleteProtection,
-          metadata: req.body.metadata
-        }
+        identityId: req.params.identityId,
+        name: req.body.name,
+        hasDeleteProtection: req.body.hasDeleteProtection,
+        metadata: req.body.metadata
       });
 
-      await server.services.auditLog.createAuditLog({
-        orgId: req.actor.orgId,
-        ...req.auditLogInfo,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY,
           metadata: {
@@ -164,11 +142,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       operationId: "deleteOrganizationMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Delete an identity",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         identityId: z.string().trim().describe(IDENTITIES.DELETE.identityId)
       }),
@@ -179,21 +153,12 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.deleteIdentity({
+      const identity = await identityService.deleteOrgIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        isActorSuperAdmin: isSuperAdmin(req.auth),
-        selector: {
-          identityId: req.params.identityId
-        }
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        orgId: req.actor.orgId,
-        ...req.auditLogInfo,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.DELETE_IDENTITY,
           metadata: {
@@ -217,11 +182,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       operationId: "getOrganizationMachineIdentityById",
       tags: [ApiDocsTags.Identities],
       description: "Get an identity by ID",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         identityId: z.string().trim().describe(IDENTITIES.GET_BY_ID.identityId)
       }),
@@ -232,17 +193,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.getIdentityById({
+      const identity = await identityService.getOrgIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        selector: {
-          identityId: req.params.identityId
-        }
+        identityId: req.params.identityId
       });
-
       return { identity };
     }
   });
@@ -258,11 +212,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       operationId: "listOrganizationMachineIdentities",
       tags: [ApiDocsTags.Identities],
       description: "List identities",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       querystring: z.object({
         offset: z.coerce.number().min(0).default(0).describe(IDENTITIES.LIST.offset).optional(),
         limit: z.coerce.number().min(1).max(1000).default(20).describe(IDENTITIES.LIST.limit).optional(),
@@ -276,19 +226,12 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { docs: identities, count: totalCount } = await server.services.identityV2.listIdentities({
+      const { docs: identities, count: totalCount } = await identityService.listOrgIdentities({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          offset: req.query.offset,
-          limit: req.query.limit,
-          search: req.query.search
-        }
+        offset: req.query.offset,
+        limit: req.query.limit,
+        search: req.query.search
       });
-
       return { identities, totalCount };
     }
   });

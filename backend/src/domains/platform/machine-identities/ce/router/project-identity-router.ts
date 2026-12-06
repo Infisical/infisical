@@ -1,14 +1,15 @@
 import { z } from "zod";
 
-import { AccessScope, IdentitiesSchema, TemporaryPermissionMode } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { IdentitiesSchema, TemporaryPermissionMode } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, IDENTITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
+
+import { TMachineIdentitiesRouterDeps } from "./types";
 
 const metadataSchema = z.object({
   key: z.string().trim().min(1, "Metadata key cannot be empty"),
@@ -36,7 +37,11 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
     .optional()
 });
 
-export const registerProjectIdentityRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/projects: identities a project owns.
+export const registerProjectIdentityRouter = async (
+  server: FastifyZodProvider,
+  { projectIdentityService, auditLogRecorderService }: TMachineIdentitiesRouterDeps
+) => {
   server.route({
     method: "POST",
     url: "/:projectId/identities",
@@ -49,11 +54,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       operationId: "createProjectMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Create an identity in a project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().describe("The ID of the project to create the identity in")
       }),
@@ -86,24 +87,17 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.createIdentity({
+      const identity = await projectIdentityService.createProjectIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        data: {
-          name: req.body.name,
-          hasDeleteProtection: req.body.hasDeleteProtection,
-          metadata: req.body.metadata,
-          roles: req.body.roles
-        }
+        projectId: req.params.projectId,
+        name: req.body.name,
+        hasDeleteProtection: req.body.hasDeleteProtection,
+        metadata: req.body.metadata,
+        roles: req.body.roles
       });
 
-      await server.services.auditLog.createAuditLog({
+      await auditLogRecorderService.record(req.actor, {
         projectId: req.params.projectId,
-        ...req.auditLogInfo,
         event: {
           type: EventType.CREATE_IDENTITY,
           metadata: {
@@ -111,16 +105,16 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
             name: req.body.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
             metadata: req.body.metadata,
-            roles: req.body.roles?.map((r) =>
-              r.isTemporary
+            roles: req.body.roles?.map((role) =>
+              role.isTemporary
                 ? {
-                    role: r.role,
-                    isTemporary: r.isTemporary,
-                    temporaryMode: r.temporaryMode,
-                    temporaryRange: r.temporaryRange,
-                    temporaryAccessStartTime: r.temporaryAccessStartTime
+                    role: role.role,
+                    isTemporary: role.isTemporary,
+                    temporaryMode: role.temporaryMode,
+                    temporaryRange: role.temporaryRange,
+                    temporaryAccessStartTime: role.temporaryAccessStartTime
                   }
-                : { role: r.role, isTemporary: r.isTemporary }
+                : { role: role.role, isTemporary: role.isTemporary }
             )
           }
         }
@@ -142,11 +136,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       operationId: "updateProjectMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Update an identity in a project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().describe("The ID of the project"),
         identityId: z.string().trim().describe(IDENTITIES.UPDATE.identityId)
@@ -163,27 +153,17 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.updateIdentity({
+      const identity = await projectIdentityService.updateProjectIdentity({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId: req.params.projectId,
-          orgId: req.actor.orgId
-        },
-        isActorSuperAdmin: isSuperAdmin(req.auth),
-        selector: {
-          identityId: req.params.identityId
-        },
-        data: {
-          name: req.body.name,
-          hasDeleteProtection: req.body.hasDeleteProtection,
-          metadata: req.body.metadata
-        }
+        projectId: req.params.projectId,
+        identityId: req.params.identityId,
+        name: req.body.name,
+        hasDeleteProtection: req.body.hasDeleteProtection,
+        metadata: req.body.metadata
       });
 
-      await server.services.auditLog.createAuditLog({
+      await auditLogRecorderService.record(req.actor, {
         projectId: req.params.projectId,
-        ...req.auditLogInfo,
         event: {
           type: EventType.UPDATE_IDENTITY,
           metadata: {
@@ -211,11 +191,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       operationId: "deleteProjectMachineIdentity",
       tags: [ApiDocsTags.Identities],
       description: "Delete an identity from a project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().describe("The ID of the project"),
         identityId: z.string().trim().describe(IDENTITIES.DELETE.identityId)
@@ -227,22 +203,14 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.deleteIdentity({
+      const identity = await projectIdentityService.deleteProjectIdentity({
         actor: req.actor,
-        scopeData: {
-          orgId: req.actor.orgId,
-          scope: AccessScope.Project,
-          projectId: req.params.projectId
-        },
-        isActorSuperAdmin: isSuperAdmin(req.auth),
-        selector: {
-          identityId: req.params.identityId
-        }
+        projectId: req.params.projectId,
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
+      await auditLogRecorderService.record(req.actor, {
         projectId: req.params.projectId,
-        ...req.auditLogInfo,
         event: {
           type: EventType.DELETE_IDENTITY,
           metadata: {
@@ -267,11 +235,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       operationId: "getProjectMachineIdentityById",
       tags: [ApiDocsTags.Identities],
       description: "Get an identity by ID in a project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().describe("The ID of the project"),
         identityId: z.string().trim().describe(IDENTITIES.GET_BY_ID.identityId)
@@ -283,18 +247,11 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const { identity } = await server.services.identityV2.getIdentityById({
+      const identity = await projectIdentityService.getProjectIdentity({
         actor: req.actor,
-        scopeData: {
-          orgId: req.actor.orgId,
-          scope: AccessScope.Project,
-          projectId: req.params.projectId
-        },
-        selector: {
-          identityId: req.params.identityId
-        }
+        projectId: req.params.projectId,
+        identityId: req.params.identityId
       });
-
       return { identity };
     }
   });
@@ -311,11 +268,7 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       operationId: "listProjectMachineIdentities",
       tags: [ApiDocsTags.Identities],
       description: "List identities in a project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         projectId: z.string().trim().describe("The ID of the project")
       }),
@@ -332,20 +285,13 @@ export const registerProjectIdentityRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const { docs: identities, count: totalCount } = await server.services.identityV2.listIdentities({
+      const { docs: identities, count: totalCount } = await projectIdentityService.listProjectIdentities({
         actor: req.actor,
-        scopeData: {
-          orgId: req.actor.orgId,
-          scope: AccessScope.Project,
-          projectId: req.params.projectId
-        },
-        data: {
-          offset: req.query.offset,
-          limit: req.query.limit,
-          search: req.query.search
-        }
+        projectId: req.params.projectId,
+        offset: req.query.offset,
+        limit: req.query.limit,
+        search: req.query.search
       });
-
       return { identities, totalCount };
     }
   });
