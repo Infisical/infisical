@@ -95,6 +95,11 @@ func TestSubOrganization_Membership(t *testing.T) {
 			added, err := sub.Admin.API.AddMachineIdentityToGroupWithResponse(t.Context(), ownGroupID, ua.IdentityID)
 			require.NoError(t, err)
 			requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+			rootGroup := fixture.NewGroup(t, tn)
+			rootGroup.AddIdentity(t, identityPrincipal(ua))
+			projectID := sub.NewProject(t)
+			addedToProject := addProjectIdentity(t, sub, projectID, ua.IdentityID)
+			requireStatus(t, http.StatusOK, addedToProject.StatusCode(), addedToProject.Body)
 
 			// Action
 			status, body := removal.remove(t, sub, ua.IdentityID)
@@ -104,6 +109,9 @@ func TestSubOrganization_Membership(t *testing.T) {
 			login := ua.login(t, tn, sub.Slug)
 			requireStatus(t, http.StatusUnauthorized, login.StatusCode(), login.Body)
 			require.Contains(t, string(login.Body), "Identity not authorized to access sub organization "+sub.Slug)
+			require.Empty(t, groupIdentityIDs(t, sub.Admin.API, ownGroupID))
+			require.Equal(t, []uuid.UUID{ua.IdentityID}, groupIdentityIDs(t, tn.Admin.API, rootGroup.ID))
+			require.NotContains(t, projectIdentityRoles(t, sub.Admin.API, projectID), ua.IdentityID.String())
 		})
 	}
 
@@ -118,6 +126,9 @@ func TestSubOrganization_Membership(t *testing.T) {
 		linked := fixture.NewGroup(t, tn)
 		linked.AddIdentity(t, identityPrincipal(ua))
 		sub.LinkGroup(t, linked, "member")
+		projectID := sub.NewProject(t)
+		added := addProjectIdentity(t, sub, projectID, ua.IdentityID)
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
 
 		// Action
 		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), ua.IdentityID.String())
@@ -128,6 +139,7 @@ func TestSubOrganization_Membership(t *testing.T) {
 		require.Equal(t, []uuid.UUID{ua.IdentityID}, groupIdentityIDs(t, tn.Admin.API, linked.ID))
 		login := ua.login(t, tn, sub.Slug)
 		requireStatus(t, http.StatusOK, login.StatusCode(), login.Body)
+		require.NotContains(t, projectIdentityRoles(t, sub.Admin.API, projectID), ua.IdentityID.String())
 	})
 
 	t.Run("should add more than ten root-org members to a sub-org in one invite", func(t *testing.T) {
