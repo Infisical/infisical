@@ -544,16 +544,23 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectsService,
     userService: userAccounts.userService,
     eventEmitterService: events.eventEmitterService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    gatewayConnectionService: gatewayEe.gatewayConnectionService,
+    gatewayReadService: gatewayEe.gatewayReadService,
+    gatewayRoutingService: gatewayEe.gatewayRoutingService,
+    gatewayAttachService: gatewayEe.gatewayAttachService,
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
       maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,
       legacyAccessTokenExpirationEnforcedAt: deps.envConfig.LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT,
       isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED,
       saltRounds: deps.envConfig.SALT_ROUNDS,
-      siteUrl: deps.envConfig.SITE_URL
+      siteUrl: deps.envConfig.SITE_URL,
+      isCloud: deps.envConfig.isCloud
     }
   });
   alerting.registerProvider(machineIdentities.alertProvider);
+  gatewayEe.registerUsageProvider(machineIdentities.gatewayUsageProvider);
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,

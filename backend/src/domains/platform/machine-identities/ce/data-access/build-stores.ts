@@ -8,8 +8,12 @@ import { AzureAuthStore } from "./azure-auth-store";
 import { ClientSecretStore } from "./client-secret-store";
 import { GcpAuthStore } from "./gcp-auth-store";
 import { IdentityStore } from "./identity-store";
+import { JwtAuthStore } from "./jwt-auth-store";
+import { KubernetesAuthStore } from "./kubernetes-auth-store";
 import { OciAuthStore } from "./oci-auth-store";
+import { OidcAuthStore } from "./oidc-auth-store";
 import { RevocationStore } from "./revocation-store";
+import { SpiffeAuthStore } from "./spiffe-auth-store";
 import { TokenAuthStore } from "./token-auth-store";
 import { UniversalAuthStore } from "./universal-auth-store";
 
@@ -24,5 +28,9 @@ export const buildStores = (connection: TStoreConnection): Omit<TMachineIdentiti
   gcpAuthStore: new GcpAuthStore(connection),
   azureAuthStore: new AzureAuthStore(connection),
   aliCloudAuthStore: new AliCloudAuthStore(connection),
-  ociAuthStore: new OciAuthStore(connection)
+  ociAuthStore: new OciAuthStore(connection),
+  jwtAuthStore: new JwtAuthStore(connection),
+  oidcAuthStore: new OidcAuthStore(connection),
+  spiffeAuthStore: new SpiffeAuthStore(connection),
+  kubernetesAuthStore: new KubernetesAuthStore(connection)
 });

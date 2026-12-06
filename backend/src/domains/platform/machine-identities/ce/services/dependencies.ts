@@ -26,7 +26,11 @@ import type { TAliCloudAuthStore } from "./alicloud-auth/dependencies";
 import type { TAwsAuthStore } from "./aws-auth/dependencies";
 import type { TAzureAuthStore } from "./azure-auth/dependencies";
 import type { TGcpAuthStore } from "./gcp-auth/dependencies";
+import type { TJwtAuthStore } from "./jwt-auth/dependencies";
+import type { TKubernetesAuthStore } from "./kubernetes-auth/dependencies";
 import type { TOciAuthStore } from "./oci-auth/dependencies";
+import type { TOidcAuthStore } from "./oidc-auth/dependencies";
+import type { TSpiffeAuthStore } from "./spiffe-auth/dependencies";
 import type { TTokenAuthStore } from "./token-auth/dependencies";
 import type { TClientSecretStore, TUniversalAuthStore } from "./universal-auth/dependencies";
 
@@ -37,6 +41,12 @@ export type * from "./aws-auth/dependencies";
 export type * from "./azure-auth/dependencies";
 export type * from "./gcp-auth/dependencies";
 export type * from "./oci-auth/dependencies";
+export type * from "./auth-template-links/dependencies";
+export type * from "./jwt-auth/dependencies";
+export type * from "./kubernetes-auth/dependencies";
+export type * from "./oidc-auth/dependencies";
+export type * from "./outbound/dependencies";
+export type * from "./spiffe-auth/dependencies";
 export type * from "./token-auth/dependencies";
 export type * from "./universal-auth/dependencies";
 
@@ -125,6 +135,10 @@ export type TMachineIdentitiesStores = {
   azureAuthStore: TAzureAuthStore;
   aliCloudAuthStore: TAliCloudAuthStore;
   ociAuthStore: TOciAuthStore;
+  jwtAuthStore: TJwtAuthStore;
+  oidcAuthStore: TOidcAuthStore;
+  spiffeAuthStore: TSpiffeAuthStore;
+  kubernetesAuthStore: TKubernetesAuthStore;
   locks: TStoreLocks;
 };
 
@@ -283,6 +297,11 @@ export type TLinkedAuthTemplate = {
   updatedAt: Date;
   // Decrypted.
   fields: Record<string, unknown>;
+  // A Kubernetes template's gateway lives in columns, not in its fields: gatewayId is the retired gateway column, which
+  // a template may still be pinned to. Null for the other methods.
+  gatewayId: string | null;
+  gatewayV2Id: string | null;
+  gatewayPoolId: string | null;
 };
 
 export type TAuthTemplateLinksTransaction = {
@@ -304,6 +323,9 @@ export type TAuthTemplateLinks = {
     authMethod: AuthTemplateMethod;
     notFoundLabel: string;
   }): Promise<TLinkedAuthTemplate>;
+  // The name of a template in the org, with no permission or plan check: the audit log of an update names the template
+  // an identity stays linked to. Undefined when it is gone.
+  findName(input: { orgId: string; templateId: string }): Promise<string | undefined>;
   within(tx: TTransaction): TAuthTemplateLinksTransaction;
 };
 

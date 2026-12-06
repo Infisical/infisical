@@ -130,13 +130,9 @@ import { TFolderPermissionServiceFactory } from "@app/services/folder-permission
 import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { TIdentityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
-import { TIdentityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
 import { TIdentityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
 import { TAllowedFields } from "@app/services/identity-ldap-auth/identity-ldap-auth-types";
-import { TIdentityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
 import { TIdentityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { TIdentitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { TIdentityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-types";
 import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -343,11 +339,7 @@ declare module "fastify" {
     serviceToken: TServiceTokenServiceFactory;
     identityV1: TIdentityServiceFactory;
     identityProject: TIdentityProjectServiceFactory;
-    identityKubernetesAuth: TIdentityKubernetesAuthServiceFactory;
     identityTlsCertAuth: TIdentityTlsCertAuthServiceFactory;
-    identityOidcAuth: TIdentityOidcAuthServiceFactory;
-    identityJwtAuth: TIdentityJwtAuthServiceFactory;
-    identitySpiffeAuth: TIdentitySpiffeAuthServiceFactory;
     identityLdapAuth: TIdentityLdapAuthServiceFactory;
     secretAccessApprovalPolicy: TSecretAccessApprovalPolicyServiceFactory;
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;

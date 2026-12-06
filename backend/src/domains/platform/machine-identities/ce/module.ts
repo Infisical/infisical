@@ -6,7 +6,16 @@ import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transact
 import { TActorGrantsService, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TAlertLifecycleService, TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import {
+  GatewayUsageKind,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  TGatewayUsageProvider
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
@@ -21,52 +30,71 @@ import { AliCloudStsClient } from "./clients/alicloud-sts/client";
 import { AwsStsClient } from "./clients/aws-sts/client";
 import { AzureIdentityClient } from "./clients/azure/client";
 import { GcpIdentityClient } from "./clients/gcp/client";
+import { KubernetesClient } from "./clients/kubernetes/client";
 import { OciIdentityClient } from "./clients/oci/client";
+import { OidcDiscoveryClient } from "./clients/oidc-discovery/client";
+import { JwksClient } from "./clients/outbound/jwks-client";
+import { OutboundUrlGuard } from "./clients/outbound/url-guard";
+import { SpiffeBundleClient } from "./clients/spiffe-bundle/client";
 import { AuthMethodTrustedIps } from "./data-access/auth-method-trusted-ips";
+import { AuthTemplateLockStore } from "./data-access/auth-template-lock-store";
 import { buildStores } from "./data-access/build-stores";
 import { ClientSecretUsageDebounceCache } from "./data-access/client-secret-usage-debounce-cache";
 import { CredentialAlertStore } from "./data-access/credential-alert-store";
 import { IdentityListingStore } from "./data-access/identity-listing-store";
+import { KubernetesGatewayUsageStore } from "./data-access/kubernetes-gateway-usage-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
 import { LockoutCache } from "./data-access/lockout-cache";
 import { RevocationCache } from "./data-access/revocation-cache";
+import { SpiffeKidMissCache } from "./data-access/spiffe-kid-miss-cache";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
 import { AccessTokenService } from "./services/access-tokens/service";
 import { IdentityCredentialAlertProvider } from "./services/alert-provider/provider";
 import { AliCloudAuthService } from "./services/alicloud-auth/service";
 import { AuthMethodAdminService } from "./services/auth-method-admin/service";
+import { AuthTemplateLinks } from "./services/auth-template-links/service";
 import { AwsAuthService } from "./services/aws-auth/service";
 import { AzureAuthService } from "./services/azure-auth/service";
 import {
   TAccessTokenService,
   TAliCloudAuthService,
   TAuthMethodAdminService,
+  TAuthTemplateResolver,
   TAwsAuthService,
   TAzureAuthService,
   TGcpAuthService,
   TIdentityLoginService,
   TIdentityService,
+  TJwtAuthService,
+  TKubernetesAuthService,
   TLastLoginDebounceCache,
   TLockoutCache,
   TMachineIdentitiesDependents,
   TMachineIdentitiesStores,
   TOciAuthService,
+  TOidcAuthService,
   TProjectIdentityService,
   TRevocationCache,
+  TSpiffeAuthService,
   TTokenAuthService,
   TTokenUsesCache,
   TTrustedIpCache,
   TTrustedIpsReaders,
   TUniversalAuthService
 } from "./services/dependencies";
+import { KubernetesAuthGatewayUsageProvider } from "./services/gateway-usage-provider/provider";
 import { GcpAuthService } from "./services/gcp-auth/service";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
+import { JwtAuthService } from "./services/jwt-auth/service";
+import { KubernetesAuthService } from "./services/kubernetes-auth/service";
 import { OciAuthService } from "./services/oci-auth/service";
+import { OidcAuthService } from "./services/oidc-auth/service";
 import { ProjectIdentityService } from "./services/project-identities/service";
+import { SpiffeAuthService } from "./services/spiffe-auth/service";
 import { TokenAuthService } from "./services/token-auth/service";
 import { UniversalAuthService } from "./services/universal-auth/service";
 
@@ -87,6 +115,9 @@ export { registerAwsAuthRouter } from "./router/aws-auth-router";
 export { registerAzureAuthRouter } from "./router/azure-auth-router";
 export { registerGcpAuthRouter } from "./router/gcp-auth-router";
 export { registerOciAuthRouter } from "./router/oci-auth-router";
+export { registerJwtAuthRouter } from "./router/jwt-auth-router";
+export { registerKubernetesAuthRouter } from "./router/kubernetes-auth-router";
+export { registerOidcAuthRouter } from "./router/oidc-auth-router";
 export { readClientCertificateHeader } from "./router/client-certificate-header";
 export {
   registerIdentityAccessTokenRouter,
@@ -96,6 +127,7 @@ export { registerIdentityRouter, registerIdentityV2Router } from "./router/ident
 export { registerOrgIdentityRouter } from "./router/org-identity-router";
 export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
 export { registerProjectIdentityRouter } from "./router/project-identity-router";
+export { registerSpiffeAuthRouter } from "./router/spiffe-auth-router";
 export { registerTokenAuthRouter } from "./router/token-auth-router";
 export { registerUniversalAuthRouter } from "./router/universal-auth-router";
 export type { TIdentityLoginTelemetry, TMachineIdentitiesRouterDeps } from "./router/types";
@@ -115,6 +147,7 @@ export type {
   TAuthMethodChange,
   TAuthTemplateLinks,
   TAuthTemplateLinksTransaction,
+  TAuthTemplateResolver,
   TAwsAuthService,
   TAzureAuthService,
   TFolderGrantPermissions,
@@ -128,6 +161,8 @@ export type {
   TIdentityService,
   TIdentityTransaction,
   TIssueAccessTokenInput,
+  TJwtAuthService,
+  TKubernetesAuthService,
   TIssuedAccessToken,
   TLinkedAuthTemplate,
   TLoginClient,
@@ -135,6 +170,8 @@ export type {
   TMachineIdentitiesDependents,
   TManagedIdentity,
   TOciAuthService,
+  TOidcAuthService,
+  TSpiffeAuthService,
   TTokenAuthService,
   TUniversalAuthService,
   TValidatedAccessToken,
@@ -154,6 +191,8 @@ export type TMachineIdentitiesConfig = {
   saltRounds: number;
   // SITE_URL: the identity links in credential expiry alerts.
   siteUrl?: string;
+  // Kubernetes Auth logs each login on Infisical Cloud.
+  isCloud: boolean;
 };
 
 // The migrated methods whose store reads their own trusted IPs. A method's reader is one line here.
@@ -164,7 +203,11 @@ const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTr
   [IdentityAuthMethod.GCP_AUTH]: stores.gcpAuthStore,
   [IdentityAuthMethod.AZURE_AUTH]: stores.azureAuthStore,
   [IdentityAuthMethod.ALICLOUD_AUTH]: stores.aliCloudAuthStore,
-  [IdentityAuthMethod.OCI_AUTH]: stores.ociAuthStore
+  [IdentityAuthMethod.OCI_AUTH]: stores.ociAuthStore,
+  [IdentityAuthMethod.JWT_AUTH]: stores.jwtAuthStore,
+  [IdentityAuthMethod.OIDC_AUTH]: stores.oidcAuthStore,
+  [IdentityAuthMethod.SPIFFE_AUTH]: stores.spiffeAuthStore,
+  [IdentityAuthMethod.KUBERNETES_AUTH]: stores.kubernetesAuthStore
 });
 
 export type TMachineIdentitiesDeps = {
@@ -185,6 +228,13 @@ export type TMachineIdentitiesDeps = {
   projectsService: TProjectsService;
   userService: Pick<TUserService, "findUser">;
   eventEmitterService: TEventEmitterService;
+  // Encrypts the CA certs, keys and reviewer tokens method configs hold, under the identity's org data key.
+  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  // Kubernetes Auth reviews tokens through a gateway or pool and checks the ones a config is attached to.
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "pickHealthyGateway" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   config: TMachineIdentitiesConfig;
 };
 
@@ -214,6 +264,19 @@ export class MachineIdentitiesModule {
   readonly aliCloudAuthService: TAliCloudAuthService;
 
   readonly ociAuthService: TOciAuthService;
+
+  readonly jwtAuthService: TJwtAuthService;
+
+  readonly oidcAuthService: TOidcAuthService;
+
+  readonly spiffeAuthService: TSpiffeAuthService;
+
+  readonly kubernetesAuthService: TKubernetesAuthService;
+
+  // Registered on Gateway so its delete guard and views see the Kubernetes Auth configs that use a gateway or pool.
+  readonly gatewayUsageProvider: TGatewayUsageProvider<GatewayUsageKind.KubernetesAuths>;
+
+  private readonly authTemplateLinks: AuthTemplateLinks;
 
   readonly alertProvider: TResourceAlertProvider;
 
@@ -367,6 +430,53 @@ export class MachineIdentitiesModule {
       identityLoginService: this.identityLoginService,
       authMethodAdminService: this.authMethodAdminService
     });
+    const outboundUrlGuard = new OutboundUrlGuard();
+    const jwksClient = new JwksClient();
+    this.jwtAuthService = new JwtAuthService({
+      jwtAuthStore: this.stores.jwtAuthStore,
+      jwksClient,
+      outboundUrlGuard,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.authTemplateLinks = new AuthTemplateLinks({ lockStore: new AuthTemplateLockStore() });
+    this.oidcAuthService = new OidcAuthService({
+      oidcAuthStore: this.stores.oidcAuthStore,
+      oidcDiscoveryClient: new OidcDiscoveryClient(),
+      jwksClient,
+      outboundUrlGuard,
+      authTemplateLinks: this.authTemplateLinks,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.spiffeAuthService = new SpiffeAuthService({
+      spiffeAuthStore: this.stores.spiffeAuthStore,
+      spiffeBundleClient: new SpiffeBundleClient(),
+      spiffeKidMissCache: new SpiffeKidMissCache(deps.keyStore),
+      outboundUrlGuard,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.kubernetesAuthService = new KubernetesAuthService({
+      kubernetesAuthStore: this.stores.kubernetesAuthStore,
+      kubernetesClient: new KubernetesClient(),
+      outboundUrlGuard,
+      authTemplateLinks: this.authTemplateLinks,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      licenseService: deps.licenseService,
+      orgPermissionService: deps.orgPermissionService,
+      gatewayConnectionService: deps.gatewayConnectionService,
+      gatewayReadService: deps.gatewayReadService,
+      gatewayRoutingService: deps.gatewayRoutingService,
+      gatewayAttachService: deps.gatewayAttachService,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService,
+      config: { isCloud: deps.config.isCloud }
+    });
+    this.gatewayUsageProvider = new KubernetesAuthGatewayUsageProvider(new KubernetesGatewayUsageStore(connection));
     this.alertProvider = new IdentityCredentialAlertProvider({
       credentialAlertStore: new CredentialAlertStore(connection),
       listingStore,
@@ -383,6 +493,12 @@ export class MachineIdentitiesModule {
   // without them.
   register(dependents: TMachineIdentitiesDependents): void {
     this.dependents.register(dependents);
+  }
+
+  // The EE auth templates still live outside this domain, so server/routes hands in their reads once. Without it a
+  // templateId is refused as a plan restriction, which is also what an instance without the feature answers.
+  registerAuthTemplateResolver(resolver: TAuthTemplateResolver): void {
+    this.authTemplateLinks.register(resolver);
   }
 
   start(): void {

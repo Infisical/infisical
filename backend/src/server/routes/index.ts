@@ -349,18 +349,12 @@ import { groupProjectServiceFactory } from "@app/services/group-project/group-pr
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
-import { identityJwtAuthDALFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-dal";
-import { identityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
 import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
-import { identityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
 import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
 import { identityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
 import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
-import { identityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
 import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
 import { identityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { identitySpiffeAuthDALFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-dal";
-import { identitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
 import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
@@ -527,6 +521,7 @@ import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
 import { secretReadConcurrencyLimit } from "../plugins/secret-read-concurrency-limit";
 import { secretsOrgBudget } from "../plugins/secrets-org-budget";
 import { buildGatewayUsageProviders } from "./gateway-usage-providers";
+import { machineIdentitiesAuthTemplateResolver } from "./machine-identities-auth-template-links";
 
 export const registerRoutes = async (
   server: FastifyZodProvider,
@@ -658,8 +653,6 @@ export const registerRoutes = async (
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
   const identityTlsCertAuthDAL = identityTlsCertAuthDALFactory(db);
   const identityOidcAuthDAL = identityOidcAuthDALFactory(db);
-  const identityJwtAuthDAL = identityJwtAuthDALFactory(db);
-  const identitySpiffeAuthDAL = identitySpiffeAuthDALFactory(db);
   const identityLdapAuthDAL = identityLdapAuthDALFactory(db);
 
   const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
@@ -1758,7 +1751,6 @@ export const registerRoutes = async (
   buildGatewayUsageProviders({
     appConnectionDAL,
     dynamicSecretDAL,
-    identityKubernetesAuthDAL,
     pkiDiscoveryConfigDAL,
     pamAccountDAL,
     pamAccountTemplateDAL
@@ -2355,28 +2347,6 @@ export const registerRoutes = async (
     gatewayAttachService
   });
 
-  const identityKubernetesAuthService = identityKubernetesAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityKubernetesAuthDAL,
-    identityAuthTemplateDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    orgDAL,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService,
-    gatewayConnectionService,
-    gatewayReadService,
-    gatewayRoutingService,
-    gatewayAttachService
-  });
   const identityTlsCertAuthService = identityTlsCertAuthServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -2410,60 +2380,14 @@ export const registerRoutes = async (
     secretQueueService
   });
 
-  const identityOidcAuthService = identityOidcAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityOidcAuthDAL,
-    identityAuthTemplateDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
-
-  const identityJwtAuthService = identityJwtAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityJwtAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
-
-  const identitySpiffeAuthService = identitySpiffeAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identitySpiffeAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
+  domains.machineIdentities.registerAuthTemplateResolver(
+    machineIdentitiesAuthTemplateResolver({
+      identityAuthTemplateDAL,
+      licenseService,
+      orgPermissionService,
+      kmsDataKeyService
+    })
+  );
 
   const identityLdapAuthService = identityLdapAuthServiceFactory({
     ldapClient: domains.userFederationEe.ldapClient,
@@ -4485,11 +4409,7 @@ export const registerRoutes = async (
     serviceToken: serviceTokenService,
     identityV1: identityService,
     identityAuthTemplate: identityAuthTemplateService,
-    identityKubernetesAuth: identityKubernetesAuthService,
     identityTlsCertAuth: identityTlsCertAuthService,
-    identityOidcAuth: identityOidcAuthService,
-    identityJwtAuth: identityJwtAuthService,
-    identitySpiffeAuth: identitySpiffeAuthService,
     identityLdapAuth: identityLdapAuthService,
     secretAccessApprovalPolicy: secretAccessApprovalPolicyService,
     secretAccessApprovalRequest: secretAccessApprovalRequestService,

@@ -9,13 +9,9 @@ import { TIdentityStore } from "../services/dependencies";
 
 // The methods whose own store does not read their trusted IPs yet (see AuthMethodTrustedIps).
 const AUTH_METHOD_TABLES: Partial<Record<IdentityAuthMethod, TableName>> = {
-  [IdentityAuthMethod.KUBERNETES_AUTH]: TableName.IdentityKubernetesAuth,
   [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth,
   [IdentityAuthMethod.TLS_CERT_AUTH]: TableName.IdentityTlsCertAuth,
-  [IdentityAuthMethod.OIDC_AUTH]: TableName.IdentityOidcAuth,
-  [IdentityAuthMethod.JWT_AUTH]: TableName.IdentityJwtAuth,
-  [IdentityAuthMethod.LDAP_AUTH]: TableName.IdentityLdapAuth,
-  [IdentityAuthMethod.SPIFFE_AUTH]: TableName.IdentitySpiffeAuth
+  [IdentityAuthMethod.LDAP_AUTH]: TableName.IdentityLdapAuth
 };
 
 const toRecord = (row: TIdentities) => ({
