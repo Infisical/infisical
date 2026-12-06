@@ -3,8 +3,8 @@ import { Knex } from "knex";
 import { AccessScope, IdentityAuthMethod, TableName } from "@app/db/schemas";
 import { ReadFrom, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
-import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "@app/services/identity-access-token/identity-access-token-types";
 
+import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "../models/access-token";
 import { MAX_CLIENT_SECRET_TTL_SECONDS } from "../models/client-secret";
 import {
   TCredentialAlertStore,

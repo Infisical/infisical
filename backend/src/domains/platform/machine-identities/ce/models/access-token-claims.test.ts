@@ -3,9 +3,8 @@ import jwt from "jsonwebtoken";
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { crypto } from "@app/lib/crypto";
-import { CERTIFICATE_THUMBPRINT_CLAIM } from "@app/services/identity-access-token/identity-access-token-types";
 
-import { AccessTokenClaims, TAccessTokenClaimsRecord } from "./access-token-claims";
+import { AccessTokenClaims, CERTIFICATE_THUMBPRINT_CLAIM, TAccessTokenClaimsRecord } from "./access-token-claims";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }

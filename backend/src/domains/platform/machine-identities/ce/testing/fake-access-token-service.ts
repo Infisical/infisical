@@ -1,9 +1,9 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken } from "../models/access-token";
+import { TIdentityAccessTokenJwtPayload } from "../models/access-token-claims";
 import {
   TAccessTokenService,
   TAccessTokenTransaction,

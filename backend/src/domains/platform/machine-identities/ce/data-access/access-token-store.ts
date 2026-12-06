@@ -2,9 +2,8 @@ import { IdentityAuthMethod, TableName, TIdentityAccessTokens } from "@app/db/sc
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
-import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "@app/services/identity-access-token/identity-access-token-types";
 
-import { AccessToken } from "../models/access-token";
+import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "../models/access-token";
 import { TAccessTokenStore, TAccessTokenWithIdentity } from "../services/dependencies";
 
 const PRUNE_STATEMENT_TIMEOUT_MS = 10 * 60 * 1000;

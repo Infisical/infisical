@@ -8,17 +8,17 @@ import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
 import { IPType } from "@app/lib/ip";
 import { logger } from "@app/lib/logger";
-import {
-  CERTIFICATE_THUMBPRINT_CLAIM,
-  TIdentityAccessTokenJwtPayload
-} from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessTokenSigner } from "../../clients/access-token/signer";
 import { RevocationCache } from "../../data-access/revocation-cache";
 import { TokenUsesCache } from "../../data-access/token-uses-cache";
 import { TrustedIpCache } from "../../data-access/trusted-ip-cache";
 import { AccessToken, TAccessTokenRecord } from "../../models/access-token";
-import { AccessTokenClaims } from "../../models/access-token-claims";
+import {
+  AccessTokenClaims,
+  CERTIFICATE_THUMBPRINT_CLAIM,
+  TIdentityAccessTokenJwtPayload
+} from "../../models/access-token-claims";
 import { AccessTokenPolicy, TTrustedIp } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
 import { RevocationMarker, TRevocationMarkerRecord } from "../../models/revocation-marker";
