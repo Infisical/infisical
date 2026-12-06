@@ -15,9 +15,12 @@ import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { TLdapUser } from "../../models/ldap-auth";
 import { LOCKOUT_DEFAULTS } from "../../testing/auth-method-factories";
 import { FakeAuthMethodAdminService } from "../../testing/fake-auth-method-admin-service";
+import { FakeAuthTemplateLinks } from "../../testing/fake-auth-template-links";
 import { FakeIdentityLoginService } from "../../testing/fake-identity-login-service";
+import { FakeOutboundUrlGuard } from "../../testing/fake-outbound-clients";
 import { buildActor, ORG_ID } from "../../testing/identity-services-fixture";
-import { AuthTemplateMethod, TAuthTemplateLinks, TIdentityLdapServer, TLinkedAuthTemplate } from "../dependencies";
+import { AUTH_TEMPLATE_PLAN_MESSAGE } from "../auth-template-links/service";
+import { AuthTemplateMethod, TIdentityLdapServer } from "../dependencies";
 import { TLdapBindServer } from "./dependencies";
 import { LdapAuthService } from "./service";
 
@@ -73,44 +76,14 @@ class FakeLdapClient {
   };
 }
 
-class FakeAuthTemplateLinks implements TAuthTemplateLinks {
-  readonly templates = new Map<string, TLinkedAuthTemplate>();
+const seedLdapTemplate = (links: FakeAuthTemplateLinks, fields: Record<string, unknown>) =>
+  links.seed({ id: TEMPLATE_ID, name: "corp-ldap", authMethod: AuthTemplateMethod.Ldap, fields });
 
-  readonly order: string[] = [];
-
-  isChanged = false;
-
-  seed(fields: Record<string, unknown>, name = "corp-ldap"): TLinkedAuthTemplate {
-    const template = {
-      id: TEMPLATE_ID,
-      name,
-      authMethod: AuthTemplateMethod.Ldap,
-      updatedAt: new Date("2026-10-01T00:00:00Z"),
-      fields,
-      gatewayId: null,
-      gatewayV2Id: null,
-      gatewayPoolId: null
-    };
-    this.templates.set(template.id, template);
-    return template;
-  }
-
-  resolveForLink = async ({ templateId }: { templateId: string }) => {
-    this.order.push("resolve");
-    const template = this.templates.get(templateId);
-    if (!template) throw new Error(`LDAP auth template with ID '${templateId}' not found`);
-    return template;
-  };
-
-  findName = async ({ templateId }: { templateId: string }) => this.templates.get(templateId)?.name;
-
-  within = () => ({
-    assertUnchangedForLink: async (template: TLinkedAuthTemplate) => {
-      this.order.push(`lock:${template.id}`);
-      if (this.isChanged) throw new StateConflictError({ message: "The auth template changed" });
-    }
-  });
-}
+// A concurrent edit of the template between its read and the lock check.
+const changeTemplateOnLock = (links: FakeAuthTemplateLinks) => (templateId: string) => {
+  const template = links.templates.get(templateId);
+  if (template) links.templates.set(templateId, { ...template, updatedAt: new Date("2026-10-02T00:00:00Z") });
+};
 
 const build = async ({ plan = { ldap: true } }: { plan?: { ldap: boolean } } = {}) => {
   const admin = new FakeAuthMethodAdminService();
@@ -118,12 +91,14 @@ const build = async ({ plan = { ldap: true } }: { plan?: { ldap: boolean } } = {
   const kms = new FakeKmsCore();
   const ldapClient = new FakeLdapClient();
   const authTemplateLinks = new FakeAuthTemplateLinks();
+  const urlGuard = new FakeOutboundUrlGuard();
   const licenseService = new FakeLicenseService().setPlan(ORG_ID, plan);
   const lockoutCache = new LockoutCache(new InMemoryKeyStore());
   const service = new LdapAuthService({
     ldapAuthStore: admin.stores.ldapAuthStore,
     identityStore: admin.stores.identityStore,
     ldapClient,
+    outboundUrlGuard: urlGuard,
     authTemplateLinks,
     kmsDataKeyService: kms.kmsDataKeyService,
     licenseService,
@@ -176,6 +151,7 @@ const build = async ({ plan = { ldap: true } }: { plan?: { ldap: boolean } } = {
     admin,
     identity,
     ldapClient,
+    urlGuard,
     authTemplateLinks,
     licenseService,
     lockoutCache,
@@ -466,6 +442,21 @@ describe("LdapAuthService", () => {
       expect(admin.emitted.map((event) => event.data.change)).toEqual([IdentityAuthMethodChange.Added]);
     });
 
+    test("should refuse a URL the outbound guard refuses, before testing the connection", async () => {
+      // Setup
+      const { attach, admin, ldapClient, urlGuard, identity } = await build();
+      const refusal = new Error("Local IPs not allowed as URL");
+      urlGuard.refused.set(LDAP_URL, refusal);
+
+      // Action
+      const result = attach();
+
+      // Assert
+      await expect(result).rejects.toBe(refusal);
+      expect(ldapClient.connectionTests).toEqual([]);
+      expect(await admin.stores.ldapAuthStore.findByIdentityId(identity.id)).toBeNull();
+    });
+
     test("should refuse an identity that already has LDAP auth", async () => {
       // Setup
       const { attach } = await build();
@@ -525,9 +516,11 @@ describe("LdapAuthService", () => {
     test("should copy a template's connection, testing it before the transaction and locking before the insert", async () => {
       // Setup
       const { service, identity, ldapClient, authTemplateLinks, decrypt } = await build();
-      authTemplateLinks.seed({ ...MANUAL, ldapCaCertificate: "template-ca" });
+      seedLdapTemplate(authTemplateLinks, { ...MANUAL, ldapCaCertificate: "template-ca" });
+      const events: string[] = [];
+      authTemplateLinks.onLock = (templateId) => events.push(`lock:${templateId}`);
       ldapClient.testConnection = async (server) => {
-        authTemplateLinks.order.push("ldap-test");
+        events.push(`ldap-test after ${authTemplateLinks.resolved.length} resolve`);
         ldapClient.connectionTests.push(server);
         return true;
       };
@@ -541,7 +534,7 @@ describe("LdapAuthService", () => {
       });
 
       // Assert
-      expect(authTemplateLinks.order).toEqual(["resolve", "ldap-test", `lock:${TEMPLATE_ID}`]);
+      expect(events).toEqual(["ldap-test after 1 resolve", `lock:${TEMPLATE_ID}`]);
       expect(attached).toMatchObject({ templateId: TEMPLATE_ID, url: LDAP_URL, searchBase: MANUAL.searchBase });
       expect(await decrypt(attached.encryptedBindPass)).toBe(MANUAL.bindPass);
       expect(await decrypt(attached.encryptedLdapCaCertificate as Buffer)).toBe("template-ca");
@@ -550,8 +543,8 @@ describe("LdapAuthService", () => {
     test("should refuse an attach when the template changed after it was read", async () => {
       // Setup
       const { service, identity, authTemplateLinks, admin } = await build();
-      authTemplateLinks.seed(MANUAL);
-      authTemplateLinks.isChanged = true;
+      seedLdapTemplate(authTemplateLinks, MANUAL);
+      authTemplateLinks.onLock = changeTemplateOnLock(authTemplateLinks);
 
       // Action
       const result = service.attach({
@@ -569,7 +562,7 @@ describe("LdapAuthService", () => {
     test("should refuse a template missing a connection field", async () => {
       // Setup
       const { service, identity, authTemplateLinks } = await build();
-      authTemplateLinks.seed({ url: LDAP_URL, bindDN: MANUAL.bindDN, searchBase: MANUAL.searchBase });
+      seedLdapTemplate(authTemplateLinks, { url: LDAP_URL, bindDN: MANUAL.bindDN, searchBase: MANUAL.searchBase });
 
       // Action
       const result = service.attach({
@@ -648,8 +641,8 @@ describe("LdapAuthService", () => {
       // Setup
       const { service, attach, identity, authTemplateLinks, admin } = await build();
       await attach();
-      authTemplateLinks.seed(MANUAL);
-      authTemplateLinks.isChanged = true;
+      seedLdapTemplate(authTemplateLinks, MANUAL);
+      authTemplateLinks.onLock = changeTemplateOnLock(authTemplateLinks);
 
       // Action
       const result = service.update({ actor: buildActor(), identityId: identity.id, templateId: TEMPLATE_ID });
@@ -662,17 +655,54 @@ describe("LdapAuthService", () => {
     test("should take no template lock on an update that names no template, and unlink the template", async () => {
       // Setup
       const { service, identity, authTemplateLinks, markAttached } = await build();
-      authTemplateLinks.seed(MANUAL);
+      seedLdapTemplate(authTemplateLinks, MANUAL);
       await service.attach({ actor: buildActor(), identityId: identity.id, templateId: TEMPLATE_ID, ...SETTINGS });
       markAttached();
-      authTemplateLinks.order.length = 0;
+      authTemplateLinks.resolved.length = 0;
+      authTemplateLinks.locked.length = 0;
 
       // Action
       const updated = await service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 60 });
 
       // Assert
-      expect(authTemplateLinks.order).toEqual([]);
+      expect(authTemplateLinks.resolved).toEqual([]);
+      expect(authTemplateLinks.locked).toEqual([]);
       expect(updated.templateId).toBeNull();
+    });
+
+    test("should keep an identity linked to a template editable after the plan lost auth templates", async () => {
+      // Setup
+      const { service, identity, authTemplateLinks, markAttached } = await build();
+      seedLdapTemplate(authTemplateLinks, MANUAL);
+      await service.attach({ actor: buildActor(), identityId: identity.id, templateId: TEMPLATE_ID, ...SETTINGS });
+      markAttached();
+      authTemplateLinks.isPlanAllowed = false;
+
+      // Action
+      const updated = await service.update({
+        actor: buildActor(),
+        identityId: identity.id,
+        templateId: TEMPLATE_ID,
+        accessTokenTTL: 60
+      });
+
+      // Assert
+      expect(updated).toMatchObject({ templateId: TEMPLATE_ID, accessTokenTTL: 60 });
+      expect(authTemplateLinks.resolved.at(-1)).toMatchObject({ templateId: TEMPLATE_ID, isAlreadyLinked: true });
+    });
+
+    test("should refuse linking a different template once the plan lost auth templates", async () => {
+      // Setup
+      const { service, attach, identity, authTemplateLinks } = await build();
+      await attach();
+      seedLdapTemplate(authTemplateLinks, MANUAL);
+      authTemplateLinks.isPlanAllowed = false;
+
+      // Action
+      const result = service.update({ actor: buildActor(), identityId: identity.id, templateId: TEMPLATE_ID });
+
+      // Assert
+      await expect(result).rejects.toMatchObject({ name: "RuleViolationError", message: AUTH_TEMPLATE_PLAN_MESSAGE });
     });
   });
 

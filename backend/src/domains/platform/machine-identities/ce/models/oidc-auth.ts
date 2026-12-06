@@ -5,7 +5,7 @@ import { getValueByDot } from "@app/lib/template/dot-access";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { splitCommaSeparatedPolicyValues } from "./policy-values";
+import { doesClaimValueMatchPolicy, splitCommaSeparatedPolicyValues } from "./policy-values";
 
 export type TOidcAuthRecord = TAuthMethodConfigRecord & {
   oidcDiscoveryUrl: string;
@@ -39,18 +39,6 @@ export type TOidcClaimsRefusal =
 export const OIDC_TEMPLATE_BINDING_REQUIRED_MESSAGE =
   "When using an auth template, set a subject or at least one claim binding to restrict which workloads can authenticate as this identity.";
 
-export const doesFieldValueMatchOidcPolicy = (fieldValue: string | number | boolean, policyValue: string) => {
-  if (typeof fieldValue === "boolean") {
-    return fieldValue === (policyValue === "true");
-  }
-
-  if (typeof fieldValue === "number") {
-    return fieldValue === parseInt(policyValue, 10);
-  }
-
-  return policyValue === fieldValue || picomatch.isMatch(fieldValue, policyValue, { bash: true });
-};
-
 export const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], policyValue: string) => {
   if (Array.isArray(fieldValue)) {
     return fieldValue.some((entry) => entry === policyValue || picomatch.isMatch(entry, policyValue, { bash: true }));
@@ -58,10 +46,6 @@ export const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], polic
 
   return policyValue === fieldValue || picomatch.isMatch(fieldValue, policyValue, { bash: true });
 };
-
-// Buffers come back from structuredClone as plain Uint8Arrays.
-const toBuffer = (value: Uint8Array | null | undefined) =>
-  value && !Buffer.isBuffer(value) ? Buffer.from(value) : value;
 
 // An identity's OIDC Auth config: the provider whose tokens it accepts and which of their claims may log in.
 export class OidcAuth {
@@ -83,7 +67,6 @@ export class OidcAuth {
   static restore(record: TOidcAuthRecord): OidcAuth {
     return new OidcAuth({
       ...record,
-      encryptedCaCertificate: toBuffer(record.encryptedCaCertificate),
       boundClaims: { ...(record.boundClaims ?? {}) },
       claimMetadataMapping: record.claimMetadataMapping
         ? { ...record.claimMetadataMapping }
@@ -151,7 +134,7 @@ export class OidcAuth {
   // In legacy order; null when the token may log in.
   findClaimsRefusal(tokenData: TOidcTokenClaims): TOidcClaimsRefusal | null {
     const { boundSubject, boundAudiences, boundClaims } = this.record;
-    if (boundSubject && !doesFieldValueMatchOidcPolicy(tokenData.sub, boundSubject)) {
+    if (boundSubject && !doesClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
       return { forbidden: true, message: "Access denied: OIDC subject not allowed." };
     }
 
@@ -179,7 +162,7 @@ export class OidcAuth {
       }
       // A claim may hold one value or several.
       const isAllowed = splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-        doesFieldValueMatchOidcPolicy(value, claimEntry)
+        doesClaimValueMatchPolicy(value, claimEntry)
       );
       if (!isAllowed) {
         return { forbidden: false, message: "Access denied: OIDC claim not allowed.", reasonCode: "claim_not_allowed" };

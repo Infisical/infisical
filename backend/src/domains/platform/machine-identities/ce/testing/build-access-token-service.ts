@@ -11,17 +11,18 @@ import { TrustedIpCache } from "../data-access/trusted-ip-cache";
 import { AccessTokenService, TAccessTokenServiceConfig } from "../services/access-tokens/service";
 import {
   TAccessTokenStore,
-  TIdentityStore,
+  TAuthMethodTrustedIps,
   TMachineIdentitiesStores,
   TRevocationStore
 } from "../services/dependencies";
+import { InMemoryAuthMethodTrustedIps } from "./in-memory-auth-method-trusted-ips";
 
 // The real AccessTokenService over the given stores, with Redis in memory, for tests of code that revokes or issues.
 export const buildAccessTokenService = ({
   accessTokenStore,
   revocationStore,
-  identityStore,
   transactionRunner,
+  authMethodTrustedIps = new InMemoryAuthMethodTrustedIps(),
   keyStore = new InMemoryKeyStore(),
   authSecret = "test-auth-secret",
   membershipService = { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
@@ -30,8 +31,8 @@ export const buildAccessTokenService = ({
 }: {
   accessTokenStore: TAccessTokenStore;
   revocationStore: TRevocationStore;
-  identityStore: Pick<TIdentityStore, "findTrustedIpsByAuthMethod">;
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
+  authMethodTrustedIps?: TAuthMethodTrustedIps;
   keyStore?: TDomainKeyStore;
   authSecret?: string;
   membershipService?: Pick<TMembershipService, "findEffectiveOrgMembership">;
@@ -41,7 +42,7 @@ export const buildAccessTokenService = ({
   new AccessTokenService(
     accessTokenStore,
     revocationStore,
-    identityStore,
+    authMethodTrustedIps,
     transactionRunner,
     new RevocationCache(keyStore),
     new TokenUsesCache(keyStore),

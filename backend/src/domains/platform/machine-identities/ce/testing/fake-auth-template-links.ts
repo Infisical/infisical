@@ -12,7 +12,7 @@ import { AuthTemplateMethod, TAuthTemplateLinks, TLinkedAuthTemplate } from "../
 export class FakeAuthTemplateLinks implements TAuthTemplateLinks {
   readonly templates = new Map<string, TLinkedAuthTemplate>();
 
-  readonly resolved: { templateId: string; authMethod: AuthTemplateMethod }[] = [];
+  readonly resolved: { templateId: string; authMethod: AuthTemplateMethod; isAlreadyLinked?: boolean }[] = [];
 
   readonly locked: string[] = [];
 
@@ -40,16 +40,18 @@ export class FakeAuthTemplateLinks implements TAuthTemplateLinks {
   async resolveForLink({
     templateId,
     authMethod,
-    notFoundLabel
+    notFoundLabel,
+    isAlreadyLinked
   }: {
     actor: TActorContext;
     orgId: string;
     templateId: string;
     authMethod: AuthTemplateMethod;
     notFoundLabel: string;
+    isAlreadyLinked?: boolean;
   }): Promise<TLinkedAuthTemplate> {
-    if (!this.isPlanAllowed) throw new RuleViolationError({ message: AUTH_TEMPLATE_PLAN_MESSAGE });
-    this.resolved.push({ templateId, authMethod });
+    if (!this.isPlanAllowed && !isAlreadyLinked) throw new RuleViolationError({ message: AUTH_TEMPLATE_PLAN_MESSAGE });
+    this.resolved.push({ templateId, authMethod, isAlreadyLinked });
     const template = this.templates.get(templateId);
     if (!template || template.authMethod !== authMethod) {
       throw new EntityNotFoundError({ message: `${notFoundLabel} auth template with ID '${templateId}' not found` });

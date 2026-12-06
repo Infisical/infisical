@@ -1,12 +1,11 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
 import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
-import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
-import { OciAuth, TOciCallerRefusal } from "../../models/oci-auth";
+import { OciAuth } from "../../models/oci-auth";
 import { getOciSignerUserOcid, isOciIdentityHost } from "../../models/oci-signed-request";
 import { TAuthMethodAdminService, TIdentityLoginService, TLoginClient } from "../dependencies";
 import { authMethodChange } from "../helpers/auth-method-change";
@@ -28,17 +27,6 @@ export type TOciAuthServiceDeps = {
 
 const AUTH_METHOD = IdentityAuthMethod.OCI_AUTH;
 const changeOf = authMethodChange(AUTH_METHOD);
-
-const refused = (refusal: TOciCallerRefusal, identity: Identity) =>
-  new AuthenticationRefusedError({
-    message: refusal.message,
-    details: {
-      reasonCode: refusal.reasonCode,
-      identityId: identity.id,
-      orgId: identity.orgId,
-      identityName: identity.name
-    }
-  });
 
 // OCI Auth: a caller proves an OCI user by signing a GetUser request with its user API key, which we replay.
 export class OciAuthService implements TOciAuthService {
@@ -85,18 +73,15 @@ export class OciAuthService implements TOciAuthService {
 
         // Checked before the call so a request signed by one user cannot be presented as another.
         if (signerUserOcid !== userOcid) {
-          throw refused(
-            {
-              reasonCode: "signer_mismatch",
-              message: "Access denied: the OCI user that signed the request does not match the provided user OCID."
-            },
-            identity
-          );
+          throw identity.loginRefusal({
+            reasonCode: "signer_mismatch",
+            message: "Access denied: the OCI user that signed the request does not match the provided user OCID."
+          });
         }
 
         const caller = await this.deps.ociIdentityClient.getUser({ identityId: identity.id, userOcid, headers });
         const refusal = ociAuth.findCallerRefusal(caller);
-        if (refusal) throw refused(refusal, identity);
+        if (refusal) throw identity.loginRefusal(refusal);
         return {};
       }
     });

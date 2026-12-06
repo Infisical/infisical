@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
-import {
-  containsLogUnsafeCharacters,
-  LOG_UNSAFE_TEXT_MESSAGE,
-} from "@app/lib/validator/log-safe-text";
+import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib/errors";
+import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 
 export type TIdentityRecord = {
   id: string;
@@ -22,6 +19,8 @@ export type TIdentityRecord = {
 const DELETE_PROTECTED = "Identity has delete protection";
 
 // A machine identity. Its memberships, roles and auth methods live elsewhere and are read separately.
+export type TLoginRefusal = { message: string; reasonCode: string; name?: string };
+
 export class Identity {
   private constructor(
     private readonly idValue: string,
@@ -31,7 +30,7 @@ export class Identity {
     private deleteProtected: boolean,
     private readonly legacyAuthMethod: string | null,
     private readonly createdAtValue: Date,
-    private updatedAtValue: Date,
+    private updatedAtValue: Date
   ) {}
 
   static create(
@@ -39,26 +38,17 @@ export class Identity {
       name,
       orgId,
       projectId = null,
-      hasDeleteProtection = false,
+      hasDeleteProtection = false
     }: {
       name: string;
       orgId: string;
       projectId?: string | null;
       hasDeleteProtection?: boolean;
     },
-    now: Date = new Date(),
+    now: Date = new Date()
   ): Identity {
     Identity.assertNameIsLogSafe(name);
-    return new Identity(
-      randomUUID(),
-      name,
-      orgId,
-      projectId,
-      hasDeleteProtection,
-      null,
-      now,
-      now,
-    );
+    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, null, now, now);
   }
 
   static restore(record: TIdentityRecord): Identity {
@@ -70,7 +60,7 @@ export class Identity {
       record.hasDeleteProtection,
       record.authMethod ?? null,
       record.createdAt,
-      record.updatedAt,
+      record.updatedAt
     );
   }
 
@@ -115,14 +105,13 @@ export class Identity {
   assertNotProjectManaged(): void {
     if (this.isProjectManaged())
       throw new RuleViolationError({
-        message: "Identity is managed by project",
+        message: "Identity is managed by project"
       });
   }
 
   // The v1 and v2 APIs word the refusal differently, and clients match on both.
   assertDeletable(refusal: string = DELETE_PROTECTED): void {
-    if (this.deleteProtected)
-      throw new RuleViolationError({ message: refusal });
+    if (this.deleteProtected) throw new RuleViolationError({ message: refusal });
   }
 
   // Only a new name is checked, so an identity named before the rule existed can keep its name.
@@ -151,15 +140,21 @@ export class Identity {
 
   // Applies a partial edit: an undefined field is left alone, so `hasDeleteProtection: false` turns protection off.
   applyEdits(
-    {
-      name,
-      hasDeleteProtection,
-    }: { name?: string; hasDeleteProtection?: boolean },
-    now: Date = new Date(),
+    { name, hasDeleteProtection }: { name?: string; hasDeleteProtection?: boolean },
+    now: Date = new Date()
   ): void {
     if (name !== undefined) this.rename(name, now);
     if (hasDeleteProtection === true) this.enableDeleteProtection(now);
     if (hasDeleteProtection === false) this.disableDeleteProtection(now);
+  }
+
+  // A refused login, with the details the auth failure metric and the failed login audit read about this identity.
+  loginRefusal({ message, reasonCode, name }: TLoginRefusal): AuthenticationRefusedError {
+    return new AuthenticationRefusedError({
+      message,
+      name,
+      details: { reasonCode, identityId: this.id, orgId: this.orgId, identityName: this.name }
+    });
   }
 
   toJSON(): TIdentityRecord {
@@ -171,12 +166,11 @@ export class Identity {
       hasDeleteProtection: this.deleteProtected,
       authMethod: this.legacyAuthMethod,
       createdAt: this.createdAtValue,
-      updatedAt: this.updatedAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 
   private static assertNameIsLogSafe(name: string): void {
-    if (containsLogUnsafeCharacters(name))
-      throw new RuleViolationError({ message: LOG_UNSAFE_TEXT_MESSAGE });
+    if (containsLogUnsafeCharacters(name)) throw new RuleViolationError({ message: LOG_UNSAFE_TEXT_MESSAGE });
   }
 }

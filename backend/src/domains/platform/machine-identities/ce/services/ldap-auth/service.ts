@@ -4,7 +4,6 @@ import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } f
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 
 import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
 import { Identity } from "../../models/identity";
@@ -20,7 +19,8 @@ import {
   TLinkedAuthTemplate,
   TLockoutCache,
   TLockoutLockSettings,
-  TLoginClient
+  TLoginClient,
+  TOutboundUrlGuard
 } from "../dependencies";
 import { authMethodChange } from "../helpers/auth-method-change";
 import {
@@ -36,6 +36,7 @@ export type TLdapAuthServiceDeps = {
   ldapAuthStore: Pick<TLdapAuthStore, "findByIdentityId">;
   identityStore: Pick<TIdentityStore, "findById">;
   ldapClient: TIdentityLdapClient;
+  outboundUrlGuard: TOutboundUrlGuard;
   authTemplateLinks: TAuthTemplateLinks;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -69,13 +70,6 @@ type TLdapConnectionFields = {
   searchBase?: string;
   ldapCaCertificate?: string;
 };
-
-const refusalDetails = (identity: Identity, reasonCode: string) => ({
-  reasonCode,
-  identityId: identity.id,
-  orgId: identity.orgId,
-  identityName: identity.name
-});
 
 // A failed bind is what the lockout counts: passport's own refusal or an error that answers 401.
 const isRefusedBind = (error: unknown) =>
@@ -192,7 +186,7 @@ export class LdapAuthService implements TLdapAuthService {
     if (managed.authMethods.includes(AUTH_METHOD)) {
       throw new RuleViolationError({ message: "Failed to add LDAP Auth to already configured identity" });
     }
-    if (url) await blockLocalAndPrivateIpAddresses(url);
+    if (url) await this.deps.outboundUrlGuard.assertAllowed(url);
     await this.$assertPlanHasLdap(
       managed.orgId,
       "Failed to add LDAP Auth to identity due to plan restriction. Upgrade plan to add LDAP Auth."
@@ -289,7 +283,7 @@ export class LdapAuthService implements TLdapAuthService {
       ? await this.deps.ldapAuthStore.findByIdentityId(identityId)
       : null;
     if (!ldapAuth) throw new EntityNotFoundError({ message: "The identity does not have LDAP Auth attached" });
-    if (url) await blockLocalAndPrivateIpAddresses(url);
+    if (url) await this.deps.outboundUrlGuard.assertAllowed(url);
     await this.$assertPlanHasLdap(
       managed.orgId,
       "Failed to update LDAP Auth due to plan restriction. Upgrade plan to update LDAP Auth."
@@ -303,7 +297,9 @@ export class LdapAuthService implements TLdapAuthService {
       existing: { policy: ldapAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingTtl }
     });
 
-    const template = templateId ? await this.$resolveTemplate(actor, managed.orgId, templateId) : undefined;
+    const template = templateId
+      ? await this.$resolveTemplate(actor, managed.orgId, templateId, templateId === ldapAuth.templateId)
+      : undefined;
     const connection: TLdapConnectionFields = template
       ? connectionFieldsOf(template)
       : { url, bindDN, bindPass, searchBase };
@@ -421,10 +417,7 @@ export class LdapAuthService implements TLdapAuthService {
     const lockoutSelector = ldapAuth.lockoutSelector(username);
     const lockout = await lockoutCache.find(lockoutSelector);
     if (lockoutPolicy.refuses(lockout)) {
-      throw new AuthenticationRefusedError({
-        message: LOCKED_MESSAGE,
-        details: refusalDetails(identity, "temporarily_locked")
-      });
+      throw identity.loginRefusal({ message: LOCKED_MESSAGE, reasonCode: "temporarily_locked" });
     }
 
     let user: TLdapUser;
@@ -436,31 +429,26 @@ export class LdapAuthService implements TLdapAuthService {
         await lockoutCache.withLock(lockoutSelector, LOCKOUT_LOCK, async () => {
           const latest = await lockoutCache.find(lockoutSelector);
           if (latest?.lockedOut) {
-            throw new AuthenticationRefusedError({
-              message: LOCKED_MESSAGE,
-              details: refusalDetails(identity, "temporarily_locked")
-            });
+            throw identity.loginRefusal({ message: LOCKED_MESSAGE, reasonCode: "temporarily_locked" });
           }
           const { state, expiryInSeconds } = lockoutPolicy.recordFailure(latest);
           await lockoutCache.save(lockoutSelector, state, expiryInSeconds);
         });
       }
-      throw new AuthenticationRefusedError({
-        message: "Invalid credentials",
-        details: refusalDetails(identity, "invalid_credentials")
-      });
+      throw identity.loginRefusal({ message: "Invalid credentials", reasonCode: "invalid_credentials" });
     }
     if (lockout) await lockoutCache.clear(lockoutSelector);
     return user;
   }
 
-  private $resolveTemplate(actor: TActorContext, orgId: string, templateId: string) {
+  private $resolveTemplate(actor: TActorContext, orgId: string, templateId: string, isAlreadyLinked = false) {
     return this.deps.authTemplateLinks.resolveForLink({
       actor,
       orgId,
       templateId,
       authMethod: AuthTemplateMethod.Ldap,
-      notFoundLabel: "LDAP"
+      notFoundLabel: "LDAP",
+      isAlreadyLinked
     });
   }
 

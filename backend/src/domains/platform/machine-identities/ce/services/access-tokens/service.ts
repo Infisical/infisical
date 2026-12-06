@@ -25,7 +25,7 @@ import {
   TAccessTokenSigner,
   TAccessTokenStore,
   TAccessTokenTransaction,
-  TIdentityStore,
+  TAuthMethodTrustedIps,
   TIssueAccessTokenInput,
   TIssuedAccessToken,
   TMachineIdentitiesStores,
@@ -89,7 +89,7 @@ export class AccessTokenService implements TAccessTokenService {
   constructor(
     private readonly accessTokenStore: TAccessTokenStore,
     private readonly revocationStore: TRevocationStore,
-    private readonly identityStore: Pick<TIdentityStore, "findTrustedIpsByAuthMethod">,
+    private readonly authMethodTrustedIps: TAuthMethodTrustedIps,
     private readonly transactionRunner: TTransactionRunner<TMachineIdentitiesStores>,
     private readonly revocationCache: TRevocationCache,
     private readonly tokenUsesCache: TTokenUsesCache,
@@ -205,7 +205,7 @@ export class AccessTokenService implements TAccessTokenService {
     if (ipAddress) {
       const trustedIps = await this.trustedIpCache.getOrLoad(
         { identityId: claims.identityId, authMethod: claims.authMethod },
-        () => this.identityStore.findTrustedIpsByAuthMethod(claims.identityId, claims.authMethod)
+        () => this.authMethodTrustedIps.findTrustedIpsByAuthMethod(claims.identityId, claims.authMethod)
       );
       if (trustedIps && AccessTokenPolicy.restrictsIps(trustedIps)) {
         AccessTokenPolicy.assertIpTrusted(ipAddress, trustedIps);

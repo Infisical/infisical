@@ -1,6 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
 import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
@@ -62,15 +62,7 @@ export class AzureAuthService implements TAzureAuthService {
         });
         const refusal = azureAuth.findCallerRefusal(caller);
         if (refusal) {
-          throw new AuthenticationRefusedError({
-            message: refusal.message,
-            details: {
-              reasonCode: refusal.reasonCode,
-              identityId: identity.id,
-              orgId: identity.orgId,
-              identityName: identity.name
-            }
-          });
+          throw identity.loginRefusal(refusal);
         }
         return {};
       }

@@ -99,10 +99,6 @@ export type TKubernetesAuthSettings = Omit<TKubernetesAuthRecord, keyof TAuthMet
 
 export type TKubernetesReviewRefusal = { message: string; reasonCode: string };
 
-// Buffers come back from structuredClone as plain Uint8Arrays.
-const toBuffer = (value: Uint8Array | null | undefined) =>
-  value && !Buffer.isBuffer(value) ? Buffer.from(value) : value;
-
 const SCHEME_REGEX = new RE2("^https?:\\/\\/");
 
 const matchesAny = (patterns: string, value: string) =>
@@ -135,8 +131,6 @@ export class KubernetesAuth {
   static restore(record: TKubernetesAuthRecord): KubernetesAuth {
     return new KubernetesAuth({
       ...record,
-      encryptedKubernetesTokenReviewerJwt: toBuffer(record.encryptedKubernetesTokenReviewerJwt),
-      encryptedKubernetesCaCertificate: toBuffer(record.encryptedKubernetesCaCertificate),
       accessTokenTrustedIps: [...(record.accessTokenTrustedIps ?? [])]
     });
   }

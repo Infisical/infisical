@@ -133,10 +133,6 @@ export type TSpiffeAuthRecord = TAuthMethodConfigRecord & {
 
 export type TSpiffeAuthSettings = Omit<TSpiffeAuthRecord, keyof TAuthMethodConfigRecord>;
 
-// Buffers come back from structuredClone as plain Uint8Arrays.
-const toBuffer = (value: Uint8Array | null | undefined) =>
-  value && !Buffer.isBuffer(value) ? Buffer.from(value) : value;
-
 // An identity's SPIFFE Auth config: the trust bundle its JWT-SVIDs are verified against and which SPIFFE IDs may log in.
 export class SpiffeAuth {
   private constructor(private record: TSpiffeAuthRecord) {}
@@ -156,9 +152,6 @@ export class SpiffeAuth {
   static restore(record: TSpiffeAuthRecord): SpiffeAuth {
     return new SpiffeAuth({
       ...record,
-      encryptedCaBundleJwks: toBuffer(record.encryptedCaBundleJwks),
-      encryptedBundleEndpointCaCert: toBuffer(record.encryptedBundleEndpointCaCert),
-      encryptedCachedBundleJwks: toBuffer(record.encryptedCachedBundleJwks),
       accessTokenTrustedIps: [...(record.accessTokenTrustedIps ?? [])]
     });
   }

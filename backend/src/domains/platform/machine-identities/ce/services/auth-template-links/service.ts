@@ -26,6 +26,7 @@ export class AuthTemplateLinks implements TAuthTemplateLinks {
     templateId: string;
     authMethod: AuthTemplateMethod;
     notFoundLabel: string;
+    isAlreadyLinked?: boolean;
   }): Promise<TLinkedAuthTemplate> {
     if (!this.resolver) throw new RuleViolationError({ message: AUTH_TEMPLATE_PLAN_MESSAGE });
     return this.resolver.resolveForLink(input);

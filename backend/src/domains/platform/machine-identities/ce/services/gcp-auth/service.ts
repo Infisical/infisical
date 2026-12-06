@@ -1,6 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
@@ -60,15 +60,7 @@ export class GcpAuthService implements TGcpAuthService {
         const caller = await this.deps.gcpIdentityClient.verifyToken({ type: gcpAuth.type, audience: identityId, jwt });
         const refusal = gcpAuth.findCallerRefusal(caller);
         if (refusal) {
-          throw new AuthenticationRefusedError({
-            message: refusal.message,
-            details: {
-              reasonCode: refusal.reasonCode,
-              identityId: identity.id,
-              orgId: identity.orgId,
-              identityName: identity.name
-            }
-          });
+          throw identity.loginRefusal(refusal);
         }
         return {};
       }

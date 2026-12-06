@@ -8,7 +8,6 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { crypto } from "@app/lib/crypto/cryptography";
 
-import { AuthMethodTrustedIps } from "../../data-access/auth-method-trusted-ips";
 import { ClientSecretUsageDebounceCache } from "../../data-access/client-secret-usage-debounce-cache";
 import { LastLoginDebounceCache } from "../../data-access/last-login-debounce-cache";
 import { LockoutCache } from "../../data-access/lockout-cache";
@@ -74,10 +73,9 @@ const build = async ({
 
   const accessTokenService = buildAccessTokenService({
     ...admin.stores,
-    identityStore: new AuthMethodTrustedIps(
-      { [IdentityAuthMethod.UNIVERSAL_AUTH]: admin.stores.universalAuthStore },
-      admin.stores.identityStore
-    ),
+    authMethodTrustedIps: {
+      findTrustedIpsByAuthMethod: async (identityId) => admin.stores.universalAuthStore.findTrustedIps(identityId)
+    },
     keyStore,
     config: { maxMachineIdentityTokenAgeSeconds: MAX_TOKEN_AGE, legacyAccessTokenExpirationEnforcedAt: new Date(0) }
   });

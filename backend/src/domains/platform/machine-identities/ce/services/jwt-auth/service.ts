@@ -2,12 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  AuthenticationRefusedError,
-  EntityNotFoundError,
-  PermissionDeniedError,
-  RuleViolationError
-} from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { crypto } from "@app/lib/crypto";
@@ -39,12 +34,6 @@ export type TJwtAuthServiceDeps = {
 const AUTH_METHOD = IdentityAuthMethod.JWT_AUTH;
 const changeOf = authMethodChange(AUTH_METHOD);
 
-const refusal = (identity: Identity, message: string, reasonCode: string) =>
-  new AuthenticationRefusedError({
-    message,
-    details: { reasonCode, identityId: identity.id, orgId: identity.orgId, identityName: identity.name }
-  });
-
 // JWT Auth: a caller presents a JWT signed by a key from a JWKS endpoint or from the public keys configured.
 export class JwtAuthService implements TJwtAuthService {
   constructor(private readonly deps: TJwtAuthServiceDeps) {}
@@ -75,7 +64,7 @@ export class JwtAuthService implements TJwtAuthService {
         const tokenData = await this.$verifySignature(jwtAuth, jwtValue, identity);
         const refused = jwtAuth.findClaimsRefusal(tokenData);
         if (refused?.forbidden) throw new PermissionDeniedError({ message: refused.message });
-        if (refused) throw refusal(identity, refused.message, refused.reasonCode);
+        if (refused) throw identity.loginRefusal(refused);
         return {};
       }
     });
@@ -121,7 +110,7 @@ export class JwtAuthService implements TJwtAuthService {
 
     const { encryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: actor.org.id
+      orgId: managed.orgId
     });
     const jwtAuth = JwtAuth.create({
       identityId,
@@ -182,7 +171,7 @@ export class JwtAuthService implements TJwtAuthService {
 
     const { encryptor, decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: actor.org.id
+      orgId: managed.orgId
     });
     jwtAuth.update(
       {
@@ -226,7 +215,7 @@ export class JwtAuthService implements TJwtAuthService {
 
     const { decryptor } = await this.deps.kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: actor.org.id
+      orgId: managed.orgId
     });
     return {
       ...jwtAuth.toJSON(),
@@ -273,7 +262,7 @@ export class JwtAuthService implements TJwtAuthService {
     });
 
     const decodedToken = crypto.jwt().decode(jwtValue, { complete: true });
-    if (!decodedToken) throw refusal(identity, "Invalid JWT", "invalid_jwt");
+    if (!decodedToken) throw identity.loginRefusal({ message: "Invalid JWT", reasonCode: "invalid_jwt" });
 
     if (jwtAuth.isJwks) {
       const caCert = decryptor({ cipherTextBlob: jwtAuth.encryptedJwksCaCert }).toString();
@@ -285,11 +274,10 @@ export class JwtAuthService implements TJwtAuthService {
         publicKey = await keySet.getSigningKey(kid);
       } catch (error) {
         if (error instanceof Error && error.name === "SigningKeyNotFoundError") {
-          throw refusal(
-            identity,
-            `Access denied: Unable to verify JWT signature. The signing key '${kid}' was not found in the configured JWKS.`,
-            "signing_key_not_found"
-          );
+          throw identity.loginRefusal({
+            message: `Access denied: Unable to verify JWT signature. The signing key '${kid}' was not found in the configured JWKS.`,
+            reasonCode: "signing_key_not_found"
+          });
         }
         // The fetch error can carry network details or the endpoint's response body, and the login route is
         // unauthenticated, so the caller gets a fixed message. The JWKS URL can carry credentials in its path or
@@ -306,18 +294,20 @@ export class JwtAuthService implements TJwtAuthService {
           },
           `JWT auth signing key retrieval failed [identityId=${identity.id}] [kid=${kid}]`
         );
-        throw refusal(
-          identity,
-          "Access denied: Failed to retrieve the signing key from the configured JWKS endpoint.",
-          "signing_key_retrieval_failed"
-        );
+        throw identity.loginRefusal({
+          message: "Access denied: Failed to retrieve the signing key from the configured JWKS endpoint.",
+          reasonCode: "signing_key_retrieval_failed"
+        });
       }
 
       try {
         return crypto.jwt().verify(jwtValue, publicKey) as TJwtTokenClaims;
       } catch (error) {
         if (error instanceof jwt.JsonWebTokenError) {
-          throw refusal(identity, `Access denied: ${error.message}`, "jwt_verification_failed");
+          throw identity.loginRefusal({
+            message: `Access denied: ${error.message}`,
+            reasonCode: "jwt_verification_failed"
+          });
         }
         throw error;
       }
@@ -335,11 +325,10 @@ export class JwtAuthService implements TJwtAuthService {
       }
     }
     if (!tokenData) {
-      throw refusal(
-        identity,
-        `Access denied: JWT verification failed with all keys. Errors - ${errors.join("; ")}`,
-        "jwt_verification_failed"
-      );
+      throw identity.loginRefusal({
+        message: `Access denied: JWT verification failed with all keys. Errors - ${errors.join("; ")}`,
+        reasonCode: "jwt_verification_failed"
+      });
     }
     return tokenData;
   }

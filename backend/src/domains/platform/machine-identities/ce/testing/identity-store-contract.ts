@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { IdentityAuthMethod } from "@app/db/schemas";
-import { extractIPDetails } from "@app/lib/ip";
-
-import { TTrustedIp } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { TIdentityStore } from "../services/dependencies";
 import { InMemoryIdentityStore } from "./in-memory-identity-store";
@@ -12,17 +8,13 @@ export type TIdentityStoreFixture = {
   identityStore: TIdentityStore;
   // An identity row needs an org to point at.
   newOrgId: () => Promise<string>;
-  // Gives the identity a GCP Auth row with these trusted IPs: a method whose own store does not read them yet.
-  attachGcpAuth: (identityId: string, trustedIps: TTrustedIp[]) => Promise<void>;
 };
 
 export const inMemoryIdentityStoreFixture = async (): Promise<TIdentityStoreFixture> => {
   const identityStore = new InMemoryIdentityStore();
   return {
     identityStore,
-    newOrgId: async () => randomUUID(),
-    attachGcpAuth: async (identityId, trustedIps) =>
-      identityStore.attachAuthMethod(identityId, IdentityAuthMethod.GCP_AUTH, trustedIps)
+    newOrgId: async () => randomUUID()
   };
 };
 
@@ -89,24 +81,6 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       // Assert
       expect([first, second]).toEqual([true, false]);
       expect(await identityStore.findById(identity.id)).toBeNull();
-    });
-
-    test("should read the trusted IPs of the method's row and null for a method the identity lacks", async () => {
-      // Setup
-      const { identityStore, newOrgId, attachGcpAuth } = await setup();
-      const identity = Identity.create({ name: "ips", orgId: await newOrgId() });
-      await identityStore.insert(identity);
-      const trustedIps = [extractIPDetails("10.0.0.0/8"), extractIPDetails("192.168.1.1")];
-      await attachGcpAuth(identity.id, trustedIps);
-
-      // Action
-      const found = await Promise.all([
-        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.GCP_AUTH),
-        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.KUBERNETES_AUTH)
-      ]);
-
-      // Assert
-      expect(found).toEqual([trustedIps, null]);
     });
   });
 };

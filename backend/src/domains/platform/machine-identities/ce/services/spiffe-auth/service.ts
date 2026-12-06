@@ -2,13 +2,12 @@ import { createLocalJWKSet, errors as joseErrors, jwtVerify } from "jose";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
-import { Identity } from "../../models/identity";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
 import {
   DEFAULT_BUNDLE_REFRESH_HINT_SECONDS,
@@ -119,12 +118,6 @@ const withDecryptedBundle = (
   };
 };
 
-const refusal = (identity: Identity, message: string, reasonCode: string) =>
-  new AuthenticationRefusedError({
-    message,
-    details: { reasonCode, identityId: identity.id, orgId: identity.orgId, identityName: identity.name }
-  });
-
 // SPIFFE Auth: a workload presents a JWT-SVID, verified against a static trust bundle or one fetched from a bundle
 // endpoint and cached on the config.
 export class SpiffeAuthService implements TSpiffeAuthService {
@@ -170,8 +163,10 @@ export class SpiffeAuthService implements TSpiffeAuthService {
           verified = await verifyJwtSvid(jwtValue, refreshed.jwksJson, allowedAudiences);
         }
 
-        if ("failure" in verified) throw refusal(identity, verified.failure, "jwt_svid_verification_failed");
-        if (!spiffeAuth.allowsSvid(verified.payload)) throw refusal(identity, "Access denied", "spiffe_claims_invalid");
+        if ("failure" in verified)
+          throw identity.loginRefusal({ message: verified.failure, reasonCode: "jwt_svid_verification_failed" });
+        if (!spiffeAuth.allowsSvid(verified.payload))
+          throw identity.loginRefusal({ message: "Access denied", reasonCode: "spiffe_claims_invalid" });
         return {};
       }
     });
