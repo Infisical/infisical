@@ -145,6 +145,68 @@ describe("IdentityService.deleteOwnedOrgIdentity", () => {
   });
 });
 
+describe("IdentityService.createOrgIdentityMembership", () => {
+  const create = (services: ReturnType<typeof buildIdentityServices>, role: string, actor = buildActor()) =>
+    services.identityService.createOrgIdentityMembership({
+      actor,
+      orgId: ORG_ID,
+      name: "deployer",
+      role,
+      hasDeleteProtection: true,
+      metadata: [{ key: "team", value: "infra" }]
+    });
+
+  test("creates the identity with the requested org role and its metadata", async () => {
+    const services = buildIdentityServices();
+
+    const created = await create(services, OrgMembershipRole.Member);
+
+    expect(created).toMatchObject({ name: "deployer", orgId: ORG_ID, hasDeleteProtection: true, authMethods: [] });
+    expect(created.metadata).toEqual([expect.objectContaining({ key: "team", value: "infra" })]);
+    const membership = await services.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: ORG_ID },
+      Actor.identity(created.id)
+    );
+    expect(membership?.boundedRoleSlugs()).toEqual([OrgMembershipRole.Member]);
+    expect(services.usageMeteringService.emitted).toEqual([[ORG_ID, Meter.Identities]]);
+  });
+
+  test("a custom role needs a plan with RBAC", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { rbac: false });
+
+    await expect(create(services, "release-manager")).rejects.toThrow("plan RBAC restriction");
+  });
+
+  test("on the legacy privilege system, an actor cannot create an identity holding more than it may grant", async () => {
+    const services = buildIdentityServices({
+      actorRules: [
+        {
+          action: [OrgPermissionIdentityActions.Create, OrgPermissionIdentityActions.GrantPrivileges],
+          subject: OrgPermissionSubjects.Identity
+        }
+      ]
+    });
+
+    await expect(create(services, OrgMembershipRole.Admin, legacyActor())).rejects.toMatchObject({
+      name: PERMISSION_BOUNDARY_ERROR_NAME
+    });
+  });
+
+  test("the identity limit is counted under the seat lock, and nothing is written past it", async () => {
+    const services = buildIdentityServices();
+    services.licenseService.setPlan(ORG_ID, { identityLimit: 1 });
+    services.organizationsService.countBillableOrgActors = async () => ({ users: 0, identities: 1 });
+    const within = vi.spyOn(services.organizationsService, "within");
+
+    await expect(create(services, OrgMembershipRole.NoAccess)).rejects.toThrow("identity limit reached");
+
+    expect(within).toHaveBeenCalledWith(expect.anything());
+    expect(services.identityStore.snapshot()).toEqual(buildIdentityServices().identityStore.snapshot());
+    expect(services.usageMeteringService.emitted).toHaveLength(0);
+  });
+});
+
 describe("IdentityService.updateOrgIdentityMembership", () => {
   test("an unchanged name is let through even if it predates the log-safe rule", async () => {
     const services = buildIdentityServices();

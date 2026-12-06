@@ -67,8 +67,13 @@ export const buildActor = ({
 }: { principal?: TPrincipal; shouldUseNewPrivilegeSystem?: boolean } = {}): TActorContext =>
   actorContext({ principal, org: actorOrg({ id: ORG_ID, shouldUseNewPrivilegeSystem }) });
 
+// A slug outside the table resolves as a custom role that grants nothing.
 const rolePermissions = (table: Record<string, TRules>, roles: string[]) =>
-  roles.map((role) => ({ permission: Permission.fromRules({ rules: (table[role] ?? []) as never }) }));
+  roles.map((role) =>
+    role in table
+      ? { permission: Permission.fromRules({ rules: table[role] as never }) }
+      : { permission: Permission.fromRules({ rules: [] }), role: { id: `role-${role}`, slug: role } }
+  );
 
 // The two services over in-memory stores and the real Access Control membership service. The actor holds `actorRules`
 // in both the org and the project; target roles resolve through the role tables above.
@@ -91,6 +96,7 @@ export const buildIdentityServices = ({
   const instanceConfigService = new FakeInstanceConfigService({ settings: { adminIdentityIds } });
   const revocationCache = { bumpVersion: vi.fn().mockResolvedValue(undefined) };
   const accessTokenService = new IdentityRevoker(stores.transactionRunner, revocationCache, 3600);
+  const organizationsService = new FakeOrganizationsService();
   const lockoutCache = { listLockedAuthMethods: vi.fn().mockResolvedValue([]) };
   const listingStore = {
     listOrgIdentityMemberships: vi.fn().mockResolvedValue([]),
@@ -148,7 +154,7 @@ export const buildIdentityServices = ({
     folderGrantPermissions: folderGrantPermissions as never,
     licenseService,
     usageMeteringService,
-    organizationsService: new FakeOrganizationsService()
+    organizationsService
   });
 
   const projectIdentityService = new ProjectIdentityService({
@@ -228,6 +234,7 @@ export const buildIdentityServices = ({
     alertLifecycleService,
     usageMeteringService,
     licenseService,
+    organizationsService,
     listingStore,
     revocationCache,
     assertAllowsRoleSlugs,
