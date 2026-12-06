@@ -42,8 +42,9 @@ const titleFor = (targets: Target[]) => {
   return `Delete ${names.length} ${kinds.has("folder") ? "folders" : "secrets"}?`;
 };
 
-const syncEffect = (destination: string, sync?: LocalSecretSync) => {
+const syncEffect = (destination: string, sync?: LocalSecretSync, sourceDeleted = false) => {
   const name = SECRET_SYNC_MAP[destination as SecretSync]?.name ?? destination;
+  if (sourceDeleted) return `Stops syncing, and ${name} keeps its copies`;
   if (sync?.syncOptions?.disableSecretDeletion) return `${name} keeps its copy`;
   if (sync && !sync.autoSync) return `Removed from ${name} on the next sync`;
   return `Removed from ${name}`;
@@ -127,7 +128,16 @@ const findAffected = (
         kind: "sync",
         name: sync.name,
         location: location(sync.environment, sync.path),
-        effect: syncEffect(sync.destination, sync)
+        effect: syncEffect(
+          sync.destination,
+          sync,
+          targets.some(
+            (target) =>
+              target.kind === "folder" &&
+              target.environment === sync.environment &&
+              isWithin(sync.path, folderPathOf(target))
+          )
+        )
       })
     );
   usedBySecretSyncs
