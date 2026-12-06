@@ -14,6 +14,8 @@ export type TAuthMethodTable<TModel, TRecord extends TAuthMethodConfigRecord> = 
   restore: (record: TRecord) => TModel;
   // jsonb columns: knex would write a JS array as a Postgres array, so they are written as JSON text.
   jsonColumns?: (keyof TRecord)[];
+  // AliCloud, SPIFFE and TLS cert have no accessTokenPeriod column: their tokens are never periodic.
+  withoutAccessTokenPeriod?: boolean;
 };
 
 // bigint columns come back from pg as strings.
@@ -106,11 +108,13 @@ export class AuthMethodStore<
     NUMERIC_COLUMNS.forEach((column) => {
       record[column] = Number(record[column]);
     });
+    if (this.config.withoutAccessTokenPeriod) record.accessTokenPeriod = 0;
     return this.config.restore(record as TRecord);
   }
 
   private toColumns(record: Partial<TRecord>): Record<string, unknown> {
     const columns = { ...record } as Record<string, unknown>;
+    if (this.config.withoutAccessTokenPeriod) delete columns.accessTokenPeriod;
     const jsonColumns: (keyof TRecord)[] = ["accessTokenTrustedIps", ...(this.config.jsonColumns ?? [])];
     jsonColumns.forEach((column) => {
       const key = column as string;
