@@ -9,12 +9,12 @@ import { AuthMethodTrustedIps } from "./auth-method-trusted-ips";
 const IDENTITY_ID = "0b6f2a39-6c1e-4b8e-9a3c-1d2e3f405162";
 const TRUSTED_IPS = [{ ipAddress: "10.0.0.0", prefix: 8, type: IPType.IPV4 }];
 
-const readers = Object.fromEntries(
-  Object.values(IdentityAuthMethod).map((authMethod) => [
-    authMethod,
-    { findTrustedIps: async () => (authMethod === IdentityAuthMethod.GCP_AUTH ? TRUSTED_IPS : null) }
-  ])
-) as TTrustedIpsReaders;
+const readers = {} as TTrustedIpsReaders;
+Object.values(IdentityAuthMethod).forEach((authMethod) => {
+  readers[authMethod] = {
+    findTrustedIps: async () => (authMethod === IdentityAuthMethod.GCP_AUTH ? TRUSTED_IPS : null)
+  };
+});
 
 describe("AuthMethodTrustedIps", () => {
   test("should read the trusted IPs from the store of the token's auth method", async () => {
