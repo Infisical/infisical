@@ -7,6 +7,7 @@ import {
   ProjectMembershipRole,
   TemporaryPermissionMode
 } from "@app/db/schemas";
+import type { TIdentityProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -18,7 +19,10 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { MembershipRoleSchema, RolesUpdateBodySchema } from "./schemas";
 
-export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZodProvider) => {
+export const registerCertManagerAccessIdentitiesRouter = async (
+  server: FastifyZodProvider,
+  identityProjectMembershipService: TIdentityProjectMembershipService
+) => {
   server.route({
     method: "GET",
     url: "/identities",
@@ -53,15 +57,13 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const { data: identityMemberships, totalCount } = await server.services.membershipIdentity.listMemberships({
+      const { docs: identityMemberships, totalCount } = await identityProjectMembershipService.listMemberships({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        data: {
-          offset: req.query.offset,
-          limit: req.query.limit,
-          identityName: req.query.identityName,
-          roles: req.query.roles
-        }
+        projectId,
+        offset: req.query.offset,
+        limit: req.query.limit,
+        identityName: req.query.identityName,
+        roles: req.query.roles
       });
       return { identityMemberships, totalCount };
     }
@@ -87,14 +89,9 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const { identities } = await server.services.membershipIdentity.listAvailableIdentities({
+      const identities = await identityProjectMembershipService.listAvailableIdentities({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        data: {
-          offset: req.query.offset,
-          limit: req.query.limit,
-          identityName: req.query.identityName
-        }
+        projectId
       });
       return { identities };
     }
@@ -140,10 +137,10 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const identityMembership = await server.services.membershipIdentity.getMembershipByIdentityId({
+      const identityMembership = await identityProjectMembershipService.getMembership({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        selector: { identityId: req.params.identityId }
+        projectId,
+        identityId: req.params.identityId
       });
       return { identityMembership };
     }
@@ -185,13 +182,11 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
       if (!role && !roles) {
         throw new BadRequestError({ message: "You must provide either role or roles field" });
       }
-      const { membership } = await server.services.membershipIdentity.createMembership({
+      const membership = await identityProjectMembershipService.createMembership({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        data: {
-          identityId: req.params.identityId,
-          roles: roles || [{ role, isTemporary: false }]
-        }
+        projectId,
+        identityId: req.params.identityId,
+        roles: roles || [{ role, isTemporary: false }]
       });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -234,11 +229,11 @@ export const registerCertManagerAccessIdentitiesRouter = async (server: FastifyZ
     },
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const { membership } = await server.services.membershipIdentity.updateMembership({
+      const membership = await identityProjectMembershipService.updateMembership({
         actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        selector: { identityId: req.params.identityId },
-        data: { roles: req.body.roles }
+        projectId,
+        identityId: req.params.identityId,
+        roles: req.body.roles
       });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
