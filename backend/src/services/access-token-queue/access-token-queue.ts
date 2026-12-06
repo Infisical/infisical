@@ -5,13 +5,11 @@ import { applyJitter, secondsToMillis } from "@app/lib/dates";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
 import { TServiceTokenDALFactory } from "../service-token/service-token-dal";
 
 type TAccessTokenQueueServiceFactoryDep = {
   queueService: TQueueServiceFactory;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
-  identityAccessTokenDAL: Pick<TIdentityAccessTokenDALFactory, "updateById">;
   serviceTokenDAL: Pick<TServiceTokenDALFactory, "updateById">;
 };
 
@@ -25,18 +23,8 @@ export const AccessTokenStatusSchema = z.object({
 export const accessTokenQueueServiceFactory = ({
   queueService,
   keyStore,
-  identityAccessTokenDAL,
   serviceTokenDAL
 }: TAccessTokenQueueServiceFactoryDep) => {
-  const getIdentityTokenDetailsInCache = async (identityAccessTokenId: string) => {
-    const tokenDetailsInCache = await keyStore.getItem(
-      KeyStorePrefixes.IdentityAccessTokenStatusUpdate(identityAccessTokenId)
-    );
-    if (tokenDetailsInCache) {
-      return AccessTokenStatusSchema.parseAsync(JSON.parse(tokenDetailsInCache));
-    }
-  };
-
   const updateServiceTokenStatus = async (serviceTokenId: string) => {
     await keyStore.setItemWithExpiry(
       KeyStorePrefixes.ServiceTokenStatusUpdate(serviceTokenId),
@@ -59,47 +47,7 @@ export const accessTokenQueueServiceFactory = ({
     );
   };
 
-  const updateIdentityAccessTokenStatus = async (identityAccessTokenId: string, numberOfUses: number) => {
-    await keyStore.setItemWithExpiry(
-      KeyStorePrefixes.IdentityAccessTokenStatusUpdate(identityAccessTokenId),
-      KeyStoreTtls.AccessTokenStatusUpdateInSeconds,
-      JSON.stringify({ lastUpdatedAt: new Date(), numberOfUses })
-    );
-    await queueService.queue(
-      QueueName.AccessTokenStatusUpdate,
-      QueueJobs.IdentityAccessTokenStatusUpdate,
-      {
-        identityAccessTokenId,
-        numberOfUses
-      },
-      {
-        delay: applyJitter(secondsToMillis(KeyStoreTtls.AccessTokenStatusUpdateInSeconds / 2), secondsToMillis(10)),
-        jobId: KeyStorePrefixes.IdentityAccessTokenStatusUpdate(identityAccessTokenId).replaceAll(":", "_"),
-        removeOnFail: true,
-        removeOnComplete: true
-      }
-    );
-  };
-
   queueService.start(QueueName.AccessTokenStatusUpdate, async (job) => {
-    // for identity token update
-    if (job.name === QueueJobs.IdentityAccessTokenStatusUpdate && "identityAccessTokenId" in job.data) {
-      const { identityAccessTokenId } = job.data;
-      const tokenDetails = { lastUpdatedAt: new Date(job.timestamp), numberOfUses: job.data.numberOfUses };
-      const tokenDetailsInCache = await getIdentityTokenDetailsInCache(identityAccessTokenId);
-      if (tokenDetailsInCache) {
-        tokenDetails.numberOfUses = tokenDetailsInCache.numberOfUses;
-        tokenDetails.lastUpdatedAt = new Date(tokenDetailsInCache.lastUpdatedAt);
-      }
-
-      await identityAccessTokenDAL.updateById(identityAccessTokenId, {
-        accessTokenLastUsedAt: tokenDetails.lastUpdatedAt,
-        accessTokenNumUses: tokenDetails.numberOfUses
-      });
-      return;
-    }
-
-    // for service token
     if (job.name === QueueJobs.ServiceTokenStatusUpdate && "serviceTokenId" in job.data) {
       const { serviceTokenId } = job.data;
       const tokenDetailsInCache = await keyStore.getItem(KeyStorePrefixes.ServiceTokenStatusUpdate(serviceTokenId));
@@ -121,5 +69,5 @@ export const accessTokenQueueServiceFactory = ({
     logger.error(err, `${QueueName.AccessTokenStatusUpdate}: Failed to updated access token status`);
   });
 
-  return { updateIdentityAccessTokenStatus, updateServiceTokenStatus, getIdentityTokenDetailsInCache };
+  return { updateServiceTokenStatus };
 };

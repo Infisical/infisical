@@ -8,7 +8,8 @@ import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import {
   readClientCertificateHeader,
-  type TAccessTokenService
+  type TAccessTokenService,
+  type TIdentityAccessTokenJwtPayload
 } from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
@@ -28,7 +29,6 @@ import {
   TKmipServerAccessTokenJwtPayload,
   TRelayAccessTokenJwtPayload
 } from "@app/services/auth/auth-type";
-import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { invalidSignatureMessage } from "./invalid-signature-message";
 

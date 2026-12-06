@@ -9,6 +9,7 @@ import {
   TMemberships
 } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermission,
   ProjectPermissionGroupActions,
@@ -22,7 +23,6 @@ import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { lockMembershipsById, TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { assertWillRetainProjectAdmin, roleNeedsPrivilegeBoundary } from "@app/services/membership/membership-fns";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
@@ -48,7 +48,7 @@ type TAgentVaultMembershipServiceFactoryDep = {
   federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findAvailableActors">;
   membershipDAL: Pick<TMembershipDALFactory, "insertMany" | "find" | "transaction" | "delete">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findByIds">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find" | "insertMany" | "delete">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   projectAccessRequestDAL: Pick<TProjectAccessRequestDALFactory, "delete">;
@@ -186,7 +186,7 @@ export const agentVaultMembershipServiceFactory = ({
   federatedAccountService,
   agentVaultMemberDAL,
   membershipDAL,
-  identityDAL,
+  machineIdentityService,
   membershipRoleDAL,
   groupDAL,
   projectAccessRequestDAL,
@@ -383,7 +383,7 @@ export const agentVaultMembershipServiceFactory = ({
   };
 
   const resolveActorNames = (actors: TAgentVaultActorRef[]) =>
-    resolveAgentVaultActorNames({ userDAL, groupDAL, identityDAL }, actors);
+    resolveAgentVaultActorNames({ userDAL, groupDAL, machineIdentityService }, actors);
 
   // resolveSession refuses an actor with no active org membership, so one added without it could never mint.
   // Users and identities need an active row of their own or an active group into the org. Reconcile revokes
@@ -406,7 +406,7 @@ export const agentVaultMembershipServiceFactory = ({
         orgScoped("actorGroupId", groupIds),
         orgScoped("actorIdentityId", machineIdentityIds),
         orgScoped("actorUserId", userIds),
-        machineIdentityIds.length ? identityDAL.find({ $in: { id: machineIdentityIds } }) : [],
+        machineIdentityIds.length ? machineIdentityService.findByIds(machineIdentityIds) : [],
         orgDAL.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: machineIdentityIds })
       ]
     );
@@ -800,7 +800,9 @@ export const agentVaultMembershipServiceFactory = ({
     // a live identity no screen can reach: this tab lists by membership, and the org list hides scoped ones.
     const machineIdentityIds = named(actors, AgentVaultMemberType.MachineIdentity);
     if (machineIdentityIds.length) {
-      const owned = (await identityDAL.find({ $in: { id: machineIdentityIds }, projectId })).map((el) => el.id);
+      const owned = (await machineIdentityService.findByIds(machineIdentityIds))
+        .filter((identity) => identity.projectId === projectId)
+        .map((el) => el.id);
       if (owned.length) {
         throw new BadRequestError({
           message: `Machine identity(s) ${owned

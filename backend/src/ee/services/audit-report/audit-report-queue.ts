@@ -47,7 +47,7 @@ export const auditReportQueueServiceFactory = ({
   kmsDataKeyService,
   insightsDAL,
   dynamicSecretLeaseDAL,
-  identityOrgMembershipDAL
+  machineIdentityService
 }: TAuditReportQueueServiceFactoryDep) => {
   const generatorDAL: TAuditReportGeneratorDALs = {
     secretV2BridgeDAL,
@@ -64,7 +64,7 @@ export const auditReportQueueServiceFactory = ({
     insightsDAL,
     dynamicSecretLeaseDAL,
     orgDAL,
-    identityOrgMembershipDAL,
+    machineIdentityService,
     clickhouseAuditLogDAL
   };
 

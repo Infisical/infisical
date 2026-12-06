@@ -71,10 +71,6 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
     userDAL: userDAL as never,
     userGroupMembershipDAL: userGroupMembershipDAL as never,
     identityGroupMembershipDAL: identityGroupMembershipDAL as never,
-    identityDAL: {
-      find: vi.fn().mockResolvedValue([]),
-      transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
-    } as never,
     membershipDAL: membershipDAL as never,
     accessTokenService: { bumpRevocationVersion: vi.fn() } as never,
     projectKeyDAL: { find: vi.fn().mockResolvedValue([]), delete: vi.fn() } as never,

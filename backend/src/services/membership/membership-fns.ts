@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
@@ -10,7 +11,6 @@ import { delegatedOauthOf } from "@app/lib/auth/principal";
 import { BadRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 export const roleNeedsPrivilegeBoundary = (role: string) =>
@@ -94,13 +94,13 @@ export const assertProductWillRetainAdmin = async ({
 type TMemberActorContextDeps = {
   actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 // For building the member's own permission. The requester's delegated OAuth scopes carry over; for a user target
 // so does its sign-in method (or the stored one, for queued work), which is checked against the org's sign-in policy.
 export const buildMemberActorContext = async (
-  { actorContextService, userDAL, identityDAL }: TMemberActorContextDeps,
+  { actorContextService, userDAL, machineIdentityService }: TMemberActorContextDeps,
   {
     target,
     orgId,
@@ -134,8 +134,8 @@ export const buildMemberActorContext = async (
       ? actorContextService.forSession({ principal, orgId })
       : actorContextService.forPrincipal({ principal, orgId });
   }
-  const identity = await requestMemoize(requestMemoKeys.identityFindById(target.id), () =>
-    identityDAL.findById(target.id)
+  const identity = await requestMemoize(requestMemoKeys.identityFindById(target.id), async () =>
+    (await machineIdentityService.findById(target.id))?.toJSON()
   );
   return actorContextService.forPrincipal({
     principal: {

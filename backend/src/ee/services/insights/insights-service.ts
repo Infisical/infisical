@@ -1,8 +1,9 @@
-// import geoip from "geoip-lite";
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+// import geoip from "geoip-lite";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionSecretsManagementInsightsActions,
   OrgPermissionSubjects,
@@ -25,7 +26,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getCacheTtl, withCache } from "@app/lib/cache/with-cache";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TIdentityOrgDALFactory } from "@app/services/identity/identity-org-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotServiceFactory } from "@app/services/project-bot/project-bot-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -102,7 +102,7 @@ export type TInsightsServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItem" | "ttl">;
   orgDAL: Pick<TOrgDALFactory, "countSecretManagerProjectMembers" | "findById">;
-  identityOrgMembershipDAL: Pick<TIdentityOrgDALFactory, "countSecretManagerProjectIdentities">;
+  machineIdentityService: Pick<TIdentityService, "countSecretManagerProjectIdentities">;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "countLeasesForOrg">;
   insightsDAL: Pick<
     TInsightsDALFactory,
@@ -165,7 +165,7 @@ export const insightsServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   orgDAL,
-  identityOrgMembershipDAL,
+  machineIdentityService,
   dynamicSecretLeaseDAL,
   insightsDAL
 }: TInsightsServiceFactoryDep) => {
@@ -772,7 +772,7 @@ export const insightsServiceFactory = ({
     const [activeLeases, users, identities] = await Promise.all([
       dynamicSecretLeaseDAL.countLeasesForOrg(dto.orgId),
       orgDAL.countSecretManagerProjectMembers(dto.orgId),
-      identityOrgMembershipDAL.countSecretManagerProjectIdentities(dto.orgId)
+      machineIdentityService.countSecretManagerProjectIdentities(dto.orgId)
     ]);
 
     return { activeLeases, users, identities };

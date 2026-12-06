@@ -5,6 +5,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
@@ -16,8 +17,6 @@ import { getCacheTtl, withCache } from "@app/lib/cache/with-cache";
 import { NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TIdentityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -82,7 +81,12 @@ type TSecretReadActivityServiceFactoryDep = {
   licenseService: TLicenseService;
   secretReadActivityDAL: Pick<
     TSecretReadActivityDALFactory,
-    "findLastReads" | "findTrackingStartedAt" | "findAccessSourceDates" | "findAdminActorIds"
+    | "findLastReads"
+    | "findTrackingStartedAt"
+    | "findAccessSourceDates"
+    | "findAdminActorIds"
+    | "findUserMetadata"
+    | "findIdentityMetadata"
   >;
   secretReadActivityQueue: Pick<TSecretReadActivityQueueServiceFactory, "recordRead" | "recordBulkRead">;
   folderDAL: Pick<TSecretFolderDALFactory, "findByProjectId">;
@@ -91,8 +95,7 @@ type TSecretReadActivityServiceFactoryDep = {
   secretImportDAL: Pick<TSecretImportDALFactory, "find">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "findSecretReferencesByProjectId">;
   userDAL: Pick<TUserDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
-  identityMetadataDAL: Pick<TIdentityMetadataDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findByIds">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -112,8 +115,7 @@ export const secretReadActivityServiceFactory = ({
   secretImportDAL,
   secretV2BridgeDAL,
   userDAL,
-  identityDAL,
-  identityMetadataDAL,
+  machineIdentityService,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
   kmsDataKeyService,
@@ -310,11 +312,11 @@ export const secretReadActivityServiceFactory = ({
     const [userIds, identityIds] = [idsOf(ActorType.USER), idsOf(ActorType.IDENTITY)];
     const [users, identities, userMetadata, identityMetadata] = await Promise.all([
       userIds.length ? userDAL.find({ $in: { id: userIds } }) : [],
-      identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : [],
-      withMetadata && userIds.length ? identityMetadataDAL.find({ orgId, $in: { userId: userIds } }) : [],
+      identityIds.length ? machineIdentityService.findByIds(identityIds) : [],
+      withMetadata && userIds.length ? secretReadActivityDAL.findUserMetadata(orgId, userIds) : [],
       // An identity's metadata lives under the org that owns it, which a linked group's child org is not, so it is
       // loaded by identity alone, as getProjectPermission does.
-      withMetadata && identityIds.length ? identityMetadataDAL.find({ $in: { identityId: identityIds } }) : []
+      withMetadata && identityIds.length ? secretReadActivityDAL.findIdentityMetadata(identityIds) : []
     ]);
     const metadataByUserId = groupBy(userMetadata, (row) => row.userId ?? "");
     const metadataByIdentityId = groupBy(identityMetadata, (row) => row.identityId ?? "");

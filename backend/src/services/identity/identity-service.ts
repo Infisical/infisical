@@ -11,21 +11,24 @@ import {
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { TActorInput } from "@app/lib/types";
 
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipIdentityServiceFactory } from "../membership-identity/membership-identity-service";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
-import { TIdentityDALFactory } from "./identity-dal";
-import { TDeleteIdentityDTO } from "./identity-types";
+
+export type TDeleteIdentityDTO = {
+  id: string;
+  isActorSuperAdmin?: boolean;
+} & TActorInput;
 
 type TIdentityServiceFactoryDep = {
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "getIdentityById">;
   membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "removeIdentityFromOrg">;
   orgPermissionService: TOrgPermissionService;
   usageMeteringService: TUsageMeteringService;
   instanceConfigService: TInstanceConfigService;
-  machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity">;
+  machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById">;
 };
 
 export type TIdentityServiceFactory = ReturnType<typeof identityServiceFactory>;
@@ -33,7 +36,6 @@ export type TIdentityServiceFactory = ReturnType<typeof identityServiceFactory>;
 // Org identity CRUD lives in the Machine Identities domain. What stays here is the v1 delete, which removes
 // a parent org's identity from a sub-org through Organization membership instead of deleting it.
 export const identityServiceFactory = ({
-  identityDAL,
   orgPermissionService,
   usageMeteringService,
   instanceConfigService,
@@ -42,7 +44,9 @@ export const identityServiceFactory = ({
   machineIdentityService
 }: TIdentityServiceFactoryDep) => {
   const deleteIdentity = async ({ actor, id, isActorSuperAdmin }: TDeleteIdentityDTO) => {
-    const identity = await requestMemoize(requestMemoKeys.identityFindById(id), () => identityDAL.findById(id));
+    const identity = await requestMemoize(requestMemoKeys.identityFindById(id), async () =>
+      (await machineIdentityService.findById(id))?.toJSON()
+    );
     if (identity?.orgId === actor.org.id) {
       return machineIdentityService.deleteOwnedOrgIdentity({ actor, identityId: id });
     }

@@ -100,8 +100,9 @@ describe("folderCommitServiceFactory", () => {
     findById: vi.fn().mockResolvedValue({})
   };
 
-  const mockIdentityDAL = {
-    findById: vi.fn().mockResolvedValue({})
+  const mockMachineIdentityService = {
+    findById: vi.fn().mockResolvedValue({}),
+    within: vi.fn()
   };
 
   const mockEventEmitter = {
@@ -204,8 +205,7 @@ describe("folderCommitServiceFactory", () => {
       folderTreeCheckpointResourcesDAL: mockFolderTreeCheckpointResourcesDAL,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
       userDAL: mockUserDAL,
-      // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
-      identityDAL: mockIdentityDAL,
+      machineIdentityService: mockMachineIdentityService,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
       folderDAL: mockFolderDAL,
       // @ts-expect-error - Mock implementation doesn't need all interface methods for testing
@@ -324,7 +324,7 @@ describe("folderCommitServiceFactory", () => {
       const folderData = { id: "folder-id", envId: "env-id" };
       const commitData = { id: "commit-id", folderId: "folder-id" };
 
-      mockIdentityDAL.findById.mockResolvedValue(identityData);
+      mockMachineIdentityService.findById.mockResolvedValue(identityData);
       mockFolderDAL.findById.mockResolvedValue(folderData);
       mockFolderCommitDAL.create.mockResolvedValue(commitData);
       mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
@@ -363,7 +363,7 @@ describe("folderCommitServiceFactory", () => {
       const result = await folderCommitService.createCommit(data);
 
       // Assert
-      expect(mockIdentityDAL.findById).toHaveBeenCalledWith(identityData.id, undefined);
+      expect(mockMachineIdentityService.findById).toHaveBeenCalledWith(identityData.id);
       expect(mockFolderDAL.findById).toHaveBeenCalledWith(folderData.id, undefined);
       expect(mockFolderCommitDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({

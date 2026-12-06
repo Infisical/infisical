@@ -109,7 +109,7 @@ export const secretChangeRequestServiceFactory = ({
   secretQueueService,
   secretValidationRuleService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   secretsChatNotificationService,
   smtpService,
   inAppNotificationService,
@@ -153,7 +153,7 @@ export const secretChangeRequestServiceFactory = ({
   const { resolveRequester, queueChangeRequestWebhook, runSecretChangeRequestSideEffects } =
     secretChangeRequestFnsFactory({
       userDAL,
-      identityDAL,
+      machineIdentityService,
       projectDAL,
       projectEnvDAL,
       secretsChatNotificationService,
