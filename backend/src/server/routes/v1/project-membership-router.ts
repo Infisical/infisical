@@ -8,6 +8,7 @@ import {
   SecretFolderRole,
   TemporaryPermissionMode
 } from "@app/db/schemas";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { EventType, SecretFolderAccessEventMetadata } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, FOLDER_ACCESS, PROJECT_USERS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -94,7 +95,10 @@ export const AvailableProjectUserSchema = z.object({
   lastName: z.string().nullable().optional()
 });
 
-export const registerProjectMembershipRouter = async (server: FastifyZodProvider) => {
+export const registerProjectMembershipRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "inviteToOrg"> }
+) => {
   server.route({
     method: "GET",
     url: "/:projectId/memberships",
@@ -434,17 +438,10 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const usernamesAndEmails = [...req.body.emails, ...req.body.usernames];
 
-      await server.services.membershipUser.createMembership({
+      await invitationService.inviteToOrg({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Organization,
-          orgId: req.actor.orgId
-        },
-        data: {
-          roles: [],
-          usernames: usernamesAndEmails,
-          skipUsersWithOrgAccess: true
-        }
+        usernames: usernamesAndEmails,
+        skipUsersWithOrgAccess: true
       });
 
       const { memberships } = await server.services.membershipUser.createMembership({

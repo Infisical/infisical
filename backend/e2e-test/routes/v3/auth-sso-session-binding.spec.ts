@@ -7,8 +7,8 @@ import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName } from "
 import { seedData1 } from "@app/db/seed-data";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMethod } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { loginUser, selectOrg } from "../../testUtils/auth";
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
@@ -21,6 +21,9 @@ const REDIRECT_URI = "https://app.example.com/callback";
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getServices = () => (globalThis as any).testServices;
+// Untyped: the sign-in cases pass loosely typed inputs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 const decodeClaims = (token: string) => decode(token) as { authMethod?: string; issuingRootOrgId?: string };
 
@@ -36,7 +39,7 @@ describe("Auth SSO session binding", () => {
 
   // Org B enforces SSO, so its IdP login skips mailbox verification and mints a session directly.
   const loginThroughOrgBIdp = async () => {
-    const result = await getServices().saml.samlLogin({
+    const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
       externalId: `binding-${crypto.randomUUID()}`,
       email: `member-${crypto.randomUUID()}@${ORG_B_DOMAIN}`,
       firstName: "Bound",
@@ -134,7 +137,7 @@ describe("Auth SSO session binding", () => {
     await addMemberToOrgA(userId);
     await setAuthEnforced(ORG_A_ID, true);
     // Recorded at the call: the e2e plan keeps no audit logs, so none reach the audit_logs table.
-    const auditLogSpy = vi.spyOn(getServices().auditLog, "createAuditLog");
+    const auditLogSpy = vi.spyOn(getServices().auditLogRecorderService, "record");
 
     try {
       const { statusCode, payload } = await selectOrg(tokens.access, ORG_A_ID);
@@ -142,7 +145,10 @@ describe("Auth SSO session binding", () => {
       expect(statusCode).toBe(403);
       expect(payload.message).toMatch(/another organization's identity provider/);
 
-      const calls = auditLogSpy.mock.calls.map(([dto]) => dto as { orgId: string; actor: unknown; event: unknown });
+      const calls = auditLogSpy.mock.calls.map(([actorContext, dto]) => ({
+        orgId: (actorContext as { org: { id: string } }).org.id,
+        ...(dto as { actor: unknown; event: unknown })
+      }));
       const refusals = calls.filter(
         ({ event }) => (event as { type: string }).type === EventType.SELECT_ORGANIZATION_REFUSED
       );

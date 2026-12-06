@@ -1,0 +1,116 @@
+import { TDbClient } from "@app/db";
+import { poolStoreConnection } from "@app/domains/lib/data-access";
+import { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { TDomainMailer } from "@app/domains/lib/mail";
+import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  TOrganizationsService,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  TFederatedAccountService,
+  TInviteeAccountService,
+  TOneTimeTokenService,
+  TUserService
+} from "@app/domains/platform/user-accounts/ce/module";
+
+import { IncidentContactStore } from "./data-access/incident-contact-store";
+import { InviteQuotaCache } from "./data-access/invite-quota-cache";
+import { TEmailDomainOwnership, TExternalGroupRoleMappings, TOidcEmailPolicy } from "./services/dependencies";
+import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
+import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
+import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
+
+export type { TEmailDomainOwnership, TOidcEmailPolicy } from "./services/dependencies";
+export type { TIncidentContactsService } from "./services/incident-contacts/service";
+export type { TInvitationService, TInviteLink, TResentMembership } from "./services/invitations/service";
+export type { TOrgRoleService } from "./services/org-roles/service";
+export { registerIncidentContactRouter } from "./router/incident-contact-router";
+export {
+  registerOrganizationRouter,
+  registerOrganizationV2Router,
+  registerUserOrganizationsRouter
+} from "./router/organization-router";
+export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
+
+export type TOrgManagementDeps = {
+  db: TDbClient;
+  keyStore: TDomainKeyStore;
+  orgPermissionService: TOrgPermissionService;
+  orgMembershipService: TOrgMembershipService;
+  organizationsService: TOrganizationsService;
+  membershipService: TMembershipService;
+  licenseService: TLicenseService;
+  roleService: TRoleService;
+  instanceConfigService: TInstanceConfigService;
+  userService: TUserService;
+  inviteeAccountService: TInviteeAccountService;
+  federatedAccountService: TFederatedAccountService;
+  oneTimeTokenService: TOneTimeTokenService;
+  externalGroupRoleMappings: TExternalGroupRoleMappings;
+  emailDomainOwnership: TEmailDomainOwnership;
+  oidcEmailPolicy: TOidcEmailPolicy;
+  mailer: TDomainMailer;
+  invitations: TInvitationConfig;
+};
+
+export class OrgManagementModule {
+  readonly incidentContactsService: TIncidentContactsService;
+
+  readonly orgRoleService: TOrgRoleService;
+
+  readonly invitationService: TInvitationService;
+
+  constructor({
+    db,
+    keyStore,
+    orgPermissionService,
+    orgMembershipService,
+    organizationsService,
+    membershipService,
+    licenseService,
+    roleService,
+    instanceConfigService,
+    userService,
+    inviteeAccountService,
+    federatedAccountService,
+    oneTimeTokenService,
+    externalGroupRoleMappings,
+    emailDomainOwnership,
+    oidcEmailPolicy,
+    mailer,
+    invitations
+  }: TOrgManagementDeps) {
+    const connection = poolStoreConnection(db);
+    this.incidentContactsService = new IncidentContactsService(
+      orgPermissionService,
+      new IncidentContactStore(connection)
+    );
+    this.orgRoleService = new OrgRoleService(
+      orgPermissionService,
+      licenseService,
+      roleService,
+      externalGroupRoleMappings
+    );
+    this.invitationService = new InvitationService(
+      userService,
+      inviteeAccountService,
+      new InviteQuotaCache(keyStore),
+      orgPermissionService,
+      orgMembershipService,
+      membershipService,
+      organizationsService,
+      licenseService,
+      instanceConfigService,
+      emailDomainOwnership,
+      oidcEmailPolicy,
+      federatedAccountService,
+      oneTimeTokenService,
+      mailer,
+      invitations
+    );
+  }
+}

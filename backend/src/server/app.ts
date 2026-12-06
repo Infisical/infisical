@@ -179,12 +179,16 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       auditLogDb,
       clickhouse,
       keyStore,
+      mailer: smtp,
       queueService: queue,
       cronJob,
       envConfig,
       onProjectAccess: recordProjectAccess
     });
     domains.license.start();
+    domains.organizations.start();
+    domains.userAccounts.start();
+    domains.userFederation.start();
     domains.kmsCore.start(cronJob);
     domains.inAppNotifications.start();
 

@@ -8,7 +8,9 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TRoleHolderRule,
+  TDueInvitation,
+  TEffectiveOrgMembership,
+  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -16,7 +18,11 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProjectsPage
+  TReachableProjectsPage,
+  TOrgRoleAssignee,
+  TReachingOrgMembership,
+  TRoleHolderRule,
+  TUserOrgMembership
 } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
@@ -260,6 +266,32 @@ export class InMemoryMembershipStore implements TMembershipStore {
     };
   }
 
+  async findUsersWithActiveOrgMembership({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Set<string>> {
+    const { memberships, userGroupMembers } = this.grantStore.rows;
+    const orgRows = [...memberships.values()].filter(
+      (membership) =>
+        membership.scope === AccessScope.Organization &&
+        membership.scopeOrgId === orgId &&
+        (!membership.status || membership.status === OrgMembershipStatus.Accepted)
+    );
+    return new Set(
+      userIds.filter((userId) => {
+        const direct = orgRows.find((row) => row.actorUserId === userId);
+        if (direct) return direct.isActive;
+        const groupIds = [...userGroupMembers.values()]
+          .filter((member) => member.userId === userId)
+          .map((member) => member.groupId);
+        return orgRows.some((row) => row.isActive && row.actorGroupId && groupIds.includes(row.actorGroupId));
+      })
+    );
+  }
+
   async findActorsWithOrgAccess({
     orgId,
     userIds,
@@ -288,6 +320,173 @@ export class InMemoryMembershipStore implements TMembershipStore {
         [...identityGroupMembers.values()].filter((member) => member.identityId === id).map((member) => member.groupId)
       )
     };
+  }
+
+  async listUserOrgMemberships(userId: string): Promise<TUserOrgMembership[]> {
+    return this.rows()
+      .filter((row) => row.scope === AccessScope.Organization && row.actorUserId === userId)
+      .map((row) => ({
+        orgId: row.scopeOrgId,
+        status: row.status ?? null,
+        isActive: row.isActive,
+        lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
+        updatedAt: row.updatedAt
+      }));
+  }
+
+  async listOrgMembershipsReaching(actor: TPrincipalActor): Promise<TReachingOrgMembership[]> {
+    const groupIds = this.groupIdsOf(actor);
+    const column = InMemoryMembershipStore.directColumn(actor);
+    const assignments = [...this.grantStore.rows.membershipRoles.values()].sort(byId);
+    return this.rows()
+      .filter(
+        (row) =>
+          row.scope === AccessScope.Organization &&
+          (row[column] === actor.id || (row.actorGroupId && groupIds.includes(row.actorGroupId)))
+      )
+      .map((row) => ({
+        orgId: row.scopeOrgId,
+        viaGroupId: row.actorGroupId ?? null,
+        status: row.status ?? null,
+        isActive: row.isActive,
+        createdAt: row.createdAt,
+        roles: assignments
+          .filter((assignment) => assignment.membershipId === row.id)
+          .map((assignment) => assignment.role)
+      }));
+  }
+
+  async pageSignInUserIds({
+    orgIds,
+    excludeUserId,
+    afterUserId,
+    limit
+  }: {
+    orgIds: string[];
+    excludeUserId: string;
+    afterUserId?: string;
+    limit: number;
+  }): Promise<string[]> {
+    const signInRows = this.rows().filter(
+      (row) =>
+        row.scope === AccessScope.Organization &&
+        orgIds.includes(row.scopeOrgId) &&
+        row.isActive &&
+        row.status !== OrgMembershipStatus.Invited
+    );
+    const groupIds = new Set(signInRows.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : [])));
+    const userIds = new Set([
+      ...signInRows.flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])),
+      ...[...this.grantStore.rows.userGroupMembers.values()]
+        .filter((member) => groupIds.has(member.groupId))
+        .map((member) => member.userId)
+    ]);
+    userIds.delete(excludeUserId);
+    return [...userIds]
+      .filter((userId) => !afterUserId || userId > afterUserId)
+      .sort(compare)
+      .slice(0, limit);
+  }
+
+  async listOrgsWhereUserIsLastRoleHolder({ userId, role }: { userId: string; role: string }): Promise<string[]> {
+    const assignments = [...this.grantStore.rows.membershipRoles.values()];
+    const holdsPermanently = (row: TMemberships) =>
+      row.scope === AccessScope.Organization &&
+      Boolean(row.actorUserId) &&
+      row.isActive &&
+      assignments.some(
+        (assignment) => assignment.membershipId === row.id && assignment.role === role && !assignment.isTemporary
+      );
+    const rows = this.rows();
+    const orgIds = rows
+      .filter(
+        (own) => own.actorUserId === userId && holdsPermanently(own) && own.status !== OrgMembershipStatus.Invited
+      )
+      .filter(
+        (own) =>
+          !rows.some((other) => other.id !== own.id && other.scopeOrgId === own.scopeOrgId && holdsPermanently(other))
+      )
+      .map((own) => own.scopeOrgId);
+    return [...new Set(orgIds)];
+  }
+
+  async listUserRoleAssignmentsInOrgs({
+    orgIds,
+    role
+  }: {
+    orgIds: string[];
+    role: string;
+  }): Promise<TOrgRoleAssignee[]> {
+    const rows = new Map(
+      this.rows()
+        .filter(
+          (row) =>
+            row.scope === AccessScope.Organization &&
+            orgIds.includes(row.scopeOrgId) &&
+            Boolean(row.actorUserId) &&
+            row.status != null &&
+            row.status !== OrgMembershipStatus.Invited
+        )
+        .map((row) => [row.id, row])
+    );
+    return [...this.grantStore.rows.membershipRoles.values()]
+      .filter((assignment) => assignment.role === role && rows.has(assignment.membershipId))
+      .map((assignment) => {
+        const row = rows.get(assignment.membershipId) as TMemberships;
+        return { orgId: row.scopeOrgId, userId: row.actorUserId as string };
+      });
+  }
+
+  async countAcceptedUserMembers(orgId: string): Promise<number> {
+    return this.acceptedUserMemberIds(orgId).length;
+  }
+
+  async pageAcceptedUserMemberIds({
+    orgId,
+    afterUserId,
+    limit
+  }: {
+    orgId: string;
+    afterUserId?: string;
+    limit: number;
+  }): Promise<string[]> {
+    return this.acceptedUserMemberIds(orgId)
+      .filter((userId) => !afterUserId || userId > afterUserId)
+      .slice(0, limit);
+  }
+
+  async countAcceptedUserOrgs({ userId, orgIds }: { userId: string; orgIds: string[] }): Promise<number> {
+    return new Set(
+      this.rows()
+        .filter(
+          (row) =>
+            row.actorUserId === userId &&
+            row.scope === AccessScope.Organization &&
+            row.status === OrgMembershipStatus.Accepted &&
+            row.isActive &&
+            orgIds.includes(row.scopeOrgId)
+        )
+        .map((row) => row.scopeOrgId)
+    ).size;
+  }
+
+  async findUsersWithMemberships(userIds: string[]): Promise<Set<string>> {
+    const holders = new Set(this.rows().flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])));
+    return new Set(userIds.filter((userId) => holders.has(userId)));
+  }
+
+  private acceptedUserMemberIds(orgId: string): string[] {
+    return this.rows()
+      .filter(
+        (row) =>
+          row.scopeOrgId === orgId &&
+          row.scope === AccessScope.Organization &&
+          row.status === OrgMembershipStatus.Accepted &&
+          row.isActive &&
+          Boolean(row.actorUserId)
+      )
+      .map((row) => row.actorUserId as string)
+      .sort(compare);
   }
 
   async pageReachableProjects({
@@ -332,6 +531,28 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return this.projectLookup?.() ?? [];
   }
 
+  async findEffectiveOrgMembership({
+    actor,
+    orgId,
+    anyStatus = false
+  }: {
+    actor: TPrincipalActor;
+    orgId: string;
+    anyStatus?: boolean;
+  }): Promise<TEffectiveOrgMembership | null> {
+    const groupIds = this.groupIdsOf(actor);
+    const column = InMemoryMembershipStore.directColumn(actor);
+    const candidates = [...this.grantStore.rows.memberships.values()].filter(
+      (membership) =>
+        membership.scope === AccessScope.Organization &&
+        membership.scopeOrgId === orgId &&
+        (anyStatus || !membership.status || membership.status === OrgMembershipStatus.Accepted) &&
+        (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
+    );
+    const found = candidates.find((membership) => membership[column] === actor.id) ?? candidates[0];
+    return found ? { id: found.id, isActive: found.isActive, status: found.status ?? null } : null;
+  }
+
   async findOrgMembershipsReaching({
     actor,
     orgIds
@@ -350,6 +571,106 @@ export class InMemoryMembershipStore implements TMembershipStore {
           (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
       )
       .map((membership) => this.restore(membership));
+  }
+
+  async filterDirectProjectMemberships({
+    orgId,
+    actor,
+    projectIds
+  }: {
+    orgId: string;
+    actor: Actor;
+    projectIds: string[];
+  }): Promise<string[]> {
+    const column = MembershipStore.actorColumn(actor.type);
+    const held = new Set(
+      this.rows()
+        .filter((row) => row.scope === AccessScope.Project && row.scopeOrgId === orgId && row[column] === actor.id)
+        .map((row) => row.scopeProjectId as string)
+    );
+    return [...new Set(projectIds)].filter((projectId) => held.has(projectId));
+  }
+
+  async findUserGroupsInOrg({ orgId, userId }: { orgId: string; userId: string }): Promise<TGroup[]> {
+    const groupsInOrg = new Set(
+      this.rows()
+        .filter((row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorGroupId)
+        .map((row) => row.actorGroupId as string)
+    );
+    return [...this.grantStore.rows.userGroupMembers.values()]
+      .filter((member) => member.userId === userId && groupsInOrg.has(member.groupId))
+      .map((member) => this.grantStore.rows.groups.get(member.groupId))
+      .filter((group) => group !== undefined)
+      .map(({ id, name, slug, orgId: groupOrgId }) => ({ id, name, slug, orgId: groupOrgId }));
+  }
+
+  async saveProjectFavorites(membership: Membership): Promise<void> {
+    const row = this.grantStore.rows.memberships.get(membership.id);
+    if (row) this.grantStore.rows.memberships.set(row.id, { ...row, projectFavorites: membership.projectFavorites });
+  }
+
+  async recordUserLogin({
+    userId,
+    orgId,
+    authMethod,
+    at
+  }: {
+    userId: string;
+    orgId: string;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    this.ownOrgRows(userId, orgId).forEach((row) =>
+      this.grantStore.rows.memberships.set(row.id, { ...row, lastLoginAuthMethod: authMethod, lastLoginTime: at })
+    );
+  }
+
+  async acceptUserInvitation({
+    userId,
+    orgId,
+    onlyIfInvited
+  }: {
+    userId: string;
+    orgId: string;
+    onlyIfInvited: boolean;
+  }): Promise<void> {
+    this.ownOrgRows(userId, orgId)
+      .filter((row) => !onlyIfInvited || row.status === OrgMembershipStatus.Invited)
+      .forEach((row) => this.grantStore.rows.memberships.set(row.id, { ...row, status: OrgMembershipStatus.Accepted }));
+  }
+
+  async listInvitationsDue(now: Date): Promise<TDueInvitation[]> {
+    const day = 24 * 60 * 60 * 1000;
+    const [oneWeekAgo, oneMonthAgo, twelveMonthsAgo] = [7, 30, 360].map((days) => now.getTime() - days * day);
+    return [...this.grantStore.rows.memberships.values()]
+      .filter((row) => row.scope === AccessScope.Organization && row.actorUserId)
+      .filter((row) => row.status === OrgMembershipStatus.Invited)
+      .filter((row) => {
+        const createdAt = new Date(row.createdAt).getTime();
+        if (!row.lastInvitedAt) return createdAt >= twelveMonthsAgo && createdAt <= oneWeekAgo;
+        return new Date(row.lastInvitedAt).getTime() < oneWeekAgo && createdAt > oneMonthAgo;
+      })
+      .map((row) => ({
+        membershipId: row.id,
+        orgId: row.scopeOrgId,
+        userId: row.actorUserId as string,
+        inviteEmail: row.inviteEmail ?? null
+      }));
+  }
+
+  async markInvited({ membershipIds, at }: { membershipIds: string[]; at: Date }): Promise<void> {
+    membershipIds.forEach((id) => {
+      const row = this.grantStore.rows.memberships.get(id);
+      if (row && row.scope === AccessScope.Organization && row.actorUserId) {
+        this.grantStore.rows.memberships.set(id, { ...row, lastInvitedAt: at });
+      }
+    });
+  }
+
+  private ownOrgRows(userId: string, orgId: string) {
+    return [...this.grantStore.rows.memberships.values()].filter(
+      (row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorUserId === userId
+    );
   }
 
   async findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null> {

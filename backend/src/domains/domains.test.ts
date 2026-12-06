@@ -22,7 +22,8 @@ vi.mock("./platform/kms-core/ce/module", () => ({
 }));
 
 // Instance Config Core creates its row in the database when it is built, which this test has none of.
-vi.mock("./platform/instance-config-core/ce/module", () => ({
+vi.mock("./platform/instance-config-core/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./platform/instance-config-core/ce/module")>()),
   InstanceConfigCoreModule: { create: vi.fn(async () => ({})) }
 }));
 
@@ -30,6 +31,7 @@ const buildDeps = () =>
   ({
     db: {},
     keyStore: {},
+    mailer: { sendMail: vi.fn(), verify: vi.fn() },
     queueService: { queue: vi.fn(), start: vi.fn() },
     cronJob: { register: vi.fn() },
     envConfig: { isCloud: false, isProductionMode: false }
@@ -65,6 +67,68 @@ describe("createDomains", () => {
 
     // Action
     const start = () => domains.license.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
+  test("should register what User Accounts reads from User Federation, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.userAccounts.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
+  test("should refuse a second registration with User Accounts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const register = () =>
+      domains.userAccounts.register({ googleSsoLogins: domains.userFederation.orgSsoSettingsService });
+
+    // Assert
+    expect(register).toThrow("User Accounts' dependents were already registered");
+  });
+
+  test("should register what User Federation reads from its EE configs, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.userFederation.start();
+
+    // Assert
+    expect(start).not.toThrow();
+  });
+
+  test("should refuse a second registration with User Federation", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const register = () =>
+      domains.userFederation.register({ ssoMethodDirectory: domains.userFederationEe.ssoMethodService });
+
+    // Assert
+    expect(register).toThrow("User Federation's dependents were already registered");
+  });
+
+  test("should register what Organizations reads from User Federation, so it starts", async () => {
+    // Setup
+    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
+    const domains = await createDomains(buildDeps());
+
+    // Action
+    const start = () => domains.organizations.start();
 
     // Assert
     expect(start).not.toThrow();

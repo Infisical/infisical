@@ -60,7 +60,13 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
             message: "Another organization is already being created for your account. Try again in a moment."
           });
         }
-        if ((await stores.organizationStore.countJoinedRootOrgsCreatedBy(creatorUserId)) > 0) {
+        const createdOrgIds = await stores.organizationStore.listRootOrgIdsCreatedBy(creatorUserId);
+        // Orgs the creator was removed from, deactivated in or only invited to don't count.
+        const joinedCount = await this.memberships.countAcceptedUserOrgs({
+          userId: creatorUserId,
+          orgIds: createdOrgIds
+        });
+        if (joinedCount > 0) {
           throw new StateConflictError({
             message:
               "You have already created an organization. Ask an administrator of an existing organization to invite you."

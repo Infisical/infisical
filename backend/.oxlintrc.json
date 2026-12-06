@@ -600,6 +600,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -625,6 +643,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -673,6 +699,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -698,6 +742,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -767,6 +819,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -792,6 +862,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -859,6 +937,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -884,6 +980,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -952,6 +1056,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -970,6 +1092,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1039,6 +1169,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1064,6 +1212,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1129,6 +1285,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1154,6 +1328,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1198,6 +1380,12 @@
                   "@app/domains/platform/project-management/**"
                 ],
                 "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1263,6 +1451,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1288,6 +1494,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1435,6 +1649,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1460,6 +1692,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1534,6 +1774,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1559,6 +1817,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1631,6 +1897,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1656,6 +1940,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1729,6 +2021,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1747,6 +2057,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }
@@ -1802,6 +2120,24 @@
               },
               {
                 "group": [
+                  "@app/domains/platform/org-management/**"
+                ],
+                "message": "Org Management is the org admin plane above User Accounts and Organizations, so no domain imports it: domains depend on Org Core (platform/organizations). Only domains.ts and code outside src/domains reach it. See src/domains/platform/org-management/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/oauth-server/**"
+                ],
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/user-federation/**"
+                ],
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
                   "@app/lib/request-context",
                   "@app/lib/request-context/**"
                 ],
@@ -1827,6 +2163,14 @@
                   "InternalServerError"
                 ],
                 "message": "A domain does not know the HTTP layer: throw an error from @app/domains/lib/errors, which server/lib/domain-errors.ts maps to a response."
+              },
+              {
+                "name": "@app/domains/platform/user-federation/ce/module",
+                "message": "User Federation calls into User Accounts, never the reverse, so no domain imports it: a domain that needs something from it declares a type and takes it through a register call or from domains.ts. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
+              },
+              {
+                "name": "@app/domains/platform/oauth-server/ce/module",
+                "message": "OAuth Server sits above User Accounts and User Federation, so no domain imports it. Only domains.ts and code outside src/domains reach it. See src/domains/AGENTS.md."
               }
             ]
           }

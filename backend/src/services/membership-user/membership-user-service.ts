@@ -1,50 +1,29 @@
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  ProjectMembershipRole,
-  TemporaryPermissionMode,
-  TMembershipRolesInsert,
-  TUsers
-} from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
-import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
-import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
-import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy, unique } from "@app/lib/fn";
-import { ms } from "@app/lib/ms";
+import { unique } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
-import { TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 
-import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
-import { isCustomOrgRole } from "../org/org-role-fns";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectAccessRequestDALFactory } from "../project/project-access-request-dal";
 import { TProjectDALFactory } from "../project/project-dal";
-import { TRoleDALFactory } from "../role/role-dal";
 import { TSmtpService } from "../smtp/smtp-service";
-import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TMembershipUserDALFactory } from "./membership-user-dal";
 import {
@@ -58,27 +37,14 @@ import { newOrgMembershipUserFactory } from "./org/org-membership-user-factory";
 import { newProjectMembershipUserFactory } from "./project/project-membership-user-factory";
 
 type TMembershipUserServiceFactoryDep = {
-  instanceConfigService: TInstanceConfigService;
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
-  orgDAL: Pick<
-    TOrgDALFactory,
-    | "findById"
-    | "transaction"
-    | "find"
-    | "findActorsWithActiveOrgAccess"
-    | "findActorsWithOrgAccess"
-    | "lockActorsForOrgAccess"
-  >;
-  roleDAL: Pick<TRoleDALFactory, "find">;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess">;
   userDAL: TUserDALFactory;
   orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;
-  licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  userAliasDAL: TUserAliasDALFactory;
   smtpService: TSmtpService;
-  tokenService: TAuthTokenServiceFactory;
   projectDAL: TProjectDALFactory;
   projectAccessRequestDAL: TProjectAccessRequestDALFactory;
   applicationMembershipCleanupService: Pick<
@@ -89,59 +55,30 @@ type TMembershipUserServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
-  emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
-  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
-  samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
-  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
 };
 
 export type TMembershipUserServiceFactory = ReturnType<typeof membershipUserServiceFactory>;
 
 export const membershipUserServiceFactory = ({
-  instanceConfigService,
+  federatedAccountService,
   membershipUserDAL,
-  roleDAL,
-  membershipRoleDAL,
   userDAL,
   orgPermissionService,
   secretsPermissionService,
   orgDAL,
-  userAliasDAL,
-  licenseService,
   usageMeteringService,
   smtpService,
-  tokenService,
   projectDAL,
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
   projectMembershipService,
-  emailDomainDAL,
-  oidcConfigDAL,
-  samlConfigDAL,
-  ldapConfigDAL,
   keyStore,
-  alertChannelRecipientDAL,
-  orgInviteQuota
+  alertChannelRecipientDAL
 }: TMembershipUserServiceFactoryDep) => {
   const scopeFactory = {
-    [AccessScope.Organization]: newOrgMembershipUserFactory({
-      orgPermissionService,
-      licenseService,
-      instanceConfigService,
-      smtpService,
-      orgDAL,
-      tokenService,
-      userDAL,
-      membershipUserDAL,
-      emailDomainDAL,
-      oidcConfigDAL,
-      samlConfigDAL,
-      ldapConfigDAL,
-      orgInviteQuota
-    }),
+    [AccessScope.Organization]: newOrgMembershipUserFactory({ orgPermissionService }),
     [AccessScope.Project]: newProjectMembershipUserFactory({
       orgDAL,
       secretsPermissionService,
@@ -151,7 +88,6 @@ export const membershipUserServiceFactory = ({
       projectAccessRequestDAL
     })
   };
-  const orgFactory = scopeFactory[AccessScope.Organization];
 
   const $resolveUsers = async (usernames: string[], orgId: string, rootOrgId?: string | null) => {
     const existingUsers = await userDAL.find({ $in: { username: usernames } });
@@ -163,12 +99,10 @@ export const membershipUserServiceFactory = ({
     // externalId needn't look like an email and "Invalid emails" would be a misleading failure.
     let aliasResolvedIdentifiers: string[] = [];
     if (unmatched.length) {
-      const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+      const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
         identifiers: unmatched,
         orgId,
-        rootOrgId,
-        userAliasDAL,
-        userDAL
+        rootOrgId
       });
 
       if (ambiguousIdentifiers.length) {
@@ -204,44 +138,6 @@ export const membershipUserServiceFactory = ({
     }
 
     return { existingUsers: unique(existingUsers, (user) => user.id), newUserEmails };
-  };
-
-  const $createInvitedUsers = async (newUserEmails: string[], tx: Knex) => {
-    const users: TUsers[] = [];
-    for await (const inviteeEmail of newUserEmails) {
-      let inviteeUser = await userDAL.findOne({ username: inviteeEmail }, tx);
-      // if the user doesn't exist we create the user with the email
-      if (!inviteeUser) {
-        inviteeUser = await userDAL.create(
-          {
-            isAccepted: false,
-            email: inviteeEmail,
-            username: inviteeEmail,
-            authMethods: [AuthMethod.EMAIL],
-            isGhost: false
-          },
-          tx
-        );
-      }
-
-      users.push(inviteeUser);
-      const existingEncryptionKey = await userDAL.findUserEncKeyByUserId(inviteeUser.id, tx);
-
-      // when user is missing the encrytion keys
-      // this could happen either if user doesn't exist or user didn't find step 3 of generating the encryption keys of srp
-      // So what we do is we generate a random secure password and then encrypt it with a random pub-private key
-      // Then when user sign in (as login is not possible as isAccepted is false) we rencrypt the private key with the user password
-      if (!inviteeUser.isAccepted && !existingEncryptionKey) {
-        await userDAL.createUserEncryption(
-          {
-            userId: inviteeUser.id,
-            encryptionVersion: 2
-          },
-          tx
-        );
-      }
-    }
-    return users;
   };
 
   // Legacy row shape: each role row names its membership.
@@ -420,213 +316,7 @@ export const membershipUserServiceFactory = ({
     return { membership: membershipDoc };
   };
 
-  const createMembership = async (dto: TCreateMembershipUserDTO) => {
-    if (dto.scopeData.scope === AccessScope.Project) return $createProjectMembership(dto);
-    const { scopeData, data } = dto;
-    const factory = orgFactory;
-
-    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
-      orgDAL.findById(dto.actor.org.id)
-    );
-
-    // If roles array is empty and scope is Organization, use org's default role
-    let rolesToUse = data.roles;
-    if (data.roles.length === 0 && scopeData.scope === AccessScope.Organization) {
-      const defaultMembershipRole = orgDetails.defaultMembershipRole || OrgMembershipRole.NoAccess;
-
-      let defaultRole: string;
-      if (isCustomOrgRole(defaultMembershipRole)) {
-        const customRoles = await roleDAL.find({
-          id: defaultMembershipRole,
-          orgId: dto.actor.org.id
-        });
-        if (customRoles.length === 0) {
-          throw new NotFoundError({ message: "Default custom role not found" });
-        }
-        defaultRole = customRoles[0].slug;
-      } else {
-        defaultRole = defaultMembershipRole;
-      }
-
-      rolesToUse = [{ isTemporary: false, role: defaultRole }];
-      // Expose resolved roles to onCreateMembershipUserGuard's boundary check
-      data.roles = rolesToUse;
-    }
-
-    const hasNoPermanentRole = rolesToUse.every((el) => el.isTemporary);
-    if (hasNoPermanentRole) {
-      throw new BadRequestError({
-        message: "User must have at least one permanent role"
-      });
-    }
-    const isInvalidTemporaryRole = rolesToUse.some((el) => {
-      if (el.isTemporary) {
-        if (!el.temporaryAccessStartTime || !el.temporaryRange) {
-          return true;
-        }
-      }
-      return false;
-    });
-    if (isInvalidTemporaryRole) {
-      throw new BadRequestError({
-        message: "Temporary role must have access start time and range"
-      });
-    }
-
-    const isEmailInvalid = isDisposableEmail(data.usernames);
-    if (isEmailInvalid) {
-      throw new BadRequestError({
-        message: "Disposable emails are not allowed"
-      });
-    }
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const sanitizedEmails = dto.data.usernames.map((el) => sanitizeEmail(el));
-    const { existingUsers: users, newUserEmails } = await $resolveUsers(
-      sanitizedEmails,
-      dto.actor.org.id,
-      orgDetails.rootOrgId
-    );
-    const existingMemberships = await membershipUserDAL.find({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      $in: {
-        actorUserId: users.map((el) => el.id)
-      }
-    });
-    const existingUserIds = new Set(existingMemberships.map((el) => el.actorUserId as string));
-    if (scopeData.scope === AccessScope.Organization && data.skipUsersWithOrgAccess) {
-      const withOrgAccess = await orgDAL.findActorsWithActiveOrgAccess({
-        orgId: scopeData.orgId,
-        userIds: users.map((el) => el.id),
-        identityIds: []
-      });
-      withOrgAccess.userIds.forEach((userId) => existingUserIds.add(userId));
-    }
-
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
-    const isSubOrganization = Boolean(orgDetails.rootOrgId);
-
-    const isEmailLoginEnabled = (await instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
-
-    const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
-    await factory.onCreateMembershipUserGuard(dto, newExistingUsers, newUserEmails);
-    const toMembership = (user: { id: string; email?: string | null }) => {
-      let status: OrgMembershipStatus | undefined;
-      if (scopeData.scope === AccessScope.Organization) {
-        if (isSubOrganization || !isEmailLoginEnabled) {
-          status = OrgMembershipStatus.Accepted;
-        } else {
-          status = OrgMembershipStatus.Invited;
-        }
-      }
-
-      return {
-        scope: scopeData.scope,
-        ...scopeDatabaseFields,
-        actorUserId: user.id,
-        status,
-        inviteEmail: status === OrgMembershipStatus.Invited ? user.email : undefined
-      };
-    };
-
-    const customInputRoles = rolesToUse.filter((el) => factory.isCustomRole(el.role));
-    const hasCustomRole = customInputRoles.length > 0;
-    if (hasCustomRole) {
-      const plan = await licenseService.getPlan(scopeData.orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message:
-            "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role."
-        });
-    }
-
-    const scopeField = factory.getScopeField(dto.scopeData);
-    const customRoles = hasCustomRole
-      ? await roleDAL.find({
-          [scopeField.key]: scopeField.value,
-          $in: { slug: customInputRoles.map(({ role }) => role) }
-        })
-      : [];
-    if (customRoles.length !== customInputRoles.length) {
-      throw new NotFoundError({ message: "One or more custom roles not found" });
-    }
-
-    const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
-
-    const reservation = await factory.onCreateMembershipReserve?.(dto, newExistingUsers.length + newUserEmails.length);
-    const createMemberships = membershipUserDAL.transaction(async (tx) => {
-      await reservation?.checkInTransaction(tx);
-      const candidates = unique(
-        [...newExistingUsers, ...(await $createInvitedUsers(newUserEmails, tx))],
-        (user) => user.id
-      );
-
-      const alreadyMemberIds = new Set(
-        (
-          await membershipUserDAL.find(
-            {
-              scope: scopeData.scope,
-              ...scopeDatabaseFields,
-              $in: { actorUserId: candidates.map((user) => user.id) }
-            },
-            { tx }
-          )
-        ).map((el) => el.actorUserId as string)
-      );
-      const members = candidates.filter((user) => !alreadyMemberIds.has(user.id));
-      const dropped = newExistingUsers.length + newUserEmails.length - members.length;
-      if (!members.length) return { docs: [], members, dropped };
-
-      const docs = await membershipUserDAL.insertMany(members.map(toMembership), tx);
-
-      const roleDocs: TMembershipRolesInsert[] = [];
-      docs.forEach((membership) => {
-        rolesToUse.forEach((membershipRole) => {
-          const isCustomRole = Boolean(customRolesGroupBySlug?.[membershipRole.role]?.[0]);
-          if (membershipRole.isTemporary) {
-            const relativeTimeInMs = membershipRole.temporaryRange ? ms(membershipRole.temporaryRange) : null;
-            roleDocs.push({
-              membershipId: membership.id,
-              role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-              customRoleId: customRolesGroupBySlug[membershipRole.role]
-                ? customRolesGroupBySlug[membershipRole.role][0].id
-                : null,
-              isTemporary: true,
-              temporaryMode: TemporaryPermissionMode.Relative,
-              temporaryRange: membershipRole.temporaryRange,
-              temporaryAccessStartTime: new Date(membershipRole.temporaryAccessStartTime as string),
-              temporaryAccessEndTime: new Date(
-                new Date(membershipRole.temporaryAccessStartTime as string).getTime() + (relativeTimeInMs as number)
-              )
-            });
-          } else {
-            roleDocs.push({
-              membershipId: membership.id,
-              role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-              customRoleId: customRolesGroupBySlug[membershipRole.role]
-                ? customRolesGroupBySlug[membershipRole.role][0].id
-                : null
-            });
-          }
-        });
-      });
-      await membershipRoleDAL.insertMany(roleDocs, tx);
-      return { docs, members, dropped };
-    });
-    const {
-      docs: membershipDoc,
-      members: newMembershipUsers,
-      dropped
-    } = await createMemberships.catch(async (error: unknown) => {
-      await reservation?.release();
-      throw error;
-    });
-    if (dropped) await reservation?.release(dropped);
-
-    const { signUpTokens } = await factory.onCreateMembershipComplete(dto, newMembershipUsers);
-
-    return { memberships: membershipDoc, signUpTokens };
-  };
+  const createMembership = (dto: TCreateMembershipUserDTO) => $createProjectMembership(dto);
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {
     const { scopeData } = dto;

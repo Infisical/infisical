@@ -252,7 +252,7 @@ No IoC container. Every service is a factory function that receives explicit dep
 
 The domains and the cron job are built in `main()` (`src/server/app.ts`) before the routes plugin, with `domains.license.start()` and `domains.kmsCore.start(cronJob)` right after the awaited `createDomains` (legacy services depend on domains, never the reverse, and queue workers read the license as soon as a factory starts them), and passed to `registerRoutes`, so plugins registered beside it (serve-ui) can use them too. The rest of the dependency graph is manually wired in `src/server/routes/index.ts` (5k+ lines, so search by name), in this order: DAL instantiation (each DAL factory receives the `db` client), service instantiation (each factory receives its DALs + other services), `server.decorate("services", {...})` exposing them as `server.services.*`, then route registration, where `registerV<N>EERoutes` is registered before `registerV<N>Routes` for each API version.
 
-See `secretServiceFactory` in `src/services/secret/secret-service.ts` for a representative factory with ~20 dependencies. See `src/services/user/user-service.ts` for a simpler example (~8 dependencies).
+See `secretServiceFactory` in `src/services/secret/secret-service.ts` for a representative factory with ~20 dependencies. See `src/services/user/user-deletion-service.ts` for a simpler example (~10 dependencies).
 
 ### DAL Layer (Data Access)
 
@@ -311,7 +311,7 @@ Auth extraction happens in `src/server/plugins/auth/`:
 - **IDENTITY_ACCESS_TOKEN** — machine-to-machine identity tokens
   A TLS Certificate Auth token may carry an RFC 8705 `cnf` (`x5t#S256`) claim. `fnValidateIdentityAccessTokenFast` and renewal then reject it unless the proxy-forwarded client certificate matches (`assertCertificateBinding`).
 - **SCIM_TOKEN** — SCIM provisioning tokens
-- **OAUTH** — delegated user tokens from the `oauth-client` module. Same JWT shape and session binding as
+- **OAUTH**: delegated user tokens the OAuth Server domain issues. Same JWT shape and session binding as
   `JWT`, told apart by an `oauthClientId` claim. See [Delegated OAuth tokens](#delegated-oauth-tokens).
 
 **Deprecated auth modes (do not use in new code):**
@@ -355,11 +355,12 @@ still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 #### One active SSO method per organization
 
 An organization has one active SSO method at a time (SAML, OIDC or LDAP); inactive configs of the other
-methods may exist beside it. `assertNoOtherActiveSsoMethod` (`ee/services/sso-config/sso-config-fns.ts`)
-returns a 409 while another method's config is active, and every path that can turn a config on calls it: a
-create with `isActive: true`, and an update that changes `isActive` from false to true (not one that resends
-true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
-added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
+methods may exist beside it. `SsoConfigGuards.assertCanActivate` (User Federation EE,
+`services/helpers/sso-config-guards.ts`, over `SsoMethodSelection`) returns a 409 while another method's config
+is active, and every path that can turn a config on calls it: a create with `isActive: true`, and an update that
+changes `isActive` from false to true (not one that resends true, so a Terraform apply on an active config never
+fails). A new SSO method must call it from both and be added to `SsoMethodSelection`, or API and Terraform clients
+can leave an org with two active.
 
 `orgAuthMethod` (computed in `org-dal.ts`, not a column) names that active method: `saml`, `oidc`, `ldap`, or
 empty. Check SCIM preconditions with `isScimCapableOrgAuthMethod` (`services/org/org-types.ts`), never with a
@@ -434,7 +435,7 @@ above rather than by its own exception. Two of those reasons still generalize, s
 **product** route does the same thing:
 
 - **A route that leaves behind something able to authenticate later can't accept a delegated token.**
-  Revocation reaches only the sessions tagged with `getOauthClientSessionUserAgent`, so a credential or an
+  Revocation reaches only the sessions tagged with the client's `sessionUserAgent`, so a credential or an
   auth method bound to a key the caller holds survives deleting the application and rotating its secret,
   and authenticates as a principal no OAuth scope intersects. Whether the route hands secret material back
   is beside the point, so start any new route that writes a trust anchor (bound issuer, signing key, CA,
@@ -444,28 +445,24 @@ above rather than by its own exception. Two of those reasons still generalize, s
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both
-(`oauth-client-types.ts`). The org and project permissions intersect the user's rules with `scopes`
+(`TDelegatedTokenClaims`, signed only by User Accounts' `sessionService.issueDelegatedTokens`). The org and project permissions intersect the user's rules with `scopes`
 (`OrgPermission.fromGrants`, `ProjectPermission.build`, through `RuleSet.narrowTo`), and a delegated
 token holds no roles (`hasRole` is false). `inject-identity.ts` sets
 `RequestContextKey.OauthScopes` for every scope-narrowed token (even `[]`, which denies everything) and
 leaves it unset only for full delegation. Matching full delegation **positively** is what makes a dropped
 claim fail closed instead of promoting the token.
 
-**The token endpoint answers in RFC 6749 §5.2 shape** through `OauthTokenError` (`oauth-token-error.ts`),
-not the house envelope. Every `return` in its handler's `try` must be awaited, and a new way to refuse a
-subject must throw `UnauthorizedError` or `ForbiddenRequestError`, which `toOauthTokenError` maps by class
-(the grant's rejected-grant code: `invalid_grant` on redirect and refresh, `invalid_request` on token
-exchange); `BadRequestError` maps to `invalid_request`, and anything else becomes an opaque `server_error`.
-Throw `OauthTokenError` directly where that default is wrong (`invalid_client`, `unauthorized_client`,
-PKCE or redirect-URI mismatch, `invalid_scope`, `invalid_target`).
+**The OAuth provider itself** (clients, consent, the grants, the token endpoint's RFC 6749 error body, the
+subject token exchange) is the OAuth Server domain: read
+[`src/domains/platform/oauth-server/AGENTS.md`](src/domains/platform/oauth-server/AGENTS.md) before changing how a
+delegated token is issued, refreshed or revoked.
 
-**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`isClientMetadataDocumentUrl`) is a
-public client such as Claude, described by an OAuth Client ID Metadata Document fetched through `safeRequest` on every
-authorization request: no row, no secret, PKCE required, and it is granted the consenting session's org. A public client
-can only be granted the MCP endpoint (`resource` = `getMcpOauthUrls().mcpResource`), and the token carries that
-resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it from
-`getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
-applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
+**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`PublicOauthClient.isMetadataDocumentUrl`)
+is a public client such as Claude, described by an OAuth Client ID Metadata Document: no row, no secret, PKCE required,
+and it is granted the consenting session's org. A public client can only be granted the MCP endpoint, and the token
+carries that resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it
+from `oauthAuthorizationService.getServerUrls()`, never from `SITE_URL`. MCP-only scopes (`OauthScopeRequest`) are only
+granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
 environment changes on the consent screen and `delete-environment` only soft deletes, but the environment routes stay
@@ -475,39 +472,32 @@ route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
-`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
+`oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
+every tool needs.
 
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
-`oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the
+`oauth_authorizations` (the OAuth Server's `OauthAuthorizationStore`), because the session row holds none of them and the
 organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the
 connection's session, and a refresh of an MCP token fills it in for sessions issued before the table existed (an
 organization's own app may share such a session with a REST grant, which revoking it ends too), so a new way to issue MCP
 tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
 and a REST consent or token exchange that reuses one of an application's sessions skips MCP sessions
-(`skipMcpSessions`), so a connection made since never shares its session with another grant. That skip finds MCP sessions by this row,
-so write the row with the session, never later. Revoke a connection by deleting its session through `tokenService` once
+(`findOrCreateSharedSession`), so a connection made since never shares its session with another grant. That skip finds MCP sessions by this row,
+so write the row with the session, never later. Revoke a connection by deleting its session through Accounts' `sessionService.revokeSession` once
 `findOneInOrg` has found it in the caller's org; the row cascades with it, while deleting the row alone leaves the
 tokens working.
 
-**Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
-`tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and
-`status`), so `exchangeSubjectToken` checks membership itself, as must any future non-interactive way of
-minting a user token. A new client field that carries federation trust goes in both
-`hasWithdrawnTokenExchangeTrust` and `hasClientAuthorityChanged`, so narrowing it revokes issued tokens.
-
-**The exchange re-reads the client after creating its own session** (`findByIdForUpdate` +
-`hasClientAuthorityChanged`, re-running the sweep), because a withdrawal's `revokeSessionsByUserAgent` sweep
-only reaps sessions that already exist. Keep that read locking and on the primary, and keep each withdrawal's
-client write and its sweep in one transaction: a plain read sees the pre-withdrawal row until that transaction
-commits, after its sweep has already scanned past the new session.
-
 ### User Aliases: Provisioning Identifiers and IdP Profile Sync
 
-**Before touching `user-alias-fns.ts`, SCIM user handlers, SAML, OIDC or LDAP login, or any invite / removal
-path that resolves people by identifier, read
-[`src/services/user-alias/AGENTS.md`](src/services/user-alias/AGENTS.md).**
-In short: resolve by exact `users.username` first and only then by `resolveUsersBySsoExternalId`; match
-`externalId` exactly (never case-folded), scoped by org and alias type; treat ambiguity as an error.
+**Before touching SCIM user handlers, SAML, OIDC, LDAP or social login, or any invite / removal path that
+resolves people by identifier, read [`src/services/user-alias/AGENTS.md`](src/services/user-alias/AGENTS.md)
+and the federated account port in
+[`src/domains/platform/user-accounts/AGENTS.md`](src/domains/platform/user-accounts/AGENTS.md).** The SAML, OIDC,
+LDAP and social sign-in services, the GitHub team sync and their routers are User Federation's; read
+[`src/domains/platform/user-federation/AGENTS.md`](src/domains/platform/user-federation/AGENTS.md) before changing one.
+In short: resolve by exact `users.username` first and only then by
+`federatedAccountService.queryOrgMemberAccounts`; match `externalId` exactly (never case-folded), scoped by org
+and alias type; treat ambiguity as an error. Sign-ins provision accounts only through that port.
 
 ### Permission System (CASL)
 
@@ -518,6 +508,8 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `Permission` base (`can`, `assert`), `RuleSet` (rule order) and `Grant`.
 - Organizations: `orgPermissionService.getOrgPermission({ actor })`; org actions and subjects in
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
+- Org Management (`domains/platform/org-management`): org roles, incident contacts, groups and sub-orgs, the admin
+  plane above Organizations. Read `src/domains/platform/org-management/AGENTS.md` before changing any of them.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
   `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read
@@ -543,7 +535,7 @@ Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault
 
 **Identity auth-method access goes through `assertIdentityAuthAccessAllowed`** (`src/services/identity/identity-auth-permission-fns.ts`), because repointing an identity's auth trust lets the caller authenticate as that identity. It's both the gate and the boundary: it checks the identity action itself on both privilege systems, and on legacy also makes the actor out-rank every grant the target holds. The boundary alone isn't enough, since it passes for any target you cover, and for an org identity it only sees org-scope grants, so a no-access org identity that's admin in projects would be open to anyone. Callers don't repeat the action check. The 13 auth services and the template update call it once per attach/update/revoke, outside the `identity.projectId` branch so both scopes are covered, and a new auth method should too. Only the fine-grained action gates these paths, at both scopes; the old coarse org checks (`edit`, `create`, `read`, `delete`) are gone. Credential issuance (`createTokenAuthToken`, `createUniversalAuthClientSecret`) goes through it under `create-token`, since minting a credential is the same escalation as repointing the trust, and so do the per-credential paths: `updateTokenAuthToken` under `create-token`, `getUniversalAuthClientSecrets` / `getUniversalAuthClientSecretById` under `get-token`, and `revokeUniversalAuthClientSecret` under `delete-token`. **`PROJECT_ACTION_BY_ORG_ACTION` must map each org action to its project equivalent**, since project identities get checked against the mapped one. `revokeTokenAuthToken` and `clearUniversalAuthLockouts` are still unbounded in both scopes (and the former gates on `edit` where its UA counterpart gates on `delete-token`); that predates the helper and is a deliberate gap, not an oversight to copy. The target's grants come from the domains' `getGrantPermissions` (`orgPermissionService`, or `projectPermissionService` plus `secretsPermissionService.getFolderGrantPermissions` for a project identity), not from a membership lookup, and they return one permission per distinct role and per privilege rather than per membership. Two things a role-slug resolver misses: a group-derived membership carries a NULL `actorIdentityId`, so `membershipIdentityDAL.getIdentityById` never sees it, and an additional privilege carries a raw permission blob with no slug at all, so no `*PermissionByRoles` path can express it. Either omission clears an actor that out-ranks the target's direct roles but not its effective access. They read the same `actorGrantsService.getActorGrants` the permission itself is built from, so the bounded set cannot drift from the effective one.
 
-**Auth template propagation is serialized with row locks on `identity_auth_templates`.** A template edit rewrites every linked identity's auth, and a link copies the template's values onto the identity row, so the two must not interleave: a link landing between the edit's permission loop and its writes would be rewritten by an actor never checked against it, and an edit landing between a link's validation and its insert would leave the identity holding values the template no longer has. `updateTemplate` and `deleteTemplate` take the row `FOR UPDATE` as the first statement of their transaction, and the edit re-reads usages through `tx` under that lock and returns a 409 if an identity appeared since the checked set was built; its propagation writes are also scoped to the checked ids so the privilege invariant does not rest on the lock. Every path that copies template values onto an identity (the three attaches, and the three identity updates when they load a template) calls `assertTemplateUnchangedForLink` (`ee/services/identity-auth-template/identity-auth-template-fns.ts`) as the first statement of its transaction: a `FOR SHARE` read plus an `updatedAt` comparison against the row it validated outside the transaction, 409 on mismatch. Lock order is template row first, identity row second; unlink and non-linking identity updates take no template lock and never wait on it, so no cycle is possible. Nothing slow may sit under either lock, which is why LDAP attach runs `testLDAPConfig` before its transaction opens. A new path that copies template values onto an identity must call the helper inside its transaction.
+**Auth template propagation is serialized with row locks on `identity_auth_templates`.** A template edit rewrites every linked identity's auth, and a link copies the template's values onto the identity row, so the two must not interleave: a link landing between the edit's permission loop and its writes would be rewritten by an actor never checked against it, and an edit landing between a link's validation and its insert would leave the identity holding values the template no longer has. `updateTemplate` and `deleteTemplate` take the row `FOR UPDATE` as the first statement of their transaction, and the edit re-reads usages through `tx` under that lock and returns a 409 if an identity appeared since the checked set was built; its propagation writes are also scoped to the checked ids so the privilege invariant does not rest on the lock. Every path that copies template values onto an identity (the three attaches, and the three identity updates when they load a template) calls `assertTemplateUnchangedForLink` (`ee/services/identity-auth-template/identity-auth-template-fns.ts`) as the first statement of its transaction: a `FOR SHARE` read plus an `updatedAt` comparison against the row it validated outside the transaction, 409 on mismatch. Lock order is template row first, identity row second; unlink and non-linking identity updates take no template lock and never wait on it, so no cycle is possible. Nothing slow may sit under either lock, which is why LDAP attach runs `ldapClient.testConnection` before its transaction opens. A new path that copies template values onto an identity must call the helper inside its transaction.
 
 **Deny an RBAC check with `permission.assert(...)`, never with `ForbiddenRequestError`.** `audit-log-permission-denied.ts` records a permission-denied audit event for every refused check a request throws (the domains' `PermissionDeniedError` with a denial, CASL `ForbiddenError`, `PermissionBoundaryError`), and skips plain `ForbiddenRequestError` and a `PermissionDeniedError` with no denial, because those are auth-mode, plan, membership and ownership refusals. A service that calls `permission.can()` and throws `ForbiddenRequestError` itself therefore produces no denial event, and nothing fails to tell you. When the check has a fallback (a second action, an approver, an application grant), test the fallbacks first and make `permission.assert(...)` the last check, so the denial is recorded with a real action and subject. Keep `ForbiddenRequestError` for refusals that are not about a permission.
 
@@ -874,7 +866,7 @@ Rules for code outside the consumer:
   (`services/org/org-access-fns.ts`) inside its own transaction, before the write, unless it adds the membership
   through Access Control's `membershipService.within(tx).addMembers` with `parentAccess`, which takes the same lock and
   recheck itself. A new path that grants an
-  org path outside the `group-fns.ts` helpers takes `orgDAL.lockActorsForOrgAccess` (root org first, then
+  org path outside Access Control's `groupMemberService` takes `orgDAL.lockActorsForOrgAccess` (root org first, then
   sorted actors, so callers can't deadlock). Org-membership pre-checks outside the transaction stay only for
   their error messages; they don't close the race.
 - **Pick the right helper on `org-dal.ts`:** `findActorsWithActiveOrgAccess` ("can we grant now", used by
@@ -886,6 +878,33 @@ Rules for code outside the consumer:
 - This is not the enforcement path (token validation already rejects actors without org membership), and
   the daily `org-access-reconcile-sweep` cron is a backstop. End-to-end coverage:
   `e2e-test/routes/v1/org-access-reconcile.spec.ts`.
+
+### Group Membership Writes and Cleanup
+
+- **Add or remove group members only through Access Control's `groupMemberService.within(tx)`**
+  (`addMembers`, `removeMembers`), never the group membership DALs: it emits
+  `com.infisical.organization.group-membership.removed.v1` and
+  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only thing that cleans up or shares keys. User members go
+  through User Accounts' EE `userGroupMembershipService` (`addUsers` / `removeUsers` for Org Management's group
+  member routes, `within(tx).addUsers` / `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs), which
+  decides pending versus accepted and the strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
+- **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
+  each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
+  alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,
+  a user without a public key, and fails the event for a project with no owner key or bot, which legacy refused
+  the add for). A removed member keeps those until the consumers run (seconds, up to the relay
+  interval), and one added back before then keeps them. Each consumer re-checks reach from the member's side
+  under the org-access locks (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new cleanup is
+  another consumer there, never a step back in the removal transaction.
+- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an
+  org membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
+  slots in projects they reach in no way at all. It does not see a member who still reaches the project but lost a
+  permission with the group (PAM launch rights, an Agent Vault bundle), nor legacy project keys, which grant nothing
+  without a membership and are what a re-add would share again. So the org removal event can be one the sweeper made
+  up for a member who is still in the org: its consumers must re-check access rather than trust it.
+- Tests drain the consumers (`settleGroupMembershipConsumers` in `e2e-test/testUtils/groups.ts`, or
+  `eventDeliveryService.drain` in integration tests); never sleep.
+- Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
 
 ### Organization Deletion
 
@@ -981,7 +1000,7 @@ in `smtp_oauth_refresh_tokens`. A second caller would spend the stored token and
 
 **Fetch a URL a user configured through `safeRequest` (`src/lib/validator/safe-request.ts`), never `blockLocalAndPrivateIpAddresses` followed by `request` or another client.** The check and the connection each resolve DNS, so a name that answers a public address to the check and an internal one to the connection gets through. `safeRequest` connects to the IPs it validated. For a client that does not go through axios, pick by what it accepts:
 - an agent: `buildSsrfSafeAgent`, but only if the client parses its URL with the WHATWG `URL` parser. The agent pins the checked hostname, and a client using the legacy `url.parse` can read another host from the same string (`http://127.0.0.1%61.example` is `127.0.0.1` to it), which skips the pin. jwks-rsa is one: give `JwksClient` a `fetcher` from `buildSsrfSafeJwksFetcher` instead of a `requestAgent`.
-- a lookup function (openid-client): `ssrfSafeLookup`, with `validateAndPinUrl` on each URL first because Node skips the lookup for an IP literal host (not `validateSsrfUrl`, which rejects bracketed IPv6 literals), and a dedicated agent without keep-alive because a pooled socket skips it too (see `ee/services/oidc/oidc-ssrf-fns.ts`).
+- a lookup function (openid-client): `ssrfSafeLookup`, with `validateAndPinUrl` on each URL first because Node skips the lookup for an IP literal host (not `validateSsrfUrl`, which rejects bracketed IPv6 literals), and a dedicated agent without keep-alive because a pooled socket skips it too (see `domains/platform/user-federation/ee/clients/oidc/client.ts`).
 - neither (ldapjs): `buildSsrfSafeUrl`, which puts a validated IP in the URL and keeps the certificate check on the original name.
   A caller that checks the host with `verifyHostInputValidity` instead passes the addresses it returns to `buildUrlForValidatedHost`.
 - a command-line client that takes the address separately (smbclient and rpcclient `-I`): `validateAndPinUrl`, then pass the address from `pickValidatedAddress`.
@@ -1156,7 +1175,7 @@ Every row a tenant can create and every field a tenant can send needs an upper b
 
 Enterprise code lives in `src/ee/`:
 
-- `src/ee/services/` — service modules (access approval, audit log, dynamic secrets, external KMS, gateway, KMIP, LDAP, OIDC, PAM, PKI, SAML, SCIM, secret approval/rotation/replication, etc.)
+- `src/ee/services/` — service modules (access approval, audit log, dynamic secrets, external KMS, gateway, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
 - `src/ee/routes/v1/`, `src/ee/routes/v2/` — EE route files
 
 EE routes register before community routes so they can override/extend endpoints. Licensing lives in the License domain (`src/domains/platform/license/`, read its `AGENTS.md` first). For feature gating take `licenseService: TLicenseService` and call `getPlan(orgId)`: check with `plan.has(PlanFeature.Rbac)` or refuse with `plan.assert(PlanFeature.Rbac)`, which names the feature in the error, and check numeric limits through `plan.exceeds(PlanLimit.X, used)`, never by reading the field. For usage take `usageMeteringService: TUsageMeteringService`: `emit(orgId, Meter.X)` after a metered write commits, `syncSeats(orgId)` after a member change commits. License never joins your transaction: read `getSeatUsage(orgId)` before opening it and check with `seatUsage.assertAvailable(plan)` inside it.
