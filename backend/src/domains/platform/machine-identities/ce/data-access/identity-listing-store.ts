@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { AccessScope, IdentityAuthMethod, TableName } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, MembershipsSchema, TableName } from "@app/db/schemas";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -16,8 +16,12 @@ import {
   OrgIdentityOrderBy,
   OrgIdentitySearchOrderBy,
   SearchIdentitiesScope,
+  TAvailableIdentity,
   TIdentityDetails,
   TIdentityListingStore,
+  TIdentityMembershipDetails,
+  TIdentityMembershipScope,
+  TIdentityMembershipView,
   TIdentityProjectMembership,
   TIdentityRootOrg,
   TIdentitySearchFilter,
@@ -25,6 +29,8 @@ import {
   TOrgIdentityMembership,
   TOrgMemberIdentity,
   TPage,
+  TProjectIdentityMember,
+  TProjectIdentityMemberFilter,
   TScopedIdentityMembership,
   TScopedIdentityRef,
   TScopedIdentitySearch
@@ -180,6 +186,79 @@ const nestOrgMemberships = (rows: TOrgMembershipRow[]): TOrgIdentityMembership[]
     }),
     childrenMapper: [metadataChild]
   });
+
+type TMembershipIdentityRow = TAuthMethodRow &
+  Record<string, unknown> & {
+    id: string;
+    identityId: string;
+    identityName: string;
+    identityOrgId: string;
+    identityProjectId: string | null;
+    identityHasDeleteProtection: boolean;
+    roleSlug: string | null;
+    roleName: string | null;
+    membershipRoleId: string;
+    membershipRole: string;
+    membershipRoleTemporaryMode: string | null;
+    membershipRoleIsTemporary: boolean;
+    membershipRoleTemporaryRange: string | null;
+    membershipRoleTemporaryAccessStartTime: Date | null;
+    membershipRoleTemporaryAccessEndTime: Date | null;
+    membershipRoleCreatedAt: Date;
+    membershipRoleUpdatedAt: Date;
+  };
+
+const selectMembershipIdentity = (knex: Knex) => [
+  knex.ref("name").withSchema(TableName.Identity).as("identityName"),
+  knex.ref("id").withSchema(TableName.Identity).as("identityId"),
+  knex.ref("orgId").withSchema(TableName.Identity).as("identityOrgId"),
+  knex.ref("projectId").withSchema(TableName.Identity).as("identityProjectId"),
+  knex.ref("hasDeleteProtection").withSchema(TableName.Identity).as("identityHasDeleteProtection")
+];
+
+const selectMembershipRole = (knex: Knex) => [
+  knex.ref("slug").withSchema(TableName.Role).as("roleSlug"),
+  knex.ref("name").withSchema(TableName.Role).as("roleName"),
+  knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
+  knex.ref("role").withSchema(TableName.MembershipRole).as("membershipRole"),
+  knex.ref("temporaryMode").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryMode"),
+  knex.ref("isTemporary").withSchema(TableName.MembershipRole).as("membershipRoleIsTemporary"),
+  knex.ref("temporaryRange").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryRange"),
+  knex
+    .ref("temporaryAccessStartTime")
+    .withSchema(TableName.MembershipRole)
+    .as("membershipRoleTemporaryAccessStartTime"),
+  knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryAccessEndTime"),
+  knex.ref("createdAt").withSchema(TableName.MembershipRole).as("membershipRoleCreatedAt"),
+  knex.ref("updatedAt").withSchema(TableName.MembershipRole).as("membershipRoleUpdatedAt")
+];
+
+const membershipIdentityOf = (row: TMembershipIdentityRow) => ({
+  name: row.identityName,
+  id: row.identityId,
+  hasDeleteProtection: row.identityHasDeleteProtection,
+  orgId: row.identityOrgId,
+  projectId: row.identityProjectId,
+  authMethods: authMethodsOf(row)
+});
+
+const membershipRoleChild = {
+  key: "membershipRoleId" as const,
+  label: "roles" as const,
+  mapper: (row: TMembershipIdentityRow) => ({
+    id: row.membershipRoleId,
+    role: row.membershipRole,
+    customRoleSlug: row.roleSlug,
+    customRoleName: row.roleName,
+    temporaryRange: row.membershipRoleTemporaryRange,
+    temporaryMode: row.membershipRoleTemporaryMode,
+    temporaryAccessStartTime: row.membershipRoleTemporaryAccessStartTime,
+    temporaryAccessEndTime: row.membershipRoleTemporaryAccessEndTime,
+    isTemporary: row.membershipRoleIsTemporary,
+    createdAt: row.membershipRoleCreatedAt,
+    updatedAt: row.membershipRoleUpdatedAt
+  })
+};
 
 // Reads tables other domains own (see ../../AGENTS.md, "Declared reads"). Read-only.
 export class IdentityListingStore implements TIdentityListingStore {
@@ -959,6 +1038,328 @@ export class IdentityListingStore implements TIdentityListingStore {
     }
   }
 
+  async findIdentityMembership(
+    { scope, identityId }: { scope: TIdentityMembershipScope; identityId: string },
+    options?: TReadOptions
+  ): Promise<TIdentityMembershipDetails | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Membership)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
+        .leftJoin(
+          TableName.IdentityMetadata,
+          `${TableName.Membership}.actorIdentityId`,
+          `${TableName.IdentityMetadata}.identityId`
+        )
+        .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+        .where(`${TableName.Membership}.actorIdentityId`, identityId)
+        .where((qb) => IdentityListingStore.membershipScopeFilter(qb, scope))
+        .select(selectAllTableCols(TableName.Membership))
+        .select(...selectMembershipIdentity(knex), ...selectMembershipRole(knex), ...selectMetadata(knex));
+      joinAuthMethods(knex, query, `${TableName.Identity}.id`);
+
+      type TRow = TMembershipIdentityRow & { metadataId: string; metadataKey: string; metadataValue: string };
+      const [doc] = sqlNestRelationships({
+        data: (await query) as TRow[],
+        key: "id",
+        parentMapper: (row) => ({ ...MembershipsSchema.parse(row), identity: membershipIdentityOf(row) }),
+        childrenMapper: [membershipRoleChild, metadataChild]
+      });
+      if (!doc) return null;
+      const { metadata, ...membership } = doc;
+      return { ...membership, identity: { ...membership.identity, metadata } };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "MembershipGetByIdentityId" });
+    }
+  }
+
+  async pageIdentityMemberships(
+    {
+      scope,
+      limit,
+      offset,
+      searchFilter
+    }: TPage & { scope: TIdentityMembershipScope; searchFilter?: TIdentitySearchFilter },
+    options?: TReadOptions
+  ): Promise<{ docs: TIdentityMembershipView[]; totalCount: number }> {
+    try {
+      const knex = this.connection.reader(options);
+      const page = knex(TableName.Membership)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
+        .distinct(`${TableName.Membership}.id`)
+        .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+        .where((qb) => IdentityListingStore.membershipScopeFilter(qb, scope));
+      if (searchFilter?.name || searchFilter?.role) {
+        filterBySearch(
+          page,
+          {
+            ...(searchFilter.name && { name: searchFilter.name }),
+            ...(searchFilter.role && { role: searchFilter.role })
+          },
+          [`${TableName.Role}.slug`, `${TableName.MembershipRole}.role`]
+        );
+      }
+
+      const [countRow] = (await knex.count("* as total").from(page.clone().as("distinctMemberships"))) as {
+        total?: string | number;
+      }[];
+      if (limit) void page.limit(limit);
+      if (offset) void page.offset(offset);
+
+      const query = knex(TableName.Membership)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
+        .distinct(`${TableName.Membership}.id`)
+        .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+        .whereIn(`${TableName.Membership}.id`, page)
+        .select(selectAllTableCols(TableName.Membership))
+        .select(...selectMembershipIdentity(knex), ...selectMembershipRole(knex));
+      joinAuthMethods(knex, query, `${TableName.Identity}.id`);
+
+      const docs = sqlNestRelationships({
+        data: (await query) as TMembershipIdentityRow[],
+        key: "id",
+        parentMapper: (row) => ({
+          ...MembershipsSchema.parse(row),
+          identityId: row.identityId,
+          identity: membershipIdentityOf(row)
+        }),
+        childrenMapper: [membershipRoleChild]
+      });
+      return { docs, totalCount: toCount(countRow?.total) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "MembershipfindIdentity" });
+    }
+  }
+
+  async listAvailableIdentities(
+    { scope, rootOrgId }: { scope: TIdentityMembershipScope; rootOrgId: string },
+    options?: TReadOptions
+  ): Promise<TAvailableIdentity[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const identitiesInScope = knex(TableName.Membership)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+        .where(`${TableName.Membership}.scope`, scope.scope)
+        .where((qb) => {
+          if (scope.scope === AccessScope.Project) {
+            void qb.where(`${TableName.Membership}.scopeProjectId`, scope.projectId);
+          }
+        })
+        .select("actorIdentityId");
+      const identityColumns = [
+        knex.ref("id").withSchema(TableName.Identity),
+        knex.ref("name").withSchema(TableName.Identity),
+        knex.ref("hasDeleteProtection").withSchema(TableName.Identity)
+      ];
+
+      if (scope.scope === AccessScope.Project) {
+        // What a project add accepts: an active direct org row, or none and an active group holding one.
+        const directOrgIdentities = (activeOnly: boolean) =>
+          knex(TableName.Membership)
+            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+            .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+            .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+            .where((qb) => {
+              if (activeOnly) void qb.where(`${TableName.Membership}.isActive`, true);
+            })
+            .select("actorIdentityId");
+        const activeGroupOrgIdentities = knex(TableName.IdentityGroupMembership)
+          .join(
+            TableName.Membership,
+            `${TableName.Membership}.actorGroupId`,
+            `${TableName.IdentityGroupMembership}.groupId`
+          )
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+          .where(`${TableName.Membership}.isActive`, true)
+          .select(`${TableName.IdentityGroupMembership}.identityId`);
+
+        return (await knex(TableName.Identity)
+          .whereNull(`${TableName.Identity}.projectId`)
+          .where((qb) => {
+            void qb.whereIn(`${TableName.Identity}.id`, directOrgIdentities(true)).orWhere((viaGroup) => {
+              void viaGroup
+                .whereIn(`${TableName.Identity}.id`, activeGroupOrgIdentities)
+                .whereNotIn(`${TableName.Identity}.id`, directOrgIdentities(false));
+            });
+          })
+          .whereNotIn(`${TableName.Identity}.id`, identitiesInScope)
+          .select(identityColumns)) as TAvailableIdentity[];
+      }
+
+      return (await knex(TableName.Membership)
+        .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .whereNull(`${TableName.Identity}.projectId`)
+        .where(`${TableName.Membership}.scopeOrgId`, rootOrgId)
+        .whereNotIn(`${TableName.Membership}.actorIdentityId`, identitiesInScope)
+        .select(identityColumns)) as TAvailableIdentity[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListAvailableIdentities" });
+    }
+  }
+
+  async listProjectIdentityMembers(
+    { projectId, identityId, search, orderBy, orderDirection, limit, offset }: TPage & TProjectIdentityMemberFilter,
+    options?: TReadOptions
+  ): Promise<TProjectIdentityMember[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const identityPage = knex(TableName.Identity)
+        .where((qb) => {
+          if (search) void qb.whereILike(`${TableName.Identity}.name`, `%${sanitizeSqlLikeString(search)}%`);
+        })
+        .join(TableName.Membership, `${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .orderBy(`${TableName.Identity}.${orderBy ?? "name"}`, orderDirection ?? OrderByDirection.ASC)
+        .select(selectAllTableCols(TableName.Identity))
+        // Aliased as the table, so the outer query's identities columns read the page.
+        .as(TableName.Identity);
+      if (limit) void identityPage.offset(offset ?? 0).limit(limit);
+
+      const query = knex(TableName.Membership)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .join(TableName.Project, `${TableName.Membership}.scopeProjectId`, `${TableName.Project}.id`)
+        .join(identityPage, (on) => {
+          void on.on(`${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`);
+        })
+        .where((qb) => {
+          if (identityId) void qb.where(`${TableName.Membership}.actorIdentityId`, identityId);
+        })
+        .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+        .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
+        .select(
+          knex.ref("id").withSchema(TableName.Membership),
+          knex.ref("createdAt").withSchema(TableName.Membership),
+          knex.ref("updatedAt").withSchema(TableName.Membership),
+          knex.ref("id").as("identityId").withSchema(TableName.Identity),
+          knex.ref("name").as("identityName").withSchema(TableName.Identity),
+          knex.ref("orgId").as("identityOrgId").withSchema(TableName.Identity),
+          knex.ref("projectId").as("identityProjectId").withSchema(TableName.Identity),
+          knex.ref("lastLoginAuthMethod").withSchema(TableName.Membership),
+          knex.ref("lastLoginTime").withSchema(TableName.Membership),
+          knex.ref("role").withSchema(TableName.MembershipRole),
+          knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
+          knex.ref("customRoleId").withSchema(TableName.MembershipRole),
+          knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
+          knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
+          knex.ref("temporaryMode").withSchema(TableName.MembershipRole),
+          knex.ref("isTemporary").withSchema(TableName.MembershipRole),
+          knex.ref("temporaryRange").withSchema(TableName.MembershipRole),
+          knex.ref("temporaryAccessStartTime").withSchema(TableName.MembershipRole),
+          knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole),
+          knex.ref("name").as("projectName").withSchema(TableName.Project)
+        );
+      joinAuthMethods(knex, query, `${TableName.Identity}.id`);
+      // The joins can reorder the page, so the outer query orders again.
+      if (orderBy === "name") void query.orderBy(`${TableName.Identity}.${orderBy}`, orderDirection);
+
+      type TRow = TAuthMethodRow & {
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        identityId: string;
+        identityName: string;
+        identityOrgId: string;
+        identityProjectId: string | null;
+        lastLoginAuthMethod: string | null;
+        lastLoginTime: Date | null;
+        role: string;
+        membershipRoleId: string;
+        customRoleId: string | null;
+        customRoleName: string | null;
+        customRoleSlug: string | null;
+        temporaryMode: string | null;
+        isTemporary: boolean;
+        temporaryRange: string | null;
+        temporaryAccessStartTime: Date | null;
+        temporaryAccessEndTime: Date | null;
+        projectName: string;
+      };
+      const members = sqlNestRelationships({
+        data: (await query) as TRow[],
+        key: "id",
+        parentMapper: (row) => ({
+          id: row.id,
+          identityId: row.identityId,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          identity: {
+            id: row.identityId,
+            name: row.identityName,
+            projectId: row.identityProjectId,
+            orgId: row.identityOrgId,
+            authMethods: authMethodsOf(row)
+          },
+          lastLoginAuthMethod: row.lastLoginAuthMethod,
+          lastLoginTime: row.lastLoginTime,
+          project: { id: projectId, name: row.projectName }
+        }),
+        childrenMapper: [
+          {
+            key: "membershipRoleId",
+            label: "roles" as const,
+            mapper: (row: TRow) => ({
+              id: row.membershipRoleId,
+              role: row.role,
+              customRoleId: row.customRoleId,
+              customRoleName: row.customRoleName,
+              customRoleSlug: row.customRoleSlug,
+              temporaryRange: row.temporaryRange,
+              temporaryMode: row.temporaryMode,
+              temporaryAccessEndTime: row.temporaryAccessEndTime,
+              temporaryAccessStartTime: row.temporaryAccessStartTime,
+              isTemporary: row.isTemporary
+            })
+          }
+        ]
+      });
+      return members.map((member) => ({
+        ...member,
+        roles: member.roles.sort((a, b) =>
+          (a.customRoleName || a.role).toLowerCase().localeCompare((b.customRoleName || b.role).toLowerCase())
+        )
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindByProjectId" });
+    }
+  }
+
+  async countProjectIdentityMembers(
+    { projectId, search }: { projectId: string; search?: string },
+    options?: TReadOptions
+  ): Promise<number> {
+    try {
+      const [row] = (await this.connection
+        .reader(options)(TableName.Membership)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .join(TableName.Project, `${TableName.Membership}.scopeProjectId`, `${TableName.Project}.id`)
+        .join(TableName.Identity, `${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`)
+        .where((qb) => {
+          if (search) void qb.whereILike(`${TableName.Identity}.name`, `%${sanitizeSqlLikeString(search)}%`);
+        })
+        .count()) as { count?: string | number }[];
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "GetCountByProjectId" });
+    }
+  }
+
   private static identityRecordOf(row: TIdentityRecord): TIdentityRecord {
     return {
       id: row.id,
@@ -1027,5 +1428,15 @@ export class IdentityListingStore implements TIdentityListingStore {
       ]);
     }
     return query;
+  }
+
+  private static membershipScopeFilter(qb: Knex.QueryBuilder, scope: TIdentityMembershipScope) {
+    if (scope.scope === AccessScope.Organization) {
+      void qb.where(`${TableName.Membership}.scope`, AccessScope.Organization);
+    } else if (scope.scope === AccessScope.Project) {
+      void qb
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, scope.projectId);
+    }
   }
 }

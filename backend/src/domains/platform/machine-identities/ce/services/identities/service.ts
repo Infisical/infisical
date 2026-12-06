@@ -20,6 +20,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
 import { Identity, TIdentityRecord } from "../../models/identity";
@@ -29,9 +30,13 @@ import {
   OrgIdentitySearchOrderBy,
   SearchIdentitiesScope,
   TAccessTokenService,
+  TAvailableIdentity,
   TFolderGrantPermissions,
   TIdentityDetails,
   TIdentityListingStore,
+  TIdentityMembershipDetails,
+  TIdentityMembershipScope,
+  TIdentityMembershipView,
   TIdentityMetadataInput,
   TIdentityNameSearch,
   TIdentityProjectMembership,
@@ -45,6 +50,8 @@ import {
   TMachineIdentitiesStores,
   TOrgIdentityMembership,
   TPage,
+  TProjectIdentityMember,
+  TProjectIdentityMemberFilter,
   TScopedIdentityMembership
 } from "../dependencies";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
@@ -854,5 +861,52 @@ export class IdentityService implements TIdentityService {
       });
     }
     return identity;
+  }
+
+  async findIdentityMembership(input: {
+    scope: TIdentityMembershipScope;
+    identityId: string;
+  }): Promise<TIdentityMembershipDetails | null> {
+    return this.deps.listingStore.findIdentityMembership(input);
+  }
+
+  async pageIdentityMemberships({
+    scope,
+    limit,
+    offset,
+    name,
+    roles
+  }: TPage & { scope: TIdentityMembershipScope; name?: string; roles?: string[] }): Promise<{
+    docs: TIdentityMembershipView[];
+    totalCount: number;
+  }> {
+    return this.deps.listingStore.pageIdentityMemberships({
+      scope,
+      limit,
+      offset,
+      searchFilter: {
+        name: name ? { [SearchResourceOperators.$contains]: name } : undefined,
+        role: roles?.length ? { [SearchResourceOperators.$in]: roles } : undefined
+      }
+    });
+  }
+
+  async listAvailableIdentities(input: {
+    scope: TIdentityMembershipScope;
+    rootOrgId: string;
+  }): Promise<TAvailableIdentity[]> {
+    return this.deps.listingStore.listAvailableIdentities(input);
+  }
+
+  async listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]> {
+    return this.deps.listingStore.listProjectIdentityMembers(input);
+  }
+
+  async countProjectIdentityMembers(input: { projectId: string; search?: string }): Promise<number> {
+    return this.deps.listingStore.countProjectIdentityMembers(input);
+  }
+
+  async listLockedAuthMethods(identityId: string): Promise<string[]> {
+    return this.deps.lockoutCache.listLockedAuthMethods(identityId);
   }
 }
