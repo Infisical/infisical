@@ -59,12 +59,15 @@ class FakeLdapClient {
 
   isConnected = true;
 
+  pinError: Error | null = null;
+
   testConnection = async (server: TIdentityLdapServer) => {
     this.connectionTests.push(server);
     return this.isConnected;
   };
 
   pinTarget = async (url: string, tlsOptions: { ca?: string[] } | undefined) => {
+    if (this.pinError) throw this.pinError;
     this.pinned.push({ url, ca: tlsOptions?.ca });
     return { url: `${url}:389`, tlsOptions };
   };
@@ -393,6 +396,24 @@ describe("LdapAuthService", () => {
       expect(
         await lockoutCache.find({ identityId: identity.id, authMethod: AUTH_METHOD, slug: "alice" })
       ).toBeUndefined();
+    });
+
+    test("should count a server it may not reach as a refused bind, without binding", async () => {
+      // Setup
+      const { attach, login, binds, ldapClient, lockoutCache, identity } = await build();
+      await attach({ lockoutThreshold: 1 });
+      ldapClient.pinError = new Error("Local IPs not allowed as URL");
+
+      // Action
+      const result = login("alice", async () => ({ uid: "alice" }));
+
+      // Assert
+      await expect(result).rejects.toMatchObject(refusalOf(identity, "invalid_credentials", "Invalid credentials"));
+      expect(binds).toEqual([]);
+      expect(await lockoutCache.find({ identityId: identity.id, authMethod: AUTH_METHOD, slug: "alice" })).toEqual({
+        lockedOut: true,
+        failedAttempts: 1
+      });
     });
 
     test("should refuse a login on a plan without LDAP", async () => {
