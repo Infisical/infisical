@@ -31,6 +31,7 @@ src/domains/
 │   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
 │   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
+│   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens
 │   ├── project-management/     # admin plane above products; no domain imports it
 │   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
@@ -47,7 +48,8 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
 [kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
-[workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md).
+[workflow-integrations](platform/workflow-integrations/AGENTS.md), [alerting](platform/alerting/AGENTS.md),
+[machine-identities](platform/machine-identities/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
 `index.ts` and keeps its test doubles in its own `testing/`:
@@ -327,8 +329,8 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This and Resource Auth's `within(tx)` (below) are the only cases where `tx` goes to another
-  domain and a method of another domain runs inside `run`.
+  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` (below) are the only cases where `tx`
+  goes to another domain and a method of another domain runs inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -350,6 +352,18 @@ log in, and a token consumed without the owner's `tokenVersion` bump could be re
   their own.
 - Token versions live on the owner's table and the owner bumps them; Resource Auth never reads or writes owner tables.
   See `platform/resource-auth/AGENTS.md`.
+
+### Machine Identities joins legacy transactions
+
+Revoking an identity's tokens has to commit with the membership or identity write that causes it, or a removed
+identity's token keeps working after the commit. Legacy callers (membership, group and super-admin services, the
+project service) join through `sealKnexTransaction`.
+
+- `accessTokenService.within(tx)` returns `TAccessTokenTransaction`: the identity-wide and org-membership revocation
+  markers (an upsert or delete each) and `issuePersisted`, which inserts a Token Auth token row and, as legacy did,
+  writes its uses counter to Redis before the commit. Bump the revocation version after your commit.
+- `identityService.within(tx)` returns `TIdentityTransaction`: `createIdentity` and `attachTokenAuth`.
+- Neither calls the network or KMS. See `platform/machine-identities/AGENTS.md`.
 
 ### Actors
 
