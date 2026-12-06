@@ -228,7 +228,7 @@ export const EmailDomainsTab = () => {
               }}
             />
           ) : (
-            <EmptyState size="sm" icon="globe" title="No email domains found" />
+            <EmptyState size="sm" icon="globe" title="No email domains added" />
           )
         }
         pagination={pagination(paging, totalCount, "Email domain pages")}

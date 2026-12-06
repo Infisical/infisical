@@ -310,7 +310,7 @@ export const EmailDomainsTable = () => {
             </Table>
           )}
           {!isPending && isEmpty && (
-            <V3TableEmptyState title="No email domains found" icon={GlobeIcon} />
+            <V3TableEmptyState title="No email domains added" icon={GlobeIcon} />
           )}
           {!isPending && totalCount > 0 && (
             <Pagination
