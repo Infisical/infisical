@@ -285,7 +285,7 @@ export const SecretSyncsTable = ({ secretSyncs, isPending }: Props) => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             ref={searchInputRef}
-            placeholder="Search secret syncs..."
+            placeholder="Search syncs..."
           />
         </InputGroup>
         <DropdownMenu>
