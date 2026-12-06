@@ -1,0 +1,396 @@
+import type { ConnectionOptions } from "node:tls";
+
+import { IdentityAuthMethod } from "@app/db/schemas";
+import { TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
+import { ActorGrants, Permission } from "@app/domains/platform/access-control/ce/module";
+import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
+import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
+import {
+  TCertificateConfirmation,
+  TIdentityAccessTokenJwtPayload
+} from "@app/services/identity-access-token/identity-access-token-types";
+
+import { AccessToken } from "../models/access-token";
+import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
+import { Identity } from "../models/identity";
+import { TLockoutState } from "../models/lockout-policy";
+import { RevocationDenyReason, RevocationMarker, TRevocationCheckedToken } from "../models/revocation-marker";
+import { IdentityAuthMethodChange } from "./helpers/identity-events";
+
+export type TIdentityStore = {
+  findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
+  insert(identity: Identity): Promise<void>;
+  // Writes the name and delete protection; the table's trigger moves updatedAt.
+  update(identity: Identity): Promise<void>;
+  // False when there was no such identity.
+  deleteById(identityId: string): Promise<boolean>;
+  // The trusted IPs of the identity's row in the method's table, null when it has none. Always reads the primary: it
+  // authorizes a request and must see an allowlist an admin just narrowed.
+  findTrustedIpsByAuthMethod(identityId: string, authMethod: IdentityAuthMethod): Promise<TTrustedIp[] | null>;
+};
+
+export type TAccessTokenWithIdentity = {
+  token: AccessToken;
+  identityOrgId: string;
+  identityName: string;
+};
+
+export type TAccessTokenStore = {
+  // Only Token Auth and the instance admin bootstrap persist a row; every other token exists only as its JWT.
+  insert(token: AccessToken): Promise<void>;
+  // With the identity's org and name, which a legacy token without full claims needs to renew or authenticate.
+  findById(tokenId: string, options?: TReadOptions): Promise<TAccessTokenWithIdentity | null>;
+  // The number of rows deleted.
+  deleteForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<number>;
+};
+
+export type TRevocationStore = {
+  // Upserts on id, so a second identity-wide revocation moves its revokedAt forward.
+  insert(marker: RevocationMarker): Promise<void>;
+  // Only scoped markers can be removed: an org membership can be restored, nothing else can be undone.
+  deleteByScope(input: { identityId: string; scope: string }): Promise<void>;
+  // Unexpired markers that may block the token, in no particular order and possibly repeated. Always reads the primary:
+  // it runs on a verdict cache miss or with Redis down, where a lagging replica would let a revoked token through.
+  findActiveForToken(input: { tokenId: string; identityId: string; scopes: string[] }): Promise<RevocationMarker[]>;
+};
+
+export type TMachineIdentitiesStores = {
+  identityStore: TIdentityStore;
+  accessTokenStore: TAccessTokenStore;
+  revocationStore: TRevocationStore;
+  locks: TStoreLocks;
+};
+
+// The caches' key names, TTLs and value shapes are frozen: pods of the previous release read and write the same
+// entries. Redis errors propagate unless a method says otherwise; a caller that fails open catches them.
+
+// What the revocation verdict cache holds: `deny` alone for a permanent refusal, `v` alone for an allow, both for a
+// membership refusal. A verdict carrying `v` holds only while the identity's revocation version still equals it.
+export type TRevocationVerdict = { deny?: RevocationDenyReason; v?: number };
+
+export type TRevocationCache = {
+  // Two reads, not one MGET, so it works on Redis Cluster: the version from the primary, the verdict from a replica.
+  // An unreadable verdict is null.
+  findVersionAndVerdict(
+    token: TRevocationCheckedToken
+  ): Promise<{ version: number | null; verdict: TRevocationVerdict | null }>;
+  // Seeds the version from the clock when it is missing, keeping a concurrent bump, then reads back what stuck. Null
+  // only when the read back finds nothing.
+  seedVersion(identityId: string): Promise<number | null>;
+  // Stored under a jittered TTL.
+  putVerdict(token: TRevocationCheckedToken, verdict: TRevocationVerdict): Promise<void>;
+  // Makes every cached verdict that carries a version stale.
+  bumpVersion(identityId: string): Promise<void>;
+};
+
+export type TTokenUsesCache = {
+  // Null when there is no counter (unlimited, or Redis lost it) or its value does not parse.
+  findRemaining(input: { identityId: string; tokenId: string }): Promise<number | null>;
+  setRemaining(input: {
+    identityId: string;
+    tokenId: string;
+    usesRemaining: number;
+    ttlSeconds: number;
+  }): Promise<void>;
+  // Null when the counter is gone. Can go below zero.
+  decrement(input: { identityId: string; tokenId: string }): Promise<number | null>;
+};
+
+export type TTrustedIpCache = {
+  // Reads the primary Redis, since a replica can lag behind an invalidation. A Redis failure falls back to load.
+  getOrLoad(
+    input: { identityId: string; authMethod: string },
+    load: () => Promise<TTrustedIp[] | null>
+  ): Promise<TTrustedIp[] | null>;
+  // Deletes now and again a second later, for a request that missed the cache before the delete and writes the old
+  // list back. Never throws.
+  invalidate(input: { identityId: string; authMethod: string }): Promise<void>;
+};
+
+// One identity, auth method and slug: the UA client ID or the LDAP username.
+export type TLockoutSelector = { identityId: string; authMethod: string; slug: string };
+
+export type TLockoutLockSettings = {
+  durationMs: number;
+  retryCount: number;
+  retryDelayMs: number;
+  retryJitterMs: number;
+};
+
+export type TLockoutCache = {
+  // Reads the primary. An unreadable entry is undefined, so it never fails the login it is read for.
+  find(selector: TLockoutSelector): Promise<TLockoutState | undefined>;
+  // The counter and the lockout share one key and one TTL; only a locked state is indexed.
+  save(selector: TLockoutSelector, state: TLockoutState, expiryInSeconds: number): Promise<void>;
+  clear(selector: TLockoutSelector): Promise<void>;
+  // The number of lockouts cleared.
+  clearForAuthMethod(input: { identityId: string; authMethod: string }): Promise<number>;
+  // The auth methods with a lockout running now.
+  listLockedAuthMethods(identityId: string): Promise<string[]>;
+  // Runs work under the selector's lock. Throws RateLimitedError "Failed to acquire lock: rate limit exceeded" only
+  // when the lock cannot be taken; errors from work pass through. The lock is released either way.
+  withLock<T>(selector: TLockoutSelector, settings: TLockoutLockSettings, work: () => Promise<T>): Promise<T>;
+};
+
+export type TLastLoginDebounceCache = {
+  // True for the first login of the identity in the debounce window: that one records the last login.
+  claim(identityId: string): Promise<boolean>;
+};
+
+// Secrets Management's folder grants, for the privilege boundary on a project identity. Secrets is built after this
+// domain, so createDomains hands it in through MachineIdentitiesModule.register.
+export type TFolderGrantPermissions = {
+  getProjectPermissionWithFolderGrants(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
+  getFolderGrantPermissions(input: {
+    target: TPrincipalActor;
+    projectId: string;
+    grants: ActorGrants;
+  }): Promise<Permission<ProjectPermissionSet>[]>;
+};
+
+export type TMachineIdentitiesDependents = {
+  folderGrantPermissions: TFolderGrantPermissions;
+};
+
+export type TIdentityLdapServer = {
+  url: string;
+  bindDN: string;
+  bindPass: string;
+  caCert?: string;
+  clientCertificate?: string;
+  clientKeyCertificate?: string;
+};
+
+export type TIdentityLdapTlsOptions = Pick<
+  ConnectionOptions,
+  "ca" | "cert" | "key" | "servername" | "checkServerIdentity"
+>;
+
+// User Federation's LDAP client, which checks every address it connects to.
+export type TIdentityLdapClient = {
+  // True when the service account binds. A refused address or unparseable TLS material is a RuleViolationError.
+  testConnection(server: TIdentityLdapServer): Promise<boolean>;
+  // The URL with its host pinned to a checked address. Hand the result to the LDAP library instead of the saved URL.
+  pinTarget(
+    url: string,
+    tlsOptions: TIdentityLdapTlsOptions | undefined
+  ): Promise<{ url: string; tlsOptions: TIdentityLdapTlsOptions | undefined }>;
+};
+
+// Frozen: the values the identity_auth_templates.authMethod column holds.
+export enum AuthTemplateMethod {
+  Ldap = "ldap",
+  Kubernetes = "kubernetes",
+  Oidc = "oidc"
+}
+
+export type TLinkedAuthTemplate = {
+  id: string;
+  name: string;
+  authMethod: AuthTemplateMethod;
+  updatedAt: Date;
+  // Decrypted.
+  fields: Record<string, unknown>;
+};
+
+export type TAuthTemplateLinksTransaction = {
+  // Locks the template for share and refuses it when it was deleted (EntityNotFoundError "Auth template '<name>' was
+  // deleted while this request was in progress") or changed (ConflictError "Auth template '<name>' was modified while
+  // this request was in progress. Retry the request.") since it was resolved.
+  assertUnchangedForLink(template: Pick<TLinkedAuthTemplate, "id" | "name" | "updatedAt">): Promise<void>;
+};
+
+// Machine identity auth templates are EE; the EE module fills this in. Without it a method refuses a templateId.
+export type TAuthTemplateLinks = {
+  // In order, as legacy: the plan check ("Failed to use identity auth template due to plan restriction. Upgrade plan to
+  // access machine identity auth templates."), the AttachTemplates permission, then the template in the org with this
+  // method (EntityNotFoundError "<notFoundLabel> auth template with ID '<templateId>' not found" otherwise).
+  resolveForLink(input: {
+    actor: TActorContext;
+    orgId: string;
+    templateId: string;
+    authMethod: AuthTemplateMethod;
+    notFoundLabel: string;
+  }): Promise<TLinkedAuthTemplate>;
+  within(tx: TTransaction): TAuthTemplateLinksTransaction;
+};
+
+export type TIdentityAuthClaims = TIdentityAccessTokenJwtPayload["identityAuth"];
+
+export type TIssueAccessTokenInput = {
+  identityId: string;
+  identityName: string;
+  authMethod: IdentityAuthMethod;
+  // The org the token is scoped to and its root and parent, as the JWT carries them.
+  orgId: string;
+  rootOrgId: string;
+  parentOrgId: string;
+  // Set when the identity logged in to a sub-organization.
+  subOrganizationId: string | null;
+  policy: AccessTokenPolicy;
+  clientSecretId?: string;
+  identityAuth?: TIdentityAuthClaims;
+  cnf?: TCertificateConfirmation;
+};
+
+export type TIssuedAccessToken = {
+  accessToken: string;
+  identityAccessToken: AccessToken;
+};
+
+// What inject-identity puts on the request.
+export type TValidatedAccessToken = {
+  identityId: string;
+  identityName: string;
+  name: string;
+  orgId: string;
+  rootOrgId: string;
+  parentOrgId: string;
+  orgName: string | undefined;
+  authMethod: IdentityAuthMethod;
+};
+
+// DB only, plus the uses counter a persisted token writes before the caller commits, as legacy does.
+export type TAccessTokenTransaction = {
+  // Token Auth and the instance admin bootstrap: the token's row commits with the caller's other writes.
+  issuePersisted(input: TIssueAccessTokenInput & { name: string | null }): Promise<TIssuedAccessToken>;
+  // Refuses every token of the identity issued before now. The caller bumps the revocation version after commit.
+  insertIdentityRevocation(identityId: string): Promise<void>;
+  // Refuses the identity's tokens scoped to the org, issued before now. The caller bumps the version after commit.
+  insertOrgMembershipRevocation(input: { identityId: string; orgId: string }): Promise<void>;
+  removeOrgMembershipRevocations(input: { identityId: string; orgId: string }): Promise<void>;
+};
+
+export type TAccessTokenService = {
+  issue(input: TIssueAccessTokenInput): Promise<TIssuedAccessToken>;
+  renew(input: {
+    accessToken: string;
+    clientCertificate?: string;
+  }): Promise<{ accessToken: string; expiresIn: number; accessTokenMaxTTL: number }>;
+  revoke(
+    accessToken: string
+  ): Promise<{ revokedToken: { id: string; identityId: string; isAccessTokenRevoked: true } }>;
+  // The hot path, for every request an identity token authenticates.
+  validate(input: {
+    token: TIdentityAccessTokenJwtPayload;
+    ipAddress?: string;
+    clientCertificate?: string;
+  }): Promise<TValidatedAccessToken>;
+  // Refuses one token by id until expiresAt, then bumps the version.
+  revokeToken(input: { tokenId: string; identityId: string; expiresAt: Date }): Promise<void>;
+  revokeAllForIdentity(identityId: string): Promise<void>;
+  revokeAllForClientSecret(input: { identityId: string; clientSecretId: string }): Promise<void>;
+  revokeAllForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
+  // Best effort: a failure is logged and only defers enforcement to the verdict TTL.
+  bumpRevocationVersion(identityId: string): Promise<void>;
+  invalidateTrustedIps(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
+  within(tx: TTransaction): TAccessTokenTransaction;
+};
+
+// What a method's verifier proved about the caller.
+export type TVerifiedLogin = {
+  identityAuth?: TIdentityAuthClaims;
+  cnf?: TCertificateConfirmation;
+  // Universal Auth only: the client secret that matched, carried in the JWT and its revocation scope.
+  clientSecretId?: string;
+};
+
+export type TLoginOrg = {
+  id: string;
+  name: string;
+  rootOrgId: string | null;
+  parentOrgId: string | null;
+};
+
+export type TIdentityLoginService = {
+  // Loads the identity and its org, runs verify inside the metered block, resolves the sub-organization from
+  // organizationSlug, records the last login and issues the token. Refusals are AuthenticationRefusedError with
+  // TIdentityAuthRefusal details (see THROW-SITES.md).
+  login(input: {
+    identityId: string;
+    authMethod: IdentityAuthMethod;
+    organizationSlug?: string;
+    policy: AccessTokenPolicy;
+    verify: (context: { identity: Identity; org: TLoginOrg }) => Promise<TVerifiedLogin>;
+  }): Promise<TIssuedAccessToken & { identity: Identity }>;
+};
+
+export type TAuthMethodAction =
+  | OrgPermissionIdentityActions.EditAuth
+  | OrgPermissionIdentityActions.RevokeAuth
+  | OrgPermissionIdentityActions.CreateToken
+  | OrgPermissionIdentityActions.GetToken
+  | OrgPermissionIdentityActions.DeleteToken;
+
+// The identity a config change is made to, as seen through the actor's org.
+export type TManagedIdentity = {
+  identity: Identity;
+  // The org of the membership the change is made through: the event and the audit log name it.
+  orgId: string;
+  // The auth methods the identity has now.
+  authMethods: IdentityAuthMethod[];
+};
+
+export type TAuthMethodChange = {
+  identity: Identity;
+  orgId: string;
+  authMethod: IdentityAuthMethod;
+  change: IdentityAuthMethodChange;
+  credential?: { id: string; name?: string | null };
+};
+
+export type TAuthMethodAdminService = {
+  // Loads the identity in the actor's org (EntityNotFoundError "Failed to find identity with ID <id>"), checks a
+  // project identity is managed from its project, runs assertIdentityAuthAccessAllowed and the instance admin guard.
+  assertCanManage(input: {
+    actor: TActorContext;
+    identityId: string;
+    action: TAuthMethodAction;
+    // The privilege boundary's refusal message.
+    baseMessage: string;
+    isActorSuperAdmin?: boolean;
+  }): Promise<TManagedIdentity>;
+  // The IP allowlisting plan check on the trusted IPs sent, then the TTL rules.
+  validatePolicy(input: {
+    orgId: string;
+    trustedIps?: { ipAddress: string }[];
+    trustedIpsSubject: TrustedIpsSubject;
+    policy: Partial<Omit<ReturnType<AccessTokenPolicy["toJSON"]>, "accessTokenTrustedIps">>;
+    // Absent when attaching: the policy is checked on its own.
+    existing?: { policy: AccessTokenPolicy; missingTtlFallback: MissingTtlFallback };
+  }): Promise<AccessTokenPolicy>;
+  // Runs the method's write in a transaction and emits identity.authentication.auth-method-changed in it.
+  runChange<T>(
+    change: TAuthMethodChange & { actor: TActorContext },
+    write: (ctx: { stores: TMachineIdentitiesStores; tx: TTransaction }) => Promise<T>
+  ): Promise<T>;
+  // After a method's row is gone: refuses the tokens it issued and drops its trusted IP cache.
+  afterRevoke(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
+};
+
+export type TIdentityTransaction = {
+  createIdentity(input: {
+    name: string;
+    orgId: string;
+    projectId?: string | null;
+    hasDeleteProtection?: boolean;
+  }): Promise<Identity>;
+  // Attaches Token Auth with the policy and issues its first token, named.
+  attachTokenAuth(input: {
+    identity: Identity;
+    policy: AccessTokenPolicy;
+    tokenName: string;
+    orgId: string;
+    rootOrgId: string;
+    parentOrgId: string;
+  }): Promise<TIssuedAccessToken>;
+};
+
+// The cross-domain surface. The router-facing CRUD (v1 and v2, org and project scope) is added to this type by the
+// phase that moves it; additions only.
+export type TIdentityService = {
+  findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
+  within(tx: TTransaction): TIdentityTransaction;
+};
