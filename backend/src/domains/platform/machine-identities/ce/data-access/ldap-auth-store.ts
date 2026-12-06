@@ -2,10 +2,13 @@ import { TableName } from "@app/db/schemas";
 import { TStoreConnection } from "@app/domains/lib/data-access";
 
 import { LdapAuth, TLdapAuthRecord } from "../models/ldap-auth";
-import { TLdapAuthStore } from "../services/dependencies";
-import { AuthMethodStore } from "./auth-method-store";
+import { TLdapAuthStore, TLdapTemplateLinkStore, TLdapTemplatePatch } from "../services/dependencies";
+import { TemplateLinkedAuthMethodStore } from "./template-linked-auth-method-store";
 
-export class LdapAuthStore extends AuthMethodStore<LdapAuth, TLdapAuthRecord> implements TLdapAuthStore {
+export class LdapAuthStore
+  extends TemplateLinkedAuthMethodStore<LdapAuth, TLdapAuthRecord, TLdapTemplatePatch>
+  implements TLdapAuthStore, TLdapTemplateLinkStore
+{
   constructor(connection: TStoreConnection) {
     super(connection, {
       table: TableName.IdentityLdapAuth,

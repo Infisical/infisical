@@ -3,9 +3,22 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { Identity } from "../../models/identity";
 import { LdapAuth, TLdapAllowedField, TLdapAuthRecord, TLdapUser } from "../../models/ldap-auth";
 import { TLockoutPolicyRecord } from "../../models/lockout-policy";
-import type { TAuthMethodStore, TIdentityLdapTlsOptions, TIssuedAccessToken, TLoginClient } from "../dependencies";
+import type {
+  TAuthMethodStore,
+  TIdentityLdapTlsOptions,
+  TIssuedAccessToken,
+  TLoginClient,
+  TTemplateLinkedConfigStore
+} from "../dependencies";
 
 export type TLdapAuthStore = TAuthMethodStore<LdapAuth>;
+
+// An LDAP template edit writes only the fields it patched.
+export type TLdapTemplatePatch = Partial<
+  Pick<TLdapAuthRecord, "url" | "searchBase" | "encryptedBindDN" | "encryptedBindPass" | "encryptedLdapCaCertificate">
+>;
+
+export type TLdapTemplateLinkStore = TTemplateLinkedConfigStore<TLdapTemplatePatch>;
 
 // The options passport-ldapauth binds and searches with, the URL already pinned to a checked address.
 export type TLdapBindServer = {

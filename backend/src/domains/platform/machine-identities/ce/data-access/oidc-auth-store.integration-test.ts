@@ -7,6 +7,9 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { Identity } from "../models/identity";
 import { describeAuthMethodStoreContract } from "../testing/auth-method-store-contract";
 import { oidcAuthFactory } from "../testing/federated-auth-method-factories";
+import { insertAuthTemplate } from "../testing/insert-auth-template";
+import { describeTemplateLinkedConfigStoreContract } from "../testing/template-linked-config-store-contract";
+import { oidcTemplateLinkedFactory } from "../testing/template-linked-factories";
 import { AuthTemplateLockStore } from "./auth-template-lock-store";
 import { IdentityStore } from "./identity-store";
 import { OidcAuthStore } from "./oidc-auth-store";
@@ -28,6 +31,16 @@ describe("OIDC Auth store", () => {
     "OidcAuthStore contract: postgres",
     async () => ({ store: new OidcAuthStore(connection()), newIdentityId }),
     oidcAuthFactory
+  );
+
+  describeTemplateLinkedConfigStoreContract(
+    "OidcAuthStore template link contract: postgres",
+    async () => ({
+      store: new OidcAuthStore(connection()),
+      newIdentityId,
+      newTemplateId: () => insertAuthTemplate(h, "oidc")
+    }),
+    oidcTemplateLinkedFactory
   );
 
   describe("AuthTemplateLockStore.findUpdatedAtForShare", () => {

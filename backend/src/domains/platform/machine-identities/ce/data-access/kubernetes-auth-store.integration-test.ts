@@ -7,6 +7,9 @@ import { AccessTokenPolicy } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { describeAuthMethodStoreContract } from "../testing/auth-method-store-contract";
 import { kubernetesAuthFactory } from "../testing/federated-auth-method-factories";
+import { insertAuthTemplate } from "../testing/insert-auth-template";
+import { describeTemplateLinkedConfigStoreContract } from "../testing/template-linked-config-store-contract";
+import { kubernetesTemplateLinkedFactory } from "../testing/template-linked-factories";
 import { IdentityStore } from "./identity-store";
 import { KubernetesAuthStore } from "./kubernetes-auth-store";
 import { KubernetesGatewayUsageStore } from "./kubernetes-gateway-usage-store";
@@ -38,6 +41,16 @@ describe("Kubernetes Auth store", () => {
     "KubernetesAuthStore contract: postgres",
     async () => ({ store: new KubernetesAuthStore(connection()), newIdentityId: async () => (await newIdentity()).id }),
     kubernetesAuthFactory
+  );
+
+  describeTemplateLinkedConfigStoreContract(
+    "KubernetesAuthStore template link contract: postgres",
+    async () => ({
+      store: new KubernetesAuthStore(connection()),
+      newIdentityId: async () => (await newIdentity()).id,
+      newTemplateId: () => insertAuthTemplate(h, "kubernetes")
+    }),
+    kubernetesTemplateLinkedFactory
   );
 
   describe("KubernetesGatewayUsageStore", () => {
