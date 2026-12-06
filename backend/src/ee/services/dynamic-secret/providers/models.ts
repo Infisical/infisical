@@ -831,6 +831,7 @@ export enum DynamicSecretProviders {
   Ssh = "ssh",
   IbmApiConnect = "ibm-api-connect",
   Tailscale = "tailscale",
+  Consul = "consul",
   OAuth2 = "oauth2",
   Kafka = "kafka",
   OpenRouter = "openrouter",
@@ -1287,6 +1288,134 @@ export enum PlanetScalePasswordRole {
   Admin = "admin"
 }
 
+const hasControlChar = (value: string) =>
+  [...value].some((char) => {
+    const code = char.charCodeAt(0);
+    return code <= 31 || code === 127;
+  });
+
+const consulNameSchema = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .max(256)
+    .refine((value) => !hasControlChar(value), `${label} must not contain control characters`);
+
+const CONSUL_FIELD_DOCS = {
+  url: "HTTPS URL of the Consul HTTP API, for example https://consul.example.com:8501. The URL must not include credentials, a path, or a query.",
+  token:
+    'Consul management token with acl = "write". Infisical uses it to create and delete the ACL token for each lease.',
+  ca: "PEM-encoded CA certificate used to verify the Consul server's TLS certificate.",
+  sslRejectUnauthorized: "Whether to reject Consul servers with untrusted TLS certificates. Defaults to true.",
+  namespace: "Consul Enterprise namespace to create tokens in. Omit this unless you use Consul Enterprise.",
+  partition: "Consul Enterprise admin partition to create tokens in. Omit this unless you use Consul Enterprise.",
+  policies: "Names of the ACL policies attached to each token.",
+  roles: "Names of the ACL roles attached to each token.",
+  serviceIdentities:
+    "Service identities attached to each token. Each identity names a service and, optionally, the datacenters where it is valid.",
+  nodeIdentities:
+    "Node identities attached to each token. Each identity names a node and the datacenter it belongs to.",
+  local: "When true, each token is a local token and is valid only in the datacenter that created it."
+} as const;
+
+const consulOptionalEnterpriseScope = (description: string) =>
+  z
+    .string()
+    .trim()
+    .max(256)
+    .optional()
+    .transform((value) => value || undefined)
+    .refine((value) => value === undefined || !hasControlChar(value), "Must not contain control characters")
+    .describe(description);
+
+export const DynamicSecretConsulSchema = z
+  .object({
+    url: z
+      .string()
+      .trim()
+      .min(1, "Consul URL is required")
+      .max(2048)
+      .superRefine((value, ctx) => {
+        let parsed: URL;
+        try {
+          parsed = new URL(value);
+        } catch {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Consul URL must be a valid https URL" });
+          return;
+        }
+        if (parsed.protocol !== "https:") {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Consul URL must use https" });
+        }
+        if (parsed.username || parsed.password) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Consul URL must not include credentials" });
+        }
+        if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Consul URL must be the cluster address, without a path or query"
+          });
+        }
+      })
+      .describe(CONSUL_FIELD_DOCS.url),
+    token: z
+      .string()
+      .trim()
+      .min(1, "Management token is required")
+      .max(4096)
+      .refine((value) => !hasControlChar(value), "Management token must not contain control characters")
+      .describe(CONSUL_FIELD_DOCS.token),
+    ca: z
+      .string()
+      .max(65536)
+      .optional()
+      .transform((value) => {
+        const trimmed = value?.trim();
+        return trimmed || undefined;
+      })
+      .describe(CONSUL_FIELD_DOCS.ca),
+    sslRejectUnauthorized: z.boolean().default(true).describe(CONSUL_FIELD_DOCS.sslRejectUnauthorized),
+    namespace: consulOptionalEnterpriseScope(CONSUL_FIELD_DOCS.namespace),
+    partition: consulOptionalEnterpriseScope(CONSUL_FIELD_DOCS.partition),
+    policies: z.array(consulNameSchema("Policy name")).max(64).default([]).describe(CONSUL_FIELD_DOCS.policies),
+    roles: z.array(consulNameSchema("Role name")).max(64).default([]).describe(CONSUL_FIELD_DOCS.roles),
+    serviceIdentities: z
+      .array(
+        z.object({
+          serviceName: consulNameSchema("Service name"),
+          datacenters: z.array(consulNameSchema("Datacenter")).max(64).optional()
+        })
+      )
+      .max(64)
+      .default([])
+      .describe(CONSUL_FIELD_DOCS.serviceIdentities),
+    nodeIdentities: z
+      .array(
+        z.object({
+          nodeName: consulNameSchema("Node name"),
+          datacenter: consulNameSchema("Datacenter")
+        })
+      )
+      .max(64)
+      .default([])
+      .describe(CONSUL_FIELD_DOCS.nodeIdentities),
+    local: z.boolean().default(false).describe(CONSUL_FIELD_DOCS.local)
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.policies.length === 0 &&
+      data.roles.length === 0 &&
+      data.serviceIdentities.length === 0 &&
+      data.nodeIdentities.length === 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["policies"],
+        message: "At least one policy, role, service identity, or node identity is required"
+      });
+    }
+  });
+
 export const DynamicSecretPlanetScaleSchema = z.object({
   serviceTokenId: z.string().trim().min(1).max(255).describe("ID of the PlanetScale service token."),
   serviceToken: z
@@ -1353,7 +1482,8 @@ export const DynamicSecretProviderSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal(DynamicSecretProviders.Kafka), inputs: DynamicSecretKafkaSchema }),
   z.object({ type: z.literal(DynamicSecretProviders.OpenRouter), inputs: DynamicSecretOpenRouterSchema }),
   z.object({ type: z.literal(DynamicSecretProviders.Neon), inputs: DynamicSecretNeonSchema }),
-  z.object({ type: z.literal(DynamicSecretProviders.PlanetScale), inputs: DynamicSecretPlanetScaleSchema })
+  z.object({ type: z.literal(DynamicSecretProviders.PlanetScale), inputs: DynamicSecretPlanetScaleSchema }),
+  z.object({ type: z.literal(DynamicSecretProviders.Consul), inputs: DynamicSecretConsulSchema })
 ]);
 
 // Extended metadata passed to a provider's create() call. When the project

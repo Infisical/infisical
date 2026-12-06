@@ -11,6 +11,7 @@ import { AzureEntraIDProvider } from "./azure-entra-id";
 import { AzureSqlDatabaseProvider } from "./azure-sql-database";
 import { CassandraProvider } from "./cassandra";
 import { ClickhouseProvider } from "./clickhouse";
+import { ConsulProvider } from "./consul";
 import { CouchbaseProvider } from "./couchbase";
 import { ElasticSearchProvider } from "./elastic-search";
 import { GcpIamProvider } from "./gcp-iam";
@@ -77,6 +78,7 @@ export const buildDynamicSecretProviders = ({
   [DynamicSecretProviders.Ssh]: SshProvider(),
   [DynamicSecretProviders.IbmApiConnect]: IbmApiConnectProvider(),
   [DynamicSecretProviders.Tailscale]: TailscaleProvider(),
+  [DynamicSecretProviders.Consul]: ConsulProvider(),
   [DynamicSecretProviders.OAuth2]: OAuth2Provider(),
   [DynamicSecretProviders.Kafka]: KafkaProvider(),
   [DynamicSecretProviders.OpenRouter]: OpenRouterProvider(),

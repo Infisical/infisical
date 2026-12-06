@@ -232,6 +232,19 @@ const DYNAMIC_SECRET_PROVIDER_RUNTIME_METADATA = {
       ])
     )
   },
+  [DynamicSecretProviders.Consul]: {
+    presentation: { providerFamily: "Consul", logoFileName: "Consul.svg" },
+    leaseCapabilities: {
+      provisioner: "default",
+      output: oneTimeFields([
+        { key: "CONSUL_TOKEN", label: "ACL Token" },
+        { key: "CONSUL_ACCESSOR_ID", label: "Accessor ID" }
+      ]),
+      supportsRenewal: false,
+      ttlDescription:
+        "Consul deletes the token when this time runs out. Renewing the lease doesn't extend the token."
+    }
+  },
   [DynamicSecretProviders.Tailscale]: {
     presentation: { providerFamily: "Tailscale", logoFileName: "Tailscale.png" },
     leaseCapabilities: {

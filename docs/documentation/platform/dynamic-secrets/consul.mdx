@@ -1,0 +1,152 @@
+---
+title: "Consul dynamic secrets"
+sidebarTitle: "Consul"
+description: "Learn how to issue short-lived Consul ACL tokens on demand."
+---
+
+The Consul dynamic secret creates a Consul ACL token each time someone creates a [lease](/documentation/platform/dynamic-secrets/overview), and deletes that token when the lease ends. Use it to give a workload its own token instead of sharing a long-lived management token. Each token gets the policies, roles, or identities you choose.
+
+Consul also expires the token when the lease time runs out, even if Infisical never contacts Consul again. Renewing the Infisical lease doesn't extend the Consul token. Create a new lease to keep access.
+
+## Prerequisites
+
+- A Consul cluster with ACLs enabled and the HTTP API served over HTTPS
+- A management token allowed to create and delete ACL tokens. The minimum policy is:
+
+```hcl
+acl = "write"
+```
+
+- Network access from Infisical to the Consul HTTP API. Consul dynamic secrets don't support [gateways](/documentation/platform/gateways/overview)
+- If you self-host Infisical and Consul uses a private IP address, [`DYNAMIC_SECRET_ALLOW_INTERNAL_IP`](/self-hosting/configuration/envars) set to `true`
+- A [role](/documentation/platform/access-controls/role-based-access-controls) in the Infisical project that lets you create dynamic secrets
+
+Create a policy and a token with the Consul CLI. The token command prints a `SecretID`. That value is the management token you give Infisical.
+
+```bash
+consul acl policy create -name infisical-token-manager -rules - <<'EOF'
+acl = "write"
+EOF
+
+consul acl token create \
+  -description "Infisical dynamic secrets" \
+  -policy-name infisical-token-manager
+```
+
+Consul's default token lifetime limits are 1 minute minimum (`acl.token_min_expiration_ttl`) and 24 hours maximum (`acl.token_max_expiration_ttl`). A lease shorter than 1 minute is rejected, and a lease longer than the cluster maximum fails until you raise that limit.
+
+## Step 1: Create the dynamic secret
+
+<Steps>
+  <Step>
+    In your project, go to the environment and folder where you want the dynamic secret, then select **Add New** > **Add Dynamic Secret**.
+  </Step>
+  <Step>
+    Select **Consul**.
+  </Step>
+  <Step>
+    Fill in the form:
+
+    <ParamField path="Secret Name" type="string" required>
+      The name you use to refer to the dynamic secret.
+    </ParamField>
+
+    <ParamField path="Default TTL" type="string" required>
+      How long a lease lasts if the person creating it doesn't choose a TTL (for example, `1h`).
+    </ParamField>
+
+    <ParamField path="Max TTL" type="string">
+      The longest TTL anyone can request for a lease (for example, `24h`).
+    </ParamField>
+
+    <ParamField path="Consul URL" type="string" required>
+      The HTTPS address of the Consul HTTP API, for example `https://consul.example.com:8501`. Use the cluster root, without a path, query, or embedded credentials.
+    </ParamField>
+
+    <ParamField path="Management Token" type="string" required>
+      The SecretID of a token with `acl = "write"`. When you edit the dynamic secret, leave this blank to keep the current token.
+    </ParamField>
+
+    <ParamField path="Policies" type="list">
+      ACL policy names linked to each token. Select **Add policy** for another name.
+    </ParamField>
+
+    <ParamField path="Roles" type="list">
+      ACL role names linked to each token.
+    </ParamField>
+
+    <ParamField path="Service Identities" type="list">
+      Each row is a service name and an optional comma-separated list of datacenters. Leave datacenters empty to allow the service in every datacenter.
+    </ParamField>
+
+    <ParamField path="Node Identities" type="list">
+      Each row is a node name and the datacenter that the node belongs to.
+    </ParamField>
+
+    <Note>
+      Add at least one policy, role, service identity, or node identity. A token with none of them has no privileges.
+    </Note>
+
+    <ParamField path="Local Token" type="boolean" default="false">
+      Create a token that stays in this datacenter and isn't replicated to other datacenters.
+    </ParamField>
+
+    <ParamField path="Namespace" type="string">
+      Consul Enterprise namespace. Leave this empty unless you use Consul Enterprise.
+    </ParamField>
+
+    <ParamField path="Admin Partition" type="string">
+      Consul Enterprise admin partition. Leave this empty unless you use Consul Enterprise.
+    </ParamField>
+
+    <ParamField path="CA Certificate" type="string">
+      The PEM-encoded certificate of the CA that signed the Consul server certificate. You only need it when Consul uses a private CA.
+    </ParamField>
+
+    <ParamField path="SSL Reject Unauthorized" type="boolean" default="true">
+      Whether Infisical rejects a Consul server certificate it doesn't trust. Turn this off only when the server uses a private certificate and you haven't entered that certificate in **CA Certificate**.
+    </ParamField>
+
+    <ParamField path="Description Template" type="string" default="{{randomUsername}}">
+      The description Consul stores on each token, under **Advanced**. You can use `{{dynamicSecret.name}}`, `{{identity.name}}`, `{{unixTimestamp}}`, and `{{randomUsername}}`.
+    </ParamField>
+  </Step>
+  <Step>
+    Select **Submit**.
+
+    Before Infisical saves the dynamic secret, it checks that the management token can read itself from Consul. If Consul rejects the token or Infisical can't reach the URL, Infisical shows the error and doesn't save the dynamic secret.
+  </Step>
+</Steps>
+
+## Step 2: Create a lease
+
+<Steps>
+  <Step>
+    In the row for the dynamic secret, select **Generate Lease**.
+  </Step>
+  <Step>
+    Enter a TTL for the lease, then select **Provision Lease**.
+  </Step>
+  <Step>
+    Copy the values Infisical shows:
+
+    - `CONSUL_TOKEN`: the ACL token's SecretID
+    - `CONSUL_ACCESSOR_ID`: the accessor ID Consul uses to look up or delete the token
+
+    <Warning>
+      Infisical shows the token only once. Copy it before you close the dialog.
+    </Warning>
+  </Step>
+</Steps>
+
+Use the token the way you use any Consul ACL token, for example `consul acl token read -self` with `CONSUL_HTTP_TOKEN` set to `CONSUL_TOKEN`.
+
+## Revoke a lease
+
+Select the dynamic secret to see its leases, then select **Revoke lease** next to a lease to delete its token in Consul before the lease expires.
+
+When a lease expires, Infisical deletes the token. Consul also deletes the token when the lease time runs out, even if Infisical can't reach Consul. The lease page doesn't offer renewal, because Consul can't change a token's expiration after Infisical creates it. The [Renew lease](/api-reference/endpoints/dynamic-secrets/renew-lease) endpoint extends Infisical's record of the lease. The Consul token still expires at the original time. Create a new lease to get a working token.
+
+<Note>
+  If the token is already gone in Consul, revoking the lease still succeeds.
+</Note>
