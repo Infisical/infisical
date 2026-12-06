@@ -10,6 +10,7 @@ import {
 import { Icon } from "@infisical/cipher/ui/icon";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
@@ -215,8 +216,10 @@ export function DeleteResourcesDialog({
                     </MiddleTruncate>
                   </Tooltip>
                 }
-                description={`${item.effect} · ${item.location}`}
-              />
+                description={item.location}
+              >
+                <SmallText>{item.effect}</SmallText>
+              </ListRow>
             ))}
           </List>
         )}
