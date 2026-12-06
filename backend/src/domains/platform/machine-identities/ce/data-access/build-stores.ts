@@ -2,9 +2,13 @@ import { TStoreConnection } from "@app/domains/lib/data-access";
 
 import { TMachineIdentitiesStores } from "../services/dependencies";
 import { AccessTokenStore } from "./access-token-store";
+import { AliCloudAuthStore } from "./alicloud-auth-store";
 import { AwsAuthStore } from "./aws-auth-store";
+import { AzureAuthStore } from "./azure-auth-store";
 import { ClientSecretStore } from "./client-secret-store";
+import { GcpAuthStore } from "./gcp-auth-store";
 import { IdentityStore } from "./identity-store";
+import { OciAuthStore } from "./oci-auth-store";
 import { RevocationStore } from "./revocation-store";
 import { TokenAuthStore } from "./token-auth-store";
 import { UniversalAuthStore } from "./universal-auth-store";
@@ -16,5 +20,9 @@ export const buildStores = (connection: TStoreConnection): Omit<TMachineIdentiti
   universalAuthStore: new UniversalAuthStore(connection),
   clientSecretStore: new ClientSecretStore(connection),
   tokenAuthStore: new TokenAuthStore(connection),
-  awsAuthStore: new AwsAuthStore(connection)
+  awsAuthStore: new AwsAuthStore(connection),
+  gcpAuthStore: new GcpAuthStore(connection),
+  azureAuthStore: new AzureAuthStore(connection),
+  aliCloudAuthStore: new AliCloudAuthStore(connection),
+  ociAuthStore: new OciAuthStore(connection)
 });

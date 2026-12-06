@@ -22,13 +22,21 @@ import { Identity, TIdentityRecord } from "../models/identity";
 import { IdentityAuthMethodChange } from "../models/identity-events";
 import { TLockoutState } from "../models/lockout-policy";
 import { RevocationDenyReason, RevocationMarker, TRevocationCheckedToken } from "../models/revocation-marker";
+import type { TAliCloudAuthStore } from "./alicloud-auth/dependencies";
 import type { TAwsAuthStore } from "./aws-auth/dependencies";
+import type { TAzureAuthStore } from "./azure-auth/dependencies";
+import type { TGcpAuthStore } from "./gcp-auth/dependencies";
+import type { TOciAuthStore } from "./oci-auth/dependencies";
 import type { TTokenAuthStore } from "./token-auth/dependencies";
 import type { TClientSecretStore, TUniversalAuthStore } from "./universal-auth/dependencies";
 
 // Each auth method keeps its own types next to its service; they are re-exported here so callers import from one place.
 export type * from "./alert-provider/dependencies";
+export type * from "./alicloud-auth/dependencies";
 export type * from "./aws-auth/dependencies";
+export type * from "./azure-auth/dependencies";
+export type * from "./gcp-auth/dependencies";
+export type * from "./oci-auth/dependencies";
 export type * from "./token-auth/dependencies";
 export type * from "./universal-auth/dependencies";
 
@@ -113,6 +121,10 @@ export type TMachineIdentitiesStores = {
   clientSecretStore: TClientSecretStore;
   tokenAuthStore: TTokenAuthStore;
   awsAuthStore: TAwsAuthStore;
+  gcpAuthStore: TGcpAuthStore;
+  azureAuthStore: TAzureAuthStore;
+  aliCloudAuthStore: TAliCloudAuthStore;
+  ociAuthStore: TOciAuthStore;
   locks: TStoreLocks;
 };
 

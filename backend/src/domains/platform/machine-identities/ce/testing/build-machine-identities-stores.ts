@@ -1,6 +1,10 @@
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
+import { AliCloudAuth, TAliCloudAuthRecord } from "../models/alicloud-auth";
 import { AwsAuth, TAwsAuthRecord } from "../models/aws-auth";
+import { AzureAuth, TAzureAuthRecord } from "../models/azure-auth";
+import { GcpAuth, TGcpAuthRecord } from "../models/gcp-auth";
+import { OciAuth, TOciAuthRecord } from "../models/oci-auth";
 import { TokenAuth, TTokenAuthRecord } from "../models/token-auth";
 import { TMachineIdentitiesStores } from "../services/dependencies";
 import { InMemoryAccessTokenStore } from "./in-memory-access-token-store";
@@ -20,7 +24,11 @@ export const buildMachineIdentitiesStores = () => {
     universalAuthStore: new InMemoryUniversalAuthStore(),
     clientSecretStore: new InMemoryClientSecretStore(),
     tokenAuthStore: new InMemoryAuthMethodStore((record: TTokenAuthRecord) => TokenAuth.restore(record)),
-    awsAuthStore: new InMemoryAuthMethodStore((record: TAwsAuthRecord) => AwsAuth.restore(record))
+    awsAuthStore: new InMemoryAuthMethodStore((record: TAwsAuthRecord) => AwsAuth.restore(record)),
+    gcpAuthStore: new InMemoryAuthMethodStore((record: TGcpAuthRecord) => GcpAuth.restore(record)),
+    azureAuthStore: new InMemoryAuthMethodStore((record: TAzureAuthRecord) => AzureAuth.restore(record)),
+    aliCloudAuthStore: new InMemoryAuthMethodStore((record: TAliCloudAuthRecord) => AliCloudAuth.restore(record)),
+    ociAuthStore: new InMemoryAuthMethodStore((record: TOciAuthRecord) => OciAuth.restore(record))
   };
   const state = {
     snapshot: () => new Map(Object.entries(stores).map(([name, store]) => [name, store.snapshot()])),

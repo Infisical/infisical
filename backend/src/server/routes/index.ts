@@ -349,20 +349,12 @@ import { groupProjectServiceFactory } from "@app/services/group-project/group-pr
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
-import { identityAliCloudAuthDALFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-dal";
-import { identityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
-import { identityAzureAuthDALFactory } from "@app/services/identity-azure-auth/identity-azure-auth-dal";
-import { identityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
-import { identityGcpAuthDALFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-dal";
-import { identityGcpAuthServiceFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-service";
 import { identityJwtAuthDALFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-dal";
 import { identityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
 import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 import { identityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
 import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
 import { identityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
-import { identityOciAuthDALFactory } from "@app/services/identity-oci-auth/identity-oci-auth-dal";
-import { identityOciAuthServiceFactory } from "@app/services/identity-oci-auth/identity-oci-auth-service";
 import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
 import { identityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
 import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
@@ -664,14 +656,10 @@ export const registerRoutes = async (
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
 
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
-  const identityAliCloudAuthDAL = identityAliCloudAuthDALFactory(db);
   const identityTlsCertAuthDAL = identityTlsCertAuthDALFactory(db);
-  const identityGcpAuthDAL = identityGcpAuthDALFactory(db);
-  const identityOciAuthDAL = identityOciAuthDALFactory(db);
   const identityOidcAuthDAL = identityOidcAuthDALFactory(db);
   const identityJwtAuthDAL = identityJwtAuthDALFactory(db);
   const identitySpiffeAuthDAL = identitySpiffeAuthDALFactory(db);
-  const identityAzureAuthDAL = identityAzureAuthDALFactory(db);
   const identityLdapAuthDAL = identityLdapAuthDALFactory(db);
 
   const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
@@ -2389,40 +2377,6 @@ export const registerRoutes = async (
     gatewayRoutingService,
     gatewayAttachService
   });
-  const identityGcpAuthService = identityGcpAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityGcpAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
-
-  const identityAliCloudAuthService = identityAliCloudAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    orgDAL,
-    identityAliCloudAuthDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
-
   const identityTlsCertAuthService = identityTlsCertAuthServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -2438,40 +2392,6 @@ export const registerRoutes = async (
     keyStore,
     membershipIdentityDAL,
     orgDAL,
-    accessTokenService
-  });
-
-  const identityAzureAuthService = identityAzureAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAzureAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
-
-  const identityOciAuthService = identityOciAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    orgDAL,
-    identityOciAuthDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
     accessTokenService
   });
 
@@ -4566,10 +4486,6 @@ export const registerRoutes = async (
     identityV1: identityService,
     identityAuthTemplate: identityAuthTemplateService,
     identityKubernetesAuth: identityKubernetesAuthService,
-    identityGcpAuth: identityGcpAuthService,
-    identityAliCloudAuth: identityAliCloudAuthService,
-    identityAzureAuth: identityAzureAuthService,
-    identityOciAuth: identityOciAuthService,
     identityTlsCertAuth: identityTlsCertAuthService,
     identityOidcAuth: identityOidcAuthService,
     identityJwtAuth: identityJwtAuthService,
