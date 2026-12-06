@@ -1,17 +1,9 @@
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 import { vi } from "vitest";
 
-import {
-  AccessScope,
-  OrgMembershipRole,
-  ProjectMembershipRole,
-} from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  ActorPermission,
-  Permission,
-  TRetainRole,
-} from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission, Permission, TRetainRole } from "@app/domains/platform/access-control/ce/module";
 import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
@@ -20,25 +12,19 @@ import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testi
 import {
   orgAdminPermissions,
   orgMemberPermissions,
-  orgNoAccessPermissions,
+  orgNoAccessPermissions
 } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
   actorOrg,
-  userPrincipal,
+  userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
-import {
-  projectAdminPermissions,
-  projectNoAccessPermissions,
-} from "@app/domains/platform/projects/ce/module";
+import { projectAdminPermissions, projectNoAccessPermissions } from "@app/domains/platform/projects/ce/module";
 import { TPrincipal } from "@app/lib/auth/principal";
 
 import { Identity, TIdentityRecord } from "../models/identity";
-import {
-  TIdentityListingStore,
-  TProjectMemberPolicy,
-} from "../services/dependencies";
+import { TIdentityListingStore, TProjectMemberPolicy } from "../services/dependencies";
 import { IdentityLifecycle } from "../services/helpers/identity-lifecycle";
 import { IdentityService } from "../services/identities/service";
 import { ProjectIdentityService } from "../services/project-identities/service";
@@ -50,19 +36,18 @@ type TRules = MongoAbility["rules"];
 export const ORG_ID = "org-1";
 export const PROJECT_ID = "project-1";
 
-const rulesOf = (raw: unknown) =>
-  createMongoAbility<MongoAbility>(raw as never).rules;
+const rulesOf = (raw: unknown) => createMongoAbility<MongoAbility>(raw as never).rules;
 
 export const ORG_ROLE_RULES: Record<string, TRules> = {
   [OrgMembershipRole.Admin]: rulesOf(orgAdminPermissions),
   [OrgMembershipRole.Member]: rulesOf(orgMemberPermissions),
-  [OrgMembershipRole.NoAccess]: rulesOf(orgNoAccessPermissions),
+  [OrgMembershipRole.NoAccess]: rulesOf(orgNoAccessPermissions)
 };
 
 export const PROJECT_ROLE_RULES: Record<string, TRules> = {
   [ProjectMembershipRole.Admin]: rulesOf(projectAdminPermissions),
   [ProjectMembershipRole.NoAccess]: rulesOf(projectNoAccessPermissions),
-  [ProjectMembershipRole.Member]: [],
+  [ProjectMembershipRole.Member]: []
 };
 
 export const MANAGE_ALL: TRules = [{ action: "manage", subject: "all" }];
@@ -73,19 +58,19 @@ export const retainProjectAdmin = (projectId: string): TRetainRole => ({
   scope: { scope: "project", projectId },
   holders: { usersOnly: false, countsUnexpiredTemporary: true },
   enforced: "when-losing-a-holder",
-  refusal: "Privileged Access Manager must keep at least one admin",
+  refusal: "Privileged Access Manager must keep at least one admin"
 });
 
 export const buildActor = ({
   principal = userPrincipal(),
-  shouldUseNewPrivilegeSystem = true,
+  shouldUseNewPrivilegeSystem = true
 }: {
   principal?: TPrincipal;
   shouldUseNewPrivilegeSystem?: boolean;
 } = {}): TActorContext =>
   actorContext({
     principal,
-    org: actorOrg({ id: ORG_ID, shouldUseNewPrivilegeSystem }),
+    org: actorOrg({ id: ORG_ID, shouldUseNewPrivilegeSystem })
   });
 
 // A slug outside the table resolves as a custom role that grants nothing.
@@ -95,8 +80,8 @@ const rolePermissions = (table: Record<string, TRules>, roles: string[]) =>
       ? { permission: Permission.fromRules({ rules: table[role] as never }) }
       : {
           permission: Permission.fromRules({ rules: [] }),
-          role: { id: `role-${role}`, slug: role },
-        },
+          role: { id: `role-${role}`, slug: role }
+        }
   );
 
 // The two services over in-memory stores and the real Access Control membership service. The actor holds `actorRules`
@@ -105,7 +90,7 @@ export const buildIdentityServices = ({
   actorRules = MANAGE_ALL,
   adminIdentityIds = [],
   projectType = "secret-manager",
-  retainAdmin,
+  retainAdmin
 }: {
   actorRules?: TRules;
   adminIdentityIds?: string[];
@@ -118,22 +103,15 @@ export const buildIdentityServices = ({
   const usageMeteringService = new FakeUsageMeteringService();
   const licenseService = new FakeLicenseService();
   const instanceConfigService = new FakeInstanceConfigService({
-    settings: { adminIdentityIds },
+    settings: { adminIdentityIds }
   });
   const accessTokenService = buildAccessTokenService(stores);
-  const bumpRevocationVersion = vi.spyOn(
-    accessTokenService,
-    "bumpRevocationVersion",
-  );
+  const bumpRevocationVersion = vi.spyOn(accessTokenService, "bumpRevocationVersion");
   const organizationsService = new FakeOrganizationsService();
   const lockoutCache = { listLockedAuthMethods: vi.fn().mockResolvedValue([]) };
   const listingStore = {
-    listOrgIdentityMemberships: vi
-      .fn<TIdentityListingStore["listOrgIdentityMemberships"]>()
-      .mockResolvedValue([]),
-    countOrgIdentityMemberships: vi
-      .fn<TIdentityListingStore["countOrgIdentityMemberships"]>()
-      .mockResolvedValue(0),
+    listOrgIdentityMemberships: vi.fn<TIdentityListingStore["listOrgIdentityMemberships"]>().mockResolvedValue([]),
+    countOrgIdentityMemberships: vi.fn<TIdentityListingStore["countOrgIdentityMemberships"]>().mockResolvedValue(0),
     searchOrgIdentityMemberships: vi
       .fn<TIdentityListingStore["searchOrgIdentityMemberships"]>()
       .mockResolvedValue({ docs: [], totalCount: 0 }),
@@ -143,70 +121,47 @@ export const buildIdentityServices = ({
     countScopedIdentityMemberships: vi
       .fn<TIdentityListingStore["countScopedIdentityMemberships"]>()
       .mockResolvedValue({}),
-    listScopedIdentityRefs: vi
-      .fn<TIdentityListingStore["listScopedIdentityRefs"]>()
-      .mockResolvedValue([]),
-    findOrgMemberIdentity: vi
-      .fn<TIdentityListingStore["findOrgMemberIdentity"]>()
-      .mockResolvedValue(null),
-    findIdentityDetails: vi
-      .fn<TIdentityListingStore["findIdentityDetails"]>()
-      .mockResolvedValue(null),
-    listIdentities: vi
-      .fn<TIdentityListingStore["listIdentities"]>()
-      .mockResolvedValue({ docs: [], count: 0 }),
+    listScopedIdentityRefs: vi.fn<TIdentityListingStore["listScopedIdentityRefs"]>().mockResolvedValue([]),
+    findOrgMemberIdentity: vi.fn<TIdentityListingStore["findOrgMemberIdentity"]>().mockResolvedValue(null),
+    findIdentityDetails: vi.fn<TIdentityListingStore["findIdentityDetails"]>().mockResolvedValue(null),
+    listIdentities: vi.fn<TIdentityListingStore["listIdentities"]>().mockResolvedValue({ docs: [], count: 0 }),
     listIdentityProjectMemberships: vi
       .fn<TIdentityListingStore["listIdentityProjectMemberships"]>()
       .mockResolvedValue({ identityMemberships: [], totalCount: 0 }),
-    findIdentityRootOrg: vi
-      .fn<TIdentityListingStore["findIdentityRootOrg"]>()
-      .mockResolvedValue(undefined),
-    listOrgProjectIds: vi
-      .fn<TIdentityListingStore["listOrgProjectIds"]>()
-      .mockResolvedValue([]),
-    listActorProjectIds: vi
-      .fn<TIdentityListingStore["listActorProjectIds"]>()
-      .mockResolvedValue([]),
+    findIdentityRootOrg: vi.fn<TIdentityListingStore["findIdentityRootOrg"]>().mockResolvedValue(undefined),
+    listOrgProjectIds: vi.fn<TIdentityListingStore["listOrgProjectIds"]>().mockResolvedValue([]),
+    listActorProjectIds: vi.fn<TIdentityListingStore["listActorProjectIds"]>().mockResolvedValue([])
   } satisfies TIdentityListingStore;
 
   const actorPermission = (actor: TActorContext) =>
     ActorPermission.of({
       rules: actorRules as never,
-      usesNewPrivilegeSystem: actor.org.shouldUseNewPrivilegeSystem,
+      usesNewPrivilegeSystem: actor.org.shouldUseNewPrivilegeSystem
     });
   const orgPermissionService = {
-    getOrgPermission: vi.fn(async ({ actor }: { actor: TActorContext }) =>
-      actorPermission(actor),
-    ),
-    getOrgPermissionByRoles: vi.fn(async ({ roles }: { roles: string[] }) =>
-      rolePermissions(ORG_ROLE_RULES, roles),
-    ),
+    getOrgPermission: vi.fn(async ({ actor }: { actor: TActorContext }) => actorPermission(actor)),
+    getOrgPermissionByRoles: vi.fn(async ({ roles }: { roles: string[] }) => rolePermissions(ORG_ROLE_RULES, roles))
   };
   const folderGrantPermissions = {
-    getProjectPermissionWithFolderGrants: vi.fn(
-      async ({ actor }: { actor: TActorContext }) => actorPermission(actor),
-    ),
+    getProjectPermissionWithFolderGrants: vi.fn(async ({ actor }: { actor: TActorContext }) => actorPermission(actor))
   };
   const projectPermissionService = {
     getProjectPermissionByRoles: vi.fn(async ({ roles }: { roles: string[] }) =>
-      rolePermissions(PROJECT_ROLE_RULES, roles),
-    ),
+      rolePermissions(PROJECT_ROLE_RULES, roles)
+    )
   };
-  const assertAllowsRoleSlugs =
-    vi.fn<TProjectMemberPolicy["assertAllowsRoleSlugs"]>();
-  const retainAdminIn = vi.fn<TProjectMemberPolicy["retainAdminIn"]>(
-    () => retainAdmin,
-  );
+  const assertAllowsRoleSlugs = vi.fn<TProjectMemberPolicy["assertAllowsRoleSlugs"]>();
+  const retainAdminIn = vi.fn<TProjectMemberPolicy["retainAdminIn"]>(() => retainAdmin);
   const projectMemberPolicy: TProjectMemberPolicy = {
     assertAllowsRoleSlugs,
-    retainAdminIn,
+    retainAdminIn
   };
   const projectsService = {
     findProject: vi.fn(async (projectId: string) => ({
       id: projectId,
       orgId: ORG_ID,
-      type: projectType,
-    })),
+      type: projectType
+    }))
   };
 
   const lifecycle = new IdentityLifecycle({
@@ -215,7 +170,7 @@ export const buildIdentityServices = ({
     accessTokenService,
     alertLifecycleService,
     usageMeteringService,
-    instanceConfigService,
+    instanceConfigService
   });
 
   const identityService = new IdentityService({
@@ -230,7 +185,7 @@ export const buildIdentityServices = ({
     licenseService,
     usageMeteringService,
     organizationsService,
-    accessTokenService,
+    accessTokenService
   });
 
   const projectIdentityService = new ProjectIdentityService({
@@ -244,7 +199,7 @@ export const buildIdentityServices = ({
     projectMemberPolicy,
     projectsService: projectsService as never,
     roleService: membershipService.access.roleService,
-    licenseService,
+    licenseService
   });
 
   // An identity row with its org membership (and project membership for a project identity).
@@ -255,7 +210,7 @@ export const buildIdentityServices = ({
     hasDeleteProtection = false,
     orgRole = OrgMembershipRole.NoAccess,
     projectRole = ProjectMembershipRole.Admin,
-    memberOf = ORG_ID,
+    memberOf = ORG_ID
   }: {
     orgId?: string;
     projectId?: string | null;
@@ -273,7 +228,7 @@ export const buildIdentityServices = ({
       projectId,
       hasDeleteProtection,
       createdAt: now,
-      updatedAt: now,
+      updatedAt: now
     };
     const identity = Identity.restore(record);
     await stores.identityStore.insert(identity);
@@ -282,7 +237,7 @@ export const buildIdentityServices = ({
         scope: AccessScope.Organization,
         orgId: memberOf,
         actor: { identityId: identity.id },
-        roles: [{ role: orgRole }],
+        roles: [{ role: orgRole }]
       });
     }
     if (projectId) {
@@ -291,18 +246,16 @@ export const buildIdentityServices = ({
         orgId,
         projectId,
         actor: { identityId: identity.id },
-        roles: [{ role: projectRole }],
+        roles: [{ role: projectRole }]
       });
     }
     return identity;
   };
 
   const revocationsFor = (identityId: string) =>
-    [
-      ...(
-        stores.revocationStore.snapshot() as Map<string, { identityId: string }>
-      ).values(),
-    ].filter((row) => row.identityId === identityId);
+    [...(stores.revocationStore.snapshot() as Map<string, { identityId: string }>).values()].filter(
+      (row) => row.identityId === identityId
+    );
 
   return {
     ...stores,
@@ -319,6 +272,6 @@ export const buildIdentityServices = ({
     assertAllowsRoleSlugs,
     retainAdminIn,
     seedIdentity,
-    revocationsFor,
+    revocationsFor
   };
 };

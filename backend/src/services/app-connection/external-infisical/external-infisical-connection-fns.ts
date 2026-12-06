@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { safeRequest } from "@app/lib/validator";
-import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 
 import { AppConnection } from "../app-connection-enums";
 import { ExternalInfisicalConnectionMethod } from "./external-infisical-connection-enums";
