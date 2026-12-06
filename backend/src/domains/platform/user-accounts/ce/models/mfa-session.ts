@@ -91,8 +91,9 @@ export class MfaSession {
     return this.record.allowCliHandoff ? "needs-cli-handoff" : "refused";
   }
 
-  // Verified, for this user and resource, from the session that raised it, and for a factor the action accepts. Every
-  // consumer gates on this, so a session minted for one resource can never be replayed against another.
+  // Verified, for this user and resource, from the session that raised it, and for a factor the action accepts. Step-up
+  // gates on this (PAM's own MFA check does not), so a session minted for one resource can never be replayed against
+  // another.
   authorizes({
     userId,
     resourceId,

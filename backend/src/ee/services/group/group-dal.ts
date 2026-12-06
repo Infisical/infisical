@@ -659,7 +659,6 @@ export const groupDALFactory = (db: TDbClient) => {
 
   return {
     ...groupOrm,
-    findGroupOrgIds,
     findGroupActorsAndOrgs,
     findByOrgId,
     listAvailableGroups,

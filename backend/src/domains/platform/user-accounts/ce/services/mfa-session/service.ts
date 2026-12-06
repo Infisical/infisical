@@ -47,7 +47,7 @@ export type TMfaSessionService = {
     userId: string;
     tokenVersionId: string;
   }): Promise<{ status: MfaSessionStatus; mfaMethod: MfaMethod }>;
-  // The guard every consumer gates on: see MfaSession.authorizes.
+  // The step-up guard: see MfaSession.authorizes.
   isMfaSessionActive(input: {
     mfaSessionId: string;
     userId: string;

@@ -5,8 +5,8 @@ import { KeyStorePrefixes } from "@app/keystore/keystore";
 
 import { TSamlAssertionReplayCache } from "../services/dependencies";
 
-// Uses KeyStorePrefixes and the "1" value verbatim: legacy SAML login claims the same keys, and pods of either kind
-// share the claims during a rolling deploy, so a different key or value would let a replay through.
+// Uses KeyStorePrefixes and the "1" value verbatim: pods of the previous release claim the same keys and share the
+// claims during a rolling deploy, so a different key or value would let a replay through.
 export class SamlAssertionReplayCache implements TSamlAssertionReplayCache {
   constructor(private readonly keyStore: Pick<TDomainKeyStore, "setItemWithExpiryNX">) {}
 

@@ -81,8 +81,3 @@ export type TGetMembershipUserByUserIdDTO = {
     userId: string;
   };
 };
-
-export type TListAvailableUsersDTO = {
-  actor: TActorContext;
-  scopeData: AccessScopeData;
-};

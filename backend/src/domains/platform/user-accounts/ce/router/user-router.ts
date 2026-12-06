@@ -29,7 +29,7 @@ const DeletionEligibilityOrgSchema = z.object({
   name: z.string().describe(USERS.GET_DELETION_ELIGIBILITY.organization.name)
 });
 
-// The account's own routes under /api/v1/user, mounted beside the legacy router that keeps the MFA and unlock routes.
+// The account's own routes under /api/v1/user, mounted beside the legacy router that keeps `/remove-duplicate-accounts`.
 export const registerUserRouter = async (
   server: FastifyZodProvider,
   { userService }: Pick<TUserAccountsRouterDeps, "userService">

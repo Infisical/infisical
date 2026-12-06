@@ -121,9 +121,7 @@ export type TSessionService = {
   // For a caller that holds a session's id but not its user.
   findSessionById(sessionId: string, options?: TReadOptions): Promise<Session | null>;
   listSessions(userId: string): Promise<Session[]>;
-  // Every token of the session stops working; the row stays.
-  signOutSession(key: TSessionKey): Promise<void>;
-  // Signs out the session the refresh token belongs to.
+  // Signs out the session the refresh token belongs to: its tokens stop working and the row stays.
   logout(refreshToken: string | undefined): Promise<void>;
   // Whether a session was deleted.
   revokeSession(key: TSessionKey): Promise<boolean>;
@@ -409,13 +407,9 @@ export class SessionService implements TSessionService {
     return this.sessionStore.listByUser(userId);
   }
 
-  async signOutSession(key: TSessionKey): Promise<void> {
-    await this.sessionStore.bumpVersions(key);
-  }
-
   async logout(refreshToken: string | undefined): Promise<void> {
     const { decodedToken } = await this.verifyRefreshToken(refreshToken);
-    await this.signOutSession({ id: decodedToken.tokenVersionId, userId: decodedToken.userId });
+    await this.sessionStore.bumpVersions({ id: decodedToken.tokenVersionId, userId: decodedToken.userId });
   }
 
   async revokeSession(key: TSessionKey): Promise<boolean> {
@@ -554,8 +548,8 @@ export class SessionService implements TSessionService {
       throw new PermissionDeniedError({ message: "Sub-organization does not belong to the token's organization" });
     }
 
-    // Mirrors selectOrganization, which lets a still-invited root member into a sub-org: selecting a sub-org never
-    // promotes the root membership, so only deactivation is a reason to refuse here.
+    // selectOrganization also lets a still-invited root member into a sub-org: selecting a sub-org never promotes the
+    // root membership, so only deactivation is a reason to refuse here.
     await this.assertActiveOrgMembership(userId, organizationId, true);
     await this.assertActiveOrgMembership(userId, subOrganization.id);
 

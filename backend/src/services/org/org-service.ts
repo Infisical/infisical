@@ -70,7 +70,7 @@ type TOrgServiceFactoryDep = {
   orgMembershipService: TOrgMembershipService;
   organizationsService: Pick<TOrganizationsService, "within" | "getOrganization">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "invalidateSecretCacheByProjectId">;
+  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
   orgDeletionService: Pick<TOrgDeletionServiceFactory, "deleteOrganization">;
   roleDAL: TRoleDALFactory;
@@ -78,10 +78,7 @@ type TOrgServiceFactoryDep = {
   groupDAL: TGroupDALFactory;
   projectDAL: TProjectDALFactory;
   membershipDAL: TMembershipDALFactory;
-  projectMembershipDAL: Pick<
-    TProjectMembershipDALFactory,
-    "findProjectMembershipsByUserId" | "findProjectMembershipsByUserIds"
-  >;
+  projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectMembershipsByUserId">;
   orgMembershipDAL: Pick<TOrgMembershipDALFactory, "findOrgMembershipById">;
   membershipRoleDAL: TMembershipRoleDALFactory;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;

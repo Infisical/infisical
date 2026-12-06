@@ -371,7 +371,7 @@ describe("SessionService refresh token rotation", () => {
     };
     const current = () => built.sessionStore.findById({ id: session.id, userId: built.user.id });
     const graceKey = (version: number) => KeyStorePrefixes.RefreshTokenGrace(session.id, version);
-    const signOut = () => built.sessionService.signOutSession({ id: session.id, userId: built.user.id });
+    const signOut = () => built.sessionStore.bumpVersions({ id: session.id, userId: built.user.id });
     return { ...built, session, tokenAt, refresh, current, graceKey, signOut };
   };
 
@@ -676,7 +676,7 @@ describe("SessionService.assertSessionFresh", () => {
 
     // Action
     const result = await sessionService.assertSessionFresh({ ...fresh, readFrom: ReadFrom.Primary });
-    await sessionService.signOutSession({ id: token.tokenVersionId, userId: user.id });
+    await sessionStore.bumpVersions({ id: token.tokenVersionId, userId: user.id });
     const afterSignOut = sessionService.assertSessionFresh(fresh);
 
     // Assert

@@ -26,16 +26,6 @@ export type TDeleteOrgMembershipsDTO = {
   orgId: string;
 } & TActorInput;
 
-export type TInviteUserToOrgDTO = {
-  inviteeEmails: string[];
-  organizationRoleSlug: string;
-  projects?: {
-    id: string;
-    projectRoleSlug?: string[];
-  }[];
-  orgId: string;
-} & TActorInput;
-
 export type TFindAllWorkspacesDTO = {
   orgId: string;
 } & TActorInput;

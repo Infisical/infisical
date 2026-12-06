@@ -97,7 +97,7 @@ type TSuperAdminServiceFactoryDep = {
   signInService: Pick<TSignInService, "issueUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
   orgService: Pick<TOrgServiceFactory, "createOrganization">;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem" | "deleteItems">;
+  keyStore: Pick<TKeyStoreFactory, "getItem">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "initializeTeamsBot">;

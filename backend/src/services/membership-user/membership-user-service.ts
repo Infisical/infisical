@@ -39,15 +39,7 @@ import { newProjectMembershipUserFactory } from "./project/project-membership-us
 type TMembershipUserServiceFactoryDep = {
   federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   membershipUserDAL: TMembershipUserDALFactory;
-  orgDAL: Pick<
-    TOrgDALFactory,
-    | "findById"
-    | "transaction"
-    | "find"
-    | "findActorsWithActiveOrgAccess"
-    | "findActorsWithOrgAccess"
-    | "lockActorsForOrgAccess"
-  >;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess">;
   userDAL: TUserDALFactory;
   orgPermissionService: TOrgPermissionService;
   secretsPermissionService: TSecretsPermissionService;

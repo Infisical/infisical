@@ -46,12 +46,9 @@ import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-
 import { TUserGroupMembershipDALFactory } from "./user-group-membership-dal";
 
 type TGroupServiceFactoryDep = {
-  userDAL: Pick<TUserDALFactory, "find" | "findOne" | "findById" | "findUserEncKeyByUserIdsBatch" | "transaction">;
+  userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findOne" | "find" | "transaction">;
-  identityGroupMembershipDAL: Pick<
-    TIdentityGroupMembershipDALFactory,
-    "find" | "delete" | "insertMany" | "filterProjectsByIdentityMembership"
-  >;
+  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   groupDAL: Pick<
     TGroupDALFactory,
     | "delete"
@@ -64,15 +61,11 @@ type TGroupServiceFactoryDep = {
     | "listAvailableGroups"
     | "getGroupsReferencingGroup"
     | "findGroupActorsAndOrgs"
-    | "findGroupOrgIds"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find" | "getGroupById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "findOne">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
-  userGroupMembershipDAL: Pick<
-    TUserGroupMembershipDALFactory,
-    "findOne" | "delete" | "filterProjectsByUserMembership" | "transaction" | "insertMany" | "find"
-  >;
+  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "filterProjectsByUserMembership" | "find">;
   orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
