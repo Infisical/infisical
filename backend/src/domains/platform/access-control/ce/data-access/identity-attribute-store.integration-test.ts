@@ -29,7 +29,8 @@ describe("IdentityAttributeStore.replace", () => {
     // Assert
     const rows = await h.db(TableName.IdentityMetadata).where({ identityId: actor.id }).select("id", "key", "value");
     expect(inserted).toEqual(rows);
-    expect(inserted).toEqual([{ id: expect.any(String), key: "env", value: "prod" }]);
+    expect(inserted.map(({ key, value }) => ({ key, value }))).toEqual([{ key: "env", value: "prod" }]);
+    expect(typeof inserted[0].id).toBe("string");
   });
 
   test("should return nothing when the attributes are cleared", async () => {
