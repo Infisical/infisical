@@ -148,7 +148,7 @@ export const DetailsSheet = ({
         </>
       ) : (
         <CardEmpty
-          title="No billing details"
+          title="No billing details yet"
           description="Your billing name, email, and address will appear here once added."
         />
       )}
