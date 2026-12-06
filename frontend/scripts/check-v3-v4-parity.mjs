@@ -17,7 +17,7 @@ const V4_INFRA = new Set([
   "frontend/src/pages/v4/shell/switch-to-classic.ts"
 ]);
 const V4_INFRA_DIRS = ["frontend/src/pages/v4/data/", "frontend/src/pages/v4/redirects/"];
-const ESCAPE = /^\s*(?:[-*]\s+)?(?:\*\*)?No counterpart:(?:\*\*)?\s*\S/im;
+const ESCAPE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?No counterpart:(?:\*\*)?[ \t]*\S/im;
 
 const args = process.argv.slice(2);
 const arg = (name) => {
