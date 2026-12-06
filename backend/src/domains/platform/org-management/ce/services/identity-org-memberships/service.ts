@@ -8,7 +8,8 @@ import {
   TAvailableIdentity,
   TIdentityMembershipDetails,
   TIdentityMembershipView,
-  TIdentityService
+  TIdentityService,
+  TWithLockedAuthMethods
 } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionIdentityActions,
@@ -18,10 +19,6 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 
 import { TOrgManagementStores } from "../dependencies";
-
-type TWithLockouts<T extends { identity: object }> = T & {
-  identity: T["identity"] & { activeLockoutAuthMethods: string[] };
-};
 
 export type TIdentityOrgMembershipService = {
   // A root org's identity into the actor's sub-org. Lifts the identity's org revocation markers with the add.
@@ -43,11 +40,11 @@ export type TIdentityOrgMembershipService = {
     offset?: number;
     identityName?: string;
     roles?: string[];
-  }): Promise<{ docs: TWithLockouts<TIdentityMembershipView>[]; totalCount: number }>;
+  }): Promise<{ docs: TWithLockedAuthMethods<TIdentityMembershipView>[]; totalCount: number }>;
   getMembership(input: {
     actor: TActorContext;
     identityId: string;
-  }): Promise<TWithLockouts<TIdentityMembershipDetails>>;
+  }): Promise<TWithLockedAuthMethods<TIdentityMembershipDetails>>;
   // The root org's identities not yet in the actor's sub-org; none in a root org.
   listAvailableIdentities(input: { actor: TActorContext }): Promise<TAvailableIdentity[]>;
 };
@@ -62,7 +59,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
       | "findIdentityMembership"
       | "pageIdentityMemberships"
       | "listAvailableIdentities"
-      | "listLockedAuthMethods"
+      | "withLockedAuthMethods"
     >,
     private readonly accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">,
     private readonly transactionRunner: TTransactionRunner<TOrgManagementStores>
@@ -157,7 +154,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     offset?: number;
     identityName?: string;
     roles?: string[];
-  }): Promise<{ docs: TWithLockouts<TIdentityMembershipView>[]; totalCount: number }> {
+  }): Promise<{ docs: TWithLockedAuthMethods<TIdentityMembershipView>[]; totalCount: number }> {
     await this.assertCanReadIdentities(actor);
     const { docs, totalCount } = await this.identityService.pageIdentityMemberships({
       scope: { scope: AccessScope.Organization, orgId: actor.org.id },
@@ -166,7 +163,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
       name: identityName,
       roles
     });
-    return { docs: await Promise.all(docs.map((doc) => this.withLockouts(doc))), totalCount };
+    return { docs: await this.identityService.withLockedAuthMethods(docs), totalCount };
   }
 
   async getMembership({
@@ -175,14 +172,15 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
   }: {
     actor: TActorContext;
     identityId: string;
-  }): Promise<TWithLockouts<TIdentityMembershipDetails>> {
+  }): Promise<TWithLockedAuthMethods<TIdentityMembershipDetails>> {
     await this.assertCanReadIdentities(actor);
     const membership = await this.identityService.findIdentityMembership({
       scope: { scope: AccessScope.Organization, orgId: actor.org.id },
       identityId
     });
     if (!membership) throw new EntityNotFoundError({ message: "Identity membership not found" });
-    return this.withLockouts(membership);
+    const [withLockouts] = await this.identityService.withLockedAuthMethods([membership]);
+    return withLockouts;
   }
 
   async listAvailableIdentities({ actor }: { actor: TActorContext }): Promise<TAvailableIdentity[]> {
@@ -203,15 +201,5 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     const identity = await this.identityService.findById(identityId);
     if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });
     return identity;
-  }
-
-  private async withLockouts<T extends { identity: { id: string } }>(doc: T): Promise<TWithLockouts<T>> {
-    return {
-      ...doc,
-      identity: {
-        ...doc.identity,
-        activeLockoutAuthMethods: await this.identityService.listLockedAuthMethods(doc.identity.id)
-      }
-    };
   }
 }

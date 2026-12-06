@@ -54,7 +54,7 @@ export class FakeIdentityService implements TIdentityService {
 
   readonly countProjectIdentityMembers = notFaked("countProjectIdentityMembers");
 
-  readonly listLockedAuthMethods = notFaked("listLockedAuthMethods");
+  readonly withLockedAuthMethods = notFaked("withLockedAuthMethods");
 
   // identityId -> the Token Auth policy attachTokenAuth gave it.
   readonly tokenAuths = new Map<string, unknown>();

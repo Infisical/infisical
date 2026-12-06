@@ -66,7 +66,17 @@ const arrange = async ({
     listAvailableIdentities: vi.fn(),
     listProjectIdentityMembers: vi.fn(),
     countProjectIdentityMembers: vi.fn(),
-    listLockedAuthMethods: vi.fn(async (): Promise<string[]> => [])
+    listLockedAuthMethods: vi.fn(async (_identityId: string): Promise<string[]> => []),
+    withLockedAuthMethods: async <T extends { identity: { id: string } }>(rows: T[]) =>
+      Promise.all(
+        rows.map(async (row) => ({
+          ...row,
+          identity: {
+            ...row.identity,
+            activeLockoutAuthMethods: await identityService.listLockedAuthMethods(row.identity.id)
+          }
+        }))
+      )
   };
   const usageMeteringService = new FakeUsageMeteringService();
   const rosterCache = new RecordingRosterCache();

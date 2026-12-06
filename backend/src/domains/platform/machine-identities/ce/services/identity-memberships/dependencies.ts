@@ -100,6 +100,10 @@ export type TIdentityMembershipListingStore = {
   countProjectIdentityMembers(input: { projectId: string; search?: string }, options?: TReadOptions): Promise<number>;
 };
 
+export type TWithLockedAuthMethods<T extends { identity: object }> = T & {
+  identity: T["identity"] & { activeLockoutAuthMethods: string[] };
+};
+
 // No permission checks: Org and Project Management authorize, then read through these.
 export type TIdentityMembershipReads = {
   findIdentityMembership(input: {
@@ -112,6 +116,6 @@ export type TIdentityMembershipReads = {
   listAvailableIdentities(input: { scope: TIdentityMembershipScope; rootOrgId: string }): Promise<TAvailableIdentity[]>;
   listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]>;
   countProjectIdentityMembers(input: { projectId: string; search?: string }): Promise<number>;
-  // The auth methods the identity is locked out of right now (Universal Auth, LDAP).
-  listLockedAuthMethods(identityId: string): Promise<string[]>;
+  // Adds the auth methods each row's identity is locked out of right now (Universal Auth, LDAP).
+  withLockedAuthMethods<T extends { identity: { id: string } }>(rows: T[]): Promise<TWithLockedAuthMethods<T>[]>;
 };

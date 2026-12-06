@@ -52,7 +52,8 @@ import {
   TPage,
   TProjectIdentityMember,
   TProjectIdentityMemberFilter,
-  TScopedIdentityMembership
+  TScopedIdentityMembership,
+  TWithLockedAuthMethods
 } from "../dependencies";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
 import {
@@ -446,7 +447,7 @@ export class IdentityService implements TIdentityService {
       orderDirection,
       searchFilter
     });
-    return { identityMemberships: await this.withLockouts(docs), totalCount };
+    return { identityMemberships: await this.withLockedAuthMethods(docs), totalCount };
   }
 
   async listIdentityProjectMemberships({
@@ -687,7 +688,7 @@ export class IdentityService implements TIdentityService {
         orderBy,
         orderDirection
       });
-      return { identityMemberships: await this.withLockouts(docs), totalCount };
+      return { identityMemberships: await this.withLockedAuthMethods(docs), totalCount };
     }
 
     // A conditional Read rule hides some rows SQL can't tell apart, so page in memory after the per-row check.
@@ -700,7 +701,7 @@ export class IdentityService implements TIdentityService {
     const pageOffset = offset ?? 0;
     const pageLimit = limit ?? visible.length;
     return {
-      identityMemberships: await this.withLockouts(visible.slice(pageOffset, pageOffset + pageLimit)),
+      identityMemberships: await this.withLockedAuthMethods(visible.slice(pageOffset, pageOffset + pageLimit)),
       totalCount: visible.length
     };
   }
@@ -829,9 +830,7 @@ export class IdentityService implements TIdentityService {
     };
   }
 
-  private async withLockouts<T extends { identity: { id: string } }>(
-    rows: T[]
-  ): Promise<(T & { identity: T["identity"] & { activeLockoutAuthMethods: string[] } })[]> {
+  async withLockedAuthMethods<T extends { identity: { id: string } }>(rows: T[]): Promise<TWithLockedAuthMethods<T>[]> {
     return Promise.all(
       rows.map(async (row) => ({
         ...row,
@@ -904,9 +903,5 @@ export class IdentityService implements TIdentityService {
 
   async countProjectIdentityMembers(input: { projectId: string; search?: string }): Promise<number> {
     return this.deps.listingStore.countProjectIdentityMembers(input);
-  }
-
-  async listLockedAuthMethods(identityId: string): Promise<string[]> {
-    return this.deps.lockoutCache.listLockedAuthMethods(identityId);
   }
 }
