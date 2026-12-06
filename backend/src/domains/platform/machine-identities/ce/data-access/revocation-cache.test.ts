@@ -67,6 +67,40 @@ describe("RevocationCache.findVersionAndVerdict", () => {
   });
 });
 
+describe("RevocationCache.findVersionAndVerdict corrupt version", () => {
+  test("should read a corrupt version as missing in both reads", async () => {
+    // Setup
+    const keyStore = new InMemoryKeyStore();
+    const identityId = randomUUID();
+    await keyStore.setItemWithExpiry(KeyStorePrefixes.IdentityRevocationVersion(identityId), 60, "not-a-number");
+    const cache = new RevocationCache(keyStore);
+
+    // Action
+    const found = await cache.findVersionAndVerdict(tokenOf(identityId));
+    const seeded = await cache.seedVersion(identityId);
+
+    // Assert
+    expect(found.version).toBeNull();
+    expect(seeded).toBeNull();
+  });
+});
+
+describe("RevocationCache.findVersionAndVerdict unknown deny reason", () => {
+  test("should read an unknown deny reason as an auth method deny", async () => {
+    // Setup
+    const keyStore = new InMemoryKeyStore();
+    const token = tokenOf(randomUUID());
+    const cache = new RevocationCache(keyStore);
+    await cache.putVerdict(token, { deny: "something-new" as RevocationDenyReason });
+
+    // Action
+    const found = await cache.findVersionAndVerdict(token);
+
+    // Assert
+    expect(found.verdict).toEqual({ deny: RevocationDenyReason.AuthMethod });
+  });
+});
+
 describe("RevocationCache.seedVersion", () => {
   test("should seed a missing version under the legacy TTL and keep an existing one", async () => {
     // Setup

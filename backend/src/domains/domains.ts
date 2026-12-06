@@ -529,6 +529,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     actorGrantsService: accessControl.actorGrantsService,
     orgPermissionService: organizations.orgPermissionService,
+    actorContextService: organizations.actorContextService,
     projectPermissionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     licenseService: license.licenseService,

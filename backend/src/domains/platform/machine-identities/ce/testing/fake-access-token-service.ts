@@ -22,7 +22,8 @@ const issueToken = (input: TIssueAccessTokenInput, name: string | null = null): 
     accessTokenMaxTTL: requestedMaxTTL,
     accessTokenNumUsesLimit: input.policy.accessTokenNumUsesLimit,
     accessTokenPeriod: input.policy.accessTokenPeriod,
-    name
+    name,
+    clientSecretId: input.clientSecretId
   });
   return { accessToken: `fake-access-token.${identityAccessToken.id}`, identityAccessToken };
 };
@@ -141,8 +142,19 @@ export class FakeAccessTokenService implements TAccessTokenService {
       },
       removeOrgMembershipRevocations: async ({ identityId, orgId }) => {
         this.orgMembershipMarkers.delete(`${identityId}:${orgId}`);
+      },
+      insertAuthMethodRevocation: async (input) => {
+        this.revokedAuthMethods.push(input);
       }
     };
+  }
+
+  async pruneExpiredTokens(): Promise<number> {
+    return 0;
+  }
+
+  async pruneExpiredRevocations(): Promise<number> {
+    return 0;
   }
 
   private $findIssued(accessToken: string, refusal: string) {

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 
+import { IdentityAuthMethod } from "@app/db/schemas";
+
 import { AccessToken } from "./access-token";
 
 const issue = (subOrganizationId: string | null = null) =>
   AccessToken.issue({
     identityId: randomUUID(),
-    authMethod: "token-auth",
+    authMethod: IdentityAuthMethod.TOKEN_AUTH,
     subOrganizationId,
     accessTokenTTL: 60,
     accessTokenMaxTTL: 120,

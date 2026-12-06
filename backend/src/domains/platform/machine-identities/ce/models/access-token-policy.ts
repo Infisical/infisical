@@ -47,10 +47,10 @@ type TAccessTokenPolicyChanges = Partial<Omit<TAccessTokenPolicyRecord, "accessT
 // The token settings every auth method configures. Immutable: an update returns a new policy.
 export class AccessTokenPolicy {
   private constructor(
-    readonly accessTokenTTL: number,
-    readonly accessTokenMaxTTL: number,
-    readonly accessTokenNumUsesLimit: number,
-    readonly accessTokenPeriod: number,
+    private readonly ttl: number,
+    private readonly maxTtl: number,
+    private readonly numUsesLimit: number,
+    private readonly period: number,
     private readonly trustedIps: readonly TTrustedIp[]
   ) {}
 
@@ -107,18 +107,34 @@ export class AccessTokenPolicy {
     }
   }
 
+  get accessTokenTTL(): number {
+    return this.ttl;
+  }
+
+  get accessTokenMaxTTL(): number {
+    return this.maxTtl;
+  }
+
+  get accessTokenNumUsesLimit(): number {
+    return this.numUsesLimit;
+  }
+
+  get accessTokenPeriod(): number {
+    return this.period;
+  }
+
   get accessTokenTrustedIps(): TTrustedIp[] {
     return [...this.trustedIps];
   }
 
   isPeriodic(): boolean {
-    return this.accessTokenPeriod > 0;
+    return this.period > 0;
   }
 
   // What issuance works from: a periodic token's TTL is its period and it has no max TTL.
   requestedTtls(): { requestedTTL: number; requestedMaxTTL: number } {
-    if (this.isPeriodic()) return { requestedTTL: this.accessTokenPeriod, requestedMaxTTL: 0 };
-    return { requestedTTL: this.accessTokenTTL, requestedMaxTTL: this.accessTokenMaxTTL };
+    if (this.isPeriodic()) return { requestedTTL: this.period, requestedMaxTTL: 0 };
+    return { requestedTTL: this.ttl, requestedMaxTTL: this.maxTtl };
   }
 
   restrictsIps(): boolean {
@@ -128,27 +144,25 @@ export class AccessTokenPolicy {
   // Applies a partial update. A field left out keeps its value. The TTL check keeps the legacy `||` reading, so 0 counts
   // as "not sent" there, and the method picks which existing value stands in for a TTL left out.
   update(changes: TAccessTokenPolicyChanges, fallback: MissingTtlFallback): AccessTokenPolicy {
-    const maxTtl = changes.accessTokenMaxTTL || this.accessTokenMaxTTL;
-    const ttl =
-      changes.accessTokenTTL ||
-      (fallback === MissingTtlFallback.ExistingTtl ? this.accessTokenTTL : this.accessTokenMaxTTL);
+    const maxTtl = changes.accessTokenMaxTTL || this.maxTtl;
+    const ttl = changes.accessTokenTTL || (fallback === MissingTtlFallback.ExistingTtl ? this.ttl : this.maxTtl);
     if (maxTtl > 0 && ttl > maxTtl) throw new RuleViolationError({ message: TTL_ABOVE_MAX_MESSAGE });
 
     return AccessTokenPolicy.restore({
-      accessTokenTTL: changes.accessTokenTTL ?? this.accessTokenTTL,
-      accessTokenMaxTTL: changes.accessTokenMaxTTL ?? this.accessTokenMaxTTL,
-      accessTokenNumUsesLimit: changes.accessTokenNumUsesLimit ?? this.accessTokenNumUsesLimit,
-      accessTokenPeriod: changes.accessTokenPeriod ?? this.accessTokenPeriod,
+      accessTokenTTL: changes.accessTokenTTL ?? this.ttl,
+      accessTokenMaxTTL: changes.accessTokenMaxTTL ?? this.maxTtl,
+      accessTokenNumUsesLimit: changes.accessTokenNumUsesLimit ?? this.numUsesLimit,
+      accessTokenPeriod: changes.accessTokenPeriod ?? this.period,
       accessTokenTrustedIps: changes.accessTokenTrustedIps ?? this.accessTokenTrustedIps
     });
   }
 
   toJSON(): TAccessTokenPolicyRecord {
     return {
-      accessTokenTTL: this.accessTokenTTL,
-      accessTokenMaxTTL: this.accessTokenMaxTTL,
-      accessTokenNumUsesLimit: this.accessTokenNumUsesLimit,
-      accessTokenPeriod: this.accessTokenPeriod,
+      accessTokenTTL: this.ttl,
+      accessTokenMaxTTL: this.maxTtl,
+      accessTokenNumUsesLimit: this.numUsesLimit,
+      accessTokenPeriod: this.period,
       accessTokenTrustedIps: this.accessTokenTrustedIps
     };
   }

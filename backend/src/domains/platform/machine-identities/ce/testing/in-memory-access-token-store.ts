@@ -1,4 +1,5 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken, TAccessTokenRecord } from "../models/access-token";
 import { TAccessTokenStore, TAccessTokenWithIdentity, TIdentityStore } from "../services/dependencies";
@@ -34,6 +35,20 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
     );
     matching.forEach((row) => this.rows.delete(row.id));
     return matching.length;
+  }
+
+  async deleteExpiredBatch({ now, limit }: { now: Date; limit: number }): Promise<number> {
+    const expired = [...this.rows.values()]
+      .filter((row) => {
+        if (row.isAccessTokenRevoked) return true;
+        if (row.accessTokenNumUsesLimit > 0 && row.accessTokenNumUses >= row.accessTokenNumUsesLimit) return true;
+        if (row.accessTokenTTL <= 0) return false;
+        const lifetimeMs = Math.min(row.accessTokenTTL, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS) * 1000;
+        return (row.accessTokenLastRenewedAt ?? row.createdAt).getTime() + lifetimeMs < now.getTime();
+      })
+      .slice(0, limit);
+    expired.forEach((row) => this.rows.delete(row.id));
+    return expired.length;
   }
 
   snapshot(): unknown {

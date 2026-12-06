@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
+import { IdentityAuthMethod } from "@app/db/schemas";
+
 export type TAccessTokenRecord = {
   id: string;
   identityId: string;
-  authMethod: string;
+  authMethod: IdentityAuthMethod;
   // The sub-organization the token was issued for, when the identity logged in to one.
   subOrganizationId: string | null;
   // Token Auth only: the name an admin gave the token.
@@ -21,26 +23,30 @@ export type TAccessTokenRecord = {
   updatedAt: Date;
 };
 
+// Kept past a marker's computed expiry so clock drift between servers and a lagging replica cannot drop a marker
+// before the last token it blocks has expired.
+const REVOCATION_MARKER_SKEW_SECONDS = 300;
+
 // One identity access token. Only Token Auth stores a row when it issues one (admins list and name them); every other
 // method issues a JWT with an id and no row. Rows of tokens issued before JWTs carried their own claims are still read
 // to renew and validate them.
 export class AccessToken {
   private constructor(
-    readonly id: string,
-    readonly identityId: string,
-    readonly authMethod: string,
-    readonly subOrganizationId: string | null,
+    private readonly tokenId: string,
+    private readonly tokenIdentityId: string,
+    private readonly tokenAuthMethod: IdentityAuthMethod,
+    private readonly tokenSubOrganizationId: string | null,
     private currentName: string | null,
-    readonly accessTokenTTL: number,
-    readonly accessTokenMaxTTL: number,
-    readonly accessTokenNumUses: number,
-    readonly accessTokenNumUsesLimit: number,
-    readonly accessTokenPeriod: number,
-    readonly accessTokenLastUsedAt: Date | null,
-    readonly accessTokenLastRenewedAt: Date | null,
+    private readonly ttl: number,
+    private readonly maxTtl: number,
+    private readonly numUses: number,
+    private readonly numUsesLimit: number,
+    private readonly period: number,
+    private readonly lastUsedAt: Date | null,
+    private readonly lastRenewedAt: Date | null,
     private revoked: boolean,
-    readonly identityUAClientSecretId: string | null,
-    readonly createdAt: Date,
+    private readonly clientSecretId: string | null,
+    private readonly tokenCreatedAt: Date,
     private lastUpdatedAt: Date
   ) {}
 
@@ -48,13 +54,15 @@ export class AccessToken {
   static issue(
     input: {
       identityId: string;
-      authMethod: string;
+      authMethod: IdentityAuthMethod;
       subOrganizationId: string | null;
       accessTokenTTL: number;
       accessTokenMaxTTL: number;
       accessTokenNumUsesLimit: number;
       accessTokenPeriod: number;
       name?: string | null;
+      // Universal Auth only: the client secret the identity logged in with.
+      clientSecretId?: string | null;
     },
     now: Date = new Date()
   ): AccessToken {
@@ -72,7 +80,7 @@ export class AccessToken {
       null,
       null,
       false,
-      null,
+      input.clientSecretId ?? null,
       now,
       now
     );
@@ -99,8 +107,67 @@ export class AccessToken {
     );
   }
 
+  // The longest one JWT of this token can be handed out for: its period or TTL, never above the ceiling.
+  static singleIssuanceTtlCap({
+    requestedTTL,
+    accessTokenPeriod,
+    ceilingSeconds
+  }: {
+    requestedTTL: number;
+    accessTokenPeriod: number;
+    ceilingSeconds: number;
+  }): number {
+    const effectiveRequested = accessTokenPeriod > 0 ? accessTokenPeriod : requestedTTL;
+    return effectiveRequested > 0 ? Math.min(effectiveRequested, ceilingSeconds) : ceilingSeconds;
+  }
+
+  // A per-token revocation marker's expiry for a token that can be presented until deadlineSeconds.
+  static revocationMarkerExpiryAt(deadlineSeconds: number): Date {
+    return new Date((deadlineSeconds + REVOCATION_MARKER_SKEW_SECONDS) * 1000);
+  }
+
+  get id(): string {
+    return this.tokenId;
+  }
+
+  get identityId(): string {
+    return this.tokenIdentityId;
+  }
+
+  get authMethod(): IdentityAuthMethod {
+    return this.tokenAuthMethod;
+  }
+
+  get subOrganizationId(): string | null {
+    return this.tokenSubOrganizationId;
+  }
+
   get name(): string | null {
     return this.currentName;
+  }
+
+  get accessTokenTTL(): number {
+    return this.ttl;
+  }
+
+  get accessTokenMaxTTL(): number {
+    return this.maxTtl;
+  }
+
+  get accessTokenNumUsesLimit(): number {
+    return this.numUsesLimit;
+  }
+
+  get accessTokenPeriod(): number {
+    return this.period;
+  }
+
+  get identityUAClientSecretId(): string | null {
+    return this.clientSecretId;
+  }
+
+  get createdAt(): Date {
+    return this.tokenCreatedAt;
   }
 
   get isRevoked(): boolean {
@@ -116,6 +183,22 @@ export class AccessToken {
     return this.subOrganizationId || identityOrgId;
   }
 
+  // How long a per-token marker must refuse this token when an admin revokes it by id, with no JWT in hand: one full
+  // issuance from now, capped at its max TTL from creation. The row's TTLs never change, so it covers any renewal.
+  revocationMarkerExpiry({ ceilingSeconds, now = new Date() }: { ceilingSeconds: number; now?: Date }): Date {
+    const nowSeconds = Math.floor(now.getTime() / 1000);
+    const createdAtSeconds = Math.floor(this.tokenCreatedAt.getTime() / 1000);
+    const nowPlusCap =
+      nowSeconds +
+      AccessToken.singleIssuanceTtlCap({
+        requestedTTL: this.ttl,
+        accessTokenPeriod: this.period,
+        ceilingSeconds
+      });
+    const tightenedSeconds = this.maxTtl > 0 ? Math.min(createdAtSeconds + this.maxTtl, nowPlusCap) : nowPlusCap;
+    return AccessToken.revocationMarkerExpiryAt(tightenedSeconds);
+  }
+
   rename(name: string | null, now: Date = new Date()): void {
     this.currentName = name;
     this.lastUpdatedAt = now;
@@ -128,21 +211,21 @@ export class AccessToken {
 
   toJSON(): TAccessTokenRecord {
     return {
-      id: this.id,
-      identityId: this.identityId,
-      authMethod: this.authMethod,
-      subOrganizationId: this.subOrganizationId,
+      id: this.tokenId,
+      identityId: this.tokenIdentityId,
+      authMethod: this.tokenAuthMethod,
+      subOrganizationId: this.tokenSubOrganizationId,
       name: this.currentName,
-      accessTokenTTL: this.accessTokenTTL,
-      accessTokenMaxTTL: this.accessTokenMaxTTL,
-      accessTokenNumUses: this.accessTokenNumUses,
-      accessTokenNumUsesLimit: this.accessTokenNumUsesLimit,
-      accessTokenPeriod: this.accessTokenPeriod,
-      accessTokenLastUsedAt: this.accessTokenLastUsedAt,
-      accessTokenLastRenewedAt: this.accessTokenLastRenewedAt,
+      accessTokenTTL: this.ttl,
+      accessTokenMaxTTL: this.maxTtl,
+      accessTokenNumUses: this.numUses,
+      accessTokenNumUsesLimit: this.numUsesLimit,
+      accessTokenPeriod: this.period,
+      accessTokenLastUsedAt: this.lastUsedAt,
+      accessTokenLastRenewedAt: this.lastRenewedAt,
       isAccessTokenRevoked: this.revoked,
-      identityUAClientSecretId: this.identityUAClientSecretId,
-      createdAt: this.createdAt,
+      identityUAClientSecretId: this.clientSecretId,
+      createdAt: this.tokenCreatedAt,
       updatedAt: this.lastUpdatedAt
     };
   }

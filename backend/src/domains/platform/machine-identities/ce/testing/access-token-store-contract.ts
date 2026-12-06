@@ -95,5 +95,38 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       const remaining = await Promise.all(tokens.map((token) => accessTokenStore.findById(token.id)));
       expect(remaining.map((found) => Boolean(found))).toEqual([false, false, true, true]);
     });
+
+    test("should delete revoked, used up and expired tokens and keep live ones", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const live = issue(identity.id);
+      const revoked = issue(identity.id);
+      revoked.revoke();
+      const usedUp = AccessToken.restore({ ...issue(identity.id).toJSON(), accessTokenNumUses: 5 });
+      const expired = AccessToken.issue(
+        {
+          identityId: identity.id,
+          authMethod: IdentityAuthMethod.TOKEN_AUTH,
+          subOrganizationId: null,
+          accessTokenTTL: 60,
+          accessTokenMaxTTL: 0,
+          accessTokenNumUsesLimit: 0,
+          accessTokenPeriod: 0
+        },
+        new Date(Date.now() - 120_000)
+      );
+      await Promise.all([live, revoked, usedUp, expired].map((token) => accessTokenStore.insert(token)));
+
+      // Action
+      const deleted = await accessTokenStore.deleteExpiredBatch({ now: new Date(), limit: 5000 });
+
+      // Assert
+      expect(deleted).toBeGreaterThanOrEqual(3);
+      const remaining = await Promise.all(
+        [live, revoked, usedUp, expired].map((token) => accessTokenStore.findById(token.id))
+      );
+      expect(remaining.map((found) => Boolean(found))).toEqual([true, false, false, false]);
+    });
   });
 };

@@ -6,9 +6,10 @@ import { TActorGrantsService, TMembershipService } from "@app/domains/platform/a
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
+import { AccessTokenSigner } from "./clients/access-token/signer";
 import { AccessTokenStore } from "./data-access/access-token-store";
 import { IdentityStore } from "./data-access/identity-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
@@ -17,7 +18,9 @@ import { RevocationCache } from "./data-access/revocation-cache";
 import { RevocationStore } from "./data-access/revocation-store";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
+import { AccessTokenService } from "./services/access-tokens/service";
 import {
+  TAccessTokenService,
   TAccessTokenStore,
   TIdentityStore,
   TLastLoginDebounceCache,
@@ -32,6 +35,7 @@ import {
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 
 export * from "./models/access-token";
+export { AccessTokenClaims } from "./models/access-token-claims";
 export * from "./models/access-token-policy";
 export * from "./models/identity";
 export * from "./models/lockout-policy";
@@ -42,6 +46,11 @@ export {
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
 } from "./models/identity-events";
+export { readClientCertificateHeader } from "./router/client-certificate-header";
+export {
+  registerIdentityAccessTokenRouter,
+  type TIdentityAccessTokenRouterServices
+} from "./router/identity-access-token-router";
 export { AuthTemplateMethod } from "./services/dependencies";
 export type {
   TAccessTokenService,
@@ -86,6 +95,8 @@ export type TMachineIdentitiesDeps = {
   membershipService: TMembershipService;
   actorGrantsService: TActorGrantsService;
   orgPermissionService: TOrgPermissionService;
+  // Reads the scope org of a token signed before JWTs carried every claim.
+  actorContextService: Pick<TActorContextService, "findActorOrg">;
   projectPermissionService: TProjectPermissionService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
@@ -117,6 +128,8 @@ export class MachineIdentitiesModule {
 
   private readonly lastLoginDebounceCache: TLastLoginDebounceCache;
 
+  readonly accessTokenService: TAccessTokenService;
+
   constructor(private readonly deps: TMachineIdentitiesDeps) {
     const connection = poolStoreConnection(deps.db);
     this.identityStore = new IdentityStore(connection);
@@ -133,6 +146,22 @@ export class MachineIdentitiesModule {
     this.trustedIpCache = new TrustedIpCache(deps.keyStore);
     this.lockoutCache = new LockoutCache(deps.keyStore);
     this.lastLoginDebounceCache = new LastLoginDebounceCache(deps.keyStore);
+    this.accessTokenService = new AccessTokenService(
+      this.accessTokenStore,
+      this.revocationStore,
+      this.identityStore,
+      this.transactionRunner,
+      this.revocationCache,
+      this.tokenUsesCache,
+      this.trustedIpCache,
+      new AccessTokenSigner(deps.config.authSecret),
+      deps.membershipService,
+      deps.actorContextService,
+      {
+        maxMachineIdentityTokenAgeSeconds: deps.config.maxMachineIdentityTokenAgeSeconds,
+        legacyAccessTokenExpirationEnforcedAt: deps.config.legacyAccessTokenExpirationEnforcedAt
+      }
+    );
   }
 
   // Secrets is built after this domain, so createDomains hands its folder grants in here, once. start() refuses to run

@@ -48,13 +48,13 @@ const DENY_MESSAGE_SUFFIX: Record<RevocationDenyReason, string> = {
 // marker that expired can be pruned.
 export class RevocationMarker {
   private constructor(
-    readonly id: string,
-    readonly identityId: string,
-    readonly expiresAt: Date,
-    readonly revokedAt: Date | null,
-    readonly scope: string | null,
-    readonly createdAt: Date,
-    readonly updatedAt: Date
+    private readonly markerId: string,
+    private readonly markerIdentityId: string,
+    private readonly markerExpiresAt: Date,
+    private readonly markerRevokedAt: Date | null,
+    private readonly markerScope: string | null,
+    private readonly markerCreatedAt: Date,
+    private readonly markerUpdatedAt: Date
   ) {}
 
   // Refuses one token by id. The caller computes the latest expiry of any JWT it must block.
@@ -125,36 +125,56 @@ export class RevocationMarker {
   }
 
   static denyMessage(reason: RevocationDenyReason, prefix: TRevocationDenyMessagePrefix): string {
-    return `${prefix}: ${DENY_MESSAGE_SUFFIX[reason] ?? DENY_MESSAGE_SUFFIX[RevocationDenyReason.AuthMethod]}`;
+    return `${prefix}: ${DENY_MESSAGE_SUFFIX[reason]}`;
+  }
+
+  get id(): string {
+    return this.markerId;
+  }
+
+  get identityId(): string {
+    return this.markerIdentityId;
+  }
+
+  get expiresAt(): Date {
+    return this.markerExpiresAt;
+  }
+
+  get revokedAt(): Date | null {
+    return this.markerRevokedAt;
+  }
+
+  get scope(): string | null {
+    return this.markerScope;
   }
 
   isExpired(now: Date = new Date()): boolean {
-    return this.expiresAt.getTime() <= now.getTime();
+    return this.markerExpiresAt.getTime() <= now.getTime();
   }
 
   denyReasonFor({ tokenId, identityId, issuedAtMs, clientSecretId, authMethod, orgId }: TRevocationCheckedToken) {
-    const issuedBeforeRevocation = issuedAtMs < (this.revokedAt ?? this.createdAt).getTime();
-    if (this.scope === null) {
-      if (this.id === tokenId) return RevocationDenyReason.Token;
-      if (this.id === identityId && issuedBeforeRevocation) return RevocationDenyReason.Identity;
+    const issuedBeforeRevocation = issuedAtMs < (this.markerRevokedAt ?? this.markerCreatedAt).getTime();
+    if (this.markerScope === null) {
+      if (this.markerId === tokenId) return RevocationDenyReason.Token;
+      if (this.markerId === identityId && issuedBeforeRevocation) return RevocationDenyReason.Identity;
       return null;
     }
     if (!issuedBeforeRevocation) return null;
-    if (clientSecretId && this.scope === clientSecretId) return RevocationDenyReason.ClientSecret;
-    if (authMethod && this.scope === authMethod) return RevocationDenyReason.AuthMethod;
-    if (orgId && this.scope === orgId) return RevocationDenyReason.OrgMembership;
+    if (clientSecretId && this.markerScope === clientSecretId) return RevocationDenyReason.ClientSecret;
+    if (authMethod && this.markerScope === authMethod) return RevocationDenyReason.AuthMethod;
+    if (orgId && this.markerScope === orgId) return RevocationDenyReason.OrgMembership;
     return null;
   }
 
   toJSON(): TRevocationMarkerRecord {
     return {
-      id: this.id,
-      identityId: this.identityId,
-      expiresAt: this.expiresAt,
-      revokedAt: this.revokedAt,
-      scope: this.scope,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt
+      id: this.markerId,
+      identityId: this.markerIdentityId,
+      expiresAt: this.markerExpiresAt,
+      revokedAt: this.markerRevokedAt,
+      scope: this.markerScope,
+      createdAt: this.markerCreatedAt,
+      updatedAt: this.markerUpdatedAt
     };
   }
 }

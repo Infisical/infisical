@@ -13,6 +13,7 @@ import {
 } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken } from "../models/access-token";
+import { AccessTokenClaims } from "../models/access-token-claims";
 import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { IdentityAuthMethodChange } from "../models/identity-events";
@@ -44,6 +45,9 @@ export type TAccessTokenStore = {
   findById(tokenId: string, options?: TReadOptions): Promise<TAccessTokenWithIdentity | null>;
   // The number of rows deleted.
   deleteForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<number>;
+  // One batch of rows that can no longer authenticate (revoked, out of uses, past their TTL at `now`), for the cleanup
+  // cron. Run it in a transaction: it bounds its own statement time. The number of rows deleted.
+  deleteExpiredBatch(input: { now: Date; limit: number }): Promise<number>;
 };
 
 export type TRevocationStore = {
@@ -54,6 +58,9 @@ export type TRevocationStore = {
   // Unexpired markers that may block the token, in no particular order and possibly repeated. Always reads the primary:
   // it runs on a verdict cache miss or with Redis down, where a lagging replica would let a revoked token through.
   findActiveForToken(input: { tokenId: string; identityId: string; scopes: string[] }): Promise<RevocationMarker[]>;
+  // One batch of expired markers, for the cleanup cron. Run it in a transaction: it bounds its own statement time. The
+  // number of markers deleted.
+  deleteExpiredBatch(limit: number): Promise<number>;
 };
 
 export type TMachineIdentitiesStores = {
@@ -132,6 +139,13 @@ export type TLockoutCache = {
   // Runs work under the selector's lock. Throws RateLimitedError "Failed to acquire lock: rate limit exceeded" only
   // when the lock cannot be taken; errors from work pass through. The lock is released either way.
   withLock<T>(selector: TLockoutSelector, settings: TLockoutLockSettings, work: () => Promise<T>): Promise<T>;
+};
+
+// Signs and verifies identity access token JWTs with AUTH_SECRET. verify throws jsonwebtoken's own errors, which the
+// error handler answers as 403 TokenError.
+export type TAccessTokenSigner = {
+  sign(claims: AccessTokenClaims, ttlSeconds: number): string;
+  verify(accessToken: string): TIdentityAccessTokenJwtPayload;
 };
 
 export type TLastLoginDebounceCache = {
@@ -262,6 +276,8 @@ export type TAccessTokenTransaction = {
   // Refuses the identity's tokens scoped to the org, issued before now. The caller bumps the version after commit.
   insertOrgMembershipRevocation(input: { identityId: string; orgId: string }): Promise<void>;
   removeOrgMembershipRevocations(input: { identityId: string; orgId: string }): Promise<void>;
+  // Refuses the identity's tokens issued through the method before now. The caller bumps the version after commit.
+  insertAuthMethodRevocation(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
 };
 
 export type TAccessTokenService = {
@@ -288,6 +304,10 @@ export type TAccessTokenService = {
   bumpRevocationVersion(identityId: string): Promise<void>;
   invalidateTrustedIps(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
   within(tx: TTransaction): TAccessTokenTransaction;
+  // For the cleanup crons: delete, in batches, token rows that can no longer authenticate and markers that expired.
+  // Each returns the number deleted and logs a batch that fails instead of throwing.
+  pruneExpiredTokens(): Promise<number>;
+  pruneExpiredRevocations(): Promise<number>;
 };
 
 // What a method's verifier proved about the caller.

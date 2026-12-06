@@ -125,5 +125,30 @@ export const describeRevocationStoreContract = (name: string, setup: () => Promi
       });
       expect(ids(other)).toEqual([otherIdentity.id]);
     });
+
+    test("should delete expired markers in batches and keep live ones", async () => {
+      // Setup
+      const { revocationStore } = await setup();
+      const identityId = randomUUID();
+      const live = RevocationMarker.forScope({ identityId, scope: "aws-auth", maxTokenAgeSeconds: MAX_AGE_SECONDS });
+      const expired = [randomUUID(), randomUUID()].map((tokenId) =>
+        RevocationMarker.forToken({ tokenId, identityId, expiresAt: new Date(Date.now() - 60_000) })
+      );
+      await Promise.all([live, ...expired].map((marker) => revocationStore.insert(marker)));
+
+      // Action
+      const deleted = await revocationStore.deleteExpiredBatch(10_000);
+      const deletedAgain = await revocationStore.deleteExpiredBatch(10_000);
+
+      // Assert
+      expect(deleted).toBeGreaterThanOrEqual(2);
+      expect(deletedAgain).toBe(0);
+      const found = await revocationStore.findActiveForToken({
+        tokenId: randomUUID(),
+        identityId,
+        scopes: ["aws-auth"]
+      });
+      expect(ids(found)).toEqual([live.id]);
+    });
   });
 };

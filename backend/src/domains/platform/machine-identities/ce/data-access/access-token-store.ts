@@ -2,9 +2,12 @@ import { IdentityAuthMethod, TableName, TIdentityAccessTokens } from "@app/db/sc
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
+import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken } from "../models/access-token";
 import { TAccessTokenStore, TAccessTokenWithIdentity } from "../services/dependencies";
+
+const PRUNE_STATEMENT_TIMEOUT_MS = 10 * 60 * 1000;
 
 type TAccessTokenRow = TIdentityAccessTokens & { identityOrgId: string; identityName: string };
 
@@ -12,7 +15,7 @@ const toAccessToken = (row: TIdentityAccessTokens) =>
   AccessToken.restore({
     id: row.id,
     identityId: row.identityId,
-    authMethod: row.authMethod,
+    authMethod: row.authMethod as IdentityAuthMethod,
     subOrganizationId: row.subOrganizationId ?? null,
     name: row.name ?? null,
     accessTokenTTL: row.accessTokenTTL,
@@ -68,6 +71,44 @@ export class AccessTokenStore implements TAccessTokenStore {
       return await this.connection.writer()(TableName.IdentityAccessToken).where({ identityId, authMethod }).delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "DeleteIdentityAccessTokensForAuthMethod" });
+    }
+  }
+
+  async deleteExpiredBatch({ now, limit }: { now: Date; limit: number }): Promise<number> {
+    const db = this.connection.writer();
+    try {
+      await db.raw(`SET LOCAL statement_timeout = ${PRUNE_STATEMENT_TIMEOUT_MS}`);
+      // The default random_page_cost of 4.0 steers the planner off the indexes below; SSD-backed random reads are cheap.
+      await db.raw(`SET LOCAL random_page_cost = 1.1`);
+
+      const revokedTokens = db(TableName.IdentityAccessToken).where({ isAccessTokenRevoked: true }).select("id");
+      const exceededUsageLimit = db(TableName.IdentityAccessToken)
+        .where("accessTokenNumUsesLimit", ">", 0)
+        .andWhere(
+          "accessTokenNumUses",
+          ">=",
+          db.ref("accessTokenNumUsesLimit").withSchema(TableName.IdentityAccessToken)
+        )
+        .select("id");
+      // The COALESCE ... AT TIME ZONE 'UTC' expression matches the expression index, so keep it as written.
+      const expiredTtl = db(TableName.IdentityAccessToken)
+        .where("accessTokenTTL", ">", 0)
+        .andWhereRaw(
+          `(COALESCE("${TableName.IdentityAccessToken}"."accessTokenLastRenewedAt", "${TableName.IdentityAccessToken}"."createdAt") AT TIME ZONE 'UTC')
+            + make_interval(secs => LEAST("${TableName.IdentityAccessToken}"."accessTokenTTL", ?))
+            < ?::timestamptz AT TIME ZONE 'UTC'`,
+          [MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS, now]
+        )
+        .select("id");
+
+      // One arm per index; union them rather than OR the conditions, or the planner stops using the indexes.
+      const expiredIds = db
+        .select("id")
+        .from(revokedTokens.unionAll(exceededUsageLimit).unionAll(expiredTtl).as("all_expired_tokens"))
+        .limit(limit);
+      return await db(TableName.IdentityAccessToken).whereIn("id", expiredIds).del();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteExpiredIdentityAccessTokens" });
     }
   }
 }
