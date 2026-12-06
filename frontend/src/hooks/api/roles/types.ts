@@ -35,6 +35,7 @@ export type TOrgRole = {
 
 export type TPermission = {
   conditions?: Record<string, any>;
+  inverted?: boolean;
   action: string | string[];
   subject: string;
 };
