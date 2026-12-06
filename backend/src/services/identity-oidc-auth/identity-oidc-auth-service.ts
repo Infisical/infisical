@@ -35,6 +35,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { getValueByDot } from "@app/lib/template/dot-access";
+import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher, safeRequest } from "@app/lib/validator";
 import {
   emitIdentityAuthMethodChanged,
@@ -51,7 +52,6 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityOidcAuthDALFactory } from "./identity-oidc-auth-dal";
-import { doesAudValueMatchOidcPolicy, doesFieldValueMatchOidcPolicy } from "./identity-oidc-auth-fns";
 import {
   TAttachOidcAuthDTO,
   TGetOidcAuthDTO,
@@ -396,7 +396,7 @@ export const identityOidcAuthServiceFactory = ({
       const verifiedTokenData: Record<string, string> = tokenData;
 
       if (identityOidcAuth.boundSubject) {
-        if (!doesFieldValueMatchOidcPolicy(verifiedTokenData.sub, identityOidcAuth.boundSubject)) {
+        if (!doesClaimValueMatchPolicy(verifiedTokenData.sub, identityOidcAuth.boundSubject)) {
           throw new ForbiddenRequestError({
             message: "Access denied: OIDC subject not allowed."
           });
@@ -406,7 +406,7 @@ export const identityOidcAuthServiceFactory = ({
       if (identityOidcAuth.boundAudiences) {
         if (
           !splitCommaSeparatedPolicyValues(identityOidcAuth.boundAudiences).some((policyValue) =>
-            doesAudValueMatchOidcPolicy(verifiedTokenData.aud, policyValue)
+            doesAudienceMatchPolicy(verifiedTokenData.aud, policyValue)
           )
         ) {
           throw new UnauthorizedError({
@@ -441,7 +441,7 @@ export const identityOidcAuthServiceFactory = ({
           // handle both single and multi-valued claims
           if (
             !splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-              doesFieldValueMatchOidcPolicy(value, claimEntry)
+              doesClaimValueMatchPolicy(value, claimEntry)
             )
           ) {
             throw new UnauthorizedError({
