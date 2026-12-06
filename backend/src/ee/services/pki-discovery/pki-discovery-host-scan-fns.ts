@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -19,7 +20,6 @@ import { asNonSharedBuffer } from "@app/lib/fn";
 import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import {
@@ -98,6 +98,7 @@ export type THostScanDeps = {
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 type TResolvedHost = {
@@ -120,7 +121,8 @@ const derToPem = (der: Buffer) => new x509.X509Certificate(asNonSharedBuffer(der
 
 export enum HostScanCapability {
   CertificateScan = "certificateScan",
-  WindowsCertificateScan = "windowsCertificateScan"
+  WindowsCertificateScan = "windowsCertificateScan",
+  KubernetesCertificateScan = "kubernetesCertificateScan"
 }
 
 const hasCapability = (capabilities: unknown, capability: HostScanCapability) =>
@@ -180,7 +182,7 @@ const selectScanGateway = async (
   return { gatewayId: gateway.id, gatewayName: gateway.name, fingerprintGatewayKey: gateway.id };
 };
 
-export const resolveHostConnection = async <TCredentials extends { host: string }>(
+export const resolveScanConnection = async <TCredentials>(
   connection: TAppConnectionRow | undefined,
   orgId: string,
   type: THostScanType,
@@ -202,13 +204,24 @@ export const resolveHostConnection = async <TCredentials extends { host: string 
 
   const gateway = await selectScanGateway(connection, type, deps);
 
+  return { connection, credentials, gateway };
+};
+
+export const resolveHostConnection = async <TCredentials extends { host: string }>(
+  connection: TAppConnectionRow | undefined,
+  orgId: string,
+  type: THostScanType,
+  deps: THostScanDeps
+) => {
+  const resolved = await resolveScanConnection<TCredentials>(connection, orgId, type, deps);
+
   const [targetHost] = await verifyHostInputValidity({
-    host: credentials.host,
+    host: resolved.credentials.host,
     isGateway: true,
     isDynamicSecret: false
   });
 
-  return { connection, credentials, gateway, targetHost };
+  return { ...resolved, targetHost };
 };
 
 const LINUX_SERVER_SCAN_TYPE: THostScanType = {
@@ -293,7 +306,7 @@ const admitConnectionScanSlot = async (connectionId: string, deps: THostScanDeps
 
 type TGatewayScanTarget = TScanGateway & { connectionId: string; targetHost: string; targetPort: number };
 
-type TGatewayScanFailure = { ok: false; status: number; kind?: GatewayFailureKind | null };
+type TGatewayScanFailure = { ok: false; status: number; kind?: string | null };
 
 export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResult>(
   host: TGatewayScanTarget,
@@ -469,24 +482,72 @@ export const upsertInstallationWithLinks = async (
     locationType,
     locationDetails,
     name,
+    installationType = PkiInstallationType.Server,
     keystoreStatus,
     certificateIds,
-    refreshOnly
+    refreshOnly,
+    replaceCertificateLinks = false,
+    linksAccumulate = true,
+    isGeneratedName
   }: {
     fingerprint: string;
     locationType: PkiInstallationLocationType;
     locationDetails: TPkiInstallationLocationDetails;
     name: string | null;
+    installationType?: PkiInstallationType;
     keystoreStatus?: PkiKeystoreStatus;
     certificateIds: string[];
     refreshOnly: boolean;
+    // For a location read whole, where certificateIds is everything it holds now.
+    replaceCertificateLinks?: boolean;
+    // Whether the location type keeps every certificate any scan found there (files and stores), rather than only what
+    // the latest scan read (Kubernetes secrets). Unlike replaceCertificateLinks, it doesn't depend on this read.
+    linksAccumulate?: boolean;
+    // Says whether a stored name is one a scan generated, so it is replaced with `name` instead of kept.
+    isGeneratedName?: (stored: {
+      name: string | null;
+      locationDetails: TPkiInstallationLocationDetails | null;
+    }) => boolean;
   },
   ctx: TWriteContext,
   deps: THostScanDeps
 ) =>
   deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
+    // Returns false when the job is gone, so the caller reports no installation.
+    const linkToJob = async (installationId: string) =>
+      !ctx.discoveryId ||
+      Boolean(await deps.pkiDiscoveryInstallationDAL.upsertLink(ctx.discoveryId, installationId, ctx.scanTime, tx));
+    const addCertificateLinks = async (installationId: string) => {
+      for (const certificateId of certificateIds) {
+        // eslint-disable-next-line no-await-in-loop
+        await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
+          installationId,
+          certificateId,
+          { lastSeenAt: ctx.scanTime },
+          tx
+        );
+      }
+    };
+    // A scan that started later already wrote this location, and its read is the newer one, so the installation keeps
+    // it. Where links accumulate, this scan still adds the certificates it found, because a job with other settings can
+    // find more. Elsewhere the newer scan's links are kept, even when this scan imported only some certificates.
+    const writeBehindNewerScan = async (installationId: string) => {
+      if (!(await linkToJob(installationId))) return undefined;
+      if (linksAccumulate) await addCertificateLinks(installationId);
+      return installationId;
+    };
+    const isBehindNewerScan = (existing: { lastSeenAt: Date }) => new Date(existing.lastSeenAt) > ctx.scanTime;
+
     let installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
     if (!installation && refreshOnly) return undefined;
+    if (installation && isBehindNewerScan(installation)) return writeBehindNewerScan(installation.id);
+    const refreshedName = (existing: NonNullable<typeof installation>) =>
+      isGeneratedName?.({
+        name: existing.name ?? null,
+        locationDetails: (existing.locationDetails as TPkiInstallationLocationDetails | null) ?? null
+      })
+        ? { name }
+        : {};
     const previousMetadata = (installation?.metadata as TPkiInstallationMetadata | null) ?? {};
     const previousReadAt = previousMetadata.lastReadAt ? new Date(previousMetadata.lastReadAt) : null;
     const supersededByNewerRead = previousReadAt !== null && previousReadAt > ctx.scanTime;
@@ -499,6 +560,14 @@ export const upsertInstallationWithLinks = async (
           lastCheckedAt: new Date().toISOString(),
           lastError: undefined
         };
+    // The read above can be stale by the time of the write, so the update checks again against the row itself.
+    const updateUnlessNewer = (existing: NonNullable<typeof installation>) =>
+      deps.pkiCertificateInstallationDAL.updateUnlessSeenAfter(
+        existing.id,
+        ctx.scanTime,
+        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata, ...refreshedName(existing) },
+        tx
+      );
 
     if (!installation) {
       try {
@@ -510,7 +579,7 @@ export const upsertInstallationWithLinks = async (
               locationDetails,
               locationFingerprint: fingerprint,
               name,
-              type: PkiInstallationType.Server,
+              type: installationType,
               metadata,
               lastSeenAt: ctx.scanTime
             },
@@ -521,38 +590,17 @@ export const upsertInstallationWithLinks = async (
         if (!hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw error;
         installation = await findTargetInstallation(ctx, fingerprint, deps, tx);
         if (!installation) throw error;
-        await deps.pkiCertificateInstallationDAL.updateById(
-          installation.id,
-          { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata },
-          tx
-        );
+        if (!(await updateUnlessNewer(installation))) return writeBehindNewerScan(installation.id);
       }
-    } else {
-      await deps.pkiCertificateInstallationDAL.updateById(
-        installation.id,
-        { lastSeenAt: ctx.scanTime, locationDetails, locationType, metadata },
-        tx
-      );
+    } else if (!(await updateUnlessNewer(installation))) {
+      return writeBehindNewerScan(installation.id);
     }
 
-    if (ctx.discoveryId) {
-      const link = await deps.pkiDiscoveryInstallationDAL.upsertLink(
-        ctx.discoveryId,
-        installation.id,
-        ctx.scanTime,
-        tx
-      );
-      if (!link) return undefined;
-    }
-
-    for (const certificateId of certificateIds) {
-      // eslint-disable-next-line no-await-in-loop
-      await deps.pkiCertificateInstallationCertDAL.upsertCertLink(
-        installation.id,
-        certificateId,
-        { lastSeenAt: ctx.scanTime },
-        tx
-      );
+    if (!(await linkToJob(installation.id))) return undefined;
+    await addCertificateLinks(installation.id);
+    // The update holds the installation's row lock until commit, so no other scan writes links in between.
+    if (replaceCertificateLinks) {
+      await deps.pkiCertificateInstallationCertDAL.deleteLinksNotIn(installation.id, certificateIds, tx);
     }
     return installation.id;
   });
@@ -618,6 +666,7 @@ export const buildScanRequest = (
 
 export type THostScanRun<TConfig> = {
   discoveryId: string;
+  discoveryName: string;
   projectId: string;
   orgId: string;
   targetConfig: TConfig;
@@ -625,11 +674,12 @@ export type THostScanRun<TConfig> = {
   writeLimit: ReturnType<typeof pLimit>;
   certificateIds: Set<string>;
   installationIds: Set<string>;
+  removedInstallationIds: Set<string>;
 };
 
 export type THostScanOutcome = { issues: string[]; failure?: { label: string; message: string } };
 
-type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates: boolean };
+type THostScanTargetConfig = { connectionIds: string[]; importStandaloneCaCertificates?: boolean };
 
 export type THostScanDefinition<TConfig extends THostScanTargetConfig = THostScanTargetConfig> = THostScanType & {
   schema: z.ZodTypeAny;
@@ -713,6 +763,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     const hostLimit = pLimit(definition.hostConcurrency ?? HOST_CONCURRENCY);
     const run: THostScanRun<TConfig> = {
       discoveryId,
+      discoveryName: discoveryConfig.name,
       projectId: discoveryConfig.projectId,
       orgId: project.orgId,
       targetConfig,
@@ -720,13 +771,14 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         projectId: discoveryConfig.projectId,
         discoveryId,
         scanTime: startedAt,
-        importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates,
+        importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
         certificateIdsByFingerprint: new Map()
       },
       writeLimit: pLimit(1),
       certificateIds: new Set(),
-      installationIds: new Set()
+      installationIds: new Set(),
+      removedInstallationIds: new Set()
     };
 
     const connectionsById = new Map(
@@ -768,6 +820,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         targetsScannedCount: targetConfig.connectionIds.length,
         certificatesFoundCount: run.certificateIds.size,
         installationsFoundCount: run.installationIds.size,
+        installationsRemovedCount: run.removedInstallationIds.size,
         errorMessage
       },
       deps
@@ -785,7 +838,7 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
     });
 
     logger.info(
-      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}]`
+      `${definition.label} discovery scan finished [discoveryId=${discoveryId}] [status=${finalStatus}] [certificates=${run.certificateIds.size}] [installations=${run.installationIds.size}] [removed=${run.removedInstallationIds.size}]`
     );
   } catch (error) {
     const message = toHostScanErrorMessage(

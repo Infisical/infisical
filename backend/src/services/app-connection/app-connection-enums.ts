@@ -102,7 +102,8 @@ export enum AppConnection {
   Jenkins = "jenkins",
   Coolify = "coolify",
   Buildkite = "buildkite",
-  Rfc2136 = "rfc2136"
+  Rfc2136 = "rfc2136",
+  Kubernetes = "kubernetes"
 }
 
 export enum AWSRegion {

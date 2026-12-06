@@ -5,8 +5,18 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
-import { scanHost, THostScanDeps, toHostScanErrorMessage, writeHostFile } from "./pki-discovery-host-scan-fns";
-import { HostCertificateChainKind, HostCertificateFileStatus } from "./pki-discovery-types";
+import {
+  scanHost,
+  THostScanDeps,
+  toHostScanErrorMessage,
+  upsertInstallationWithLinks,
+  writeHostFile
+} from "./pki-discovery-host-scan-fns";
+import {
+  HostCertificateChainKind,
+  HostCertificateFileStatus,
+  PkiInstallationLocationType
+} from "./pki-discovery-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
@@ -117,6 +127,133 @@ test("writeHostFile names a new installation after the hostname and links its ce
 
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "web-01:/etc/ssl/a.pem" }), savepoint);
   expect(upsertCertLink).toHaveBeenCalledWith("installation-1", "cert-1", { lastSeenAt: ctx.scanTime }, tx);
+});
+
+describe("upsertInstallationWithLinks", () => {
+  const scanTime = new Date("2026-10-07T00:00:00Z");
+  const newer = new Date("2026-10-07T00:05:00Z");
+  const older = new Date("2026-10-06T00:00:00Z");
+
+  const writeOver = async ({
+    storedLastSeenAt,
+    replaceCertificateLinks,
+    linksAccumulate,
+    newerScanWritesFirst = false
+  }: {
+    storedLastSeenAt: Date;
+    replaceCertificateLinks: boolean;
+    linksAccumulate: boolean;
+    newerScanWritesFirst?: boolean;
+  }) => {
+    const tx = { transaction: (callback: (trx: unknown) => unknown) => callback({}) };
+    // A newer scan that writes after the read and before the update leaves no row for this update to change.
+    const updateUnlessSeenAfter = vi
+      .fn()
+      .mockResolvedValue(newerScanWritesFirst ? undefined : { id: "installation-1" });
+    const upsertCertLink = vi.fn().mockResolvedValue(undefined);
+    const deleteLinksNotIn = vi.fn().mockResolvedValue(undefined);
+    const upsertLink = vi.fn().mockResolvedValue({ id: "link-1" });
+    const deps = {
+      pkiDiscoveryConfigDAL: { transaction: (callback: (trx: unknown) => unknown) => callback(tx) },
+      pkiCertificateInstallationDAL: {
+        findByFingerprint: vi.fn().mockResolvedValue({
+          id: "installation-1",
+          name: "web-01:/etc/ssl/app/bundle.pem",
+          lastSeenAt: storedLastSeenAt,
+          metadata: null,
+          locationDetails: {}
+        }),
+        updateUnlessSeenAfter
+      },
+      pkiCertificateInstallationCertDAL: { upsertCertLink, deleteLinksNotIn },
+      pkiDiscoveryInstallationDAL: { upsertLink }
+    } as unknown as THostScanDeps;
+    const ctx = {
+      projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+      discoveryId: "job-1",
+      scanTime,
+      certificateIdsByFingerprint: new Map()
+    } as unknown as Parameters<typeof upsertInstallationWithLinks>[1];
+
+    const installationId = await upsertInstallationWithLinks(
+      {
+        fingerprint: "fingerprint-1",
+        locationType: linksAccumulate
+          ? PkiInstallationLocationType.Filesystem
+          : PkiInstallationLocationType.KubernetesSecret,
+        locationDetails: {},
+        name: "web-01:/etc/ssl/app/bundle.pem",
+        certificateIds: ["leaf", "standalone-ca"],
+        refreshOnly: false,
+        replaceCertificateLinks,
+        linksAccumulate
+      },
+      ctx,
+      deps
+    );
+    return { installationId, tx, updateUnlessSeenAfter, upsertCertLink, deleteLinksNotIn, upsertLink };
+  };
+
+  test("keeps a newer scan's installation and links where links don't accumulate, and only links the job", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: true, linksAccumulate: false });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
+  test("keeps a newer scan's links even when this scan imported only some certificates", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false, linksAccumulate: false });
+
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
+  test("still adds this scan's certificate links where links accumulate, without touching the installation", async () => {
+    const result = await writeOver({ storedLastSeenAt: newer, replaceCertificateLinks: false, linksAccumulate: true });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).not.toHaveBeenCalled();
+    expect(result.upsertCertLink).toHaveBeenCalledWith(
+      "installation-1",
+      "standalone-ca",
+      { lastSeenAt: scanTime },
+      result.tx
+    );
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+    expect(result.upsertLink).toHaveBeenCalledWith("job-1", "installation-1", scanTime, result.tx);
+  });
+
+  test("treats a newer scan that writes between the read and the update like one that wrote first", async () => {
+    const result = await writeOver({
+      storedLastSeenAt: older,
+      replaceCertificateLinks: true,
+      linksAccumulate: false,
+      newerScanWritesFirst: true
+    });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).toHaveBeenCalledWith(
+      "installation-1",
+      scanTime,
+      expect.objectContaining({ lastSeenAt: scanTime }),
+      result.tx
+    );
+    expect(result.upsertCertLink).not.toHaveBeenCalled();
+    expect(result.deleteLinksNotIn).not.toHaveBeenCalled();
+  });
+
+  test("writes over an installation that an older scan wrote", async () => {
+    const result = await writeOver({ storedLastSeenAt: older, replaceCertificateLinks: true, linksAccumulate: false });
+
+    expect(result.installationId).toBe("installation-1");
+    expect(result.updateUnlessSeenAfter).toHaveBeenCalledTimes(1);
+    expect(result.upsertCertLink).toHaveBeenCalledTimes(2);
+    expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
+  });
 });
 
 test("parseCertificateDer reads subject and issuer fields without escaping", async () => {

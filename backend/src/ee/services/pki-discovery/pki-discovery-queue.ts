@@ -1,4 +1,5 @@
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -17,6 +18,7 @@ import { TPkiCertificateInstallationDALFactory } from "./pki-certificate-install
 import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { executeHostScan, LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
 import { TPkiDiscoveryInstallationDALFactory } from "./pki-discovery-installation-dal";
+import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
 import { rescanInstallation } from "./pki-discovery-rescan-fns";
 import { executeScan } from "./pki-discovery-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
@@ -42,6 +44,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
 const SCAN_WORKER_CONCURRENCY = 3;
@@ -67,7 +70,8 @@ export const pkiDiscoveryQueueFactory = ({
   gatewayV2DAL,
   gatewayPoolService,
   telemetryService,
-  keyStore
+  keyStore,
+  auditLogService
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
     appConnectionDAL,
@@ -85,7 +89,8 @@ export const pkiDiscoveryQueueFactory = ({
     gatewayV2DAL,
     gatewayPoolService,
     telemetryService,
-    keyStore
+    keyStore,
+    auditLogService
   };
 
   const startPkiDiscoveryScanQueue = () => {
@@ -113,6 +118,9 @@ export const pkiDiscoveryQueueFactory = ({
                 break;
               case PkiDiscoveryType.WindowsServer:
                 await executeHostScan(discoveryId, WINDOWS_SERVER_SCAN, scanDeps);
+                break;
+              case PkiDiscoveryType.Kubernetes:
+                await executeHostScan(discoveryId, KUBERNETES_SCAN, scanDeps);
                 break;
               default:
                 throw new Error(`Unsupported discovery type: ${discoveryType as string}`);
