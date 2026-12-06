@@ -66,7 +66,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   the OAuth Server's MCP connection revoke, which holds a connection's session id but not its user.
   `authenticateAccessToken` returns `sessionLastUsed` from the row it already read, and `markSessionUsed` (each MCP
   tool call) writes `lastUsed` only when it is more than `SESSION_LAST_USED_RESOLUTION_MS` (5 minutes) old, as a
-  conditional update, so most calls cost no query. `revokeSession` returns whether a row was deleted. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the
+  conditional update, so most calls cost no query. `revokeSession` returns whether a row was deleted. `issueSessionTokens`
+  signs a sign-in's access and refresh tokens (sign-in's `issueUserTokens` ends in it) and refresh signs through the same
+  claim set, so never sign a session token anywhere else. `issueDelegatedTokens` is the only signer of an OAuth application's tokens: the
   OAuth Server passes the claims (`TDelegatedTokenClaims`: `scopes` or `delegation: "full"`, never both) and the
   lifetimes, on a session it found or created, and reads users and aliases through `userService.findUser` and
   `federatedAccountService.findAlias`.
@@ -176,7 +178,9 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management
   entitlement, and the last server admin can't be revoked; both read the primary.
 - **`emailDispatchService`** holds the abuse throttles for mail to a caller-chosen address (cooldown, per-mailbox send
-  cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. **`captchaService`** gates login after repeated failures and the public email endpoints;
+  cap, traffic probes), keyed on HMACs of the normalized mailbox, never the address or the IP. The public email endpoints
+  call its `verifyPublicEmailCaptcha`, which records a refused captcha, and `probeTraffic` records new sources and
+  mailboxes itself; the order of the admission steps stays with each caller. **`captchaService`** gates login after repeated failures and the public email endpoints;
   the login gate is inert without `CAPTCHA_SECRET`, the public email gate without `CAPTCHA_SECRET` and
   `CAPTCHA_SITE_KEY`, and the provider call lives in `clients/captcha`.
 - **Caches:** `RefreshGraceCache`, `EmailSignupOtpCache`, `MfaSessionCache`, `MfaChallengeCache`, `MfaLockoutCache`,

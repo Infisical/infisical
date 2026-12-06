@@ -11,9 +11,7 @@ import type { AuthModeSignUpTokenPayload } from "@app/services/auth/auth-type";
 
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { OnboardingAnswers } from "../../models/onboarding-answers";
-import { TokenType } from "../../models/one-time-token";
 import { User } from "../../models/user";
-import { TCaptchaService } from "../captcha/service";
 import {
   TEmailDispatchMetrics,
   TOnboardingResponseStore,
@@ -23,6 +21,7 @@ import {
   TUserStore
 } from "../dependencies";
 import { TEmailDispatchService } from "../email-dispatch/service";
+import { mailVerificationCode } from "../helpers/email-verification";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
 
 export type TSignupConfig = {
@@ -85,7 +84,6 @@ export class SignupService implements TSignupService {
     private readonly onboardingResponseStore: TOnboardingResponseStore,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly emailDispatchService: TEmailDispatchService,
-    private readonly captchaService: TCaptchaService,
     private readonly emailDispatchMetrics: TEmailDispatchMetrics,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly ssoEnforcedDomains: TSsoEnforcedDomains,
@@ -114,12 +112,7 @@ export class SignupService implements TSignupService {
     assertValidEmail(sanitizedEmail);
     const purpose = EmailDispatchPurpose.Signup;
 
-    try {
-      await this.captchaService.verifyPublicEmailCaptcha(captchaToken);
-    } catch (error) {
-      this.emailDispatchMetrics.recordRequest({ purpose, email: sanitizedEmail, outcome: "captcha-rejected" });
-      throw error;
-    }
+    await this.emailDispatchService.verifyPublicEmailCaptcha({ purpose, email: sanitizedEmail, captchaToken });
 
     if (isDisposableEmail(sanitizedEmail)) {
       throw new RuleViolationError({ message: "Disposable email addresses cannot be used to sign up" });
@@ -129,9 +122,7 @@ export class SignupService implements TSignupService {
       purpose,
       email: sanitizedEmail
     });
-    const { isNewSource, isNewMailbox } = await this.emailDispatchService.probeTraffic({ purpose, mailboxHash, ip });
-    if (isNewSource) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "source" });
-    if (isNewMailbox) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "mailbox" });
+    await this.emailDispatchService.probeTraffic({ purpose, mailboxHash, ip });
 
     // A password account on a domain an SSO-enforcing org verified would compete with that org's identity provider for
     // the address, so it is refused. Domain ownership isn't secret, so saying so discloses nothing.
@@ -199,7 +190,7 @@ export class SignupService implements TSignupService {
     await this.oneTimeTokenService.consumeEmailSignupOtp(sanitizedEmail, code);
     await this.emailDispatchService.clearMailboxThrottle({
       purpose: EmailDispatchPurpose.Signup,
-      mailboxHash: this.emailDispatchService.hashAddress(sanitizedEmail).mailboxHash
+      email: sanitizedEmail
     });
 
     // The account is created only once the code proved the address.
@@ -268,17 +259,9 @@ export class SignupService implements TSignupService {
     if (!user.email) throw invalidToken();
     if (isEmailVerified) throw new RuleViolationError({ message: "The request is invalid", name: "Invalid token" });
 
-    const code = await this.oneTimeTokenService.issue({
-      type: TokenType.TOKEN_EMAIL_VERIFICATION,
-      userId: user.id,
-      aliasId
-    });
-    await this.mailer.sendMail({
-      template: SmtpTemplates.EmailVerification,
-      subjectLine: `Infisical confirmation code: ${code}`,
-      recipients: [user.email],
-      substitutions: { code }
-    });
+    await mailVerificationCode(this.oneTimeTokenService, { userId: user.id, aliasId, email: user.email }, (mail) =>
+      this.mailer.sendMail(mail)
+    );
   }
 
   within(tx: TTransaction): TSignupTransaction {

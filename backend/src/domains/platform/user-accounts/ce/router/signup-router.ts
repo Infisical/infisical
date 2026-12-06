@@ -3,12 +3,12 @@ import { z } from "zod";
 
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { normalizeEmail } from "@app/lib/validator";
-import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
+import { authRateLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
 import { TSignupService } from "../services/signup/service";
+import { emailKeyedSmtpRateLimit } from "./helpers/email-rate-limit";
 
 const OnboardingBodySchema = z.object({
   selectedProduct: z
@@ -38,14 +38,6 @@ export type TSignupRouterDeps = {
   signupTelemetry: TSignupTelemetry;
 };
 
-const emailRateLimit = () =>
-  smtpRateLimit({
-    keyGenerator: (req) => {
-      const email = (req.body as { email?: string })?.email;
-      return email ? normalizeEmail(email).substring(0, 100) : req.realIp;
-    }
-  });
-
 // /api/v3/signup: the email signup steps before the account is completed, and the onboarding answers after. Mounted
 // beside the legacy router that keeps /complete-account.
 export const registerSignupRouter = async (
@@ -56,7 +48,7 @@ export const registerSignupRouter = async (
     url: "/email/signup",
     method: "POST",
     config: {
-      rateLimit: emailRateLimit()
+      rateLimit: emailKeyedSmtpRateLimit()
     },
     schema: {
       operationId: "beginEmailSignupV3",
@@ -86,7 +78,7 @@ export const registerSignupRouter = async (
     url: "/email/verify",
     method: "POST",
     config: {
-      rateLimit: emailRateLimit()
+      rateLimit: emailKeyedSmtpRateLimit()
     },
     schema: {
       operationId: "verifyEmailSignupV3",

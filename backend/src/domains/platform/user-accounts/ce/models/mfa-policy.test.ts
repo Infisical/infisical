@@ -76,6 +76,62 @@ describe("MfaPolicy.isRequiredFor", () => {
   });
 });
 
+describe("MfaPolicy.requiresChallenge", () => {
+  const enforcing = MfaPolicy.forOrg({
+    id: "org-a",
+    enforceMfa: true,
+    allowedMfaMethods: [MfaMethod.TOTP],
+    ssoMfaTrust: SsoMfaTrust.Signal
+  });
+  const user = { isMfaEnabled: false };
+
+  test("asks a session that proved no MFA", () => {
+    expect(enforcing.requiresChallenge({ user, authMethod: AuthMethod.EMAIL })).toBe(true);
+  });
+
+  test("lets through a session that proved a method the org allows", () => {
+    expect(
+      enforcing.requiresChallenge({
+        user,
+        authMethod: AuthMethod.EMAIL,
+        isMfaVerified: true,
+        mfaMethod: MfaMethod.TOTP
+      })
+    ).toBe(false);
+  });
+
+  test("asks again when the proved method is not one the org allows", () => {
+    expect(
+      enforcing.requiresChallenge({
+        user,
+        authMethod: AuthMethod.EMAIL,
+        isMfaVerified: true,
+        mfaMethod: MfaMethod.EMAIL
+      })
+    ).toBe(true);
+  });
+
+  test("asks again when the session moves into another org", () => {
+    expect(
+      enforcing.requiresChallenge({
+        user,
+        authMethod: AuthMethod.EMAIL,
+        isMfaVerified: true,
+        mfaMethod: MfaMethod.TOTP,
+        hasOrgChanged: true
+      })
+    ).toBe(true);
+  });
+
+  test("lets the IdP's signalled MFA stand in for the challenge", () => {
+    expect(enforcing.requiresChallenge({ user, authMethod: AuthMethod.OIDC, idpMfaOrgId: "org-a" })).toBe(false);
+  });
+
+  test("asks nothing when neither the org nor the user requires MFA", () => {
+    expect(MfaPolicy.forOrg(null).requiresChallenge({ user, authMethod: AuthMethod.EMAIL })).toBe(false);
+  });
+});
+
 describe("MfaPolicy.allowedMethods", () => {
   test.each([null, undefined, []])("an org that never picked a method allows email only (%s)", (allowedMfaMethods) => {
     expect(MfaPolicy.forOrg({ allowedMfaMethods }).allowedMethods).toEqual([MfaMethod.EMAIL]);

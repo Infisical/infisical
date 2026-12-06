@@ -28,9 +28,10 @@ import {
   User,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
-import { ActorType, AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { OauthDelegationMode, OauthGrantType } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
+import { userPrincipal } from "@app/lib/auth/principal";
 
 import { AuthorizationClient } from "../../models/authorization-client";
 import { AuthorizationCode } from "../../models/authorization-code";
@@ -254,15 +255,11 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     // neither can a user with no standing in that org.
     const user = await this.userService.findUser(input.userId);
     const consentActor = await this.actorContextService.forSession({
-      principal: {
-        type: ActorType.USER,
-        id: input.userId,
-        username: user?.username ?? "",
-        email: user?.email ?? null,
-        authMethod: input.authMethod,
-        isSuperAdmin: false,
-        sessionRootOrgId: input.issuingRootOrgId
-      },
+      principal: userPrincipal(
+        { id: input.userId, username: user?.username ?? "", email: user?.email },
+        input.authMethod,
+        input.issuingRootOrgId
+      ),
       orgId
     });
     await this.orgPermissionService.getOrgPermission({
@@ -482,14 +479,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     await this.assertExchangeableMember(client.orgId, user);
 
     const exchangeActor = await this.actorContextService.forSession({
-      principal: {
-        type: ActorType.USER,
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        authMethod: AuthMethod.OIDC,
-        isSuperAdmin: false
-      },
+      principal: userPrincipal(user, AuthMethod.OIDC),
       orgId: client.orgId
     });
     await this.orgPermissionService.getOrgPermission({
@@ -749,12 +739,14 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
   }
 
   private static assertConsentMfa(org: TOrganizationSettings, user: User, input: TConsentInput): void {
-    const mfaPolicy = MfaPolicy.forOrg(org);
-    const isMfaSatisfiedByIdp = mfaPolicy.trustsIdp({ authMethod: input.authMethod, idpMfaOrgId: input.idpMfaOrgId });
     if (
-      mfaPolicy.isRequiredFor(user) &&
-      !isMfaSatisfiedByIdp &&
-      (!input.isMfaVerified || !input.mfaMethod || !mfaPolicy.allowedMethodsFor(user).includes(input.mfaMethod))
+      MfaPolicy.forOrg(org).requiresChallenge({
+        user,
+        authMethod: input.authMethod,
+        idpMfaOrgId: input.idpMfaOrgId,
+        isMfaVerified: input.isMfaVerified,
+        mfaMethod: input.mfaMethod
+      })
     ) {
       throw new AuthenticationRefusedError({
         message: "Multi-factor authentication is required before authorizing this application"

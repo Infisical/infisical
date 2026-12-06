@@ -7,6 +7,7 @@ import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ActorType, AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { OauthGrantType, OauthTokenType } from "@app/lib/auth/oauth";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
+import { userPrincipal } from "@app/lib/auth/principal";
 import { authRateLimit, publicJwksLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -118,14 +119,7 @@ export const registerOauthRouter = async (
   // failure to record fails the request with server_error, so no client holds a token whose issuance went unrecorded.
   const recordTokenExchange = async (req: FastifyRequest, audit: TSubjectTokenExchangeAudit) => {
     const actor = await actorContextService.forPrincipal({
-      principal: {
-        type: ActorType.USER,
-        id: audit.user.id,
-        username: audit.user.username,
-        email: audit.user.email,
-        authMethod: AuthMethod.OIDC,
-        isSuperAdmin: false
-      },
+      principal: userPrincipal(audit.user, AuthMethod.OIDC),
       orgId: audit.orgId
     });
     await auditLogRecorderService.record(actor, {

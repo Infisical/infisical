@@ -1,7 +1,8 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { EmailDispatchPurpose, MailboxAddress } from "../../models/email-dispatch";
-import { TEmailDispatchCache } from "../dependencies";
+import { TCaptchaService } from "../captcha/service";
+import { TEmailDispatchCache, TEmailDispatchMetrics } from "../dependencies";
 
 export type TEmailDispatchConfig = {
   // AUTH_SECRET: the HMAC pepper, so the key store never holds an address or an IP.
@@ -21,7 +22,14 @@ export type TEmailDispatchService = {
   // Whether one more unconfirmed send to the mailbox is allowed within its window.
   consumeMailboxAllowance(input: { purpose: EmailDispatchPurpose; mailboxHash: string }): Promise<boolean>;
   // Once the mailbox's owner proved control of it, its cooldown and send count stop counting against it.
-  clearMailboxThrottle(input: { purpose: EmailDispatchPurpose; mailboxHash: string }): Promise<void>;
+  clearMailboxThrottle(input: { purpose: EmailDispatchPurpose; email: string }): Promise<void>;
+  // The public email endpoints' captcha. A refusal is recorded as a captcha-rejected request for the given address.
+  verifyPublicEmailCaptcha(input: {
+    purpose: EmailDispatchPurpose;
+    email: string;
+    captchaToken?: string;
+  }): Promise<void>;
+  // Records whether the source and the mailbox are new to this purpose, and returns it.
   probeTraffic(input: {
     purpose: EmailDispatchPurpose;
     mailboxHash: string;
@@ -40,6 +48,8 @@ const cooldownActive = (remainingSeconds: number) =>
 export class EmailDispatchService implements TEmailDispatchService {
   constructor(
     private readonly cache: TEmailDispatchCache,
+    private readonly captchaService: TCaptchaService,
+    private readonly emailDispatchMetrics: TEmailDispatchMetrics,
     private readonly config: TEmailDispatchConfig
   ) {}
 
@@ -64,15 +74,35 @@ export class EmailDispatchService implements TEmailDispatchService {
     return this.cache.takeSendAllowance({ ...input, limit: MAX_UNCONFIRMED_SENDS_PER_MAILBOX });
   }
 
-  clearMailboxThrottle(input: { purpose: EmailDispatchPurpose; mailboxHash: string }) {
-    return this.cache.clearMailbox(input);
+  clearMailboxThrottle({ purpose, email }: { purpose: EmailDispatchPurpose; email: string }) {
+    return this.cache.clearMailbox({ purpose, mailboxHash: this.hashAddress(email).mailboxHash });
   }
 
-  probeTraffic({ purpose, mailboxHash, ip }: { purpose: EmailDispatchPurpose; mailboxHash: string; ip: string }) {
-    return this.cache.probeDistinct({
+  async verifyPublicEmailCaptcha({
+    purpose,
+    email,
+    captchaToken
+  }: {
+    purpose: EmailDispatchPurpose;
+    email: string;
+    captchaToken?: string;
+  }) {
+    try {
+      await this.captchaService.verifyPublicEmailCaptcha(captchaToken);
+    } catch (error) {
+      this.emailDispatchMetrics.recordRequest({ purpose, email, outcome: "captcha-rejected" });
+      throw error;
+    }
+  }
+
+  async probeTraffic({ purpose, mailboxHash, ip }: { purpose: EmailDispatchPurpose; mailboxHash: string; ip: string }) {
+    const traffic = await this.cache.probeDistinct({
       purpose,
       mailboxHash,
       sourceHash: MailboxAddress.hashSource(ip, this.config.authSecret)
     });
+    if (traffic.isNewSource) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "source" });
+    if (traffic.isNewMailbox) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "mailbox" });
+    return traffic;
   }
 }

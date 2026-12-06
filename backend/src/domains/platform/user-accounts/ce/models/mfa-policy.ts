@@ -62,6 +62,27 @@ export class MfaPolicy {
     return this.org.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.org.id;
   }
 
+  // Whether a session has to prove MFA for this org: it is required, the IdP's MFA doesn't stand in for it, and the
+  // session hasn't proved a method this org allows. Moving into another org (`hasOrgChanged`) always asks again.
+  requiresChallenge({
+    user,
+    authMethod,
+    idpMfaOrgId,
+    isMfaVerified,
+    mfaMethod,
+    hasOrgChanged = false
+  }: {
+    user: TMfaPolicyUser;
+    authMethod: AuthMethod;
+    idpMfaOrgId?: string;
+    isMfaVerified?: boolean;
+    mfaMethod?: MfaMethod;
+    hasOrgChanged?: boolean;
+  }): boolean {
+    if (!this.isRequiredFor(user) || this.trustsIdp({ authMethod, idpMfaOrgId })) return false;
+    return !isMfaVerified || !mfaMethod || !this.allowedMethodsFor(user).includes(mfaMethod) || hasOrgChanged;
+  }
+
   // The user's preferred method if it is allowed and set up, else the strongest that is. A null challengeMethod means
   // the user must enroll an allowed method first.
   static resolveChallenge({

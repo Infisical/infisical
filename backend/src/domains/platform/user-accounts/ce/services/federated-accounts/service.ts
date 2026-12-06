@@ -6,7 +6,7 @@ import {
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
-import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
+import { sendMailOrThrow, TDomainMailer } from "@app/domains/lib/mail";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TSsoUserEmailSyncSkipReason } from "@app/domains/platform/audit-log/ce/module";
@@ -19,10 +19,10 @@ import { sanitizeEmail } from "@app/lib/validator";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { ExternalIdentity } from "../../models/external-identity";
-import { TokenType } from "../../models/one-time-token";
 import { User, TUserRecord } from "../../models/user";
 import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-alias";
 import { TEmailDomainOwnership, TFederatedAccountStores, TUserAliasStore, TUserStore } from "../dependencies";
+import { mailVerificationCode } from "../helpers/email-verification";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
 import { TProviderSession, TSignInService } from "../sign-in/service";
 import { TSignInAudit, withSignInAudits } from "../sign-in/sign-in-audit";
@@ -602,28 +602,23 @@ export class FederatedAccountService implements TFederatedAccountService {
     alias: UserAlias,
     failure: TSignInWithExternalAccountInput["verificationMailFailure"]
   ) {
-    const code = await this.oneTimeTokenService.issue({
-      type: TokenType.TOKEN_EMAIL_VERIFICATION,
-      userId: user.id,
-      aliasId: alias.id
-    });
-    const mail = {
-      template: SmtpTemplates.EmailVerification,
-      subjectLine: `Infisical confirmation code: ${code}`,
-      recipients: [user.email as string],
-      substitutions: { code }
-    };
-    if (!failure) {
-      await sendMailOrThrow(this.mailer, mail, this.config);
-      return;
-    }
-    try {
-      await this.mailer.sendMail(mail);
-    } catch (error) {
-      throw new ExternalSystemError({
-        name: failure.name,
-        message: `${failure.messagePrefix}${(error as Error)?.message ?? ""}`
-      });
-    }
+    await mailVerificationCode(
+      this.oneTimeTokenService,
+      { userId: user.id, aliasId: alias.id, email: user.email as string },
+      async (mail) => {
+        if (!failure) {
+          await sendMailOrThrow(this.mailer, mail, this.config);
+          return;
+        }
+        try {
+          await this.mailer.sendMail(mail);
+        } catch (error) {
+          throw new ExternalSystemError({
+            name: failure.name,
+            message: `${failure.messagePrefix}${(error as Error)?.message ?? ""}`
+          });
+        }
+      }
+    );
   }
 }

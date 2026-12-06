@@ -20,9 +20,9 @@ import {
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
 import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
-import { TUserPrincipal } from "@app/lib/auth/principal";
+import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto, generateSrpServerKey } from "@app/lib/crypto";
-import { getMinExpiresIn, removeTrailingSlash } from "@app/lib/fn";
+import { removeTrailingSlash } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import {
   AuthAttemptAuthMethod,
@@ -44,11 +44,11 @@ import { TGoogleSsoLogins, TUserStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
 import { TMfaLockoutService } from "../mfa-lockout/service";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
-import { TSessionService } from "../sessions/service";
+import { TSessionService, TUserTokens } from "../sessions/service";
 import { AuditedSignInRefusal, TSignInAudit } from "./sign-in-audit";
 
 export { AuditedSignInRefusal };
-export type { TSignInAudit };
+export type { TSignInAudit, TUserTokens };
 
 export type TSignInConfig = {
   // AUTH_SECRET: signs the session, MFA and signup tokens.
@@ -66,8 +66,6 @@ export type TSignInConfig = {
   // OTEL_TELEMETRY_COLLECTION_ENABLED: the per-user sign-in attempt counter.
   isTelemetryEnabled: boolean;
 };
-
-export type TUserTokens = { access: string; refresh: string; tokenVersionId: string };
 
 export type TIssueUserTokensInput = {
   userId: string;
@@ -162,17 +160,10 @@ export type TSignInService = {
   issueProviderSession(input: TIssueProviderSessionInput): Promise<TProviderSession>;
 };
 
-const userPrincipal = (user: User, authMethod: AuthMethod, sessionRootOrgId?: string): TUserPrincipal => ({
-  type: ActorType.USER,
-  id: user.id,
-  username: user.username,
-  email: user.email,
-  authMethod,
-  isSuperAdmin: false,
-  sessionRootOrgId
-});
-
-const userAuditActor = (user: User, authMethod: AuthMethod): TAuditLogActorRecord => ({
+const userAuditActor = (
+  user: { id: string; username: string; email?: string | null },
+  authMethod: AuthMethod
+): TAuditLogActorRecord => ({
   type: ActorType.USER,
   metadata: { email: user.email, userId: user.id, username: user.username, authMethod }
 });
@@ -429,16 +420,20 @@ export class SignInService implements TSignInService {
     const userRecord = user.toJSON();
     const isMfaRequiredForOrg = mfaPolicy.isRequiredFor(userRecord);
     const allowedMfaMethods = mfaPolicy.allowedMethodsFor(userRecord);
-    // The MFA policy belongs to the root org, so moving between a root org and its sub-orgs is not a change.
-    const hasOrganizationChanged = actorRootOrgId ? actorRootOrgId !== rootOrg.id : false;
-    // A session that proved a method this org no longer allows has to prove an allowed one.
-    const hasMfaMethodChanged = !mfaMethod || !allowedMfaMethods.includes(mfaMethod);
     // Checked on every selection so turning the trust off applies at the next switch. While the org enforces MFA it
     // waives the whole challenge, personal flag included: passing an enforced challenge turns personal MFA on, so the
     // two cannot be told apart.
     const isMfaSatisfiedByIdp = mfaPolicy.trustsIdp({ authMethod: userAuthMethod, idpMfaOrgId });
-    const shouldTriggerMfa =
-      isMfaRequiredForOrg && !isMfaSatisfiedByIdp && (!isMfaVerified || hasMfaMethodChanged || hasOrganizationChanged);
+    // A session that proved a method this org no longer allows has to prove an allowed one. The MFA policy belongs to
+    // the root org, so moving between a root org and its sub-orgs is not a change of org.
+    const shouldTriggerMfa = mfaPolicy.requiresChallenge({
+      user: userRecord,
+      authMethod: userAuthMethod,
+      idpMfaOrgId,
+      isMfaVerified,
+      mfaMethod,
+      hasOrgChanged: actorRootOrgId ? actorRootOrgId !== rootOrg.id : false
+    });
 
     if (shouldTriggerMfa) {
       user.assertNotLockedForSignIn();
@@ -654,41 +649,22 @@ export class SignInService implements TSignInService {
     // the MFA an earlier one proved on it.
     if (!isMfaVerified) await this.mfaLockoutService.clearRecentMfaAuth(userId, session.id);
 
-    let accessTokenLifetime: string | number = this.config.accessTokenLifetime;
-    let refreshTokenLifetime: string | number = this.config.refreshTokenLifetime;
-    if (organizationId) {
-      await this.membershipService.recordUserLogin({ userId, orgId: organizationId, authMethod });
-      const orgLifetime = await this.organizationsService.getUserTokenExpiration(organizationId);
-      accessTokenLifetime = getMinExpiresIn(this.config.accessTokenLifetime, orgLifetime);
-      refreshTokenLifetime = orgLifetime;
-    }
+    if (organizationId) await this.membershipService.recordUserLogin({ userId, orgId: organizationId, authMethod });
 
-    const claims = {
-      authMethod,
-      userId,
-      tokenVersionId: session.id,
-      organizationId,
-      subOrganizationId,
-      issuingRootOrgId,
-      isMfaVerified,
-      mfaMethod,
-      idpMfaOrgId
-    };
-    const access = crypto
-      .jwt()
-      .sign(
-        { ...claims, authTokenType: AuthTokenType.ACCESS_TOKEN, accessVersion: session.accessVersion },
-        this.config.authSecret,
-        { expiresIn: accessTokenLifetime }
-      );
-    const refresh = crypto
-      .jwt()
-      .sign(
-        { ...claims, authTokenType: AuthTokenType.REFRESH_TOKEN, refreshVersion: session.refreshVersion },
-        this.config.authSecret,
-        { expiresIn: refreshTokenLifetime }
-      );
-    return { access, refresh, tokenVersionId: session.id };
+    return this.sessionService.issueSessionTokens({
+      session,
+      claims: {
+        authMethod,
+        userId,
+        tokenVersionId: session.id,
+        organizationId,
+        subOrganizationId,
+        issuingRootOrgId,
+        isMfaVerified,
+        mfaMethod,
+        idpMfaOrgId
+      }
+    });
   }
 
   async issueProviderSession({
@@ -748,27 +724,11 @@ export class SignInService implements TSignInService {
         onlyIfInvited: true
       });
       // The session token only carries the verdict, so the raw IdP values are recorded for admins.
-      const username = user.username ?? user.email ?? "";
+      const auditUser = { id: user.id, username: user.username ?? user.email ?? "", email: user.email };
       audits.push({
         orgId: organizationId,
-        principal: {
-          type: ActorType.USER,
-          id: user.id,
-          username,
-          email: user.email ?? null,
-          authMethod,
-          isSuperAdmin: false,
-          sessionRootOrgId: issuingRootOrgId
-        },
-        actor: {
-          type: ActorType.USER,
-          metadata: {
-            email: user.email,
-            userId: user.id,
-            username,
-            authMethod
-          }
-        },
+        principal: userPrincipal(auditUser, authMethod, issuingRootOrgId),
+        actor: userAuditActor(auditUser, authMethod),
         event: {
           type: EventType.USER_LOGIN,
           metadata: { organizationId, authProvider: authMethod, ...(idpMfa && { idpMfa }) }
