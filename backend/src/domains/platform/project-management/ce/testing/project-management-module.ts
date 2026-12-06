@@ -1,8 +1,11 @@
 import { TDbClient } from "@app/db";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { TProjectRoles } from "@app/domains/platform/projects/ce/module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
@@ -33,7 +36,10 @@ export const buildProjectManagementModule = (
     licenseService: new FakeLicenseService(),
     organizationsService: organizations.organizationsService,
     secretsEnvironmentService: buildSecretsEnvironmentService(db),
-    secretsPermissionService: new FakeSecretsPermissionService()
+    secretsPermissionService: new FakeSecretsPermissionService(),
+    keyStore: new InMemoryKeyStore(),
+    identityService: new FakeIdentityService(),
+    usageMeteringService: new FakeUsageMeteringService()
   });
   return { projects, projectManagement };
 };
