@@ -165,7 +165,7 @@ export const InvoicesSheet = ({ overview, isOpen, onOpenChange }: SheetProps) =>
   >
     {overview.invoices.length === 0 ? (
       <CardEmpty
-        title="No invoices yet"
+        title="No invoices"
         description="Your first invoice appears after your next billing date."
       />
     ) : (
