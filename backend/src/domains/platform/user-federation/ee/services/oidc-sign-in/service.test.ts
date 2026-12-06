@@ -28,7 +28,6 @@ import { OidcSignInService, TOidcSignInInput } from "./service";
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const ROOT_ORG_ID = "0b7e5c52-7c1d-4f43-8a0e-5d9f3a6b1c22";
 const SITE_URL = "https://app.example.com";
-const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const UNOWNED_DOMAIN_MESSAGE =
   "The email you attempted to login in with is not a part of the accepted domains of the selected organization. Please consult with your organization admin for further assistance.";
@@ -147,12 +146,13 @@ describe("OidcSignInService.buildLoginClient", () => {
       supportsPKCE: true,
       org: { id: ORG_ID, name: `org ${ORG_ID}` },
       settings: {
-        allowedEmailDomains: "example.com",
         manageGroupMemberships: true,
         mfaClaimName: "amr",
         mfaAmrValues: ["mfa"]
       }
     });
+    expect(login.settings.allowsEmail("alice@example.com")).toBe(true);
+    expect(login.settings.allowsEmail("alice@other.com")).toBe(false);
   });
 
   test("should not offer PKCE when the issuer does not list S256", async () => {
@@ -437,7 +437,7 @@ describe("OidcSignInService.signIn", () => {
     await service.signIn(signInInput());
 
     // Assert
-    expect(findByOrgId).toHaveBeenCalledWith(ORG_ID, PRIMARY);
+    expect(findByOrgId).toHaveBeenCalledWith(ORG_ID, { readFrom: ReadFrom.Primary });
     expect((await oidcConfigStore.findByOrgId(ORG_ID))?.hasBeenUsed).toBe(true);
     expect(usageMetering.seatSyncs).toEqual([ORG_ID]);
   });
@@ -492,8 +492,11 @@ describe("OidcSignInService.signIn", () => {
       );
 
       // Assert
-      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, PRIMARY);
-      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
+      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, { readFrom: ReadFrom.Primary });
+      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith(
+        { orgId: ORG_ID, userId: "user-7" },
+        { readFrom: ReadFrom.Primary }
+      );
       expect(memberships.added).toEqual([
         {
           tx: memberships.transactions[0],

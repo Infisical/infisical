@@ -76,9 +76,6 @@ export type TOidcService = {
   }): Promise<{ subject: string; issuer: string }>;
 };
 
-// An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `OIDC configuration for organization with ID '${orgId}' not found` });
 
@@ -245,7 +242,8 @@ export class OidcService implements TOidcService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
 
-    const config = await this.oidcConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
@@ -293,7 +291,8 @@ export class OidcService implements TOidcService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
 
-    const config = await this.oidcConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
 

@@ -177,7 +177,10 @@ export type TOrgMembershipTransaction = {
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
 
-const defaultRoleOf = async (
+// The org's default role as a new member's assignment, read in the add's transaction when the caller passes no
+// authorized addition. The column is never null, so a miss means the org is gone and the add is refused here, while
+// defaultRoleSlug (read for authorizeUserAdd's checks) falls back to no access.
+const defaultRoleAssignment = async (
   stores: TOrganizationsStores,
   orgId: string
 ): Promise<{ roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> }> => {
@@ -301,7 +304,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       }
       const newUserIds = [...new Set(users.map(({ userId }) => userId))].filter((userId) => !existingIds.has(userId));
       if (newUserIds.length) {
-        const roles = addition ?? (await defaultRoleOf(stores, orgId));
+        const roles = addition ?? (await defaultRoleAssignment(stores, orgId));
         if (plan && seatUsage) seatUsage.assertAvailable(plan, seatCheckVia);
         if (inviteSeatPlan) {
           InviteSeats.assertRoom(

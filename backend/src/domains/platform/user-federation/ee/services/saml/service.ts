@@ -61,9 +61,6 @@ export type TSamlService = {
   deleteConfig(actor: TActorContext): Promise<TSamlConfigResult>;
 };
 
-// An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `SAML configuration for organization with ID '${orgId}' not found` });
 
@@ -203,7 +200,8 @@ export class SamlService implements TSamlService {
 
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
-    const config = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     if (org.isGoogleSsoEnforced && settings.isActive) {
       throw new RuleViolationError({
@@ -256,7 +254,8 @@ export class SamlService implements TSamlService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
 
-    const config = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
 

@@ -97,9 +97,6 @@ export type TLdapService = {
   ): Promise<boolean>;
 };
 
-// An update or delete writes from what it read, so it reads the primary, not a replica that may lag the last write.
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `LDAP configuration for organization with ID '${orgId}' not found` });
 
@@ -234,7 +231,8 @@ export class LdapService implements TLdapService {
     if (!org) throw orgNotFound(orgId);
     if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
 
-    const config = await this.ldapConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
     if (settings.url) await this.ldapClient.assertUrlAllowed(settings.url);
@@ -292,7 +290,8 @@ export class LdapService implements TLdapService {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Delete);
 
-    const config = await this.ldapConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
     if (config.isActive && org?.isSsoEnforced) await this.assertSsoEditAllowed(actor);

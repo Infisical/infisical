@@ -71,10 +71,6 @@ export type TGithubOrgSyncService = {
   syncAllTeams(actor: TActorContext): Promise<TGithubTeamSyncResult>;
 };
 
-// An update or delete writes from what it read, and a sync changes members from what it read, so those read the
-// primary, not a replica that may lag the last write.
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const configMissing = (orgId: string) => `Organization ${orgId} GitHub organization sync config missing.`;
 
 const memberChange = (
@@ -120,7 +116,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       "Failed to create github organization team sync due to plan restriction. Upgrade plan to create github organization sync."
     );
 
-    if (await this.githubOrgSyncConfigStore.findByOrgId(orgId, PRIMARY)) {
+    if (await this.githubOrgSyncConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary })) {
       throw new RuleViolationError({ message: `Organization ${orgId} already has GitHub Organization sync config.` });
     }
     await this.githubClient.assertOrganizationReadable({
@@ -152,7 +148,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       "Failed to update github organization team sync due to plan restriction. Upgrade plan to update github organization sync."
     );
 
-    const config = await this.githubOrgSyncConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.githubOrgSyncConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw new RuleViolationError({ message: configMissing(orgId) });
 
     const { mustVerifyAccess } = config.reconfigure({
@@ -180,7 +177,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       "Failed to delete github organization team sync due to plan restriction. Upgrade plan to delete github organization sync."
     );
 
-    const config = await this.githubOrgSyncConfigStore.findByOrgId(orgId, PRIMARY);
+    // The primary: the write below is built from this read, and a replica may lag the last write.
+    const config = await this.githubOrgSyncConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw new RuleViolationError({ message: configMissing(orgId) });
     const deleted = await this.githubOrgSyncConfigStore.delete(config.id);
     if (!deleted) throw new RuleViolationError({ message: configMissing(orgId) });
@@ -197,7 +195,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     if (!config?.isSyncEnabled) return null;
     const report: TGithubOrgSyncReport = { githubOrgName: config.githubOrgName, changes: [] };
 
-    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY);
+    // The primary: the membership changes are built from these reads, and a replica may lag the last write.
+    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary });
     const userGroupNames = new Set(userGroups.map((group) => group.name));
 
     const { teams } = await this.githubClient.listUserTeams({ accessToken, organizationName: config.githubOrgName });
@@ -262,16 +261,17 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const access = { accessToken: orgAccessToken, organizationName: config.githubOrgName };
     await this.githubClient.assertStoredTokenUsable(access);
 
+    // The primary: the membership changes are built from these reads, and a replica may lag the last write.
     const activeMemberships = (
       await this.membershipService.listMembers(
         { scope: AccessScope.Organization, orgId },
         { actorType: ActorType.USER },
-        PRIMARY
+        { readFrom: ReadFrom.Primary }
       )
     ).filter((membership) => membership.status === OrgMembershipStatus.Accepted && membership.isActive);
     const accounts = await this.federatedAccountService.listLinkedAccounts(
       { userIds: activeMemberships.map((membership) => membership.actor.id), aliasType: UserAliasType.GITHUB },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
     const activeUsers = accounts.map(({ user }) => user);
     const activeUsersById = new Map(activeUsers.map((user) => [user.id, user]));
@@ -285,9 +285,9 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const linkedUserIds = new Set(accounts.filter(({ externalIds }) => externalIds.length).map(({ user }) => user.id));
     const currentMemberIds = async (groupId: string) =>
       new Set(
-        (await this.groupMemberService.findMembers({ groupId, actors: activeActors }, PRIMARY)).map(
-          (member) => member.actor.id
-        )
+        (
+          await this.groupMemberService.findMembers({ groupId, actors: activeActors }, { readFrom: ReadFrom.Primary })
+        ).map((member) => member.actor.id)
       );
 
     const startTime = Date.now();
@@ -401,7 +401,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const wanted = new Set(names);
     const groupsByName = new Map<string, TSyncedGroup>();
     if (!wanted.size) return groupsByName;
-    (await this.groupManagementService.listOrgGroups(orgId, PRIMARY)).forEach((group) => {
+    (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary })).forEach((group) => {
       if (group.orgId === orgId && wanted.has(group.name) && !groupsByName.has(group.name)) {
         groupsByName.set(group.name, { id: group.id, name: group.name, slug: group.slug });
       }

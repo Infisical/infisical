@@ -25,7 +25,6 @@ import { LdapSignInService, TLdapLoginConfig, TLdapSignInInput } from "./service
 
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const ROOT_ORG_ID = "0b7e5c52-7c1d-4f43-8a0e-5d9f3a6b1c22";
-const PRIMARY = { readFrom: ReadFrom.Primary };
 const CONFIG_ID = "9d2b6a4c-1e8f-4c37-b5a0-7f3e2d1c4b66";
 
 const UNOWNED_DOMAIN_MESSAGE =
@@ -528,9 +527,12 @@ describe("LdapSignInService.signIn", () => {
       );
 
       // Assert
-      expect(listByConfigId).toHaveBeenCalledWith(CONFIG_ID, PRIMARY);
-      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, PRIMARY);
-      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
+      expect(listByConfigId).toHaveBeenCalledWith(CONFIG_ID, { readFrom: ReadFrom.Primary });
+      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, { readFrom: ReadFrom.Primary });
+      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith(
+        { orgId: ORG_ID, userId: "user-7" },
+        { readFrom: ReadFrom.Primary }
+      );
       expect(memberships.added).toEqual([
         {
           tx: memberships.transactions[0],
