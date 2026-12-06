@@ -21,7 +21,11 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   `orgId`, `identityName`); the login routers read `details` for the `LOGIN_*_FAILED` audit log before the error is
   mapped. A refused lockout lock is `RateLimitedError` "Failed to acquire lock: rate limit exceeded" (429).
 - **Config comes through `TMachineIdentitiesConfig`** (`AUTH_SECRET`, `MAX_MACHINE_IDENTITY_TOKEN_AGE`,
-  `LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT`), never `getConfig()`.
+  `LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT`, `OTEL_TELEMETRY_COLLECTION_ENABLED`, `SALT_ROUNDS`,
+  `SITE_URL`), never `getConfig()`.
+- **The identity credential alert** (`ce/services/alert-provider/provider.ts`, expiring UA client secrets and Token
+  Auth tokens, and auth method changes) is `MachineIdentitiesModule.alertProvider`, registered in `createDomains`. Its
+  scans read through `CredentialAlertStore`; users, projects and project memberships come from their owners' services.
 
 ## Frozen decisions
 
@@ -65,6 +69,35 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   `services/identity/identity-service.ts`: an identity the actor's org owns goes to `deleteOwnedOrgIdentity`; one
   inherited from a parent org is only removed from the sub-org through `membershipIdentityService.removeIdentityFromOrg`.
 
+## Adding an auth method
+
+Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). Per method:
+
+- `ce/models/<method>.ts`: the config model over `AccessTokenPolicy`, with its allow rules (`assert*`). A method with
+  an external system gets a client in `ce/clients/<method>/` behind a port, and a `Fake*` in `ce/testing/`.
+- `ce/services/<method>/dependencies.ts`: the method's store, client and service types, re-exported from
+  `ce/services/dependencies.ts` with `export type * from`; stores and clients import them through
+  `../services/dependencies`, never the method folder (lint enforces it).
+- `ce/data-access/<method>-store.ts`: `extends AuthMethodStore` with the table, name and `restore`; it also answers
+  the method's trusted IPs (`findTrustedIps`, primary).
+- `ce/services/<method>/service.ts` holds only what is the method's own. Login builds its `AccessTokenPolicy` from the
+  config row and calls `identityLoginService.login` with a `verify` that throws `AuthenticationRefusedError` with
+  `TIdentityAuthRefusal` details. Config writes go `assertCanManage` (or `assertCanAccess` for reads), then
+  `validatePolicy` (and `parseTrustedIps` for any other IP list), then `runChange(change, ({ stores }) => write)`, which
+  also deletes the method's token rows on removal and runs `afterRevoke` after commit. Never check permissions, plans
+  or the instance-admin guard in the method service.
+- `ce/router/<method>-router.ts`: same URLs, schemas, rate limits and audit events as the legacy router, with its
+  services from `TMachineIdentitiesRouterDeps`. Login records the audit and failure audit through
+  `identityLoginAudit` (`router/helpers/identity-login-audit.ts`) on a system context with the identity as actor (a
+  failed audit is logged, never fails the login) and telemetry through `loginTelemetry.recordLogin`. Keep the legacy
+  `server.identityLoginRateLimit` preHandler only where the legacy route had one (UA and LDAP have none).
+- Wiring, one line each: `buildStores` (`ce/data-access/build-stores.ts`), `TMachineIdentitiesStores`,
+  `trustedIpsReaders` and the service in `module.ts`, the in-memory store in
+  `ce/testing/build-machine-identities-stores.ts`, the service in `TMachineIdentitiesRouterDeps` and
+  `server/routes/machine-identities-router-deps.ts`, the router export in `module.ts` and its registration in
+  `server/routes/v1/index.ts`. Remove the method's entry from `AUTH_METHOD_TABLES` in `ce/data-access/identity-store.ts`,
+  then delete the legacy service, DAL, router, `server.services` entry and fastify type.
+
 ## Joined transactions
 
 Narrow `within(tx)` types, DB only: no network, no KMS. See `../../AGENTS.md` ("Machine Identities joins legacy
@@ -78,7 +111,7 @@ transactions").
   The caller calls `accessTokenService.bumpRevocationVersion` after its commit (a legacy transaction has no
   `afterCommit`).
 - `identityService.within(tx)`: `createIdentity` (the project service's template identities) and `attachTokenAuth`
-  (the super-admin bootstrap; it throws until Token Auth lands in this domain).
+  (the super-admin bootstrap, which attaches Token Auth and persists its first token in the claim's transaction).
 
 The identity writes bring other domains into this domain's transaction (see `../../AGENTS.md`), all in
 `IdentityLifecycle`: Access Control's `membershipService.within(tx)` for the org and project memberships, role
@@ -100,5 +133,8 @@ detail responses, ported query for query from the legacy DALs. It joins:
 - Projects: `projects` (name, slug, type; projects with `deleteAfter` set are left out).
 - Organizations: `organizations` (the root org an identity belongs to).
 
-Writes to those tables go through their owners' services, never through this store. `memberships.scopeProjectId` is
+`CredentialAlertStore` (`ce/data-access/credential-alert-store.ts`) is read-only too and joins `memberships` to keep
+an alert's scan to identities its org owns and has as members.
+
+Writes to those tables go through their owners' services, never through these stores. `memberships.scopeProjectId` is
 text, not uuid: bind project id lists with `inList(..., "text")`.
