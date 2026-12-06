@@ -32,6 +32,7 @@ import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { MachineIdentitiesModule } from "./platform/machine-identities/ce/module";
+import { MachineIdentitiesEeModule } from "./platform/machine-identities/ee/module";
 import { OauthServerModule } from "./platform/oauth-server/ce/module";
 import { OrgManagementModule } from "./platform/org-management/ce/module";
 import { OrgManagementEeModule } from "./platform/org-management/ee/module";
@@ -242,6 +243,8 @@ export {
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
 export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+// Machine Identities' EE router, for the same reason as Organizations'.
+export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -580,6 +583,19 @@ export const createDomains = async (deps: TDomainDeps) => {
       retainAdminIn: (project) => ProjectMemberRules.retainAdminIn(project)
     }
   });
+  const machineIdentitiesEe = new MachineIdentitiesEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    folderGrantPermissions: secrets.secretsPermissionService,
+    actorGrantsService: accessControl.actorGrantsService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    gatewayReadService: gatewayEe.gatewayReadService,
+    gatewayAttachService: gatewayEe.gatewayAttachService
+  });
+  machineIdentities.registerAuthTemplateResolver(machineIdentitiesEe.authTemplateService);
   const pam = new PamModule({
     projectsService,
     projectResourcePermissionService,
@@ -768,7 +784,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     agentVault,
     resourceAuthEe,
     gatewayEe,
-    machineIdentities
+    machineIdentities,
+    machineIdentitiesEe
   };
 };
 
