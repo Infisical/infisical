@@ -13,6 +13,8 @@ import {
   registerOrgIdentityRouter,
   registerProjectIdentityRouter,
   registerSpiffeAuthRouter,
+  registerLdapAuthRouter,
+  registerTlsCertAuthRouter,
   registerTokenAuthRouter,
   registerUniversalAuthRouter
 } from "@app/domains/platform/machine-identities/ce/module";
@@ -89,11 +91,9 @@ import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
 import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
-import { registerIdentityLdapAuthRouter } from "./identity-ldap-auth-router";
 import { registerIdentityOrgMembershipRouter } from "./identity-org-membership-router";
 import { registerIdentityProjectMembershipRouter } from "./identity-project-membership-router";
 import { registerIdentityRouter } from "./identity-router";
-import { registerIdentityTlsCertAuthRouter } from "./identity-tls-cert-auth-router";
 import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
@@ -152,13 +152,13 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       });
       await authRouter.register(registerAliCloudAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerAwsAuthRouter, machineIdentitiesRouterDeps);
-      await authRouter.register(registerIdentityTlsCertAuthRouter, { prefix: "/tls-cert-auth" });
+      await authRouter.register(registerTlsCertAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerAzureAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerOciAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerOidcAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerJwtAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerSpiffeAuthRouter, machineIdentitiesRouterDeps);
-      await authRouter.register(registerIdentityLdapAuthRouter, { ldapClient: domains.userFederationEe.ldapClient });
+      await authRouter.register(registerLdapAuthRouter, machineIdentitiesRouterDeps);
     },
     { prefix: "/auth" }
   );

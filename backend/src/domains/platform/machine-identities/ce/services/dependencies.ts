@@ -28,9 +28,11 @@ import type { TAzureAuthStore } from "./azure-auth/dependencies";
 import type { TGcpAuthStore } from "./gcp-auth/dependencies";
 import type { TJwtAuthStore } from "./jwt-auth/dependencies";
 import type { TKubernetesAuthStore } from "./kubernetes-auth/dependencies";
+import type { TLdapAuthStore } from "./ldap-auth/dependencies";
 import type { TOciAuthStore } from "./oci-auth/dependencies";
 import type { TOidcAuthStore } from "./oidc-auth/dependencies";
 import type { TSpiffeAuthStore } from "./spiffe-auth/dependencies";
+import type { TTlsCertAuthStore } from "./tls-cert-auth/dependencies";
 import type { TTokenAuthStore } from "./token-auth/dependencies";
 import type { TClientSecretStore, TUniversalAuthStore } from "./universal-auth/dependencies";
 
@@ -47,6 +49,8 @@ export type * from "./kubernetes-auth/dependencies";
 export type * from "./oidc-auth/dependencies";
 export type * from "./outbound/dependencies";
 export type * from "./spiffe-auth/dependencies";
+export type * from "./ldap-auth/dependencies";
+export type * from "./tls-cert-auth/dependencies";
 export type * from "./token-auth/dependencies";
 export type * from "./universal-auth/dependencies";
 
@@ -139,6 +143,8 @@ export type TMachineIdentitiesStores = {
   oidcAuthStore: TOidcAuthStore;
   spiffeAuthStore: TSpiffeAuthStore;
   kubernetesAuthStore: TKubernetesAuthStore;
+  tlsCertAuthStore: TTlsCertAuthStore;
+  ldapAuthStore: TLdapAuthStore;
   locks: TStoreLocks;
 };
 

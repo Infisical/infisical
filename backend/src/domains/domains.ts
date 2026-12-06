@@ -547,6 +547,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     gatewayReadService: gatewayEe.gatewayReadService,
     gatewayRoutingService: gatewayEe.gatewayRoutingService,
     gatewayAttachService: gatewayEe.gatewayAttachService,
+    ldapClient: userFederationEe.ldapClient,
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
       maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,

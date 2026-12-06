@@ -64,11 +64,13 @@ import {
   TAwsAuthService,
   TAzureAuthService,
   TGcpAuthService,
+  TIdentityLdapClient,
   TIdentityLoginService,
   TIdentityService,
   TJwtAuthService,
   TKubernetesAuthService,
   TLastLoginDebounceCache,
+  TLdapAuthService,
   TLockoutCache,
   TMachineIdentitiesDependents,
   TMachineIdentitiesStores,
@@ -77,6 +79,7 @@ import {
   TProjectIdentityService,
   TRevocationCache,
   TSpiffeAuthService,
+  TTlsCertAuthService,
   TTokenAuthService,
   TTokenUsesCache,
   TTrustedIpCache,
@@ -91,10 +94,12 @@ import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
 import { JwtAuthService } from "./services/jwt-auth/service";
 import { KubernetesAuthService } from "./services/kubernetes-auth/service";
+import { LdapAuthService } from "./services/ldap-auth/service";
 import { OciAuthService } from "./services/oci-auth/service";
 import { OidcAuthService } from "./services/oidc-auth/service";
 import { ProjectIdentityService } from "./services/project-identities/service";
 import { SpiffeAuthService } from "./services/spiffe-auth/service";
+import { TlsCertAuthService } from "./services/tls-cert-auth/service";
 import { TokenAuthService } from "./services/token-auth/service";
 import { UniversalAuthService } from "./services/universal-auth/service";
 
@@ -103,6 +108,7 @@ export { AccessTokenClaims } from "./models/access-token-claims";
 export * from "./models/access-token-policy";
 export * from "./models/identity";
 export * from "./models/lockout-policy";
+export type { TLdapAllowedField } from "./models/ldap-auth";
 export * from "./models/revocation-marker";
 export {
   IDENTITY_AUTH_METHOD_CHANGED_EVENT,
@@ -128,6 +134,8 @@ export { registerOrgIdentityRouter } from "./router/org-identity-router";
 export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
 export { registerProjectIdentityRouter } from "./router/project-identity-router";
 export { registerSpiffeAuthRouter } from "./router/spiffe-auth-router";
+export { registerLdapAuthRouter } from "./router/ldap-auth-router";
+export { registerTlsCertAuthRouter } from "./router/tls-cert-auth-router";
 export { registerTokenAuthRouter } from "./router/token-auth-router";
 export { registerUniversalAuthRouter } from "./router/universal-auth-router";
 export type { TIdentityLoginTelemetry, TMachineIdentitiesRouterDeps } from "./router/types";
@@ -164,6 +172,7 @@ export type {
   TJwtAuthService,
   TKubernetesAuthService,
   TIssuedAccessToken,
+  TLdapAuthService,
   TLinkedAuthTemplate,
   TLoginClient,
   TLoginOrg,
@@ -172,6 +181,7 @@ export type {
   TOciAuthService,
   TOidcAuthService,
   TSpiffeAuthService,
+  TTlsCertAuthService,
   TTokenAuthService,
   TUniversalAuthService,
   TValidatedAccessToken,
@@ -207,7 +217,9 @@ const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTr
   [IdentityAuthMethod.JWT_AUTH]: stores.jwtAuthStore,
   [IdentityAuthMethod.OIDC_AUTH]: stores.oidcAuthStore,
   [IdentityAuthMethod.SPIFFE_AUTH]: stores.spiffeAuthStore,
-  [IdentityAuthMethod.KUBERNETES_AUTH]: stores.kubernetesAuthStore
+  [IdentityAuthMethod.KUBERNETES_AUTH]: stores.kubernetesAuthStore,
+  [IdentityAuthMethod.TLS_CERT_AUTH]: stores.tlsCertAuthStore,
+  [IdentityAuthMethod.LDAP_AUTH]: stores.ldapAuthStore
 });
 
 export type TMachineIdentitiesDeps = {
@@ -228,13 +240,16 @@ export type TMachineIdentitiesDeps = {
   projectsService: TProjectsService;
   userService: Pick<TUserService, "findUser">;
   eventEmitterService: TEventEmitterService;
-  // Encrypts the CA certs, keys and reviewer tokens method configs hold, under the identity's org data key.
+  // Encrypts the secrets method configs hold (CA certificates, keys, reviewer tokens, LDAP bind credentials) under the
+  // org's data key.
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   // Kubernetes Auth reviews tokens through a gateway or pool and checks the ones a config is attached to.
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "pickHealthyGateway" | "runWithPoolFailover">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
+  // Binds to an identity's LDAP server, filled by User Federation's LDAP client.
+  ldapClient: TIdentityLdapClient;
   config: TMachineIdentitiesConfig;
 };
 
@@ -277,6 +292,10 @@ export class MachineIdentitiesModule {
   readonly gatewayUsageProvider: TGatewayUsageProvider<GatewayUsageKind.KubernetesAuths>;
 
   private readonly authTemplateLinks: AuthTemplateLinks;
+
+  readonly tlsCertAuthService: TTlsCertAuthService;
+
+  readonly ldapAuthService: TLdapAuthService;
 
   readonly alertProvider: TResourceAlertProvider;
 
@@ -477,6 +496,24 @@ export class MachineIdentitiesModule {
       config: { isCloud: deps.config.isCloud }
     });
     this.gatewayUsageProvider = new KubernetesAuthGatewayUsageProvider(new KubernetesGatewayUsageStore(connection));
+    this.tlsCertAuthService = new TlsCertAuthService({
+      tlsCertAuthStore: this.stores.tlsCertAuthStore,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      accessTokenService: this.accessTokenService,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.ldapAuthService = new LdapAuthService({
+      ldapAuthStore: this.stores.ldapAuthStore,
+      identityStore: this.stores.identityStore,
+      ldapClient: deps.ldapClient,
+      authTemplateLinks: this.authTemplateLinks,
+      kmsDataKeyService: deps.kmsDataKeyService,
+      licenseService: deps.licenseService,
+      lockoutCache: this.lockoutCache,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
     this.alertProvider = new IdentityCredentialAlertProvider({
       credentialAlertStore: new CredentialAlertStore(connection),
       listingStore,

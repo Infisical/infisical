@@ -351,12 +351,9 @@ import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-conn
 import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
 import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
-import { identityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
 import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
 import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
 import { identityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
-import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { identityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
 import { identityOrgDALFactory } from "@app/services/identity/identity-org-dal";
@@ -651,7 +648,6 @@ export const registerRoutes = async (
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
 
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
-  const identityTlsCertAuthDAL = identityTlsCertAuthDALFactory(db);
   const identityOidcAuthDAL = identityOidcAuthDALFactory(db);
   const identityLdapAuthDAL = identityLdapAuthDALFactory(db);
 
@@ -2349,24 +2345,6 @@ export const registerRoutes = async (
     gatewayAttachService
   });
 
-  const identityTlsCertAuthService = identityTlsCertAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    identityTlsCertAuthDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    orgDAL,
-    accessTokenService
-  });
-
   const pitService = pitServiceFactory({
     secretsPermissionService,
     folderCommitService,
@@ -2390,26 +2368,6 @@ export const registerRoutes = async (
       kmsDataKeyService
     })
   );
-
-  const identityLdapAuthService = identityLdapAuthServiceFactory({
-    ldapClient: domains.userFederationEe.ldapClient,
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityLdapAuthDAL,
-    orgDAL,
-    kmsDataKeyService,
-    identityAccessTokenDAL,
-    licenseService,
-    identityDAL,
-    identityAuthTemplateDAL,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
-  });
 
   const convertorService = convertorServiceFactory({
     membershipDAL,
@@ -4412,8 +4370,6 @@ export const registerRoutes = async (
     serviceToken: serviceTokenService,
     identityV1: identityService,
     identityAuthTemplate: identityAuthTemplateService,
-    identityTlsCertAuth: identityTlsCertAuthService,
-    identityLdapAuth: identityLdapAuthService,
     secretAccessApprovalPolicy: secretAccessApprovalPolicyService,
     secretAccessApprovalRequest: secretAccessApprovalRequestService,
     secretChangePolicy: secretChangePolicyService,

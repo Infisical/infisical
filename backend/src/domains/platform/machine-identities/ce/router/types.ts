@@ -15,7 +15,9 @@ import type {
   TKubernetesAuthService,
   TOidcAuthService,
   TSpiffeAuthService,
+  TLdapAuthService,
   TProjectIdentityService,
+  TTlsCertAuthService,
   TTokenAuthService,
   TUniversalAuthService
 } from "../services/dependencies";
@@ -40,6 +42,8 @@ export type TMachineIdentitiesRouterDeps = {
   kubernetesAuthService: TKubernetesAuthService;
   oidcAuthService: TOidcAuthService;
   spiffeAuthService: TSpiffeAuthService;
+  tlsCertAuthService: TTlsCertAuthService;
+  ldapAuthService: TLdapAuthService;
   auditLogRecorderService: TAuditLogRecorderService;
   // Login routes have no request actor: their audits are recorded on a system context for the identity's org.
   actorContextService: Pick<TActorContextService<TActorContext>, "system">;

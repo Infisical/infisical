@@ -6,8 +6,10 @@ import { AzureAuth, TAzureAuthRecord } from "../models/azure-auth";
 import { GcpAuth, TGcpAuthRecord } from "../models/gcp-auth";
 import { JwtAuth, TJwtAuthRecord } from "../models/jwt-auth";
 import { KubernetesAuth, TKubernetesAuthRecord } from "../models/kubernetes-auth";
+import { LdapAuth, TLdapAuthRecord } from "../models/ldap-auth";
 import { OciAuth, TOciAuthRecord } from "../models/oci-auth";
 import { OidcAuth, TOidcAuthRecord } from "../models/oidc-auth";
+import { TlsCertAuth, TTlsCertAuthRecord } from "../models/tls-cert-auth";
 import { TokenAuth, TTokenAuthRecord } from "../models/token-auth";
 import { TMachineIdentitiesStores } from "../services/dependencies";
 import { InMemoryAccessTokenStore } from "./in-memory-access-token-store";
@@ -36,7 +38,9 @@ export const buildMachineIdentitiesStores = () => {
     jwtAuthStore: new InMemoryAuthMethodStore((record: TJwtAuthRecord) => JwtAuth.restore(record)),
     oidcAuthStore: new InMemoryAuthMethodStore((record: TOidcAuthRecord) => OidcAuth.restore(record)),
     spiffeAuthStore: new InMemorySpiffeAuthStore(),
-    kubernetesAuthStore: new InMemoryAuthMethodStore((record: TKubernetesAuthRecord) => KubernetesAuth.restore(record))
+    kubernetesAuthStore: new InMemoryAuthMethodStore((record: TKubernetesAuthRecord) => KubernetesAuth.restore(record)),
+    tlsCertAuthStore: new InMemoryAuthMethodStore((record: TTlsCertAuthRecord) => TlsCertAuth.restore(record)),
+    ldapAuthStore: new InMemoryAuthMethodStore((record: TLdapAuthRecord) => LdapAuth.restore(record))
   };
   const state = {
     snapshot: () => new Map(Object.entries(stores).map(([name, store]) => [name, store.snapshot()])),

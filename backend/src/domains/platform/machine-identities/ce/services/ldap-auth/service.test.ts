@@ -86,7 +86,10 @@ class FakeAuthTemplateLinks implements TAuthTemplateLinks {
       name,
       authMethod: AuthTemplateMethod.Ldap,
       updatedAt: new Date("2026-10-01T00:00:00Z"),
-      fields
+      fields,
+      gatewayId: null,
+      gatewayV2Id: null,
+      gatewayPoolId: null
     };
     this.templates.set(template.id, template);
     return template;
@@ -98,6 +101,8 @@ class FakeAuthTemplateLinks implements TAuthTemplateLinks {
     if (!template) throw new Error(`LDAP auth template with ID '${templateId}' not found`);
     return template;
   };
+
+  findName = async ({ templateId }: { templateId: string }) => this.templates.get(templateId)?.name;
 
   within = () => ({
     assertUnchangedForLink: async (template: TLinkedAuthTemplate) => {

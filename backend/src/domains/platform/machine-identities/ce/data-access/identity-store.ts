@@ -9,9 +9,7 @@ import { TIdentityStore } from "../services/dependencies";
 
 // The methods whose own store does not read their trusted IPs yet (see AuthMethodTrustedIps).
 const AUTH_METHOD_TABLES: Partial<Record<IdentityAuthMethod, TableName>> = {
-  [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth,
-  [IdentityAuthMethod.TLS_CERT_AUTH]: TableName.IdentityTlsCertAuth,
-  [IdentityAuthMethod.LDAP_AUTH]: TableName.IdentityLdapAuth
+  [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth
 };
 
 const toRecord = (row: TIdentities) => ({
