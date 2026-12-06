@@ -8,8 +8,8 @@ import { accessControlServices } from "@app/domains/platform/access-control/ce/t
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
-import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
 
+import { TIdentityAccessTokenJwtPayload } from "../../models/access-token-claims";
 import { AccessTokenPolicy } from "../../models/access-token-policy";
 import { MachineIdentitiesModule, TMachineIdentitiesDeps } from "../../module";
 

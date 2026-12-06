@@ -448,7 +448,52 @@ describe("IdentityService v2 org identities", () => {
   });
 });
 
+describe("IdentityService.findByIds", () => {
+  test("should return the identities that exist and leave out unknown ids", async () => {
+    // Setup
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ name: "deployer" });
+
+    // Action
+    const found = await services.identityService.findByIds([identity.id, "00000000-0000-4000-8000-000000000000"]);
+
+    // Assert
+    expect(found.map((row) => row.toJSON())).toEqual([identity.toJSON()]);
+  });
+});
+
+describe("IdentityService.searchByName", () => {
+  test("should page the identities whose name matches, with the total", async () => {
+    // Setup
+    const services = buildIdentityServices();
+    await services.seedIdentity({ name: "build-b" });
+    await services.seedIdentity({ name: "build-a" });
+    await services.seedIdentity({ name: "deployer" });
+
+    // Action
+    const page = await services.identityService.searchByName({ searchTerm: "BUILD", limit: 1, offset: 0 });
+
+    // Assert
+    expect(page.identities.map((identity) => identity.name)).toEqual(["build-a"]);
+    expect(page.total).toBe(2);
+  });
+});
+
 describe("IdentityService.within", () => {
+  test("should find an identity written earlier in the caller's transaction", async () => {
+    // Setup
+    const services = buildIdentityServices();
+
+    // Action
+    const found = await services.transactionRunner.run(async ({ tx }) => {
+      const created = await services.identityService.within(tx).createIdentity({ name: "template-bot", orgId: ORG_ID });
+      return services.identityService.within(tx).findById(created.id);
+    });
+
+    // Assert
+    expect(found?.name).toBe("template-bot");
+  });
+
   test("createIdentity writes the identity row in the caller's transaction", async () => {
     const services = buildIdentityServices();
 

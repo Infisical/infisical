@@ -5,17 +5,86 @@ import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto";
-import {
-  CERTIFICATE_THUMBPRINT_CLAIM,
-  TCertificateConfirmation,
-  TCoreTokenClaims,
-  TIdentityAccessTokenJwtPayload,
-  TRenewableClaims
-} from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken } from "./access-token";
 import { AccessTokenPolicy } from "./access-token-policy";
 import { TRevocationCheckedToken, TRevocationDenyMessagePrefix } from "./revocation-marker";
+
+export const CERTIFICATE_THUMBPRINT_CLAIM = "x5t#S256";
+
+export type TCertificateConfirmation = {
+  [CERTIFICATE_THUMBPRINT_CLAIM]: string;
+};
+
+export type TOidcAuthDetails = {
+  claims: Record<string, string>;
+};
+
+export type TAWSAuthDetails = {
+  accountId: string;
+  arn: string;
+  userId: string;
+  // Derived from the ARN.
+  partition: string;
+  service: string;
+  resourceType: string;
+  resourceName: string;
+};
+
+export type TKubernetesAuthDetails = {
+  namespace: string;
+  name: string;
+};
+
+// The claims an identity access token JWT carries. accessTokenTTL, accessTokenMaxTTL and accessTokenPeriod are copied
+// into every renewed JWT so a renewal can recompute its caps without a token row, which only Token Auth writes.
+export type TIdentityAccessTokenJwtPayload = {
+  jti?: string;
+  iat?: number;
+  exp?: number;
+  identityId: string;
+  identityName?: string;
+  authMethod?: IdentityAuthMethod;
+  orgId?: string;
+  rootOrgId?: string;
+  parentOrgId?: string;
+  numUsesLimit?: number;
+  ipRestrictionEnabled?: boolean;
+  clientSecretId: string;
+  identityAccessTokenId: string;
+  authTokenType: string;
+  accessTokenTTL?: number;
+  accessTokenMaxTTL?: number;
+  accessTokenPeriod?: number;
+  creationEpoch?: number;
+  identityAuth: {
+    oidc?: TOidcAuthDetails;
+    kubernetes?: TKubernetesAuthDetails;
+    aws?: TAWSAuthDetails;
+  };
+  cnf?: TCertificateConfirmation;
+};
+
+// Claims every accepted JWT carries. Tokens signed before JWTs had a jti always carried identityAccessTokenId, so that
+// is the token id across both formats.
+export type TCoreTokenClaims = TIdentityAccessTokenJwtPayload & {
+  iat: number;
+  identityId: string;
+  identityAccessTokenId: string;
+};
+
+// A JWT signed with every claim it needs to authenticate and renew without reading Postgres.
+export type TRenewableClaims = TCoreTokenClaims & {
+  jti: string;
+  authMethod: IdentityAuthMethod;
+  orgId: string;
+  rootOrgId: string;
+  parentOrgId: string;
+  accessTokenTTL: number;
+  accessTokenMaxTTL: number;
+  accessTokenPeriod: number;
+  creationEpoch: number;
+};
 
 export type TAccessTokenClaimsRecord = {
   // The JWT jti; tokens signed before JWTs carried one fall back to identityAccessTokenId.

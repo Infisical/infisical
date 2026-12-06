@@ -3,7 +3,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Identity } from "../models/identity";
-import { TIdentityService, TIdentityTransaction } from "../services/dependencies";
+import { TIdentityNameSearch, TIdentityService, TIdentityTransaction } from "../services/dependencies";
 import { FakeAccessTokenService } from "./fake-access-token-service";
 import { InMemoryIdentityStore } from "./in-memory-identity-store";
 
@@ -57,8 +57,19 @@ export class FakeIdentityService implements TIdentityService {
     return this.identityStore.findById(identityId);
   }
 
+  async findByIds(identityIds: string[]): Promise<Identity[]> {
+    return this.identityStore.findByIds(identityIds);
+  }
+
+  async searchByName(input: TIdentityNameSearch): Promise<{ identities: Identity[]; total: number }> {
+    return this.identityStore.searchByName(input);
+  }
+
+  readonly countSecretManagerProjectIdentities = notFaked("countSecretManagerProjectIdentities");
+
   within(tx: TTransaction): TIdentityTransaction {
     return {
+      findById: async (identityId) => this.identityStore.findById(identityId),
       createIdentity: async (input) => {
         const identity = Identity.create(input);
         await this.identityStore.insert(identity);

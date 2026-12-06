@@ -23,6 +23,9 @@ export type TAccessTokenRecord = {
   updatedAt: Date;
 };
 
+// Ten years: the longest TTL a token can be configured with.
+export const MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS = 315_360_000;
+
 // Kept past a marker's computed expiry so clock drift between servers and a lagging replica cannot drop a marker
 // before the last token it blocks has expired.
 const REVOCATION_MARKER_SKEW_SECONDS = 300;

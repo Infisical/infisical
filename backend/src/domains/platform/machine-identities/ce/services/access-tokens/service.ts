@@ -7,12 +7,8 @@ import { TActorContextService } from "@app/domains/platform/organizations/ce/mod
 import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 import { recordTokenRenewalMetric } from "@app/lib/telemetry/metrics";
-import {
-  TCoreTokenClaims,
-  TIdentityAccessTokenJwtPayload
-} from "@app/services/identity-access-token/identity-access-token-types";
 
-import { AccessTokenClaims } from "../../models/access-token-claims";
+import { AccessTokenClaims, TCoreTokenClaims, TIdentityAccessTokenJwtPayload } from "../../models/access-token-claims";
 import { AccessTokenPolicy } from "../../models/access-token-policy";
 import {
   RevocationDenyReason,

@@ -1,7 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
-import { MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "@app/services/identity-access-token/identity-access-token-types";
 
-import { AccessToken, TAccessTokenRecord } from "../models/access-token";
+import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS, TAccessTokenRecord } from "../models/access-token";
 import { TAccessTokenStore, TAccessTokenWithIdentity, TIdentityStore } from "../services/dependencies";
 
 // Reads identities through the identity store it is given, as the Postgres store joins them.

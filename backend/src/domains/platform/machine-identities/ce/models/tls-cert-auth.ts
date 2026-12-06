@@ -2,9 +2,8 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
-import { TCertificateConfirmation } from "@app/services/identity-access-token/identity-access-token-types";
 
-import { AccessTokenClaims } from "./access-token-claims";
+import { AccessTokenClaims, TCertificateConfirmation } from "./access-token-claims";
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
 import {
