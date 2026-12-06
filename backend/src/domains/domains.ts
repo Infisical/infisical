@@ -540,6 +540,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     alertLifecycleService: alerting.alertLifecycleService,
     roleService: accessControl.roleService,
     projectsService,
+    userService: userAccounts.userService,
     eventEmitterService: events.eventEmitterService,
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
@@ -550,6 +551,7 @@ export const createDomains = async (deps: TDomainDeps) => {
       siteUrl: deps.envConfig.SITE_URL
     }
   });
+  alerting.registerProvider(machineIdentities.alertProvider);
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,

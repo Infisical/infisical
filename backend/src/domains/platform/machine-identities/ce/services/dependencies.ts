@@ -27,6 +27,7 @@ import type { TTokenAuthStore } from "./token-auth/dependencies";
 import type { TClientSecretStore, TUniversalAuthStore } from "./universal-auth/dependencies";
 
 // Each auth method keeps its own types next to its service; they are re-exported here so callers import from one place.
+export type * from "./alert-provider/dependencies";
 export type * from "./aws-auth/dependencies";
 export type * from "./token-auth/dependencies";
 export type * from "./universal-auth/dependencies";
