@@ -371,8 +371,6 @@ import { identitySpiffeAuthDALFactory } from "@app/services/identity-spiffe-auth
 import { identitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
 import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
-import { identityCredentialAlertDALFactory } from "@app/services/identity/identity-credential-alert-dal";
-import { identityCredentialAlertProviderFactory } from "@app/services/identity/identity-credential-alert-provider";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { identityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
 import { identityOrgDALFactory } from "@app/services/identity/identity-org-dal";
@@ -879,13 +877,6 @@ export const registerRoutes = async (
     projectDAL
   });
   const { alerting } = domains;
-  alerting.registerProvider(
-    identityCredentialAlertProviderFactory({
-      orgPermissionService,
-      projectPermissionService,
-      identityCredentialAlertDAL: identityCredentialAlertDALFactory(db)
-    })
-  );
   alerting.registerProvider(
     auditLogStreamAlertProviderFactory({
       orgPermissionService,

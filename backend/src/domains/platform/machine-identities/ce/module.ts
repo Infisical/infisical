@@ -4,7 +4,7 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TActorGrantsService, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
-import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TAlertLifecycleService, TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -14,12 +14,14 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { AccessTokenSigner } from "./clients/access-token/signer";
 import { AwsStsClient } from "./clients/aws-sts/client";
 import { AuthMethodTrustedIps } from "./data-access/auth-method-trusted-ips";
 import { buildStores } from "./data-access/build-stores";
 import { ClientSecretUsageDebounceCache } from "./data-access/client-secret-usage-debounce-cache";
+import { CredentialAlertStore } from "./data-access/credential-alert-store";
 import { IdentityListingStore } from "./data-access/identity-listing-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
 import { LockoutCache } from "./data-access/lockout-cache";
@@ -27,6 +29,7 @@ import { RevocationCache } from "./data-access/revocation-cache";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
 import { AccessTokenService } from "./services/access-tokens/service";
+import { IdentityCredentialAlertProvider } from "./services/alert-provider/provider";
 import { AuthMethodAdminService } from "./services/auth-method-admin/service";
 import { AwsAuthService } from "./services/aws-auth/service";
 import {
@@ -156,6 +159,7 @@ export type TMachineIdentitiesDeps = {
   alertLifecycleService: TAlertLifecycleService;
   roleService: TRoleService;
   projectsService: TProjectsService;
+  userService: Pick<TUserService, "findUser">;
   eventEmitterService: TEventEmitterService;
   config: TMachineIdentitiesConfig;
 };
@@ -178,6 +182,8 @@ export class MachineIdentitiesModule {
   readonly tokenAuthService: TTokenAuthService;
 
   readonly awsAuthService: TAwsAuthService;
+
+  readonly alertProvider: TResourceAlertProvider;
 
   private readonly stores: Omit<TMachineIdentitiesStores, "locks">;
 
@@ -304,6 +310,16 @@ export class MachineIdentitiesModule {
       awsStsClient: new AwsStsClient(),
       identityLoginService: this.identityLoginService,
       authMethodAdminService: this.authMethodAdminService
+    });
+    this.alertProvider = new IdentityCredentialAlertProvider({
+      credentialAlertStore: new CredentialAlertStore(connection),
+      listingStore,
+      membershipService: deps.membershipService,
+      projectsService: deps.projectsService,
+      userService: deps.userService,
+      orgPermissionService: deps.orgPermissionService,
+      projectPermissionService: deps.projectPermissionService,
+      config: { siteUrl: deps.config.siteUrl }
     });
   }
 
