@@ -114,7 +114,7 @@ Each log contains the following fields:
 </ResponseField>
 
 <ResponseField name="expiresAt" type="string">
-  When Infisical will delete the log entry, based on your plan's retention.
+  When Infisical will delete the log entry. A project's own audit log retention applies when it's set and doesn't exceed your plan's retention, otherwise your plan's retention applies.
 </ResponseField>
 
 <ResponseField name="createdAt" type="string">
