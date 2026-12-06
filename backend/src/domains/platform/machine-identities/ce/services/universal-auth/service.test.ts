@@ -367,7 +367,7 @@ describe("UniversalAuthService.update", () => {
     await expect(accessTokenService.validate({ token, ipAddress: "10.0.0.7" })).resolves.toBeDefined();
   });
 
-  test("should refuse an identity without Universal Auth", async () => {
+  test("should answer not found for an identity without Universal Auth", async () => {
     // Setup
     const { service, identity } = await build();
 
@@ -375,7 +375,26 @@ describe("UniversalAuthService.update", () => {
     const result = service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 60 });
 
     // Assert
-    await expect(result).rejects.toMatchObject({ message: "The identity does not have universal auth" });
+    await expect(result).rejects.toMatchObject({
+      name: "EntityNotFoundError",
+      message: `Failed to find universal auth for identity with ID ${identity.id}`
+    });
+  });
+});
+
+describe("UniversalAuthService.get", () => {
+  test("should answer not found for an identity without Universal Auth", async () => {
+    // Setup
+    const { service, identity } = await build();
+
+    // Action
+    const result = service.get({ actor: buildActor(), identityId: identity.id });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "EntityNotFoundError",
+      message: `Failed to find universal auth for identity with ID ${identity.id}`
+    });
   });
 });
 

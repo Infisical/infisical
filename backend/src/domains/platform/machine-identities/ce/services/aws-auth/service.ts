@@ -8,7 +8,8 @@ import { logger } from "@app/lib/logger";
 import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
 import { AwsAuth } from "../../models/aws-auth";
 import { IdentityAuthMethodChange } from "../../models/identity-events";
-import { TAuthMethodAdminService, TIdentityLoginService, TLoginClient, TManagedIdentity } from "../dependencies";
+import { TAuthMethodAdminService, TIdentityLoginService, TLoginClient } from "../dependencies";
+import { authMethodChange } from "../helpers/auth-method-change";
 import { TAwsAuthService, TAwsAuthSettingsInput, TAwsAuthStore, TAwsAuthWithOrg, TAwsStsClient } from "./dependencies";
 
 export type TAwsAuthServiceDeps = {
@@ -19,6 +20,7 @@ export type TAwsAuthServiceDeps = {
 };
 
 const AUTH_METHOD = IdentityAuthMethod.AWS_AUTH;
+const changeOf = authMethodChange(AUTH_METHOD);
 
 // AWS Auth: a caller proves an IAM principal with a signed sts:GetCallerIdentity request.
 export class AwsAuthService implements TAwsAuthService {
@@ -127,7 +129,7 @@ export class AwsAuthService implements TAwsAuthService {
     const awsAuth = AwsAuth.create({ identityId, policy, stsEndpoint, allowedPrincipalArns, allowedAccountIds });
 
     const stored = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Added),
+      changeOf(managed, actor, IdentityAuthMethodChange.Added),
       ({ stores }) => stores.awsAuthStore.insert(awsAuth)
     );
     return { ...stored.toJSON(), orgId: managed.orgId };
@@ -166,7 +168,7 @@ export class AwsAuthService implements TAwsAuthService {
     awsAuth.update({ stsEndpoint, allowedPrincipalArns, allowedAccountIds }, policy);
 
     const stored = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Updated),
+      changeOf(managed, actor, IdentityAuthMethodChange.Updated),
       ({ stores }) => stores.awsAuthStore.update(awsAuth)
     );
     return { ...stored.toJSON(), orgId: managed.orgId };
@@ -198,7 +200,7 @@ export class AwsAuthService implements TAwsAuthService {
     }
 
     const deleted = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Removed),
+      changeOf(managed, actor, IdentityAuthMethodChange.Removed),
       async ({ stores }) => {
         const row = await stores.awsAuthStore.deleteByIdentityId(identityId);
         if (!row) throw new RuleViolationError({ message: "The identity does not have aws auth" });
@@ -206,10 +208,5 @@ export class AwsAuthService implements TAwsAuthService {
       }
     );
     return { ...deleted.toJSON(), orgId: managed.orgId };
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private change(managed: TManagedIdentity, actor: TActorContext, change: IdentityAuthMethodChange) {
-    return { identity: managed.identity, orgId: managed.orgId, authMethod: AUTH_METHOD, change, actor };
   }
 }

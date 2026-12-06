@@ -18,6 +18,7 @@ import {
   TLoginClient,
   TManagedIdentity
 } from "../dependencies";
+import { authMethodChange } from "../helpers/auth-method-change";
 import {
   TClientSecretStore,
   TClientSecretUsageDebounceCache,
@@ -39,6 +40,7 @@ export type TUniversalAuthServiceDeps = {
 };
 
 const AUTH_METHOD = IdentityAuthMethod.UNIVERSAL_AUTH;
+const changeOf = authMethodChange(AUTH_METHOD);
 const LOCKOUT_LOCK: TLockoutLockSettings = { durationMs: 300, retryCount: 3, retryDelayMs: 300, retryJitterMs: 100 };
 const LOCKED_MESSAGE = "This identity auth method is temporarily locked, please try again later";
 const NO_UNIVERSAL_AUTH_MESSAGE = "The identity does not have universal auth";
@@ -148,7 +150,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     });
 
     const stored = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Added),
+      changeOf(managed, actor, IdentityAuthMethodChange.Added),
       ({ stores }) => stores.universalAuthStore.insert(universalAuth)
     );
     return { ...stored.toJSON(), orgId: managed.orgId };
@@ -178,7 +180,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.EditAuth,
       baseMessage: "Failed to update universal auth of identity with more privileged role"
     });
-    const universalAuth = await this.$findConfig(managed);
+    const universalAuth = await this.$findConfigRowFirst(managed);
 
     const policy = await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,
@@ -203,7 +205,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     );
 
     const stored = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Updated),
+      changeOf(managed, actor, IdentityAuthMethodChange.Updated),
       ({ stores }) => stores.universalAuthStore.update(universalAuth)
     );
     return { ...stored.toJSON(), orgId: managed.orgId };
@@ -215,7 +217,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       identityId,
       action: OrgPermissionIdentityActions.Read
     });
-    const universalAuth = await this.$findConfig(managed);
+    const universalAuth = await this.$findConfigRowFirst(managed);
     return { ...universalAuth.toJSON(), orgId: managed.orgId };
   }
 
@@ -230,7 +232,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     this.$assertHasUniversalAuth(managed);
 
     const deleted = await authMethodAdminService.runChange(
-      this.change(managed, actor, IdentityAuthMethodChange.Removed),
+      changeOf(managed, actor, IdentityAuthMethodChange.Removed),
       async ({ stores }) => {
         const row = await stores.universalAuthStore.deleteByIdentityId(identityId);
         if (!row) throw new RuleViolationError({ message: NO_UNIVERSAL_AUTH_MESSAGE });
@@ -271,7 +273,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     });
     const stored = await authMethodAdminService.runChange(
       {
-        ...this.change(managed, actor, IdentityAuthMethodChange.CredentialAdded),
+        ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialAdded),
         credential: { id: clientSecret.id, name: clientSecret.displayName }
       },
       ({ stores }) => stores.clientSecretStore.insert(clientSecret)
@@ -336,7 +338,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     clientSecret.revoke();
     const stored = await authMethodAdminService.runChange(
       {
-        ...this.change(managed, actor, IdentityAuthMethodChange.CredentialRevoked),
+        ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialRevoked),
         credential: { id: clientSecret.id, name: clientSecret.displayName }
       },
       async ({ stores }) => {
@@ -458,6 +460,18 @@ export class UniversalAuthService implements TUniversalAuthService {
 
   private async $findConfig(managed: TManagedIdentity): Promise<UniversalAuth> {
     this.$assertHasUniversalAuth(managed);
+    return this.$loadConfig(managed);
+  }
+
+  // Get and update look the row up before checking the identity's auth methods, so a missing config is a 404 there
+  // and a 400 everywhere else, as in the legacy API.
+  private async $findConfigRowFirst(managed: TManagedIdentity): Promise<UniversalAuth> {
+    const universalAuth = await this.$loadConfig(managed);
+    this.$assertHasUniversalAuth(managed);
+    return universalAuth;
+  }
+
+  private async $loadConfig(managed: TManagedIdentity): Promise<UniversalAuth> {
     const universalAuth = await this.deps.universalAuthStore.findByIdentityId(managed.identity.id);
     if (!universalAuth) {
       throw new EntityNotFoundError({
@@ -483,10 +497,5 @@ export class UniversalAuthService implements TUniversalAuthService {
   private $assertHasUniversalAuth(managed: TManagedIdentity): void {
     if (!managed.authMethods.includes(AUTH_METHOD))
       throw new RuleViolationError({ message: NO_UNIVERSAL_AUTH_MESSAGE });
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private change(managed: TManagedIdentity, actor: TActorContext, change: IdentityAuthMethodChange) {
-    return { identity: managed.identity, orgId: managed.orgId, authMethod: AUTH_METHOD, change, actor };
   }
 }
