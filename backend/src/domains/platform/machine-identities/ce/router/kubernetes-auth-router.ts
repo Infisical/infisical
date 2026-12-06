@@ -5,50 +5,23 @@ import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, KUBERNETES_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import {
-  KubernetesTokenReviewMode,
-  TKubernetesConnectionFields,
-  validateKubernetesConnectionFields
-} from "../models/kubernetes-auth";
+import { KubernetesTokenReviewMode } from "../models/kubernetes-auth";
 import { TKubernetesAuthWithOrg } from "../services/dependencies";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { kubernetesHostSchema, superRefineKubernetesConnectionFields } from "./helpers/kubernetes-connection-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.KUBERNETES_AUTH;
-
-const kubernetesHostSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(255)
-  .refine(
-    (val) => {
-      if (!val) return true;
-
-      return characterValidator([
-        CharacterType.Alphabets,
-        CharacterType.Numbers,
-        CharacterType.Colon,
-        CharacterType.Period,
-        CharacterType.ForwardSlash,
-        CharacterType.Hyphen
-      ])(val);
-    },
-    {
-      message: "Kubernetes host must only contain alphabets, numbers, colons, periods, hyphen, and forward slashes."
-    }
-  );
-
-const superRefineKubernetesConnectionFields = (fields: TKubernetesConnectionFields, ctx: z.RefinementCtx) => {
-  validateKubernetesConnectionFields(fields).forEach((issue) => {
-    ctx.addIssue({ path: [issue.path], code: z.ZodIssueCode.custom, message: issue.message });
-  });
-};
 
 // The fields a linked auth template owns. Both the attach and update routes refuse them with a templateId.
 const TEMPLATE_MANAGED_KUBERNETES_AUTH_FIELDS = [
@@ -135,12 +108,7 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
         organizationSlug: slugSchema().optional().describe(KUBERNETES_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
@@ -259,11 +227,11 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
             superRefineKubernetesConnectionFields(data, ctx);
           }
 
-          if (data.accessTokenTTL > data.accessTokenMaxTTL) {
+          if (!isTtlWithinMaxTtl(data)) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,
-              message: "Access Token TTL cannot be greater than Access Token Max TTL."
+              message: TTL_EXCEEDS_MAX_TTL_MESSAGE
             });
           }
         }),
@@ -386,11 +354,11 @@ export const registerKubernetesAuthRouter = async (server: FastifyZodProvider, d
               });
             }
           }
-          if (data.accessTokenMaxTTL && data.accessTokenTTL ? data.accessTokenTTL > data.accessTokenMaxTTL : false) {
+          if (!isOptionalTtlWithinMaxTtl(data)) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,
-              message: "Access Token TTL cannot be greater than Access Token Max TTL."
+              message: TTL_EXCEEDS_MAX_TTL_MESSAGE
             });
           }
         }),

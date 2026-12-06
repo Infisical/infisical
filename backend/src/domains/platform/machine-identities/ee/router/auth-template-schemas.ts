@@ -1,13 +1,11 @@
 import { z } from "zod";
 
-import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
-
-import {
-  KubernetesTokenReviewMode,
-  TKubernetesConnectionFields,
-  validateKubernetesConnectionFields
-} from "../../ce/models/kubernetes-auth";
+import { KubernetesTokenReviewMode } from "../../ce/models/kubernetes-auth";
 import { formatCommaSeparatedPolicyValues } from "../../ce/models/policy-values";
+import {
+  kubernetesHostSchema,
+  superRefineKubernetesConnectionFields
+} from "../../ce/router/helpers/kubernetes-connection-schema";
 
 export const TEMPLATE_VALIDATION_MESSAGES = {
   TEMPLATE_NAME_REQUIRED: "Template name is required",
@@ -30,35 +28,6 @@ export const TEMPLATE_VALIDATION_MESSAGES = {
 } as const;
 
 export const TEMPLATE_DELETED_MESSAGE = "Template deleted successfully";
-
-const kubernetesHostSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(255)
-  .refine(
-    (val) => {
-      if (!val) return true;
-
-      return characterValidator([
-        CharacterType.Alphabets,
-        CharacterType.Numbers,
-        CharacterType.Colon,
-        CharacterType.Period,
-        CharacterType.ForwardSlash,
-        CharacterType.Hyphen
-      ])(val);
-    },
-    {
-      message: "Kubernetes host must only contain alphabets, numbers, colons, periods, hyphen, and forward slashes."
-    }
-  );
-
-const superRefineKubernetesConnectionFields = (fields: TKubernetesConnectionFields, ctx: z.RefinementCtx) => {
-  validateKubernetesConnectionFields(fields).forEach((issue) => {
-    ctx.addIssue({ path: [issue.path], code: z.ZodIssueCode.custom, message: issue.message });
-  });
-};
 
 export const ldapTemplateFieldsSchema = z.object({
   url: z.string().min(1, TEMPLATE_VALIDATION_MESSAGES.LDAP.URL_REQUIRED),

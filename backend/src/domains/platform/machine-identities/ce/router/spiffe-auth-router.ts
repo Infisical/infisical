@@ -11,6 +11,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { SpiffeTrustBundleProfile } from "../models/spiffe-auth";
 import { TSpiffeAuthWithOrg } from "../services/dependencies";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
@@ -161,12 +162,7 @@ export const registerSpiffeAuthRouter = async (server: FastifyZodProvider, deps:
         organizationSlug: slugSchema().optional().describe(SPIFFE_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),

@@ -9,6 +9,12 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { commaSeparatedListSchema } from "./helpers/comma-separated-list-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
@@ -37,12 +43,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
         organizationSlug: slugSchema().optional().describe(AZURE_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
@@ -137,10 +138,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
             .default(0)
             .describe(AZURE_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
-        .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityAzureAuth: IdentityAzureAuthsSchema
@@ -232,10 +230,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
             .optional()
             .describe(AZURE_AUTH.UPDATE.accessTokenMaxTTL)
         })
-        .refine(
-          (val) => (val.accessTokenMaxTTL && val.accessTokenTTL ? val.accessTokenTTL <= val.accessTokenMaxTTL : true),
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isOptionalTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityAzureAuth: IdentityAzureAuthsSchema

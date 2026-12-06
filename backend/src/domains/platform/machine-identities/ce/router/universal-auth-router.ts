@@ -10,6 +10,12 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { MAX_CLIENT_SECRET_TTL_SECONDS } from "../models/client-secret";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { identityLoginAudit } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
@@ -48,12 +54,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
         organizationSlug: slugSchema().optional().describe(UNIVERSAL_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     handler: async (req) => {
@@ -174,10 +175,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
             .default(30)
             .describe(UNIVERSAL_AUTH.ATTACH.lockoutCounterResetSeconds)
         })
-        .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityUniversalAuth: IdentityUniversalAuthsSchema
@@ -303,10 +301,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
             .optional()
             .describe(UNIVERSAL_AUTH.UPDATE.lockoutCounterResetSeconds)
         })
-        .refine(
-          (val) => (val.accessTokenMaxTTL && val.accessTokenTTL ? val.accessTokenTTL <= val.accessTokenMaxTTL : true),
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isOptionalTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityUniversalAuth: IdentityUniversalAuthsSchema

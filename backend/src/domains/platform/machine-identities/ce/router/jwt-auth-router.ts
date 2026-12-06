@@ -12,6 +12,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { JwtConfigurationType } from "../models/jwt-auth";
 import { formatCommaSeparatedPolicyValues } from "../models/policy-values";
 import { TJwtAuthWithOrg } from "../services/dependencies";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
@@ -137,12 +138,7 @@ export const registerJwtAuthRouter = async (server: FastifyZodProvider, deps: TM
         organizationSlug: slugSchema().optional().describe(JWT_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),

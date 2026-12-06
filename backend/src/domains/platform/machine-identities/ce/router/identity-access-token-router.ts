@@ -5,6 +5,7 @@ import { writeLimit } from "@app/server/config/rateLimiter";
 
 import { TAccessTokenService } from "../services/dependencies";
 import { readClientCertificateHeader } from "./client-certificate-header";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 
 export type TIdentityAccessTokenRouterServices = {
   accessTokenService: Pick<TAccessTokenService, "renew" | "revoke">;
@@ -30,12 +31,7 @@ export const registerIdentityAccessTokenRouter = async (
         accessToken: z.string().trim().describe(UNIVERSAL_AUTH.RENEW_ACCESS_TOKEN.accessToken)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     handler: async (req) => {

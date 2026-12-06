@@ -23,6 +23,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TLdapUser } from "../models/ldap-auth";
 import { TLdapBindServer } from "../services/dependencies";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
@@ -94,9 +100,6 @@ const attachSettings = {
   ...lockoutSettings
 };
 
-const ttlWithinMax = (val: { accessTokenTTL: number; accessTokenMaxTTL: number }) =>
-  val.accessTokenTTL <= val.accessTokenMaxTTL;
-
 // Mounted at /api/v1/auth.
 export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
   const { ldapAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
@@ -166,12 +169,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
         organizationSlug: slugSchema().optional().describe(LDAP_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     handler: async (req, res) => {
@@ -244,7 +242,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
             templateId: z.string().trim().describe(LDAP_AUTH.ATTACH.templateId),
             ...attachSettings
           })
-          .refine(ttlWithinMax, "Access Token TTL cannot be greater than Access Token Max TTL."),
+          .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
         z
           .object({
             url: z.string().trim().describe(LDAP_AUTH.ATTACH.url),
@@ -253,7 +251,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
             searchBase: z.string().trim().describe(LDAP_AUTH.ATTACH.searchBase),
             ...attachSettings
           })
-          .refine(ttlWithinMax, "Access Token TTL cannot be greater than Access Token Max TTL.")
+          .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE)
       ]),
       response: {
         200: z.object({
@@ -368,10 +366,7 @@ export const registerLdapAuthRouter = async (server: FastifyZodProvider, deps: T
             .optional()
             .describe(LDAP_AUTH.UPDATE.lockoutCounterResetSeconds)
         })
-        .refine(
-          (val) => (val.accessTokenMaxTTL && val.accessTokenTTL ? val.accessTokenTTL <= val.accessTokenMaxTTL : true),
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isOptionalTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityLdapAuth: LdapAuthResponseSchema

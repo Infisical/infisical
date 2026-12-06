@@ -12,6 +12,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { OIDC_TEMPLATE_BINDING_REQUIRED_MESSAGE } from "../models/oidc-auth";
 import { formatCommaSeparatedPolicyValues } from "../models/policy-values";
 import { TOidcAuthWithOrg } from "../services/dependencies";
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
@@ -105,12 +111,7 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
         organizationSlug: slugSchema().optional().describe(OIDC_AUTH.LOGIN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
@@ -238,11 +239,11 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
             }
           }
 
-          if (data.accessTokenTTL > data.accessTokenMaxTTL) {
+          if (!isTtlWithinMaxTtl(data)) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,
-              message: "Access Token TTL cannot be greater than Access Token Max TTL."
+              message: TTL_EXCEEDS_MAX_TTL_MESSAGE
             });
           }
         }),
@@ -333,11 +334,11 @@ export const registerOidcAuthRouter = async (server: FastifyZodProvider, deps: T
           if (data.templateId) {
             rejectTemplateManagedOidcFields(data, ctx);
           }
-          if (data.accessTokenMaxTTL && data.accessTokenTTL ? data.accessTokenTTL > data.accessTokenMaxTTL : false) {
+          if (!isOptionalTtlWithinMaxTtl(data)) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,
-              message: "Access Token TTL cannot be greater than Access Token Max TTL."
+              message: TTL_EXCEEDS_MAX_TTL_MESSAGE
             });
           }
         }),

@@ -9,6 +9,12 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 // Mounted at /api/v1/auth.
@@ -67,10 +73,7 @@ export const registerTokenAuthRouter = async (
             .default(0)
             .describe(TOKEN_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
-        .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityTokenAuth: IdentityTokenAuthsSchema
@@ -158,10 +161,7 @@ export const registerTokenAuthRouter = async (
             .optional()
             .describe(TOKEN_AUTH.UPDATE.accessTokenMaxTTL)
         })
-        .refine(
-          (val) => (val.accessTokenMaxTTL && val.accessTokenTTL ? val.accessTokenTTL <= val.accessTokenMaxTTL : true),
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isOptionalTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityTokenAuth: IdentityTokenAuthsSchema
@@ -329,13 +329,7 @@ export const registerTokenAuthRouter = async (
         organizationSlug: slugSchema().optional().describe(TOKEN_AUTH.CREATE_TOKEN.organizationSlug)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer"),
-          tokenData: IdentityAccessTokensSchema
-        })
+        200: accessTokenResponseSchema().extend({ tokenData: IdentityAccessTokensSchema })
       }
     },
     handler: async (req) => {

@@ -10,6 +10,12 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
+import {
+  isOptionalTtlWithinMaxTtl,
+  isTtlWithinMaxTtl,
+  TTL_EXCEEDS_MAX_TTL_MESSAGE
+} from "./helpers/access-token-ttl-schema";
 import { allowedArnsSchema } from "./helpers/alicloud-arns-schema";
 import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
 import { TMachineIdentitiesRouterDeps } from "./types";
@@ -75,12 +81,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
           .describe(ALICLOUD_AUTH.LOGIN.Signature)
       }),
       response: {
-        200: z.object({
-          accessToken: z.string(),
-          expiresIn: z.coerce.number(),
-          accessTokenMaxTTL: z.coerce.number(),
-          tokenType: z.literal("Bearer")
-        })
+        200: accessTokenResponseSchema()
       }
     },
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
@@ -173,10 +174,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
             .default(0)
             .describe(ALICLOUD_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
-        .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityAliCloudAuth: IdentityAlicloudAuthsSchema
@@ -269,10 +267,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
             .optional()
             .describe(ALICLOUD_AUTH.UPDATE.accessTokenMaxTTL)
         })
-        .refine(
-          (val) => (val.accessTokenMaxTTL && val.accessTokenTTL ? val.accessTokenTTL <= val.accessTokenMaxTTL : true),
-          "Access Token TTL cannot be greater than Access Token Max TTL."
-        ),
+        .refine(isOptionalTtlWithinMaxTtl, TTL_EXCEEDS_MAX_TTL_MESSAGE),
       response: {
         200: z.object({
           identityAliCloudAuth: IdentityAlicloudAuthsSchema
