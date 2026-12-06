@@ -1,21 +1,25 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityOciAuthsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, OCI_AUTH } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { validateTenancy, validateUsernames } from "@app/services/identity-oci-auth/identity-oci-auth-validators";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) => {
+import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { allowedUsernamesSchema, tenancyOcidSchema } from "./helpers/oci-auth-schemas";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const AUTH_METHOD = IdentityAuthMethod.OCI_AUTH;
+
+// Mounted at /api/v1/auth.
+export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { ociAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
     url: "/oci-auth/login",
@@ -61,77 +65,36 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
-        const { identityOciAuth, accessToken, identityAccessToken, identity } =
-          await server.services.identityOciAuth.login(req.body);
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityOciAuth.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_OCI_AUTH,
-            metadata: {
-              identityId: identityOciAuth.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityOciAuthId: identityOciAuth.id
-            }
-          }
+        const { ociAuth, accessToken, identityAccessToken, identity } = await ociAuthService.login({
+          ...req.body,
+          client: loginClientOf(req)
         });
 
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityOciAuth.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityOciAuth.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.OCI_AUTH
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_OCI_AUTH,
+            metadata: {
+              identityId: ociAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityOciAuthId: ociAuth.id
             }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityOciAuth.identityId}]`);
-          });
+          }
+        );
+        loginTelemetry.recordLogin({ identityId: identity.id, orgId: identity.orgId, authMethod: AUTH_METHOD });
 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityOciAuth.accessTokenTTL,
-          accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL
+          expiresIn: ociAuth.accessTokenTTL,
+          accessTokenMaxTTL: ociAuth.accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_OCI_AUTH_FAILED,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_OCI_AUTH_FAILED,
+          metadata: refused
+        }));
         throw error;
       }
     }
@@ -159,8 +122,8 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }),
       body: z
         .object({
-          tenancyOcid: validateTenancy.describe(OCI_AUTH.ATTACH.tenancyOcid),
-          allowedUsernames: validateUsernames.describe(OCI_AUTH.ATTACH.allowedUsernames),
+          tenancyOcid: tenancyOcidSchema.describe(OCI_AUTH.ATTACH.tenancyOcid),
+          allowedUsernames: allowedUsernamesSchema.describe(OCI_AUTH.ATTACH.allowedUsernames),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -196,16 +159,13 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityOciAuth = await server.services.identityOciAuth.attachOciAuth({
+      const identityOciAuth = await ociAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityOciAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_OCI_AUTH,
           metadata: {
@@ -214,26 +174,20 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
             allowedUsernames: identityOciAuth.allowedUsernames || null,
             accessTokenTTL: identityOciAuth.accessTokenTTL,
             accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityOciAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityOciAuth.orgId,
-          properties: {
-            identityId: identityOciAuth.identityId,
-            orgId: identityOciAuth.orgId,
-            authMethod: IdentityAuthMethod.OCI_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityOciAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityOciAuth.orgId,
+        properties: {
+          identityId: identityOciAuth.identityId,
+          orgId: identityOciAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityOciAuth };
     }
@@ -261,8 +215,8 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }),
       body: z
         .object({
-          tenancyOcid: validateTenancy.describe(OCI_AUTH.UPDATE.tenancyOcid),
-          allowedUsernames: validateUsernames.describe(OCI_AUTH.UPDATE.allowedUsernames),
+          tenancyOcid: tenancyOcidSchema.describe(OCI_AUTH.UPDATE.tenancyOcid),
+          allowedUsernames: allowedUsernamesSchema.describe(OCI_AUTH.UPDATE.allowedUsernames),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -292,17 +246,14 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityOciAuth = await server.services.identityOciAuth.updateOciAuth({
+      const identityOciAuth = await ociAuthService.update({
         actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
-        allowedUsernames: req.body.allowedUsernames || null,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        allowedUsernames: req.body.allowedUsernames || null
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityOciAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_OCI_AUTH,
           metadata: {
@@ -311,26 +262,20 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
             allowedUsernames: identityOciAuth.allowedUsernames || null,
             accessTokenTTL: identityOciAuth.accessTokenTTL,
             accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityOciAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityOciAuth.orgId,
-          properties: {
-            identityId: identityOciAuth.identityId,
-            orgId: identityOciAuth.orgId,
-            authMethod: IdentityAuthMethod.OCI_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityOciAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityOciAuth.orgId,
+        properties: {
+          identityId: identityOciAuth.identityId,
+          orgId: identityOciAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityOciAuth };
     }
@@ -363,14 +308,12 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityOciAuth = await server.services.identityOciAuth.getOciAuth({
+      const identityOciAuth = await ociAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityOciAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_OCI_AUTH,
           metadata: {
@@ -378,6 +321,7 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
           }
         }
       });
+
       return { identityOciAuth };
     }
   });
@@ -409,15 +353,12 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityOciAuth = await server.services.identityOciAuth.revokeIdentityOciAuth({
+      const identityOciAuth = await ociAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityOciAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_OCI_AUTH,
           metadata: {
@@ -425,21 +366,15 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityOciAuth.orgId,
-          properties: {
-            identityId: identityOciAuth.identityId,
-            orgId: identityOciAuth.orgId,
-            authMethod: IdentityAuthMethod.OCI_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityOciAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityOciAuth.orgId,
+        properties: {
+          identityId: identityOciAuth.identityId,
+          orgId: identityOciAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityOciAuth };
     }

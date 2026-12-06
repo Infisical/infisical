@@ -5,7 +5,9 @@ const usernameSchema = z
   .string()
   .min(1, "Username cannot be empty")
   .refine((val) => new RE2("^[a-zA-Z0-9._@-]+$").test(val), "Invalid OCI username format");
-export const validateUsernames = z
+
+// A comma separated list of OCI usernames, stored normalized as "a, b"; an empty list is stored as null.
+export const allowedUsernamesSchema = z
   .string()
   .trim()
   .max(500, "Input exceeds the maximum limit of 500 characters")
@@ -22,7 +24,7 @@ export const validateUsernames = z
   })
   .transform((arr) => (arr.length > 0 ? arr.join(", ") : null));
 
-export const validateTenancy = z
+export const tenancyOcidSchema = z
   .string()
   .trim()
   .min(1, "Tenancy OCID cannot be empty.")
