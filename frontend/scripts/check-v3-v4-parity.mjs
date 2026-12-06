@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, appendFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -8,6 +8,7 @@ const SRC = "frontend/src/";
 const V4 = "frontend/src/pages/v4/";
 const PAGES = "frontend/src/pages/";
 const COMPONENTS = "frontend/src/components/";
+const V3_UI_DIRS = ["frontend/src/views/", "frontend/src/layouts/"];
 const SHARED_DIRS = ["frontend/src/hooks/", "frontend/src/lib/", "frontend/src/helpers/"];
 const V4_INFRA = new Set([
   "frontend/src/helpers/v4AppFlag.ts",
@@ -62,33 +63,60 @@ const walk = (dir) =>
     return /\.[cm]?[jt]sx?$/.test(entry.name) ? [full] : [];
   });
 
-let v4ComponentImports;
-const componentsImportedByV4 = () => {
-  if (v4ComponentImports) return v4ComponentImports;
-  v4ComponentImports = new Set();
-  const specifier = /(?:from\s+|import\s*\(\s*)["']@app\/components\/([^"']+)["']/g;
-  for (const file of walk(join(repoRoot, V4))) {
-    for (const match of readFileSync(file, "utf8").matchAll(specifier)) {
-      v4ComponentImports.add(COMPONENTS + match[1].replace(/\/$/, ""));
-    }
-  }
-  return v4ComponentImports;
+const SOURCE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
+const IMPORT_STATEMENT =
+  /(?:^|\n)[ \t]*(?:import|export)(\s+type\b)?[^;]*?\bfrom\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']/g;
+const BARREL_LINE = /^\s*(?:export\s[^;]*\bfrom\s+["'][^"']+["'];?|\/\/.*)?\s*$/;
+
+const isBarrel = (file) =>
+  /^index\.[cm]?[jt]sx?$/.test(basename(file)) &&
+  readFileSync(file, "utf8")
+    .split(/;\s*\n|\n(?=\s*export\b)/)
+    .every((statement) => BARREL_LINE.test(statement.replace(/\n/g, " ")));
+
+const resolveModule = (fromFile, specifier) => {
+  let target;
+  if (specifier.startsWith("@app/components/"))
+    target = join(repoRoot, COMPONENTS, specifier.slice(16));
+  else if (specifier.startsWith(".")) target = join(dirname(fromFile), specifier);
+  else return undefined;
+  const candidates = [
+    target,
+    ...SOURCE_EXTS.map((ext) => target + ext),
+    ...SOURCE_EXTS.map((ext) => join(target, "index" + ext))
+  ];
+  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
 };
 
-const isComponentUsedByV4 = (path) => {
-  const withoutExt = path.replace(/\.[cm]?[jt]sx?$/, "");
-  for (const imported of componentsImportedByV4()) {
-    if (withoutExt === imported || path.startsWith(imported + "/")) return true;
-  }
-  return false;
+let sharedComponents;
+const componentsUsedByV4 = () => {
+  if (sharedComponents) return sharedComponents;
+  sharedComponents = new Set();
+  const componentsRoot = join(repoRoot, COMPONENTS);
+  const queue = [];
+  const visit = (fromFile, fromV4) => {
+    for (const match of readFileSync(fromFile, "utf8").matchAll(IMPORT_STATEMENT)) {
+      if (match[1]) continue;
+      const resolved = resolveModule(fromFile, match[2] ?? match[3]);
+      if (!resolved || !resolved.startsWith(componentsRoot) || sharedComponents.has(resolved))
+        continue;
+      sharedComponents.add(resolved);
+      if (fromV4 || !isBarrel(resolved)) queue.push(resolved);
+    }
+  };
+  for (const file of walk(join(repoRoot, V4))) visit(file, true);
+  while (queue.length > 0) visit(queue.pop(), false);
+  return sharedComponents;
 };
+
+const isComponentUsedByV4 = (path) => componentsUsedByV4().has(join(repoRoot, path));
 
 const classify = (path) => {
   if (isIgnored(path)) return "ignored";
   if (path.startsWith(V4)) return "v4";
   if (SHARED_DIRS.some((dir) => path.startsWith(dir))) return "shared";
   if (path.startsWith(COMPONENTS)) return isComponentUsedByV4(path) ? "shared" : "v3";
-  if (path.startsWith(PAGES)) return "v3";
+  if (path.startsWith(PAGES) || V3_UI_DIRS.some((dir) => path.startsWith(dir))) return "v3";
   return "ignored";
 };
 
