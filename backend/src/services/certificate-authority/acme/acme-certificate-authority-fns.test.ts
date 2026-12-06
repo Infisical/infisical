@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { AcmeProblemError } from "./acme-certificate-authority-errors";
+import { AcmeProblemError, parseRetryAfterMs } from "./acme-certificate-authority-errors";
 import { getZoneRelativeAcmeChallengeName, toAcmeErrorLogFields } from "./acme-certificate-authority-fns";
 
 describe("getZoneRelativeAcmeChallengeName", () => {
@@ -96,5 +96,24 @@ describe("toAcmeErrorLogFields", () => {
 
   test("logs a thrown non-error value as text", () => {
     expect(toAcmeErrorLogFields("boom", directoryUrl)).toMatchObject({ errorName: "string", errorMessage: "boom" });
+  });
+});
+
+describe("parseRetryAfterMs", () => {
+  test.each([
+    { header: "30", expected: 30_000 },
+    { header: " 0 ", expected: 0 },
+    { header: undefined, expected: undefined },
+    { header: "", expected: undefined },
+    { header: "-5", expected: undefined },
+    { header: "soon", expected: undefined }
+  ])("reads Retry-After $header as $expected ms", ({ header, expected }) => {
+    expect(parseRetryAfterMs(header)).toBe(expected);
+  });
+
+  test("reads an HTTP date as the time left until it", () => {
+    const at = new Date(Date.now() + 120_000).toUTCString();
+    expect(parseRetryAfterMs(at)).toBeGreaterThan(110_000);
+    expect(parseRetryAfterMs(at)).toBeLessThanOrEqual(120_000);
   });
 });

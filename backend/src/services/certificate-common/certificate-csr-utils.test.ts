@@ -1,3 +1,5 @@
+import { KeyObject } from "node:crypto";
+
 import * as x509 from "@peculiar/x509";
 import { describe, expect, it } from "vitest";
 
@@ -5,7 +7,8 @@ import { CertSubjectAlternativeNameType } from "./certificate-constants";
 import {
   assertCsrMatchesCertificate,
   extractCertificateRequestFromCSR,
-  extractSubjectAltNames
+  extractSubjectAltNames,
+  isRequestKeyOfCertificate
 } from "./certificate-csr-utils";
 
 // the extraction every CSR-based enrollment shares; fixtures produced with openssl
@@ -211,6 +214,22 @@ describe("assertCsrMatchesCertificate", () => {
     const certificate = await buildCertificate(await generateKeys());
 
     await expect(assertCsrMatchesCertificate("not a csr", certificate)).rejects.toThrow(/could not be parsed/);
+  });
+
+  it("tells whether a certificate carries the request's key, held as a private key or as a CSR", async () => {
+    const [keys, otherKeys] = await Promise.all([generateKeys(), generateKeys()]);
+    const [csr, otherCsr, certificate] = await Promise.all([
+      buildCsr(keys),
+      buildCsr(otherKeys),
+      buildCertificate(keys)
+    ]);
+    const toPem = (pair: CryptoKeyPair) =>
+      KeyObject.from(pair.privateKey).export({ format: "pem", type: "pkcs8" }) as string;
+
+    expect(isRequestKeyOfCertificate({ privateKeyPem: toPem(keys), csrPem: "" }, certificate)).toBe(true);
+    expect(isRequestKeyOfCertificate({ privateKeyPem: toPem(otherKeys), csrPem: "" }, certificate)).toBe(false);
+    expect(isRequestKeyOfCertificate({ csrPem: csr.toString("pem") }, certificate)).toBe(true);
+    expect(isRequestKeyOfCertificate({ csrPem: otherCsr.toString("pem") }, certificate)).toBe(false);
   });
 });
 

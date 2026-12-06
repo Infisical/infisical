@@ -127,7 +127,7 @@ func TestAcmeCA_Lifecycle(t *testing.T) {
 		up.Fail(t, http.MethodPost, revokeCertPath(t, up), http.StatusServiceUnavailable)
 		cert := pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate
 
-		// Action: the client retries a 503 until the revocation's 30 second deadline.
+		// Action
 		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
 
 		// Assert

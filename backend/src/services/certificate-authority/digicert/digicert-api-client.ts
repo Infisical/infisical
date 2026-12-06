@@ -57,9 +57,12 @@ export const createDigiCertApiClient = (apiKey: string, baseURL: string, options
           });
         }
         // Throw a sanitized error, never the raw AxiosError whose config headers carry the API key.
-        throw new InternalServerError({
-          message: `DigiCert ${action} failed${status ? ` (status ${status})` : " (no response)"}`
-        });
+        throw Object.assign(
+          new InternalServerError({
+            message: `DigiCert ${action} failed${status ? ` (status ${status})` : " (no response)"}`
+          }),
+          { code: error.code }
+        );
       }
       throw error;
     });

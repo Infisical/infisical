@@ -16,7 +16,12 @@ import {
   createAdcsHttpClient,
   getAzureADCSConnectionCredentials
 } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
+import {
+  CertificateRequestCancelledError,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -45,15 +50,19 @@ import {
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
-  externalCaNotSavedError
+  externalCaNotSavedError,
+  isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { importKeyPairFromPrivateKeyPem, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TAzureAdCsCertificateAuthority,
+  TAzureAdCsCertificateOrderResume,
   TCreateAzureAdCsCertificateAuthorityDTO,
   TUpdateAzureAdCsCertificateAuthorityDTO
 } from "./azure-ad-cs-certificate-authority-types";
+
+const AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS = 60_000;
 
 const parseTtlToDays = (ttl: string): number => {
   const match = ttl.match(new RE2("^(\\d+)([dhm])$"));
@@ -546,6 +555,7 @@ const submitCertificateRequest = async (
         errorMessage = "Request timed out. The ADCS server may be overloaded or unreachable.";
       }
 
+      if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
       throw new BadRequestError({ message: errorMessage });
     }
 
@@ -1121,7 +1131,9 @@ export const AzureAdCsCertificateAuthorityFns = ({
     csr,
     isRenewal,
     originalCertificateId,
-    isCancelled
+    isCancelled,
+    resume,
+    onSubmitted
   }: {
     caId: string;
     profileId?: string;
@@ -1139,6 +1151,8 @@ export const AzureAdCsCertificateAuthorityFns = ({
     isRenewal?: boolean;
     originalCertificateId?: string;
     isCancelled?: () => Promise<boolean>;
+    resume?: TAzureAdCsCertificateOrderResume;
+    onSubmitted?: (submission: TAzureAdCsCertificateOrderResume) => Promise<void>;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.AZURE_AD_CS) {
@@ -1217,12 +1231,14 @@ export const AzureAdCsCertificateAuthorityFns = ({
       sanExtension = altNames.join(",");
     }
 
-    let skLeaf: string | undefined;
+    let skLeaf = resume?.privateKey;
     let csrPem: string;
     if (csr) {
       csrPem = new x509.Pkcs10CertificateRequest(csr).toString("pem");
     } else {
-      const leafKeys = await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
+      const leafKeys = skLeaf
+        ? await importKeyPairFromPrivateKeyPem(skLeaf, alg)
+        : await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
       const skLeafObj = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey);
       skLeaf = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
 
@@ -1289,81 +1305,52 @@ export const AzureAdCsCertificateAuthorityFns = ({
       }
     };
 
-    let submissionResponse;
-    const maxOidRetries = 3;
-    let oidRetryCount = 0;
-
-    while (oidRetryCount <= maxOidRetries) {
-      try {
-        submissionResponse = await submitCertificateRequest(credentials, adcsUrl, certificateRequest);
-        break;
-      } catch (error) {
-        const isOidError =
-          error instanceof BadRequestError &&
-          (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"));
-
-        if (isOidError && oidRetryCount < maxOidRetries) {
-          oidRetryCount += 1;
-
-          const delay = 3000 * oidRetryCount;
-          await new Promise((resolve) => {
-            setTimeout(resolve, delay);
-          });
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-
-        throw error;
-      }
-    }
-
-    if (!submissionResponse) {
-      throw new BadRequestError({
-        message: "Failed to submit certificate request after multiple attempts due to OID resolution issues"
-      });
-    }
-
-    if (submissionResponse.status === "denied") {
-      throw new BadRequestError({ message: "Certificate request was denied by ADCS" });
-    }
-
+    let requestId = resume?.requestId;
     let certificatePem = "";
+    let certificateChainPem = "";
 
-    if (submissionResponse.status === "issued" && submissionResponse.certificate) {
-      certificatePem = submissionResponse.certificate;
-    } else {
-      const maxRetries = 5;
-      const initialDelay = 2000;
-      let retryCount = 0;
-      let lastError: Error | null = null;
+    if (!requestId) {
+      if (!resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
 
-      // eslint-disable-next-line no-await-in-loop
-      while (retryCount < maxRetries) {
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          certificatePem = await retrieveCertificate(credentials, adcsUrl, submissionResponse.certificateId);
-          break;
-        } catch (error) {
-          lastError = error as Error;
-          // eslint-disable-next-line no-plusplus
-          retryCount++;
-
-          if (retryCount < maxRetries) {
-            // Wait with exponential backoff: 2s, 4s, 8s, 16s, 32s
-            const delay = initialDelay * 2 ** (retryCount - 1);
-            // eslint-disable-next-line no-await-in-loop
-            await new Promise((resolve) => {
-              setTimeout(resolve, delay);
+      const submissionResponse = await submitCertificateRequest(credentials, adcsUrl, certificateRequest).catch(
+        (error: unknown) => {
+          if (
+            error instanceof BadRequestError &&
+            (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"))
+          ) {
+            throw new ExternalCaPendingError({
+              message: "Waiting for Azure AD CS to resolve the certificate template",
+              timeoutMessage:
+                "Failed to submit certificate request after multiple attempts due to OID resolution issues",
+              waitLimitMs: AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS
             });
           }
+          throw error;
         }
+      );
+
+      if (submissionResponse.status === "denied") {
+        throw new BadRequestError({ message: "Certificate request was denied by ADCS" });
       }
 
-      if (retryCount === maxRetries) {
-        throw new BadRequestError({
-          message: `Certificate request submitted with ID ${submissionResponse.certificateId} but failed to retrieve after ${maxRetries} attempts. The certificate may still be pending approval or processing. Last error: ${lastError?.message || "Unknown error"}.`
-        });
+      certificateChainPem = submissionResponse.certificateChain || "";
+      if (submissionResponse.certificate) {
+        certificatePem = submissionResponse.certificate;
+      } else {
+        requestId = submissionResponse.certificateId;
+        if (onSubmitted) await onSubmitted({ requestId });
       }
+    }
+
+    if (!certificatePem && requestId) {
+      const pendingRequestId = requestId;
+      certificatePem = await retrieveCertificate(credentials, adcsUrl, pendingRequestId).catch((error: unknown) => {
+        throw new ExternalCaPendingError({
+          message: `Waiting for Azure AD CS to issue the certificate (request ID: ${pendingRequestId})`,
+          timeoutMessage: `Certificate request submitted with ID ${pendingRequestId} but failed to retrieve it within ${AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS / 1000} seconds. The certificate may still be pending approval or processing. Last error: ${error instanceof Error ? error.message : "Unknown error"}.`,
+          waitLimitMs: AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS
+        });
+      });
     }
 
     if (!certificatePem) {
@@ -1400,11 +1387,15 @@ export const AzureAdCsCertificateAuthorityFns = ({
       });
     }
 
+    if (!isRequestKeyOfCertificate({ privateKeyPem: skLeaf, csrPem }, certObj)) {
+      throw new BadRequestError({
+        message: `Azure AD CS CA '${azureCa.name}' returned a certificate whose public key doesn't match this request's key. Request the certificate again.`
+      });
+    }
+
     const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
       plainText: Buffer.from(new Uint8Array(certObj.rawData))
     });
-
-    const certificateChainPem = submissionResponse.certificateChain || "";
 
     const { cipherTextBlob: encryptedCertificateChain } = await kmsEncryptor({
       plainText: Buffer.from(certificateChainPem)

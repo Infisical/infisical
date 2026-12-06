@@ -6,12 +6,14 @@ import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-co
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { buildCsrWithExternalSigner } from "@app/lib/csr/build-csr-with-external-signer";
+import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { keyAlgorithmToAlgCfg } from "@app/services/certificate-authority/certificate-authority-fns";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
+import { ExternalCaPendingError } from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
@@ -495,6 +497,34 @@ export const assertHsmKeyMatchesCertificate = async (
 };
 
 export const IN_FLIGHT_ATTEMPT_MS = 5 * 60_000;
+
+const EXTERNAL_CA_RECHECK_INTERVAL_MS = 10_000;
+
+export const orderWhileExternalCaPending = async <TResume, TResult>(
+  orderCertificate: (
+    resume: TResume | undefined,
+    onSubmitted: (submission: TResume) => Promise<void>
+  ) => Promise<TResult>
+): Promise<TResult> => {
+  const waitStartedAt = Date.now();
+  let resume: TResume | undefined;
+  const onSubmitted = async (submission: TResume) => {
+    resume = submission;
+  };
+  for (;;) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      return await orderCertificate(resume, onSubmitted);
+    } catch (error) {
+      if (!(error instanceof ExternalCaPendingError)) throw error;
+      if (Date.now() >= waitStartedAt + error.waitLimitMs) {
+        throw new BadRequestError({ message: error.timeoutMessage });
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await delay(EXTERNAL_CA_RECHECK_INTERVAL_MS);
+    }
+  }
+};
 
 export type TDigiCertLifecycle = {
   mode: DigiCertLifecycleMode;

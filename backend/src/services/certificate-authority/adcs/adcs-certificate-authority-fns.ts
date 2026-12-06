@@ -6,7 +6,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
 import {
   ADCS_DISPOSITION_ISSUED,
   AdcsEnrollResult,
@@ -28,7 +28,10 @@ import {
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
 import { calculateFinalRenewBeforeDays } from "@app/services/certificate-common/certificate-issuance-utils";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CertificateRequestCancelledError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -531,7 +534,10 @@ export const ADCSCertificateAuthorityFns = ({
         params: { template: templateInput, csr: csrDerBase64 }
       },
       { gatewayV2Service, gatewayPoolService }
-    );
+    ).catch((error: unknown) => {
+      if (error instanceof GatewayTransportError) throw new RetryableCaError(error.message);
+      throw error;
+    });
 
     if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {
       throw new BadRequestError({
