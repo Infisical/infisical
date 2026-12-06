@@ -1,7 +1,7 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
@@ -57,15 +57,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
         const caCertificate = await this.$decryptCaCertificate(identity.orgId, tlsCertAuth);
         const verdict = await tlsCertAuth.verifyClientCertificate(caCertificate, clientCertificate);
         if (verdict.refusal) {
-          throw new AuthenticationRefusedError({
-            message: verdict.refusal.message,
-            details: {
-              reasonCode: verdict.refusal.reasonCode,
-              identityId: identity.id,
-              orgId: identity.orgId,
-              identityName: identity.name
-            }
-          });
+          throw identity.loginRefusal(verdict.refusal);
         }
         return { cnf: tlsCertAuth.confirmationFor(verdict.certificate) };
       }

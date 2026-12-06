@@ -105,13 +105,6 @@ type TGatewayRoute = {
   reviewTokenThroughGateway: boolean;
 };
 
-const refusal = (identity: Identity, message: string, reasonCode: string, name?: string) =>
-  new AuthenticationRefusedError({
-    message,
-    name,
-    details: { reasonCode, identityId: identity.id, orgId: identity.orgId, identityName: identity.name }
-  });
-
 const toResponse = (kubernetesAuth: KubernetesAuth, orgId: string, caCert: string): TKubernetesAuthWithOrg => ({
   ...kubernetesAuth.toJSON(),
   caCert,
@@ -159,20 +152,23 @@ export class KubernetesAuthService implements TKubernetesAuthService {
           if (!data) throw new RuleViolationError({ message: "Failed to review token" });
 
           if ("error" in data.status) {
-            throw refusal(identity, data.status.error, "token_review_error", "KubernetesTokenReviewError");
+            throw identity.loginRefusal({
+              message: data.status.error,
+              reasonCode: "token_review_error",
+              name: "KubernetesTokenReviewError"
+            });
           }
           if (!(data.status && data.status.authenticated)) {
-            throw refusal(
-              identity,
-              "Kubernetes token not authenticated",
-              "token_not_authenticated",
-              "KubernetesTokenReviewError"
-            );
+            throw identity.loginRefusal({
+              message: "Kubernetes token not authenticated",
+              reasonCode: "token_not_authenticated",
+              name: "KubernetesTokenReviewError"
+            });
           }
 
           const { namespace, name } = extractK8sUsername(data.status.user.username);
           const refused = kubernetesAuth.findReviewRefusal({ namespace, name, audiences: data.status.audiences });
-          if (refused) throw refusal(identity, refused.message, refused.reasonCode);
+          if (refused) throw identity.loginRefusal(refused);
           return { identityAuth: { kubernetes: { namespace, name } } };
         }
       });

@@ -1,10 +1,8 @@
-import picomatch from "picomatch";
-
 import { getValueByDot } from "@app/lib/template/dot-access";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { splitCommaSeparatedPolicyValues } from "./policy-values";
+import { doesClaimValueMatchPolicy, splitCommaSeparatedPolicyValues } from "./policy-values";
 
 // Frozen: the values the identity_jwt_auths.configurationType column holds.
 export enum JwtConfigurationType {
@@ -36,21 +34,6 @@ export type TJwtClaimsRefusal =
   | { forbidden: true; message: string }
   | { forbidden: false; message: string; reasonCode: string };
 
-export const doesFieldValueMatchJwtPolicy = (fieldValue: string | boolean | number, policyValue: string) => {
-  if (typeof fieldValue === "boolean") {
-    return fieldValue === (policyValue === "true");
-  }
-
-  if (typeof fieldValue === "number") {
-    return fieldValue === parseInt(policyValue, 10);
-  }
-
-  return policyValue === fieldValue || picomatch.isMatch(fieldValue, policyValue, { bash: true });
-};
-
-// Buffers come back from structuredClone as plain Uint8Arrays.
-const toBuffer = (value: Uint8Array) => (Buffer.isBuffer(value) ? value : Buffer.from(value));
-
 // An identity's JWT Auth config: where its tokens' signing keys come from and which claims they must carry.
 export class JwtAuth {
   private constructor(private record: TJwtAuthRecord) {}
@@ -65,8 +48,6 @@ export class JwtAuth {
   static restore(record: TJwtAuthRecord): JwtAuth {
     return new JwtAuth({
       ...record,
-      encryptedJwksCaCert: toBuffer(record.encryptedJwksCaCert),
-      encryptedPublicKeys: toBuffer(record.encryptedPublicKeys),
       boundClaims: { ...(record.boundClaims ?? {}) },
       accessTokenTrustedIps: [...(record.accessTokenTrustedIps ?? [])]
     });
@@ -121,7 +102,7 @@ export class JwtAuth {
           reasonCode: "missing_subject"
         };
       }
-      if (!doesFieldValueMatchJwtPolicy(tokenData.sub, boundSubject)) {
+      if (!doesClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
         return { forbidden: true, message: "Access denied: subject not allowed" };
       }
     }
@@ -135,7 +116,7 @@ export class JwtAuth {
         };
       }
       const isAllowed = splitCommaSeparatedPolicyValues(boundAudiences).some((policyValue) =>
-        doesFieldValueMatchJwtPolicy(tokenData.aud, policyValue)
+        doesClaimValueMatchPolicy(tokenData.aud, policyValue)
       );
       if (!isAllowed) {
         return {
@@ -157,7 +138,7 @@ export class JwtAuth {
       }
       // A claim may hold one value or several.
       const isAllowed = splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-        doesFieldValueMatchJwtPolicy(value, claimEntry)
+        doesClaimValueMatchPolicy(value, claimEntry)
       );
       if (!isAllowed) {
         return {

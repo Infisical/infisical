@@ -1,17 +1,11 @@
 import { AxiosError } from "axios";
-import RE2 from "re2";
 
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 
 import { TAliCloudCaller } from "../../models/alicloud-auth";
 import { TAliCloudSignedRequest, TAliCloudStsClient } from "../../services/dependencies";
-
-const LOGGABLE_IDENTIFIER_REGEX = new RE2("^[A-Za-z0-9._:/-]{1,128}$");
-
-// The STS error body echoes caller input, so only values shaped like Alibaba's own codes and request IDs are logged.
-const toLoggableIdentifier = (value: unknown) =>
-  typeof value === "string" && LOGGABLE_IDENTIFIER_REGEX.test(value) ? value : undefined;
+import { toLoggableIdentifier } from "../outbound/loggable-identifier";
 
 export const getAliCloudErrorForLog = (err: AxiosError) => {
   const data = err.response?.data as { Code?: unknown; RequestId?: unknown } | undefined;

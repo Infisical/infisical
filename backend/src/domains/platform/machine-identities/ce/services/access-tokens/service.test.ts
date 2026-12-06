@@ -23,6 +23,7 @@ import { AccessTokenPolicy, TTrustedIp } from "../../models/access-token-policy"
 import { Identity } from "../../models/identity";
 import { RevocationMarker, TRevocationMarkerRecord } from "../../models/revocation-marker";
 import { buildMachineIdentitiesStores } from "../../testing/build-machine-identities-stores";
+import { InMemoryAuthMethodTrustedIps } from "../../testing/in-memory-auth-method-trusted-ips";
 import { AccessTokenService } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -165,14 +166,15 @@ const arrange = async ({
       updatedAt: at(NOW_SECONDS)
     })
   );
-  stores.identityStore.attachAuthMethod(IDENTITY_ID, IdentityAuthMethod.UNIVERSAL_AUTH, trustedIps);
+  const authMethodTrustedIps = new InMemoryAuthMethodTrustedIps();
+  authMethodTrustedIps.set(IDENTITY_ID, IdentityAuthMethod.UNIVERSAL_AUTH, trustedIps);
   if (tokenRow) await stores.accessTokenStore.insert(AccessToken.restore(tokenRow));
   await Promise.all(markers.map((row) => stores.revocationStore.insert(row)));
 
   const service = new AccessTokenService(
     stores.accessTokenStore,
     stores.revocationStore,
-    stores.identityStore,
+    authMethodTrustedIps,
     stores.transactionRunner,
     new RevocationCache(keyStore),
     new TokenUsesCache(keyStore),
@@ -198,7 +200,16 @@ const arrange = async ({
     vi.spyOn(keyStore, "getItemPrimary").mockImplementation(read(getItemPrimary));
   };
 
-  return { ...stores, keyStore, service, membershipService, actorContextService, revocations, stubRevocationCache };
+  return {
+    ...stores,
+    keyStore,
+    authMethodTrustedIps,
+    service,
+    membershipService,
+    actorContextService,
+    revocations,
+    stubRevocationCache
+  };
 };
 
 beforeAll(async () => {
@@ -319,9 +330,7 @@ describe("AccessTokenService.validate", () => {
     const token = createTokenClaims({ numUsesLimit: 2 });
 
     // Action
-    const results = await Promise.allSettled(
-      [1, 2, 3].map(() => service.validate({ token, ipAddress: "10.0.0.1" }))
-    );
+    const results = await Promise.allSettled([1, 2, 3].map(() => service.validate({ token, ipAddress: "10.0.0.1" })));
 
     // Assert
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
@@ -501,10 +510,10 @@ describe("AccessTokenService.validate", () => {
 
   test("should check the current trusted IPs even when the token was issued without IP restrictions", async () => {
     // Setup
-    const { service, identityStore } = await arrange({
+    const { service, authMethodTrustedIps } = await arrange({
       trustedIps: [{ ipAddress: "10.0.0.0", prefix: 24, type: IPType.IPV4 }]
     });
-    const findTrustedIps = vi.spyOn(identityStore, "findTrustedIpsByAuthMethod");
+    const findTrustedIps = vi.spyOn(authMethodTrustedIps, "findTrustedIpsByAuthMethod");
 
     // Action
     const result = service.validate({ token: createTokenClaims(), ipAddress: "192.168.1.1" });
@@ -1212,9 +1221,9 @@ describe("AccessTokenService.within", () => {
 describe("AccessTokenService.invalidateTrustedIps", () => {
   test("should make the next validation read the current trusted IPs", async () => {
     // Setup
-    const { service, identityStore } = await arrange();
+    const { service, authMethodTrustedIps } = await arrange();
     await service.validate({ token: createTokenClaims(), ipAddress: "192.168.1.1" });
-    identityStore.attachAuthMethod(IDENTITY_ID, IdentityAuthMethod.UNIVERSAL_AUTH, [
+    authMethodTrustedIps.set(IDENTITY_ID, IdentityAuthMethod.UNIVERSAL_AUTH, [
       { ipAddress: "10.0.0.0", prefix: 24, type: IPType.IPV4 }
     ]);
 

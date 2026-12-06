@@ -49,13 +49,6 @@ const CLIENT_SECRET_PRUNE_BATCH_SIZE = 10000;
 const CLIENT_SECRET_PRUNE_PAUSE_MS = 10;
 const CLIENT_SECRET_PRUNE_MAX_CONSECUTIVE_FAILURES = 3;
 
-const refusalDetails = (identity: Identity, reasonCode: string) => ({
-  reasonCode,
-  identityId: identity.id,
-  orgId: identity.orgId,
-  identityName: identity.name
-});
-
 // Universal Auth: a client ID and one of its client secrets, with a lockout after repeated wrong secrets.
 export class UniversalAuthService implements TUniversalAuthService {
   constructor(private readonly deps: TUniversalAuthServiceDeps) {}
@@ -406,10 +399,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     const { lockoutPolicy, lockoutSelector } = universalAuth;
     const lockout = await lockoutCache.find(lockoutSelector);
     if (lockoutPolicy.refuses(lockout)) {
-      throw new AuthenticationRefusedError({
-        message: LOCKED_MESSAGE,
-        details: refusalDetails(identity, "temporarily_locked")
-      });
+      throw identity.loginRefusal({ message: LOCKED_MESSAGE, reasonCode: "temporarily_locked" });
     }
 
     const candidates = await clientSecretStore.listActive({
@@ -430,19 +420,13 @@ export class UniversalAuthService implements TUniversalAuthService {
         await lockoutCache.withLock(lockoutSelector, LOCKOUT_LOCK, async () => {
           const latest = await lockoutCache.find(lockoutSelector);
           if (latest?.lockedOut) {
-            throw new AuthenticationRefusedError({
-              message: LOCKED_MESSAGE,
-              details: refusalDetails(identity, "temporarily_locked")
-            });
+            throw identity.loginRefusal({ message: LOCKED_MESSAGE, reasonCode: "temporarily_locked" });
           }
           const { state, expiryInSeconds } = lockoutPolicy.recordFailure(latest);
           await lockoutCache.save(lockoutSelector, state, expiryInSeconds);
         });
       }
-      throw new AuthenticationRefusedError({
-        message: "Invalid credentials",
-        details: refusalDetails(identity, "invalid_client_secret")
-      });
+      throw identity.loginRefusal({ message: "Invalid credentials", reasonCode: "invalid_client_secret" });
     }
     if (lockout) await lockoutCache.clear(lockoutSelector);
 
@@ -450,10 +434,7 @@ export class UniversalAuthService implements TUniversalAuthService {
     if (refusal) {
       matched.revoke();
       await clientSecretStore.update(matched);
-      throw new AuthenticationRefusedError({
-        message: refusal.message,
-        details: refusalDetails(identity, refusal.reasonCode)
-      });
+      throw identity.loginRefusal(refusal);
     }
     return matched;
   }

@@ -65,11 +65,7 @@ export class LdapAuth {
   static restore(record: TLdapAuthRecord): LdapAuth {
     return new LdapAuth({
       ...record,
-      encryptedBindDN: Buffer.from(record.encryptedBindDN),
-      encryptedBindPass: Buffer.from(record.encryptedBindPass),
-      encryptedLdapCaCertificate: record.encryptedLdapCaCertificate
-        ? Buffer.from(record.encryptedLdapCaCertificate)
-        : null,
+      encryptedLdapCaCertificate: record.encryptedLdapCaCertificate ?? null,
       allowedFields: record.allowedFields ? record.allowedFields.map((field) => ({ ...field })) : null,
       templateId: record.templateId ?? null,
       accessTokenTrustedIps: [...(record.accessTokenTrustedIps ?? [])]

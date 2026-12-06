@@ -1,16 +1,10 @@
-import { IdentityAuthMethod, TableName, TIdentities } from "@app/db/schemas";
-import { ReadFrom, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { TableName, TIdentities } from "@app/db/schemas";
+import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { TTrustedIp } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { TIdentityStore } from "../services/dependencies";
-
-// The methods whose own store does not read their trusted IPs yet (see AuthMethodTrustedIps).
-const AUTH_METHOD_TABLES: Partial<Record<IdentityAuthMethod, TableName>> = {
-  [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth
-};
 
 const toRecord = (row: TIdentities) => ({
   id: row.id,
@@ -62,20 +56,6 @@ export class IdentityStore implements TIdentityStore {
       return deleted > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: "DeleteIdentity" });
-    }
-  }
-
-  async findTrustedIpsByAuthMethod(identityId: string, authMethod: IdentityAuthMethod): Promise<TTrustedIp[] | null> {
-    const tableName = AUTH_METHOD_TABLES[authMethod];
-    if (!tableName || !isUuidV4(identityId)) return null;
-    try {
-      const row = (await this.connection
-        .reader({ readFrom: ReadFrom.Primary })(tableName)
-        .where({ identityId })
-        .first("accessTokenTrustedIps")) as { accessTokenTrustedIps: TTrustedIp[] | null } | undefined;
-      return row?.accessTokenTrustedIps ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindIdentityTrustedIpsByAuthMethod" });
     }
   }
 }

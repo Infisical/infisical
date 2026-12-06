@@ -61,8 +61,11 @@ export type TIdentityStore = {
   update(identity: Identity): Promise<void>;
   // False when there was no such identity.
   deleteById(identityId: string): Promise<boolean>;
-  // The trusted IPs of the identity's row in the method's table, null when it has none. Always reads the primary: it
-  // authorizes a request and must see an allowlist an admin just narrowed.
+};
+
+// The trusted IPs of the identity's row in the method's table, null when it has none. Always reads the primary: it
+// authorizes a request and must see an allowlist an admin just narrowed.
+export type TAuthMethodTrustedIps = {
   findTrustedIpsByAuthMethod(identityId: string, authMethod: IdentityAuthMethod): Promise<TTrustedIp[] | null>;
 };
 
@@ -123,8 +126,9 @@ export type TAuthMethodStore<TConfig extends TAuthMethodConfig> = {
 };
 
 // What token validation reads a migrated method's trusted IPs through; methods still in IdentityStore are left out.
-export type TTrustedIpsReaders = Partial<
-  Record<IdentityAuthMethod, Pick<TAuthMethodStore<TAuthMethodConfig>, "findTrustedIps">>
+export type TTrustedIpsReaders = Record<
+  IdentityAuthMethod,
+  Pick<TAuthMethodStore<TAuthMethodConfig>, "findTrustedIps">
 >;
 
 export type TMachineIdentitiesStores = {
@@ -322,12 +326,15 @@ export type TAuthTemplateLinks = {
   // In order, as legacy: the plan check ("Failed to use identity auth template due to plan restriction. Upgrade plan to
   // access machine identity auth templates."), the AttachTemplates permission, then the template in the org with this
   // method (EntityNotFoundError "<notFoundLabel> auth template with ID '<templateId>' not found" otherwise).
+  // isAlreadyLinked skips only the plan check: re-sending the template a config already links is no new use of the
+  // feature, so routine edits keep working after the org's plan drops it.
   resolveForLink(input: {
     actor: TActorContext;
     orgId: string;
     templateId: string;
     authMethod: AuthTemplateMethod;
     notFoundLabel: string;
+    isAlreadyLinked?: boolean;
   }): Promise<TLinkedAuthTemplate>;
   // The name of a template in the org, with no permission or plan check: the audit log of an update names the template
   // an identity stays linked to. Undefined when it is gone.

@@ -1,6 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { extractPrincipalArnEntity } from "@app/lib/credential-checks/aws";
 import { logger } from "@app/lib/logger";
@@ -68,15 +68,7 @@ export class AwsAuthService implements TAwsAuthService {
               `AWS Auth Login: AWS principal ARN not allowed [principal-arn=${refusal.principalArn}] [raw-arn=${caller.arn}] [identity-id=${identity.id}]`
             );
           }
-          throw new AuthenticationRefusedError({
-            message: refusal.message,
-            details: {
-              reasonCode: refusal.reasonCode,
-              identityId: identity.id,
-              orgId: identity.orgId,
-              identityName: identity.name
-            }
-          });
+          throw identity.loginRefusal(refusal);
         }
 
         const arnEntity = extractPrincipalArnEntity(caller.arn);

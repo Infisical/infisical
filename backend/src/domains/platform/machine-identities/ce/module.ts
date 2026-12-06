@@ -205,7 +205,7 @@ export type TMachineIdentitiesConfig = {
   isCloud: boolean;
 };
 
-// The migrated methods whose store reads their own trusted IPs. A method's reader is one line here.
+// Every auth method's store reads its own trusted IPs for token validation.
 const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTrustedIpsReaders => ({
   [IdentityAuthMethod.UNIVERSAL_AUTH]: stores.universalAuthStore,
   [IdentityAuthMethod.TOKEN_AUTH]: stores.tokenAuthStore,
@@ -330,7 +330,7 @@ export class MachineIdentitiesModule {
     this.accessTokenService = new AccessTokenService(
       this.stores.accessTokenStore,
       this.stores.revocationStore,
-      new AuthMethodTrustedIps(trustedIpsReaders(this.stores), this.stores.identityStore),
+      new AuthMethodTrustedIps(trustedIpsReaders(this.stores)),
       this.transactionRunner,
       this.revocationCache,
       this.tokenUsesCache,
@@ -507,6 +507,7 @@ export class MachineIdentitiesModule {
       ldapAuthStore: this.stores.ldapAuthStore,
       identityStore: this.stores.identityStore,
       ldapClient: deps.ldapClient,
+      outboundUrlGuard,
       authTemplateLinks: this.authTemplateLinks,
       kmsDataKeyService: deps.kmsDataKeyService,
       licenseService: deps.licenseService,

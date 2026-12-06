@@ -1,3 +1,4 @@
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TAuthTemplateResolver } from "@app/domains/platform/machine-identities/ce/module";
@@ -7,7 +8,6 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TIdentityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
 // Fills the Machine Identities template port from the EE auth template tables until those templates move into the
 // domain. Same checks, order and messages as the legacy method services ran inline.
@@ -22,10 +22,10 @@ export const machineIdentitiesAuthTemplateResolver = ({
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
 }): TAuthTemplateResolver => ({
-  async resolveForLink({ actor, orgId, templateId, authMethod, notFoundLabel }) {
+  async resolveForLink({ actor, orgId, templateId, authMethod, notFoundLabel, isAlreadyLinked }) {
     const plan = await licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.MachineIdentityAuthTemplates)) {
-      throw new BadRequestError({
+    if (!isAlreadyLinked && !plan.has(PlanFeature.MachineIdentityAuthTemplates)) {
+      throw new RuleViolationError({
         message:
           "Failed to use identity auth template due to plan restriction. Upgrade plan to access machine identity auth templates."
       });
@@ -39,7 +39,7 @@ export const machineIdentitiesAuthTemplateResolver = ({
 
     const template = await identityAuthTemplateDAL.findByIdAndOrgId(templateId, orgId);
     if (!template || template.authMethod !== authMethod) {
-      throw new NotFoundError({ message: `${notFoundLabel} auth template with ID '${templateId}' not found` });
+      throw new EntityNotFoundError({ message: `${notFoundLabel} auth template with ID '${templateId}' not found` });
     }
 
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({

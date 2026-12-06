@@ -2,12 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  AuthenticationRefusedError,
-  EntityNotFoundError,
-  PermissionDeniedError,
-  RuleViolationError
-} from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { crypto } from "@app/lib/crypto";
@@ -57,12 +52,6 @@ const MAX_KEYS_TO_TRY = 10;
 
 type TOidcTemplateFields = { oidcDiscoveryUrl: string; boundIssuer: string; boundAudiences?: string; caCert?: string };
 
-const refusal = (identity: Identity, message: string, reasonCode: string) =>
-  new AuthenticationRefusedError({
-    message,
-    details: { reasonCode, identityId: identity.id, orgId: identity.orgId, identityName: identity.name }
-  });
-
 const errorMessageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 // OIDC Auth: a caller presents an ID token from the configured provider, verified against the provider's JWKS.
@@ -97,13 +86,16 @@ export class OidcAuthService implements TOidcAuthService {
       verify: async ({ identity, org }) => {
         oidcTokenData = await this.$verifyToken({ oidcAuth, oidcJwt, identity, org, client });
         if (!oidcTokenData)
-          throw refusal(identity, "Access denied: Failed to verify JWT token", "jwt_verification_failed");
+          throw identity.loginRefusal({
+            message: "Access denied: Failed to verify JWT token",
+            reasonCode: "jwt_verification_failed"
+          });
         const refused = oidcAuth.findClaimsRefusal(oidcTokenData);
         if (refused?.forbidden) throw new PermissionDeniedError({ message: refused.message });
-        if (refused) throw refusal(identity, refused.message, refused.reasonCode);
+        if (refused) throw identity.loginRefusal(refused);
 
         const mapped = oidcAuth.mapClaimMetadata(oidcTokenData);
-        if ("refusal" in mapped) throw refusal(identity, mapped.refusal.message, mapped.refusal.reasonCode);
+        if ("refusal" in mapped) throw identity.loginRefusal(mapped.refusal);
         return { identityAuth: { oidc: { claims: mapped.claims } } };
       }
     });
@@ -416,24 +408,23 @@ export class OidcAuthService implements TOidcAuthService {
         },
         `OIDC discovery document fetch failed [identityId=${identity.id}]`
       );
-      throw refusal(
-        identity,
-        `Access denied: Failed to fetch OIDC discovery document from ${oidcAuth.oidcDiscoveryUrl}. ${errorMessageOf(error)}`,
-        "discovery_document_fetch_failed"
-      );
+      throw identity.loginRefusal({
+        message: `Access denied: Failed to fetch OIDC discovery document from ${oidcAuth.oidcDiscoveryUrl}. ${errorMessageOf(error)}`,
+        reasonCode: "discovery_document_fetch_failed"
+      });
     }
 
     const jwksUri = discoveryDoc.jwks_uri;
     if (!jwksUri) {
-      throw refusal(
-        identity,
-        "Access denied: OIDC discovery document does not contain a jwks_uri. The identity provider may be misconfigured.",
-        "missing_jwks_uri"
-      );
+      throw identity.loginRefusal({
+        message:
+          "Access denied: OIDC discovery document does not contain a jwks_uri. The identity provider may be misconfigured.",
+        reasonCode: "missing_jwks_uri"
+      });
     }
 
     const decodedToken = crypto.jwt().decode(oidcJwt, { complete: true });
-    if (!decodedToken) throw refusal(identity, "Invalid JWT", "invalid_jwt");
+    if (!decodedToken) throw identity.loginRefusal({ message: "Invalid JWT", reasonCode: "invalid_jwt" });
 
     const keySet = await this.deps.jwksClient.open({ jwksUri, caCert: caCert || undefined });
     const { kid } = decodedToken.header as { kid?: string };
@@ -458,17 +449,15 @@ export class OidcAuthService implements TOidcAuthService {
           `OIDC signing key retrieval failed [identityId=${identity.id}] [kid=${kid}]`
         );
         if (error instanceof Error && error.name === "SigningKeyNotFoundError") {
-          throw refusal(
-            identity,
-            `Access denied: Unable to verify JWT signature. The signing key '${kid}' was not found in the OIDC provider's JWKS endpoint. This may indicate an invalid token or misconfigured OIDC provider.`,
-            "signing_key_not_found"
-          );
+          throw identity.loginRefusal({
+            message: `Access denied: Unable to verify JWT signature. The signing key '${kid}' was not found in the OIDC provider's JWKS endpoint. This may indicate an invalid token or misconfigured OIDC provider.`,
+            reasonCode: "signing_key_not_found"
+          });
         }
-        throw refusal(
-          identity,
-          `Access denied: Failed to retrieve signing key from OIDC provider: ${errorMessageOf(error)}`,
-          "signing_key_retrieval_failed"
-        );
+        throw identity.loginRefusal({
+          message: `Access denied: Failed to retrieve signing key from OIDC provider: ${errorMessageOf(error)}`,
+          reasonCode: "signing_key_retrieval_failed"
+        });
       }
 
       try {
@@ -486,7 +475,10 @@ export class OidcAuthService implements TOidcAuthService {
           `OIDC JWT verification failed [identityId=${identity.id}] [kid=${kid}]`
         );
         if (error instanceof jwt.JsonWebTokenError) {
-          throw refusal(identity, `Access denied: ${error.message}`, "jwt_verification_failed");
+          throw identity.loginRefusal({
+            message: `Access denied: ${error.message}`,
+            reasonCode: "jwt_verification_failed"
+          });
         }
         throw error;
       }
@@ -512,26 +504,23 @@ export class OidcAuthService implements TOidcAuthService {
         },
         `OIDC signing keys retrieval failed [identityId=${identity.id}]`
       );
-      throw refusal(
-        identity,
-        `Access denied: Failed to retrieve signing keys from OIDC provider: ${errorMessageOf(error)}`,
-        "signing_keys_retrieval_failed"
-      );
+      throw identity.loginRefusal({
+        message: `Access denied: Failed to retrieve signing keys from OIDC provider: ${errorMessageOf(error)}`,
+        reasonCode: "signing_keys_retrieval_failed"
+      });
     }
 
     if (!publicKeys || publicKeys.length === 0) {
-      throw refusal(
-        identity,
-        "Access denied: No signing keys available from OIDC provider's JWKS endpoint.",
-        "no_signing_keys"
-      );
+      throw identity.loginRefusal({
+        message: "Access denied: No signing keys available from OIDC provider's JWKS endpoint.",
+        reasonCode: "no_signing_keys"
+      });
     }
     if (publicKeys.length > MAX_KEYS_TO_TRY) {
-      throw refusal(
-        identity,
-        `Access denied: OIDC provider has ${publicKeys.length} signing keys. Tokens must include 'kid' header when provider has more than ${MAX_KEYS_TO_TRY} keys.`,
-        "too_many_signing_keys"
-      );
+      throw identity.loginRefusal({
+        message: `Access denied: OIDC provider has ${publicKeys.length} signing keys. Tokens must include 'kid' header when provider has more than ${MAX_KEYS_TO_TRY} keys.`,
+        reasonCode: "too_many_signing_keys"
+      });
     }
 
     let lastError: Error | null = null;
@@ -555,10 +544,9 @@ export class OidcAuthService implements TOidcAuthService {
       },
       `OIDC JWT verification failed with all signing keys [identityId=${identity.id}]`
     );
-    throw refusal(
-      identity,
-      `Access denied: Unable to verify JWT signature with any available signing key. ${lastError ? lastError.message : "Invalid token"}`,
-      "jwt_verification_failed"
-    );
+    throw identity.loginRefusal({
+      message: `Access denied: Unable to verify JWT signature with any available signing key. ${lastError ? lastError.message : "Invalid token"}`,
+      reasonCode: "jwt_verification_failed"
+    });
   }
 }
