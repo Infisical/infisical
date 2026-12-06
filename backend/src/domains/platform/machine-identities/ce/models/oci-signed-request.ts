@@ -1,24 +1,11 @@
-import { AxiosError, AxiosHeaders, RawAxiosHeaders } from "axios";
 import RE2 from "re2";
 
 const SIGNATURE_SCHEME = "signature ";
 const SIGNATURE_PARAM_REGEX = new RE2('^([A-Za-z]+)\\s*=\\s*"([^"]*)"$');
-const LOGGABLE_IDENTIFIER_REGEX = new RE2("^[A-Za-z0-9._:/-]{1,128}$");
+const OCI_IDENTITY_HOST_REGEX = new RE2("^identity\\.([a-z]{2}-[a-z]+-[1-9])\\.oraclecloud\\.com$");
 
-const toLoggableIdentifier = (value: unknown) =>
-  typeof value === "string" && LOGGABLE_IDENTIFIER_REGEX.test(value) ? value : undefined;
-
-export const getOciErrorForLog = (err: AxiosError) => {
-  const data = err.response?.data as { code?: unknown } | undefined;
-  return {
-    status: err.response?.status,
-    code: err.code,
-    ociErrorCode: toLoggableIdentifier(data?.code),
-    ociRequestId: err.response
-      ? toLoggableIdentifier(AxiosHeaders.from(err.response.headers as RawAxiosHeaders).get("opc-request-id"))
-      : undefined
-  };
-};
+// The request is replayed to this host, so anything but an OCI Identity endpoint would let a caller point us elsewhere.
+export const isOciIdentityHost = (host?: string): boolean => Boolean(host && OCI_IDENTITY_HOST_REGEX.test(host));
 
 const parseOciSignatureParams = (authorizationHeader: string): Map<string, string> | null => {
   const header = authorizationHeader.trim();
@@ -37,6 +24,8 @@ const parseOciSignatureParams = (authorizationHeader: string): Map<string, strin
   return params;
 };
 
+// The user OCID from the keyId of a user API key signature (<tenancy-ocid>/<user-ocid>/<fingerprint>); null for any
+// other or malformed signature, including the security tokens instance and resource principals sign with.
 export const getOciSignerUserOcid = (authorizationHeader: string): string | null => {
   const keyId = parseOciSignatureParams(authorizationHeader)?.get("keyid");
   if (!keyId) return null;
