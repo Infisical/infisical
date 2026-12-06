@@ -10,7 +10,7 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   and, in `ee/`, `identity_auth_templates`. Memberships, roles and privileges (and the membership's `lastLoginTime` /
   `lastLoginAuthMethod`) are Access Control's: write the last login through `membershipService.recordIdentityLogin`.
 - **Read where the legacy code read**, or a revoked token can slip through on a lagging replica:
-  `revocationStore.findActiveForToken` and `identityStore.findTrustedIpsByAuthMethod` always read the primary,
+  `revocationStore.findActiveForToken` and each method store's `findTrustedIps` always read the primary,
   `accessTokenStore.findById` (a legacy token without full claims) reads the replica by default. The revocation
   version, lockout state and trusted-IP cache entries are read from the primary Redis.
 - **Redis keys, TTLs and value shapes are frozen** and live as file-local constants in each `ce/data-access/*-cache.ts`;
@@ -18,7 +18,7 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   of the previous release still use. `IdentityLoginRootOrg` and `IdentityLoginRateLimit` stay with the rate-limit
   plugin.
 - **Login refusals** are `AuthenticationRefusedError` with `details: TIdentityAuthRefusal` (`reasonCode`, `identityId`,
-  `orgId`, `identityName`); the login routers read `details` for the `LOGIN_*_FAILED` audit log before the error is
+  `orgId`, `identityName`), built by `identity.loginRefusal` once the identity is known; the login routers read `details` for the `LOGIN_*_FAILED` audit log before the error is
   mapped. A refused lockout lock is `RateLimitedError` "Failed to acquire lock: rate limit exceeded" (429).
 - **Config comes through `TMachineIdentitiesConfig`** (`AUTH_SECRET`, `MAX_MACHINE_IDENTITY_TOKEN_AGE`,
   `LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT`, `OTEL_TELEMETRY_COLLECTION_ENABLED`, `SALT_ROUNDS`,
@@ -88,11 +88,13 @@ Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). 
 - `ce/data-access/<method>-store.ts`: `extends AuthMethodStore` with the table, name and `restore`; it also answers
   the method's trusted IPs (`findTrustedIps`, primary).
 - `ce/services/<method>/service.ts` holds only what is the method's own. Login builds its `AccessTokenPolicy` from the
-  config row and calls `identityLoginService.login` with a `verify` that throws `AuthenticationRefusedError` with
-  `TIdentityAuthRefusal` details. Config writes go `assertCanManage` (or `assertCanAccess` for reads), then
+  config row and calls `identityLoginService.login` with a `verify` that throws `identity.loginRefusal({ message,
+  reasonCode })`, whose details the failure metric and audit read. Config writes go `assertCanManage` (or `assertCanAccess` for reads), then
   `validatePolicy` (and `parseTrustedIps` for any other IP list), then `runChange(change, ({ stores }) => write)`, which
   also deletes the method's token rows on removal and runs `afterRevoke` after commit. Never check permissions, plans
-  or the instance-admin guard in the method service.
+  or the instance-admin guard in the method service, except a plan only that method needs (LDAP's `PlanFeature.Ldap`)
+  and Kubernetes Auth's gateway checks: those keep identity-specific plan messages and skip the attach permission for
+  a gateway a linked template supplies, so `gatewayAttachService.assertKubernetesProxyAttachable` does not fit them.
 - `ce/router/<method>-router.ts`: same URLs, schemas, rate limits and audit events as the legacy router, with its
   services from `TMachineIdentitiesRouterDeps`. Login records the audit and failure audit through
   `identityLoginAudit` (`router/helpers/identity-login-audit.ts`) on a system context with the identity as actor (a
@@ -102,8 +104,7 @@ Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). 
   `trustedIpsReaders` and the service in `module.ts`, the in-memory store in
   `ce/testing/build-machine-identities-stores.ts`, the service in `TMachineIdentitiesRouterDeps` and
   `server/routes/machine-identities-router-deps.ts`, the router export in `module.ts` and its registration in
-  `server/routes/v1/index.ts`. Remove the method's entry from `AUTH_METHOD_TABLES` in `ce/data-access/identity-store.ts`,
-  then delete the legacy service, DAL, router, `server.services` entry and fastify type.
+  `server/routes/v1/index.ts`. Then delete the legacy service, DAL, router, `server.services` entry and fastify type.
 
 ## Joined transactions
 
