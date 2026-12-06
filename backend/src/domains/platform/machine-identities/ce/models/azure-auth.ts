@@ -14,7 +14,7 @@ export type TAzureAuthSettings = Pick<TAzureAuthRecord, "tenantId" | "resource" 
 // The tenant and service principal (object ID) a verified Azure token names.
 export type TAzureCaller = { tid: string; oid: string };
 
-// Why a verified caller may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TAzureCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's Azure Auth config: which tenant, and which service principals in it, may log in as it.

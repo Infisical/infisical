@@ -13,7 +13,7 @@ export type TAliCloudAuthSettings = Pick<TAliCloudAuthRecord, "allowedArns">;
 // The RAM principal Alibaba Cloud STS says signed the request.
 export type TAliCloudCaller = { arn: string };
 
-// Why a verified caller may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TAliCloudCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's Alibaba Cloud Auth config: which RAM users and roles may log in as it. The table has no

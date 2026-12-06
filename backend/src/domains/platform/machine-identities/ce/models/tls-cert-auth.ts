@@ -43,7 +43,7 @@ export type TTlsCertAuthSettings = {
   bindAccessTokenToCertificate: boolean;
 };
 
-// Why a presented certificate may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a presented certificate may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TTlsCertificateRefusal = { reasonCode: string; message: string };
 
 export type TTlsCertificateVerdict =

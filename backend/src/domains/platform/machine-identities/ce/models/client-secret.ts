@@ -20,7 +20,7 @@ export type TClientSecretRecord = {
   updatedAt: Date;
 };
 
-// Why a matching client secret may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a matching client secret may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TClientSecretRefusal = { reasonCode: string; message: string };
 
 const PREFIX_LENGTH = 4;

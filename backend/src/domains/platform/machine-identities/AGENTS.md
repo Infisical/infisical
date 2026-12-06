@@ -1,9 +1,9 @@
 # Machine Identities domain
 
-Machine identities, their 13 auth methods, and the access tokens they log in for. The legacy code
-(`src/services/identity*`, `membership-identity`, the `identity-*-auth` folders)
-moves here in phases; until a piece has moved, the legacy copy is the live one and this domain only holds its types.
-`THROW-SITES.md` maps every legacy throw to its domain error kind; it goes away when the legacy code does.
+Machine identities, their 13 auth methods, the access tokens they log in for and, in `ee/`, auth templates. Identity
+memberships are served by Org Management and Project Management. The one legacy piece left is
+`services/membership-identity/membership-identity-service.ts`: removing an identity from an org or project, and the v1
+identity delete, because their transaction also runs legacy project access revocation and PKI application cleanup.
 
 - **Owns** `identities`, `identity_access_tokens`, `identity_access_token_revocations`, `identity_ua_client_secrets`,
   the 13 method tables (`identity_{token,universal,kubernetes,gcp,azure,alicloud,aws,oci,oidc,jwt,ldap,tls_cert,spiffe}_auth(s)`)
@@ -74,8 +74,8 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   refuses with "Cannot delete identity while delete protection is enabled". Only an instance admin (a super-admin user
   or an instance-admin identity, read from `actor.principal`) may modify an instance-admin identity.
 - **The legacy v1 delete stays legacy for a parent org's identity.** `DELETE /api/v1/identities/:id` runs in
-  `services/identity/identity-service.ts`: an identity the actor's org owns goes to `deleteOwnedOrgIdentity`; one
-  inherited from a parent org is only removed from the sub-org through `membershipIdentityService.removeIdentityFromOrg`.
+  `membershipIdentityService.deleteIdentity`: an identity the actor's org owns goes to `deleteOwnedOrgIdentity`; one
+  inherited from a parent org is only removed from the sub-org, in the same transaction as a membership removal.
 
 ## Adding an auth method
 

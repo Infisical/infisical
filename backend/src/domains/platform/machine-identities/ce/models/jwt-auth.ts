@@ -29,7 +29,7 @@ export type TJwtAuthSettings = Omit<TJwtAuthRecord, keyof TAuthMethodConfigRecor
 export type TJwtTokenClaims = Record<string, string | boolean | number>;
 
 // Why a verified token may not log in. forbidden refusals are the frozen 403s that carry no detail and are not
-// audited; the rest are 401s with a frozen reasonCode (THROW-SITES.md).
+// audited; the rest are 401s with a reasonCode frozen in the LOGIN_*_FAILED audit logs.
 export type TJwtClaimsRefusal =
   | { forbidden: true; message: string }
   | { forbidden: false; message: string; reasonCode: string };

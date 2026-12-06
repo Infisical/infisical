@@ -14,7 +14,7 @@ export type TOciAuthSettings = Pick<TOciAuthRecord, "tenancyOcid" | "allowedUser
 // The OCI user OCI Identity answered for the signed GetUser request.
 export type TOciCaller = { compartmentId: string; name: string };
 
-// Why a verified caller may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TOciCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's OCI Auth config: which tenancy, and which users in it, may log in as it.

@@ -19,7 +19,7 @@ export type TAwsAuthSettings = Pick<TAwsAuthRecord, "stsEndpoint" | "allowedPrin
 // The STS caller a login proved it is.
 export type TAwsCaller = { accountId: string; arn: string };
 
-// Why a verified caller may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TAwsCallerRefusal = { reasonCode: string; message: string; principalArn?: string };
 
 export const AWS_TRUST_BINDING_REQUIRED_MESSAGE = "Configure at least one allowed AWS account ID or principal ARN.";
