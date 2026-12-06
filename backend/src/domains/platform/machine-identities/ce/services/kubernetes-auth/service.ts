@@ -224,28 +224,11 @@ export class KubernetesAuthService implements TKubernetesAuthService {
 
     let template: TLinkedAuthTemplate | undefined;
     if (templateId) {
-      template = await this.$resolveTemplate(actor, managed.orgId, templateId);
-      const fields = template.fields as TKubernetesTemplateFields;
-      kubernetesHost = fields.kubernetesHost ?? null;
-      caCert = fields.caCert || undefined;
-      tokenReviewerJwt = fields.tokenReviewerJwt || undefined;
-      tokenReviewMode = fields.tokenReviewMode;
-      if (isPinnedToRetiredGateway(template)) {
-        throw new RuleViolationError({ message: getRetiredGatewayMessage(`Auth template '${template.name}'`) });
-      }
-      gatewayId = template.gatewayV2Id ?? null;
-      gatewayPoolId = template.gatewayPoolId ?? null;
-      verifyTlsCertificate = fields.verifyTlsCertificate ?? Boolean(fields.caCert?.length);
-      allowedAudience = fields.allowedAudience ?? "";
-
-      await this.$validateTemplateSourcedConnection(template.name, {
-        tokenReviewMode,
-        kubernetesHost,
-        caCert,
-        verifyTlsCertificate,
-        gatewayId,
-        gatewayPoolId
-      });
+      const linked = await this.$readLinkedTemplate(actor, managed.orgId, templateId);
+      ({ template, kubernetesHost, tokenReviewMode, gatewayId, gatewayPoolId, verifyTlsCertificate, allowedAudience } =
+        linked);
+      caCert = linked.caCert || undefined;
+      tokenReviewerJwt = linked.tokenReviewerJwt || undefined;
     } else if (tokenReviewMode === KubernetesTokenReviewMode.Api && !kubernetesHost) {
       throw new RuleViolationError({
         message: "When token review mode is set to API, a Kubernetes host must be provided"
@@ -427,30 +410,11 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     // The UI sends the current templateId on every save of a linked identity, so only a change of link needs the
     // attach template permission; resending it stays editable with EditAuth alone.
     if (templateId && templateId !== kubernetesAuth.templateId) {
-      template = await this.$resolveTemplate(actor, managed.orgId, templateId);
-      const fields = template.fields as TKubernetesTemplateFields;
-      kubernetesHost = fields.kubernetesHost ?? null;
-      caCert = fields.caCert ?? "";
-      tokenReviewerJwt = fields.tokenReviewerJwt || null;
-      tokenReviewMode = fields.tokenReviewMode;
-      // The template's gateway lives in columns, not its fields, so it can carry a foreign key and clear itself in
-      // step with the columns copied onto this config.
-      if (isPinnedToRetiredGateway(template)) {
-        throw new RuleViolationError({ message: getRetiredGatewayMessage(`Auth template '${template.name}'`) });
-      }
-      gatewayId = template.gatewayV2Id ?? null;
-      gatewayPoolId = template.gatewayPoolId ?? null;
-      verifyTlsCertificate = fields.verifyTlsCertificate ?? Boolean(fields.caCert?.length);
-      allowedAudience = fields.allowedAudience ?? "";
-
-      await this.$validateTemplateSourcedConnection(template.name, {
-        tokenReviewMode,
-        kubernetesHost,
-        caCert,
-        verifyTlsCertificate,
-        gatewayId,
-        gatewayPoolId
-      });
+      const linked = await this.$readLinkedTemplate(actor, managed.orgId, templateId);
+      ({ template, kubernetesHost, tokenReviewMode, gatewayId, gatewayPoolId, verifyTlsCertificate, allowedAudience } =
+        linked);
+      caCert = linked.caCert ?? "";
+      tokenReviewerJwt = linked.tokenReviewerJwt || null;
     } else if (templateId === undefined && kubernetesAuth.templateId) {
       const hasTemplateManagedFieldChanges =
         kubernetesHost !== undefined ||
@@ -777,6 +741,30 @@ export class KubernetesAuthService implements TKubernetesAuthService {
 
   // A template's gateway or pool can be deleted after it was written, which clears its columns and would leave a config
   // that attaches cleanly and then fails every login.
+  // The connection settings a linked template supplies, refused when the template can no longer reach a cluster.
+  private async $readLinkedTemplate(actor: TActorContext, orgId: string, templateId: string) {
+    const template = await this.$resolveTemplate(actor, orgId, templateId);
+    // The template's gateway lives in columns, not its fields, so it can carry a foreign key and clear itself in step
+    // with the columns copied onto this config.
+    if (isPinnedToRetiredGateway(template)) {
+      throw new RuleViolationError({ message: getRetiredGatewayMessage(`Auth template '${template.name}'`) });
+    }
+    const fields = template.fields as TKubernetesTemplateFields;
+    const linked = {
+      template,
+      tokenReviewMode: fields.tokenReviewMode,
+      kubernetesHost: fields.kubernetesHost ?? null,
+      caCert: fields.caCert,
+      tokenReviewerJwt: fields.tokenReviewerJwt,
+      verifyTlsCertificate: fields.verifyTlsCertificate ?? Boolean(fields.caCert?.length),
+      allowedAudience: fields.allowedAudience ?? "",
+      gatewayId: template.gatewayV2Id ?? null,
+      gatewayPoolId: template.gatewayPoolId ?? null
+    };
+    await this.$validateTemplateSourcedConnection(template.name, linked);
+    return linked;
+  }
+
   private async $validateTemplateSourcedConnection(templateName: string, fields: TKubernetesConnectionFields) {
     const issues = validateKubernetesConnectionFields(fields);
     if (issues.length > 0) {

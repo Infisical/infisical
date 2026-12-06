@@ -214,23 +214,11 @@ export class IdentityService implements TIdentityService {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
-    const membership = await this.deps.membershipService.findEffectiveOrgMembership({
-      actor: Actor.identity(identityId),
-      orgId: actor.org.id
-    });
-    if (!membership)
-      throw new EntityNotFoundError({
-        message: `Failed to find identity with id ${identityId}`
-      });
-
-    const permission = await this.deps.orgPermissionService.getOrgPermission({
+    const { membership, permission } = await this.requireOrgMembership(
       actor,
-      orgId: actor.org.id
-    });
-    permission.assert({
-      action: OrgPermissionIdentityActions.Edit,
-      subject: OrgPermissionSubjects.Identity
-    });
+      identityId,
+      OrgPermissionIdentityActions.Edit
+    );
 
     let customRoleId: string | undefined;
     if (role) {
@@ -464,23 +452,7 @@ export class IdentityService implements TIdentityService {
     identityMemberships: TIdentityProjectMembership[];
     totalCount: number;
   }> {
-    const membership = await this.deps.membershipService.findEffectiveOrgMembership({
-      actor: Actor.identity(identityId),
-      orgId: actor.org.id
-    });
-    if (!membership)
-      throw new EntityNotFoundError({
-        message: `Failed to find identity with id ${identityId}`
-      });
-
-    const permission = await this.deps.orgPermissionService.getOrgPermission({
-      actor,
-      orgId: actor.org.id
-    });
-    permission.assert({
-      action: OrgPermissionIdentityActions.Read,
-      subject: OrgPermissionSubjects.Identity
-    });
+    await this.requireOrgMembership(actor, identityId, OrgPermissionIdentityActions.Read);
 
     return this.deps.listingStore.listIdentityProjectMemberships({
       identityId,
@@ -840,6 +812,25 @@ export class IdentityService implements TIdentityService {
         }
       }))
     );
+  }
+
+  // The identity's membership in the actor's org, after the actor's org permission allows action on identities.
+  private async requireOrgMembership(actor: TActorContext, identityId: string, action: OrgPermissionIdentityActions) {
+    const membership = await this.deps.membershipService.findEffectiveOrgMembership({
+      actor: Actor.identity(identityId),
+      orgId: actor.org.id
+    });
+    if (!membership)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`
+      });
+
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: actor.org.id
+    });
+    permission.assert({ action, subject: OrgPermissionSubjects.Identity });
+    return { membership, permission };
   }
 
   private async requireIdentity(identityId: string): Promise<Identity> {
