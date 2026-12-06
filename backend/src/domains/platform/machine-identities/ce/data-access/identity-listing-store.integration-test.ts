@@ -10,8 +10,9 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
+import { OrderByDirection } from "@app/lib/types";
 
-import { SearchIdentitiesScope } from "../services/dependencies";
+import { OrgIdentityOrderBy, OrgIdentitySearchOrderBy, SearchIdentitiesScope } from "../services/dependencies";
 import { IdentityListingStore } from "./identity-listing-store";
 
 describe("IdentityListingStore", () => {
@@ -168,6 +169,85 @@ describe("IdentityListingStore", () => {
     expect(
       (await store().listScopedIdentityRefs({ orgId: org.id, scope, accessibleProjectIds: [project.id] })).length
     ).toBe(4);
+  });
+
+  test("the v2 search pages, orders and filters in SQL", async () => {
+    const { org, project, deployer, auditor, inherited, projectBot } = await seed();
+    const search = {
+      orgId: org.id,
+      scope: [SearchIdentitiesScope.OrganizationScope, SearchIdentitiesScope.ProjectScope],
+      accessibleProjectIds: [project.id]
+    };
+
+    const page = await store().searchScopedIdentityMemberships({ ...search, limit: 2, offset: 1 });
+    expect(page.docs.map((doc) => doc.identityId)).toEqual([deployer, inherited]);
+    expect(page.totalCount).toBe(4);
+
+    const byRoleDesc = await store().searchScopedIdentityMemberships({
+      ...search,
+      orderBy: OrgIdentitySearchOrderBy.Role,
+      orderDirection: OrderByDirection.DESC
+    });
+    expect(byRoleDesc.docs.map((doc) => doc.identityId)[0]).toBe(auditor);
+    expect(byRoleDesc.docs).toHaveLength(4);
+
+    const byLastLogin = await store().searchScopedIdentityMemberships({
+      ...search,
+      orderBy: OrgIdentitySearchOrderBy.LastLogin,
+      limit: 10
+    });
+    expect(byLastLogin.docs.map((doc) => doc.identityId).sort()).toEqual(
+      [deployer, auditor, inherited, projectBot].sort()
+    );
+
+    const filtered = await store().searchScopedIdentityMemberships({
+      ...search,
+      limit: 10,
+      searchFilter: {
+        name: { [SearchResourceOperators.$contains]: "bot" },
+        role: { [SearchResourceOperators.$eq]: ProjectMembershipRole.Admin }
+      }
+    });
+    expect(filtered.docs.map((doc) => doc.identityId)).toEqual([projectBot]);
+    expect(filtered.totalCount).toBe(1);
+  });
+
+  test("the v1 lists and searches page on identities", async () => {
+    const { org, project, pam, deployer } = await seed();
+
+    const v1Search = await store().searchOrgIdentityMemberships({
+      orgId: org.id,
+      limit: 1,
+      offset: 1,
+      orderBy: OrgIdentityOrderBy.Name,
+      orderDirection: OrderByDirection.DESC
+    });
+    expect(v1Search.docs.map((doc) => doc.identity.name)).toEqual(["deployer"]);
+    expect(v1Search.totalCount).toBe(3);
+
+    const owned = await store().listIdentities({ orgId: org.id, projectId: null, limit: 1, offset: 0 });
+    expect(owned.docs).toHaveLength(1);
+    expect(owned.count).toBe(2);
+
+    await membership({ identityId: deployer, orgId: org.id, projectId: project.id, role: ProjectMembershipRole.Admin });
+    const memberships = await store().listIdentityProjectMemberships({
+      identityId: deployer,
+      orgId: org.id,
+      limit: 1,
+      offset: 0,
+      orderDirection: OrderByDirection.DESC
+    });
+    expect(memberships.identityMemberships).toHaveLength(1);
+    expect(memberships.totalCount).toBe(2);
+
+    const pamName = (await h.db(TableName.Project).where({ id: pam.id }).first())?.name as string;
+    const searched = await store().listIdentityProjectMemberships({
+      identityId: deployer,
+      orgId: org.id,
+      limit: 5,
+      search: pamName
+    });
+    expect(searched.identityMemberships.map((doc) => doc.project.id)).toEqual([pam.id]);
   });
 
   test("reads an identity's details in its own scope only", async () => {
