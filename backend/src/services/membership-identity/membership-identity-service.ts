@@ -3,21 +3,28 @@ import { Knex } from "knex";
 import { AccessScope, AccessScopeData, TMemberships } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, Membership, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
   TAccessTokenService,
   TIdentityService
 } from "@app/domains/platform/machine-identities/ce/module";
-import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import {
+  OrgPermissionIdentityActions,
+  OrgPermissionSubjects,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { TActorInput } from "@app/lib/types";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
@@ -26,6 +33,7 @@ import { auditRevokedProjectAccess } from "../org/org-access-fns";
 import { TOrgDALFactory } from "../org/org-dal";
 import { OrgAccessRemovalCause } from "../org/org-membership-events";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
+import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 
 export type TDeleteMembershipIdentityDTO = {
   actor: TActorContext;
@@ -35,12 +43,19 @@ export type TDeleteMembershipIdentityDTO = {
   };
 };
 
+export type TDeleteIdentityDTO = {
+  id: string;
+  isActorSuperAdmin?: boolean;
+} & TActorInput;
+
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within" | "getMemberById">;
   orgMembershipService: Pick<TOrgMembershipService, "authorizeIdentityRemoval">;
   projectMembershipService: Pick<TProjectMembershipService, "authorizeRemoval" | "within">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "transaction">;
-  machineIdentityService: Pick<TIdentityService, "findById">;
+  machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById" | "findIdentityMembership">;
+  orgPermissionService: TOrgPermissionService;
+  instanceConfigService: TInstanceConfigService;
   usageMeteringService: TUsageMeteringService;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
@@ -56,7 +71,8 @@ type TMembershipIdentityServiceFactoryDep = {
 export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIdentityServiceFactory>;
 
 // Removal only: it spans Organizations, Project Management, Access Control, Machine Identities, Alerting and the PKI
-// application cleanup in one tx. Org Management and Project Management serve the rest of an identity's memberships.
+// application cleanup in one tx. Org Management and Project Management serve the rest of an identity's memberships,
+// and Machine Identities deletes an identity the actor's org owns.
 export const membershipIdentityServiceFactory = ({
   membershipService,
   orgMembershipService,
@@ -69,11 +85,13 @@ export const membershipIdentityServiceFactory = ({
   alertLifecycleService,
   accessTokenService,
   projectAccessRevokeService,
-  auditLogService
+  auditLogService,
+  orgPermissionService,
+  instanceConfigService
 }: TMembershipIdentityServiceFactoryDep) => {
   const $findIdentity = async (identityId: string) => {
-    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), () =>
-      machineIdentityService.findById(identityId)
+    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), async () =>
+      (await machineIdentityService.findById(identityId))?.toJSON()
     );
     if (!identity) throw new NotFoundError({ message: `Identity with ID '${identityId}' not found` });
     return identity;
@@ -124,6 +142,55 @@ export const membershipIdentityServiceFactory = ({
     const revoked = await orgDAL.transaction((tx) => $removeIdentityFromOrg({ identityId, orgId }, tx));
     await accessTokenService.bumpRevocationVersion(identityId);
     await auditRevokedProjectAccess({ auditLogService, revoked, reason: OrgAccessRemovalCause.RemovedFromOrg });
+  };
+
+  // DELETE /api/v1/identities/:id. An identity the actor's org owns is deleted; one inherited from a parent org is only
+  // removed from this org.
+  const deleteIdentity = async ({ actor, id, isActorSuperAdmin }: TDeleteIdentityDTO) => {
+    const identity = await requestMemoize(requestMemoKeys.identityFindById(id), async () =>
+      (await machineIdentityService.findById(id))?.toJSON()
+    );
+    if (identity?.orgId === actor.org.id) {
+      return machineIdentityService.deleteOwnedOrgIdentity({ actor, identityId: id });
+    }
+
+    const identityOrgMembership = await machineIdentityService.findIdentityMembership({
+      scope: { scope: AccessScope.Organization, orgId: actor.org.id },
+      identityId: id
+    });
+    if (!identityOrgMembership || !identity) {
+      throw new NotFoundError({ message: `Failed to find identity with id ${id}` });
+    }
+
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: identityOrgMembership.scopeOrgId });
+    permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
+
+    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: Membership.boundedSlugsOf(identityOrgMembership.roles),
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertOutranks({
+      actions: OrgPermissionIdentityActions.Delete,
+      subject: OrgPermissionSubjects.Identity,
+      held: targetPermissions,
+      message: "Failed to remove a more privileged identity from the organization"
+    });
+
+    await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, id, isActorSuperAdmin);
+
+    if (identityOrgMembership.identity.projectId) {
+      throw new BadRequestError({ message: `Identity is managed by project` });
+    }
+
+    await removeIdentityFromOrg({ identityId: id, orgId: actor.org.id });
+
+    usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.Identities);
+    // Removing the identity from the org cascades its project and group memberships, so the secret-manager and
+    // PAM identity meters change too.
+    usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.SecretIdentities);
+    usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.PamIdentities);
+    return { ...identity, orgId: identityOrgMembership.scopeOrgId };
   };
 
   const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO): Promise<TMemberships> => {
@@ -232,6 +299,6 @@ export const membershipIdentityServiceFactory = ({
 
   return {
     deleteMembership,
-    removeIdentityFromOrg
+    deleteIdentity
   };
 };

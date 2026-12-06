@@ -2,10 +2,18 @@ import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AccessScope } from "@app/db/schemas";
+import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import { Meter } from "@app/domains/platform/license/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 
-import { membershipIdentityServiceFactory, TDeleteMembershipIdentityDTO } from "./membership-identity-service";
+import {
+  membershipIdentityServiceFactory,
+  TDeleteIdentityDTO,
+  TDeleteMembershipIdentityDTO
+} from "./membership-identity-service";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({})
@@ -13,6 +21,11 @@ vi.mock("@app/lib/config/env", () => ({
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}));
+
+// Reads the instance config from the database; the routing under test does not depend on it.
+vi.mock("../super-admin/super-admin-fns", () => ({
+  validateIdentityUpdateForSuperAdminPrivileges: vi.fn().mockResolvedValue(undefined)
 }));
 
 const ROOT_ORG_ID = "root-org";
@@ -35,10 +48,31 @@ const buildDto = (): TDeleteMembershipIdentityDTO => ({
 const txWith = (fields: Record<string, unknown> = {}) =>
   ({ executionPromise: Promise.resolve(), ...fields }) as unknown as Knex;
 
+const restoreIdentity = (orgId: string, projectId: string | null = null) =>
+  Identity.restore({
+    id: IDENTITY_ID,
+    name: "ci-bot",
+    orgId,
+    projectId,
+    hasDeleteProtection: false,
+    authMethod: null,
+    createdAt: new Date(),
+    updatedAt: new Date()
+  });
+
 const createService = ({
   existingMembership = { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID },
-  tx = txWith()
-}: { existingMembership?: Record<string, unknown> | null; tx?: Knex } = {}) => {
+  tx = txWith(),
+  identity = restoreIdentity(ROOT_ORG_ID),
+  isOrgMember = true
+}: {
+  existingMembership?: Record<string, unknown> | null;
+  tx?: Knex;
+  identity?: Identity | null;
+  isOrgMember?: boolean;
+} = {}) => {
+  const usageMeteringService = new FakeUsageMeteringService();
+  const deleteOwnedOrgIdentity = vi.fn().mockResolvedValue({ id: IDENTITY_ID, orgId: SUB_ORG_ID });
   const bumpRevocationVersion = vi.fn().mockResolvedValue(undefined);
   const insertOrgMembershipRevocation = vi.fn().mockResolvedValue(undefined);
   const alertLifecycleService = new FakeAlertLifecycleService();
@@ -90,9 +124,26 @@ const createService = ({
     projectMembershipService: projectMembershipService as never,
     orgDAL: orgDAL as never,
     machineIdentityService: {
-      findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
+      deleteOwnedOrgIdentity,
+      findById: vi.fn().mockResolvedValue(identity),
+      findIdentityMembership: vi
+        .fn()
+        .mockResolvedValue(
+          isOrgMember && identity
+            ? { scopeOrgId: SUB_ORG_ID, roles: [{ role: "member" }], identity: identity.toJSON() }
+            : null
+        )
     } as never,
-    usageMeteringService: new FakeUsageMeteringService(),
+    orgPermissionService: {
+      getOrgPermission: vi
+        .fn()
+        .mockResolvedValue(
+          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: true })
+        ),
+      getOrgPermissionByRoles: vi.fn().mockResolvedValue([{ permission: Permission.fromRules({ rules: [] }) }])
+    } as never,
+    instanceConfigService: new FakeInstanceConfigService(),
+    usageMeteringService,
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
     keyStore: { incrementSeededWithExpiry: vi.fn().mockResolvedValue(1) },
     alertLifecycleService,
@@ -113,7 +164,9 @@ const createService = ({
     alertTransaction,
     revokeActorsInOrgs,
     createAuditLog,
-    membershipWrites
+    membershipWrites,
+    deleteOwnedOrgIdentity,
+    usageMeteringService
   };
 };
 
@@ -286,13 +339,42 @@ describe("deleteMembership org removal", () => {
   });
 });
 
-describe("removeIdentityFromOrg", () => {
+const buildDeleteIdentityDto = (): TDeleteIdentityDTO =>
+  ({
+    actor: {
+      principal: { type: "user", id: "actor-1" },
+      org: { id: SUB_ORG_ID, rootOrgId: ROOT_ORG_ID, parentOrgId: ROOT_ORG_ID, shouldUseNewPrivilegeSystem: true }
+    },
+    id: IDENTITY_ID
+  }) as unknown as TDeleteIdentityDTO;
+
+describe("deleteIdentity", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("removes the identity in its own transaction, then bumps and audits after commit", async () => {
+  test("an identity the actor's org owns is deleted by the Machine Identities domain", async () => {
+    const { service, deleteOwnedOrgIdentity, orgDAL } = createService({ identity: restoreIdentity(SUB_ORG_ID) });
+
+    await service.deleteIdentity(buildDeleteIdentityDto());
+
+    expect(deleteOwnedOrgIdentity).toHaveBeenCalledWith({
+      actor: buildDeleteIdentityDto().actor,
+      identityId: IDENTITY_ID
+    });
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("a parent org's identity is removed in its own transaction, then bumped, audited and metered", async () => {
     const tx = txWith({ marker: "tx" });
-    const { service, orgDAL, revokeActorsInOrgs, bumpRevocationVersion, createAuditLog, membershipWrites } =
-      createService({ tx });
+    const {
+      service,
+      orgDAL,
+      revokeActorsInOrgs,
+      bumpRevocationVersion,
+      createAuditLog,
+      membershipWrites,
+      deleteOwnedOrgIdentity,
+      usageMeteringService
+    } = createService({ tx });
     orgDAL.transaction.mockImplementationOnce(async (cb: (tx: Knex) => Promise<unknown>) => {
       const result = await cb(tx);
       expect(bumpRevocationVersion).not.toHaveBeenCalled();
@@ -300,13 +382,44 @@ describe("removeIdentityFromOrg", () => {
       return result;
     });
 
-    await service.removeIdentityFromOrg({ identityId: IDENTITY_ID, orgId: SUB_ORG_ID });
+    const removed = await service.deleteIdentity(buildDeleteIdentityDto());
 
+    expect(removed).toMatchObject({ id: IDENTITY_ID, orgId: SUB_ORG_ID });
+    expect(deleteOwnedOrgIdentity).not.toHaveBeenCalled();
     expect(revokeActorsInOrgs).toHaveBeenCalledWith({ orgIds: [SUB_ORG_ID], identityIds: [IDENTITY_ID] }, tx);
     expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
     expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
     expect(createAuditLog.mock.calls[0][0]).toMatchObject({
       event: { metadata: { identityId: IDENTITY_ID, projectIds: ["project-1"] } }
     });
+    expect(usageMeteringService.emitted).toEqual([
+      [SUB_ORG_ID, Meter.Identities],
+      [SUB_ORG_ID, Meter.SecretIdentities],
+      [SUB_ORG_ID, Meter.PamIdentities]
+    ]);
+  });
+
+  test("a parent org's project identity is refused", async () => {
+    const { service, orgDAL } = createService({ identity: restoreIdentity(ROOT_ORG_ID, "p-1") });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow("Identity is managed by project");
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("an identity that is not a member of the actor's org is not found", async () => {
+    const { service, orgDAL } = createService({ isOrgMember: false });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow(
+      `Failed to find identity with id ${IDENTITY_ID}`
+    );
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("an identity that does not exist is not found", async () => {
+    const { service } = createService({ identity: null });
+
+    await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow(
+      `Failed to find identity with id ${IDENTITY_ID}`
+    );
   });
 });

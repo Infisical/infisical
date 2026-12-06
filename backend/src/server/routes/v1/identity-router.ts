@@ -40,7 +40,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const identity = await server.services.identityV1.deleteIdentity({
+      const identity = await server.services.membershipIdentity.deleteIdentity({
         actor: req.actor,
         id: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
