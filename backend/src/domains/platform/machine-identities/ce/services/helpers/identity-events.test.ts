@@ -65,3 +65,39 @@ describe("buildIdentityAuthMethodChangedEvent", () => {
     expect(Object.keys(event.data as object)).not.toContain("credentialName");
   });
 });
+
+describe("IdentityAuthMethodChangePayloadSchema", () => {
+  test("should keep the frozen change values and payload fields alerts are stored against", () => {
+    // Setup
+    const sample = {
+      authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
+      change: IdentityAuthMethodChange.CredentialRevoked,
+      actorType: ActorType.USER,
+      changedAt: "2026-01-01T00:00:00.000Z",
+      credentialId: "secret-1"
+    };
+
+    // Action
+    const parsed = IdentityAuthMethodChangePayloadSchema.parse(sample);
+
+    // Assert
+    expect(Object.values(IdentityAuthMethodChange)).toEqual([
+      "added",
+      "updated",
+      "removed",
+      "credential-added",
+      "credential-updated",
+      "credential-revoked"
+    ]);
+    expect(Object.keys(IdentityAuthMethodChangePayloadSchema.shape)).toEqual([
+      "authMethod",
+      "change",
+      "actorType",
+      "actorId",
+      "changedAt",
+      "credentialId",
+      "credentialName"
+    ]);
+    expect(parsed.changedAt).toEqual(new Date("2026-01-01T00:00:00.000Z"));
+  });
+});
