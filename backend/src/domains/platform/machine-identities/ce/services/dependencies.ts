@@ -523,8 +523,9 @@ export type TIdentityProjectMembership = {
 
 export type TIdentityRootOrg = { id: string; name: string; slug: string; role: string };
 
-// Which memberships the v2 search reads: org rows of identities the org owns, and project rows of identities a
-// project owns in one of accessibleProjectIds. An org identity that is only assigned to a project shows under the org.
+// Which memberships the v2 search reads: org rows of identities that are not project-owned (a parent org's identity
+// invited in included), and project rows of identities a project owns in one of accessibleProjectIds. An org identity
+// that is only assigned to a project shows under the org.
 export type TScopedIdentitySearch = {
   orgId: string;
   scope: SearchIdentitiesScope[];

@@ -962,7 +962,7 @@ export class IdentityListingStore implements TIdentityListingStore {
       void sub
         .where(`${TableName.Membership}.scope`, AccessScope.Project)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .where(inList(knex, `${TableName.Membership}.scopeProjectId`, accessibleProjectIds, "uuid"))
+        .where(inList(knex, `${TableName.Membership}.scopeProjectId`, accessibleProjectIds, "text"))
         .whereNotNull(`${TableName.Identity}.projectId`);
     };
 
