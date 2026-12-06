@@ -131,6 +131,17 @@ and bumps the revocation version after it commits.
 - EE `authTemplateLinks.within(tx).assertUnchangedForLink`: the template lock that keeps the template-then-auth-row
   order.
 
+## Reading identities from outside the domain
+
+Code outside Machine Identities reads identities only through `domains.machineIdentities.identityService`
+(`TIdentityService` from `ce/module.ts`), never the `identities` table: `findById` (null for a missing or non-uuid id),
+`findByIds` (unordered, unknown ids left out), `searchByName` (every org's identities, so only for an instance admin)
+and `countSecretManagerProjectIdentities`. A legacy read that must run on the caller's Knex transaction uses
+`within(sealKnexTransaction(tx)).findById`, only when `tx?.isTransaction`, since `sealKnexTransaction` throws on the
+pool. Memoize under `requestMemoKeys.identityFindById` the row (`(await findById(id))?.toJSON()`), never the
+`Identity`: other readers of that key expect the row shape. Access token types (`TIdentityAccessTokenJwtPayload`,
+`AccessTokenClaims`) come from `ce/module.ts`.
+
 ## Declared reads of other domains' tables
 
 `IdentityListingStore` (`ce/data-access/identity-listing-store.ts`) is read-only and builds the API's list, search and
@@ -140,6 +151,9 @@ detail responses, ported query for query from the legacy DALs. It joins:
   `identity_group_memberships` and `user_group_memberships` (projects an actor reaches through a group).
 - Projects: `projects` (name, slug, type; projects with `deleteAfter` set are left out).
 - Organizations: `organizations` (the root org an identity belongs to).
+
+`IdentityStore.countSecretManagerProjectIdentities` (`ce/data-access/identity-store.ts`) counts an org's identities in
+its live V3 Secrets Management projects, so it reads `memberships`, `identity_group_memberships` and `projects`.
 
 `CredentialAlertStore` (`ce/data-access/credential-alert-store.ts`) is read-only too and joins `memberships` to keep
 an alert's scan to identities its org owns and has as members.
