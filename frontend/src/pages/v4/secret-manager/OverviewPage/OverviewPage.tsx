@@ -21,14 +21,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -143,6 +135,7 @@ import {
 } from "./secrets/batch/unsaved-edits";
 import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
+import { DeleteResourcesDialog } from "./secrets/bulk/delete-resources-dialog";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
@@ -2895,33 +2888,14 @@ export const OverviewPage = () => {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Dialog
-            open={Boolean(deleting)}
-            onOpenChange={(open) => {
-              if (!open) setDeleting(undefined);
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {deleting?.length === 1
-                    ? `Delete ${deleting[0].name}?`
-                    : `Delete ${deleting?.length} resources?`}
-                </DialogTitle>
-                <DialogDescription>
-                  Folders are deleted with everything inside them. This cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setDeleting(undefined)}>
-                  Cancel
-                </Button>
-                <Button variant="destructive" onClick={() => deleting && remove(deleting)}>
-                  Delete
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <DeleteResourcesDialog
+            targets={deleting}
+            usedBySecretSyncs={overview.data?.usedBySecretSyncs}
+            importedByEnvs={overview.data?.importedByEnvs}
+            syncs={syncs}
+            onClose={() => setDeleting(undefined)}
+            onConfirm={(targets) => remove(targets)}
+          />
           {(() => {
             const host = {
               onClose: () => setRowAction(undefined),
