@@ -763,4 +763,45 @@ describe("createFetchFolderSecretsWithImports", () => {
 
     expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
   });
+
+  const nestedCrossProjectFolders = {
+    secretsByFolder: {
+      "dev:/consumer": { URL: "local" },
+      "dev:/middle": {},
+      "source-project:prod:/shared": { SHARED: "granted" }
+    },
+    importsByFolder: {
+      "dev:/consumer": [{ environment: "dev", path: "/middle" }],
+      "dev:/middle": [{ environment: "prod", path: "/shared", projectId: "source-project" }]
+    },
+    crossProject: {
+      allowCrossProjectSecretSharing: true,
+      grants: [{ sourceProjectId: "source-project", sourceFolderId: "source-project:prod:/shared" }]
+    }
+  };
+
+  test("checks a nested cross-project import at the importing folder, not at the source coordinates", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` === "dev:/middle"
+    );
+    const { fetch } = setup({ ...nestedCrossProjectFolders, canReadImportedSecret });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key).sort()).toEqual(["SHARED", "URL"]);
+    // The foreign row is authorized at /middle, where the grant is held, not at prod:/shared in the source project.
+    expect(canReadImportedSecret).toHaveBeenCalledWith("dev", "/middle", "SHARED", ["slug-SHARED"]);
+    expect(canReadImportedSecret).not.toHaveBeenCalledWith("prod", "/shared", "SHARED", ["slug-SHARED"]);
+  });
+
+  test("leaves out a nested cross-project import when the reader cannot read the importing folder", async () => {
+    const canReadImportedSecret = vi.fn(() => false);
+    const { fetch } = setup({ ...nestedCrossProjectFolders, canReadImportedSecret });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
+    expect(JSON.stringify(secrets)).not.toContain("granted");
+    expect(canReadImportedSecret).toHaveBeenCalledWith("dev", "/middle", "SHARED", ["slug-SHARED"]);
+  });
 });
