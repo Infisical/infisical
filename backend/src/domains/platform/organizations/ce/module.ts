@@ -13,16 +13,14 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { ActorOrgCache } from "./data-access/actor-org-cache";
 import { BillableActorStore } from "./data-access/billable-actor-store";
-import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
-import { IncidentContactStore } from "./data-access/incident-contact-store";
 import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
+import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
-import { TOrganizationsStores } from "./services/dependencies";
-import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
+import { TOrganizationsDependents, TOrganizationsStores } from "./services/dependencies";
+import { OrganizationsDependents } from "./services/helpers/organizations-dependents";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
-import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
@@ -39,7 +37,6 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
-export type { TOrgRoleService } from "./services/org-roles/service";
 export type { TOrgMembershipService } from "./services/org-membership/service";
 export type {
   TIdentityOwnership,
@@ -47,19 +44,19 @@ export type {
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow
+  TOrganizationRow,
+  TOrganizationWithAuthMethod,
+  TOrgAuthMethodDirectory,
+  TOrgTree,
+  TSubOrganization,
+  TSubOrgListQuery
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
-export { sanitizedOrganizationSchema } from "./router/organization-schemas";
-export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
-export {
-  registerOrganizationRouter,
-  registerOrganizationV2Router,
-  registerUserOrganizationsRouter
-} from "./router/organization-router";
+export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
+export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
 
 export type TOrganizationsDeps = {
   db: TDbClient;
@@ -87,9 +84,7 @@ export class OrganizationsModule {
 
   readonly orgMembershipService: TOrgMembershipService;
 
-  readonly incidentContactsService: TIncidentContactsService;
-
-  readonly orgRoleService: TOrgRoleService;
+  private readonly dependents = new OrganizationsDependents();
 
   constructor({
     db,
@@ -111,23 +106,22 @@ export class OrganizationsModule {
       this.ssoSessionService,
       new ActorOrgCache(actorOrgCacheTtlSeconds)
     );
+    const transactionRunner = new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
+      organizationStore: new OrganizationStore(singleStoreConnection(trx)),
+      billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
+      organizationLocks: new PostgresOrganizationLocks(trx),
+      locks
+    }));
     this.organizationsService = new OrganizationsService(
       organizationStore,
       new BillableActorStore(connection),
-      new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
-        organizationStore: new OrganizationStore(singleStoreConnection(trx)),
-        billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
-        organizationLocks: new PostgresOrganizationLocks(trx),
-        locks
-      })),
+      new SubOrgStore(connection),
+      transactionRunner,
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
-      defaultUserTokenExpiration
-    );
-    this.incidentContactsService = new IncidentContactsService(
-      this.orgPermissionService,
-      new IncidentContactStore(connection)
+      defaultUserTokenExpiration,
+      this.dependents.orgAuthMethodDirectory
     );
     this.orgMembershipService = new OrgMembershipService(
       this.orgPermissionService,
@@ -135,13 +129,19 @@ export class OrganizationsModule {
       licenseService,
       membershipService,
       groupService,
-      roleService
-    );
-    this.orgRoleService = new OrgRoleService(
-      this.orgPermissionService,
-      licenseService,
       roleService,
-      new ExternalGroupRoleMappingStore(connection)
+      organizationStore,
+      transactionRunner
     );
+  }
+
+  // User Federation is built after this domain, so createDomains hands its directory in here, once. start() refuses to
+  // run without it.
+  register(dependents: TOrganizationsDependents): void {
+    this.dependents.register(dependents);
+  }
+
+  start(): void {
+    this.dependents.assertRegistered();
   }
 }

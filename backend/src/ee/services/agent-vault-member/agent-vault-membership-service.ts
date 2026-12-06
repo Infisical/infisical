@@ -17,6 +17,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -28,8 +29,6 @@ import { TMembershipRoleDALFactory } from "@app/services/membership/membership-r
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectAccessRequestDALFactory } from "@app/services/project/project-access-request-dal";
-import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -46,6 +45,7 @@ import {
 import { TAgentVaultMemberDALFactory } from "./agent-vault-member-dal";
 
 type TAgentVaultMembershipServiceFactoryDep = {
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findAvailableActors">;
   membershipDAL: Pick<TMembershipDALFactory, "insertMany" | "find" | "transaction" | "delete">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
@@ -53,7 +53,6 @@ type TAgentVaultMembershipServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find">;
   projectAccessRequestDAL: Pick<TProjectAccessRequestDALFactory, "delete">;
   userDAL: Pick<TUserDALFactory, "find">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission" | "getProjectPermissionByRoles">;
 } & TClearPersonalValuesDeps;
@@ -184,6 +183,7 @@ const isSelf = (actor: TAgentVaultActorRef, ctx: TActorContext) =>
     actor.id === ctx.principal.id);
 
 export const agentVaultMembershipServiceFactory = ({
+  federatedAccountService,
   agentVaultMemberDAL,
   membershipDAL,
   identityDAL,
@@ -191,7 +191,6 @@ export const agentVaultMembershipServiceFactory = ({
   groupDAL,
   projectAccessRequestDAL,
   userDAL,
-  userAliasDAL,
   orgDAL,
   projectPermissionService,
   agentVaultPersonalValueDAL,
@@ -349,12 +348,10 @@ export const agentVaultMembershipServiceFactory = ({
       const unmatched = emails.filter((email) => !userByEmail.has(email));
       if (unmatched.length) {
         const org = await orgDAL.findById(orgId);
-        const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+        const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
           identifiers: unmatched,
           orgId,
-          rootOrgId: org?.rootOrgId,
-          userAliasDAL,
-          userDAL
+          rootOrgId: org?.rootOrgId
         });
 
         if (ambiguousIdentifiers.length) {

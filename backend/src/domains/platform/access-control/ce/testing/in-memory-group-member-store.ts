@@ -1,8 +1,91 @@
+import { AccessScope } from "@app/db/schemas";
+import { Actor, TGroupMemberKind } from "@app/domains/lib/actor-context";
+import { ActorType } from "@app/lib/auth/actor-types";
+
+import { GroupMember } from "../models/group-member";
 import { TGroupMemberStore, TOrgActors } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
+const idsOfKind = (actors: Actor<TGroupMemberKind>[], kind: TGroupMemberKind) =>
+  new Set(actors.filter((actor) => actor.type === kind).map((actor) => actor.id));
+
 export class InMemoryGroupMemberStore implements TGroupMemberStore {
   constructor(private readonly grantStore: InMemoryGrantStore) {}
+
+  async findMembers({
+    groupId,
+    actors
+  }: {
+    groupId: string;
+    actors: Actor<TGroupMemberKind>[];
+  }): Promise<GroupMember[]> {
+    return this.matching(groupId, actors).map(({ member }) => member);
+  }
+
+  async findUsersInGroups(userIds: string[]): Promise<Set<string>> {
+    const members = new Set([...this.grantStore.rows.userGroupMembers.values()].map((member) => member.userId));
+    return new Set(userIds.filter((userId) => members.has(userId)));
+  }
+
+  async listUserIds(groupId: string): Promise<string[]> {
+    return [...this.grantStore.rows.userGroupMembers.values()]
+      .filter((member) => member.groupId === groupId)
+      .map((member) => member.userId);
+  }
+
+  async findGroupOrgIds(groupId: string): Promise<string[]> {
+    const { groups, memberships } = this.grantStore.rows;
+    const owner = groups.get(groupId)?.orgId;
+    const links = [...memberships.values()]
+      .filter((row) => row.actorGroupId === groupId && row.scope === AccessScope.Organization)
+      .map((row) => row.scopeOrgId);
+    return [...new Set([...(owner ? [owner] : []), ...links])];
+  }
+
+  async insert(members: GroupMember[]): Promise<void> {
+    const now = new Date();
+    const { userGroupMembers, identityGroupMembers } = this.grantStore.rows;
+    members.forEach((member) => {
+      if (member.actor.type === ActorType.USER) {
+        userGroupMembers.set(member.id, {
+          id: member.id,
+          groupId: member.groupId,
+          userId: member.actor.id,
+          isPending: member.isPending,
+          createdAt: now,
+          updatedAt: now
+        });
+        return;
+      }
+      if (
+        [...identityGroupMembers.values()].some(
+          (row) => row.groupId === member.groupId && row.identityId === member.actor.id
+        )
+      ) {
+        throw new Error("duplicate key value violates unique constraint on identity_group_membership");
+      }
+      identityGroupMembers.set(member.id, {
+        id: member.id,
+        groupId: member.groupId,
+        identityId: member.actor.id,
+        createdAt: now,
+        updatedAt: now
+      });
+    });
+  }
+
+  async removeMembers({
+    groupId,
+    actors
+  }: {
+    groupId: string;
+    actors: Actor<TGroupMemberKind>[];
+  }): Promise<GroupMember[]> {
+    return this.matching(groupId, actors).map(({ member, rows }) => {
+      rows.delete(member.id);
+      return member;
+    });
+  }
 
   async removeFromGroupsOwnedByOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<void> {
     const { groups, userGroupMembers, identityGroupMembers } = this.grantStore.rows;
@@ -15,5 +98,35 @@ export class InMemoryGroupMemberStore implements TGroupMemberStore {
     [...identityGroupMembers.values()]
       .filter((member) => owned.has(member.groupId) && identityIds.includes(member.identityId))
       .forEach((member) => identityGroupMembers.delete(member.id));
+  }
+
+  private matching(groupId: string, actors: Actor<TGroupMemberKind>[]) {
+    const { userGroupMembers, identityGroupMembers } = this.grantStore.rows;
+    const userIds = idsOfKind(actors, ActorType.USER);
+    const identityIds = idsOfKind(actors, ActorType.IDENTITY);
+    return [
+      ...[...userGroupMembers.values()]
+        .filter((row) => row.groupId === groupId && userIds.has(row.userId))
+        .map((row) => ({
+          rows: userGroupMembers as Map<string, unknown>,
+          member: GroupMember.restore({
+            id: row.id,
+            groupId,
+            actor: { type: ActorType.USER, id: row.userId },
+            isPending: row.isPending
+          })
+        })),
+      ...[...identityGroupMembers.values()]
+        .filter((row) => row.groupId === groupId && identityIds.has(row.identityId))
+        .map((row) => ({
+          rows: identityGroupMembers as Map<string, unknown>,
+          member: GroupMember.restore({
+            id: row.id,
+            groupId,
+            actor: { type: ActorType.IDENTITY, id: row.identityId },
+            isPending: false
+          })
+        }))
+    ];
   }
 }

@@ -71,6 +71,21 @@ export const delegatedOauthScopesOf = (principal: TPrincipal | undefined): strin
 
 export const platformPrincipal = (): TPlatformPrincipal => ({ type: ActorType.PLATFORM, id: "platform" });
 
+// `sessionRootOrgId` only for a session an org's IdP issued (SAML, OIDC, LDAP).
+export const userPrincipal = (
+  user: { id: string; username: string; email?: string | null },
+  authMethod: AuthMethod,
+  sessionRootOrgId?: string
+): TUserPrincipal => ({
+  type: ActorType.USER,
+  id: user.id,
+  username: user.username,
+  email: user.email ?? null,
+  authMethod,
+  isSuperAdmin: false,
+  sessionRootOrgId
+});
+
 export const isUserPrincipal = (principal: TPrincipal): principal is TUserPrincipal =>
   principal.type === ActorType.USER;
 
