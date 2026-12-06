@@ -3,6 +3,7 @@ import { TIdentityAuthTemplates } from "@app/db/schemas/identity-auth-templates"
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
+import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { AuthTemplate } from "../models/auth-template";
 import { TAuthTemplateChange, TAuthTemplateStore, TAuthTemplateUsage } from "../services/dependencies";
@@ -67,6 +68,7 @@ export class AuthTemplateStore implements TAuthTemplateStore {
   }
 
   async findInOrg({ id, orgId }: { id: string; orgId: string }, options?: TReadOptions): Promise<AuthTemplate | null> {
+    if (!isUuidV4(id)) return null;
     try {
       const row = (await this.connection
         .reader(options)(TableName.IdentityAuthTemplate)

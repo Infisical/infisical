@@ -40,11 +40,13 @@ export const describeAuthTemplateStoreContract = (name: string, setup: () => Pro
       const inserted = await store.insert(template);
       const found = await store.findInOrg({ id: template.id, orgId });
       const elsewhere = await store.findInOrg({ id: template.id, orgId: otherOrgId });
+      const malformed = await store.findInOrg({ id: "not-a-uuid", orgId });
 
       // Assert
       expect(withoutDates(inserted)).toEqual(withoutDates(template));
       expect(found?.toJSON()).toEqual(inserted.toJSON());
       expect(elsewhere).toBeNull();
+      expect(malformed).toBeNull();
     });
 
     test("should write only the columns a change sets", async () => {
