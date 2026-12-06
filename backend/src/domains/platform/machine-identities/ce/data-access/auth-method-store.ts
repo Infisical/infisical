@@ -12,7 +12,8 @@ export type TAuthMethodTable<TModel, TRecord extends TAuthMethodConfigRecord> = 
   // Prefixes the DatabaseError names, e.g. "IdentityAwsAuth".
   name: string;
   restore: (record: TRecord) => TModel;
-  // jsonb columns: knex would write a JS array as a Postgres array, so they are written as JSON text.
+  // jsonb columns: knex would write a JS array as a Postgres array, so they are written as JSON text. A null stays SQL
+  // null, which LDAP's allowedFields reads as no restriction.
   jsonColumns?: (keyof TRecord)[];
   // AliCloud, SPIFFE and TLS cert have no accessTokenPeriod column: their tokens are never periodic.
   withoutAccessTokenPeriod?: boolean;
@@ -118,7 +119,7 @@ export class AuthMethodStore<
     const jsonColumns: (keyof TRecord)[] = ["accessTokenTrustedIps", ...(this.config.jsonColumns ?? [])];
     jsonColumns.forEach((column) => {
       const key = column as string;
-      if (key in columns) columns[key] = JSON.stringify(columns[key] ?? []);
+      if (key in columns && columns[key] !== null) columns[key] = JSON.stringify(columns[key] ?? []);
     });
     return columns;
   }
