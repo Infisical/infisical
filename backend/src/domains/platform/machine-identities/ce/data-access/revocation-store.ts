@@ -5,6 +5,8 @@ import { DatabaseError } from "@app/lib/errors";
 import { RevocationMarker } from "../models/revocation-marker";
 import { TRevocationStore } from "../services/dependencies";
 
+const PRUNE_STATEMENT_TIMEOUT_MS = 10 * 60 * 1000;
+
 const toMarker = (row: TIdentityAccessTokenRevocations) =>
   RevocationMarker.restore({
     id: row.id,
@@ -76,6 +78,23 @@ export class RevocationStore implements TRevocationStore {
       return ((await query) as TIdentityAccessTokenRevocations[]).map(toMarker);
     } catch (error) {
       throw new DatabaseError({ error, name: "IdentityAccessTokenRevocationFindActiveForToken" });
+    }
+  }
+
+  async deleteExpiredBatch(limit: number): Promise<number> {
+    const db = this.connection.writer();
+    try {
+      await db.raw(`SET LOCAL statement_timeout = ${PRUNE_STATEMENT_TIMEOUT_MS}`);
+      // The default random_page_cost of 4.0 steers the planner off the expiresAt index; SSD-backed random reads are cheap.
+      await db.raw(`SET LOCAL random_page_cost = 1.1`);
+      return await db(TableName.IdentityAccessTokenRevocation)
+        .whereIn(
+          "id",
+          db(TableName.IdentityAccessTokenRevocation).where("expiresAt", "<", db.fn.now()).select("id").limit(limit)
+        )
+        .del();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IdentityAccessTokenRevocationDeleteExpired" });
     }
   }
 }

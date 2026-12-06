@@ -2,7 +2,7 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { applyJitter } from "@app/lib/dates";
 
-import { TRevocationCheckedToken } from "../models/revocation-marker";
+import { RevocationDenyReason, TRevocationCheckedToken } from "../models/revocation-marker";
 import { TRevocationCache, TRevocationVerdict } from "../services/dependencies";
 
 // Frozen: KeyStorePrefixes.IdentityRevocationVersion / IdentityRevocationVerdict and their KeyStoreTtls in
@@ -19,13 +19,28 @@ const VERDICT_JITTER_SECONDS = 120;
 const fingerprintOf = ({ tokenId, issuedAtMs, clientSecretId, authMethod }: TRevocationCheckedToken) =>
   generateCacheKeyFromData([tokenId, issuedAtMs, clientSecretId ?? "", authMethod ?? ""]);
 
+// A corrupt version reads as missing, so no verdict is trusted or stamped against it until it is bumped. Legacy read
+// it as NaN, which matched no verdict and stamped allows nobody could match: the same cold path on every request.
+const parseVersion = (raw: string | null): number | null => {
+  if (raw === null) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const DENY_REASONS = new Set<string>(Object.values(RevocationDenyReason));
+
+// A deny reason this release does not know still refuses, with the auth method message, as legacy's default did.
 const parseVerdict = (raw: string | null): TRevocationVerdict | null => {
   if (!raw) return null;
+  let parsed: TRevocationVerdict | null;
   try {
-    return JSON.parse(raw) as TRevocationVerdict;
+    parsed = JSON.parse(raw) as TRevocationVerdict | null;
   } catch {
     return null;
   }
+  if (!parsed || typeof parsed !== "object") return null;
+  if (parsed.deny && !DENY_REASONS.has(parsed.deny)) return { ...parsed, deny: RevocationDenyReason.AuthMethod };
+  return parsed;
 };
 
 export class RevocationCache implements TRevocationCache {
@@ -38,17 +53,16 @@ export class RevocationCache implements TRevocationCache {
       this.keyStore.getItemPrimary(versionKey(token.identityId)),
       this.keyStore.getItem(verdictKey(token.identityId, fingerprintOf(token)))
     ]);
-    return { version: versionRaw === null ? null : Number(versionRaw), verdict: parseVerdict(verdictRaw) };
+    return { version: parseVersion(versionRaw), verdict: parseVerdict(verdictRaw) };
   }
 
   async seedVersion(identityId: string): Promise<number | null> {
     const key = versionKey(identityId);
     const existing = await this.keyStore.getItemPrimary(key);
-    if (existing !== null) return Number(existing);
+    if (existing !== null) return parseVersion(existing);
 
     await this.keyStore.setItemWithExpiryNX(key, VERSION_TTL_SECONDS, Date.now());
-    const seeded = await this.keyStore.getItemPrimary(key);
-    return seeded === null ? null : Number(seeded);
+    return parseVersion(await this.keyStore.getItemPrimary(key));
   }
 
   async putVerdict(token: TRevocationCheckedToken, verdict: TRevocationVerdict): Promise<void> {

@@ -34,6 +34,13 @@ export class InMemoryRevocationStore implements TRevocationStore {
       .map((row) => RevocationMarker.restore({ ...row }));
   }
 
+  async deleteExpiredBatch(limit: number): Promise<number> {
+    const now = Date.now();
+    const expired = [...this.rows.values()].filter((row) => row.expiresAt.getTime() < now).slice(0, limit);
+    expired.forEach((row) => this.rows.delete(row.id));
+    return expired.length;
+  }
+
   snapshot(): unknown {
     return new Map([...this.rows].map(([id, row]) => [id, { ...row }]));
   }
