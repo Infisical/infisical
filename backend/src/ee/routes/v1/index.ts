@@ -1,4 +1,4 @@
-import type { TDomains } from "@app/domains/domains";
+import { registerIdentityTemplateRouter, type TDomains } from "@app/domains/domains";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
@@ -19,7 +19,6 @@ import { registerExternalKmsRouter } from "./external-kms-router";
 import { EXTERNAL_KMS_REGISTER_ROUTER_MAP } from "./external-kms-routers";
 import { registerGroupRouter } from "./group-router";
 import { registerHoneyTokenRouter } from "./honey-token-router";
-import { registerIdentityTemplateRouter } from "./identity-template-router";
 import { registerInsightsRouter } from "./insights-router";
 import { registerKmipRouter } from "./kmip-router";
 import { registerKmipServerRouter } from "./kmip-server-router";
@@ -146,7 +145,11 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
     },
     { prefix: "/external-kms" }
   );
-  await server.register(registerIdentityTemplateRouter, { prefix: "/identity-templates" });
+  await server.register(registerIdentityTemplateRouter, {
+    prefix: "/identity-templates",
+    authTemplateService: domains.machineIdentitiesEe.authTemplateService,
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService
+  });
 
   await server.register(
     async (kmipRouter) => {

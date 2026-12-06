@@ -540,7 +540,7 @@ export class MachineIdentitiesModule {
     this.dependents.register(dependents);
   }
 
-  // The EE auth templates still live outside this domain, so server/routes hands in their reads once. Without it a
+  // The auth templates are EE, so createDomains hands MachineIdentitiesEeModule's reads in once. Without it a
   // templateId is refused as a plan restriction, which is also what an instance without the feature answers.
   registerAuthTemplateResolver(resolver: TAuthTemplateResolver): void {
     this.authTemplateLinks.register(resolver);

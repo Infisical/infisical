@@ -109,8 +109,6 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
-import { identityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
-import { identityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { kmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
@@ -348,9 +346,6 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
-import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
-import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
 import { identityServiceFactory } from "@app/services/identity/identity-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -511,7 +506,6 @@ import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
 import { secretReadConcurrencyLimit } from "../plugins/secret-read-concurrency-limit";
 import { secretsOrgBudget } from "../plugins/secrets-org-budget";
 import { buildGatewayUsageProviders } from "./gateway-usage-providers";
-import { machineIdentitiesAuthTemplateResolver } from "./machine-identities-auth-template-links";
 
 export const registerRoutes = async (
   server: FastifyZodProvider,
@@ -633,11 +627,6 @@ export const registerRoutes = async (
   const serviceTokenDAL = serviceTokenDALFactory(db);
 
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
-  const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
-
-  const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
-  const identityOidcAuthDAL = identityOidcAuthDALFactory(db);
-  const identityLdapAuthDAL = identityLdapAuthDALFactory(db);
 
   const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
   const auditLogStreamDAL = auditLogStreamDALFactory(db);
@@ -2295,23 +2284,6 @@ export const registerRoutes = async (
     machineIdentityService: domains.machineIdentities.identityService
   });
 
-  const identityAuthTemplateService = identityAuthTemplateServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    identityAuthTemplateDAL,
-    identityLdapAuthDAL,
-    identityKubernetesAuthDAL,
-    identityOidcAuthDAL,
-    kmsDataKeyService,
-    licenseService,
-    auditLogService,
-    gatewayReadService,
-    gatewayAttachService
-  });
-
   const pitService = pitServiceFactory({
     secretsPermissionService,
     folderCommitService,
@@ -2326,15 +2298,6 @@ export const registerRoutes = async (
     folderCommitDAL,
     secretQueueService
   });
-
-  domains.machineIdentities.registerAuthTemplateResolver(
-    machineIdentitiesAuthTemplateResolver({
-      identityAuthTemplateDAL,
-      licenseService,
-      orgPermissionService,
-      kmsDataKeyService
-    })
-  );
 
   const convertorService = convertorServiceFactory({
     membershipDAL,
@@ -4334,7 +4297,6 @@ export const registerRoutes = async (
     webhook: webhookService,
     serviceToken: serviceTokenService,
     identityV1: identityService,
-    identityAuthTemplate: identityAuthTemplateService,
     secretAccessApprovalPolicy: secretAccessApprovalPolicyService,
     secretAccessApprovalRequest: secretAccessApprovalRequestService,
     secretChangePolicy: secretChangePolicyService,
