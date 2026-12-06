@@ -2,7 +2,6 @@ import { OrganizationActionScope, TOidcConfigs } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -12,7 +11,6 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
-import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/service";
 import { OidcConfig, TOidcConfigSettings } from "../../models/oidc-config";
 import {
   SsoConfigChange,
@@ -20,11 +18,11 @@ import {
   TOidcConfigStore,
   TSmtpHealth,
   TSsoConfigMetrics,
-  TSubjectTokenClient,
-  TUserFederationEeStores
+  TSubjectTokenClient
 } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
+import { SsoConfigWrites } from "../helpers/sso-config-writes";
 
 export type TOidcConfigInput = Omit<TOidcConfigSettings, "encryptedOidcClientId" | "encryptedOidcClientSecret"> & {
   clientId: string;
@@ -105,11 +103,10 @@ const GOOGLE_SSO_ENFORCED =
 export class OidcService implements TOidcService {
   constructor(
     private readonly oidcConfigStore: TOidcConfigStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
+    private readonly configWrites: SsoConfigWrites,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly orgSsoSettingsService: TOrgSsoSettingsService,
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     private readonly oidcClient: Pick<TOidcClient, "assertUrlAllowed">,
@@ -278,11 +275,9 @@ export class OidcService implements TOidcService {
       }
     );
 
-    const { saved, ssoEnforcementDisabled } = await this.transactionRunner.run(async ({ stores, tx }) => ({
-      saved: await stores.oidcConfigStore.saveConfiguration(config),
-      ssoEnforcementDisabled:
-        enforcementMustBeDisabled && (await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId))
-    }));
+    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
+      stores.oidcConfigStore.saveConfiguration(config)
+    );
     if (!saved) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Oidc, action: SsoConfigChange.Update, orgId });
@@ -302,13 +297,9 @@ export class OidcService implements TOidcService {
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
 
-    // Enforcement and SCIM need an active SSO config. An inactive one may sit beside another method's active
-    // config, whose enforcement must stay.
-    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
-      const removed = await stores.oidcConfigStore.delete(config.id);
-      if (config.isActive) await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId);
-      return removed;
-    });
+    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
+      stores.oidcConfigStore.delete(config.id)
+    );
     if (!deleted) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Oidc, action: SsoConfigChange.Delete, orgId });

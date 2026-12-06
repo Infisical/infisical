@@ -17,6 +17,8 @@ export type TUserGroupChange = {
   strict: boolean;
 };
 
+export type TUserGroupMembershipChange = TUserGroupChange & { action: "add" | "remove" };
+
 // User group adds and removes on the caller's transaction (SCIM, SAML, OIDC, LDAP and GitHub sync). No network.
 // Cleanup after a removal and legacy keys after an add run on Access Control's events, after commit.
 export type TUserGroupMembershipTransaction = {

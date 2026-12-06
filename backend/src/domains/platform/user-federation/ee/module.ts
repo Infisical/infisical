@@ -47,6 +47,7 @@ import type {
 } from "./services/dependencies";
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
+import { SsoConfigWrites } from "./services/helpers/sso-config-writes";
 import { LdapSignInService, TLdapSignInService } from "./services/ldap-sign-in/service";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
@@ -244,21 +245,20 @@ export class UserFederationEeModule {
       verifiedEmailDomains,
       this.ssoMethodService
     );
+    const configWrites = new SsoConfigWrites(transactionRunner, orgSsoSettingsService);
     const metrics = new OtelSsoConfigMetrics();
     this.samlService = new SamlService(
       samlConfigStore,
-      transactionRunner,
+      configWrites,
       orgPermissionService,
       licenseService,
       kmsDataKeyService,
-      orgSsoSettingsService,
       guards,
       metrics,
       envConfig.SITE_URL
     );
     this.samlSignInService = new SamlSignInService(
       samlConfigStore,
-      transactionRunner,
       federatedAccountService,
       orgMembershipService,
       instanceConfigService,
@@ -275,11 +275,10 @@ export class UserFederationEeModule {
     );
     this.oidcService = new OidcService(
       oidcConfigStore,
-      transactionRunner,
+      configWrites,
       orgPermissionService,
       licenseService,
       kmsDataKeyService,
-      orgSsoSettingsService,
       guards,
       metrics,
       oidcClient,
@@ -288,7 +287,6 @@ export class UserFederationEeModule {
     );
     this.oidcSignInService = new OidcSignInService(
       oidcConfigStore,
-      transactionRunner,
       federatedAccountService,
       orgMembershipService,
       instanceConfigService,
@@ -313,14 +311,12 @@ export class UserFederationEeModule {
       guards,
       metrics,
       this.ldapClient,
-      transactionRunner,
-      orgSsoSettingsService,
+      configWrites,
       groupService
     );
     this.ldapSignInService = new LdapSignInService(
       ldapConfigStore,
       new LdapGroupMapStore(connection),
-      transactionRunner,
       federatedAccountService,
       orgMembershipService,
       instanceConfigService,
@@ -376,7 +372,6 @@ export class UserFederationEeModule {
       licenseService,
       kmsDataKeyService,
       new GithubClient(),
-      transactionRunner,
       groupManagementService,
       groupService,
       groupMemberService,

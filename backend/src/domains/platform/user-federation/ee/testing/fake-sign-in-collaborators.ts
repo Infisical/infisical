@@ -5,6 +5,7 @@ import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce
 import {
   TSamlAssertionReplayCache,
   TUserGroupChange,
+  TUserGroupMembershipChange,
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../services/dependencies";
@@ -89,7 +90,7 @@ export class FakeFederatedAccountService implements TFederatedAccountService {
   };
 }
 
-// Records each group change with the transaction it ran in.
+// Records each group change with the transaction it ran in. A call that opens its own transaction gets a new one.
 export class FakeUserGroupMemberships implements TUserGroupMemberships {
   rootOrgId = "";
 
@@ -97,7 +98,22 @@ export class FakeUserGroupMemberships implements TUserGroupMemberships {
 
   removed: { change: TUserGroupChange; tx: TTransaction }[] = [];
 
+  // The transactions the calls opened, in order.
+  transactions: TTransaction[] = [];
+
   resolveRootOrgId = async () => this.rootOrgId;
+
+  addUsers = async (change: TUserGroupChange) => this.within(this.openTransaction()).addUsers(change);
+
+  removeUsers = async (change: TUserGroupChange) => this.within(this.openTransaction()).removeUsers(change);
+
+  applyUserGroupChanges = async (changes: TUserGroupMembershipChange[]) => {
+    const memberships = this.within(this.openTransaction());
+    for (const { action, ...change } of changes) {
+      // eslint-disable-next-line no-await-in-loop
+      await (action === "add" ? memberships.addUsers(change) : memberships.removeUsers(change));
+    }
+  };
 
   within = (tx: TTransaction) => ({
     addUsers: async (change: TUserGroupChange) => {
@@ -109,6 +125,12 @@ export class FakeUserGroupMemberships implements TUserGroupMemberships {
       return change.userIds.map((id) => ({ id }));
     }
   });
+
+  private openTransaction(): TTransaction {
+    const tx = { transaction: this.transactions.length + 1 } as unknown as TTransaction;
+    this.transactions.push(tx);
+    return tx;
+  }
 }
 
 export class InMemorySamlAssertionReplayCache implements TSamlAssertionReplayCache {

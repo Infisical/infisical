@@ -30,7 +30,6 @@ vi.mock("@app/lib/logger", () => ({
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const SITE_URL = "https://app.example.com";
 const PRIMARY = { readFrom: ReadFrom.Primary };
-const TX = { sentinel: "tx" };
 
 const UNOWNED_DOMAIN_MESSAGE =
   "The email you attempted to login in with is not a part of the accepted domains of the selected organization. Please consult with your organization admin for further assistance.";
@@ -62,11 +61,9 @@ const arrange = ({
     }))
   };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
-  const transactionRunner = { run: async (callback: (scope: { tx: unknown }) => unknown) => callback({ tx: TX }) };
 
   const service = new SamlSignInService(
     samlConfigStore,
-    transactionRunner as never,
     accounts,
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
@@ -530,7 +527,7 @@ describe("SamlSignInService.signIn", () => {
       expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
       expect(memberships.added).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[0],
           change: {
             group: { id: "g-eng", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "eng" },
             userIds: ["user-7"],
@@ -540,7 +537,7 @@ describe("SamlSignInService.signIn", () => {
       ]);
       expect(memberships.removed).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[0],
           change: {
             group: { id: "g-ops", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "ops" },
             userIds: ["user-7"],
@@ -548,6 +545,7 @@ describe("SamlSignInService.signIn", () => {
           }
         }
       ]);
+      expect(memberships.transactions).toHaveLength(1);
     });
 
     test("should create a group with no org access for a name the org does not have yet", async () => {

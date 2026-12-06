@@ -4,7 +4,6 @@ import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -27,13 +26,7 @@ import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
-import {
-  TOidcClient,
-  TOidcConfigStore,
-  TUserFederationEeStores,
-  TUserGroupMemberships,
-  TVerifiedEmailDomains
-} from "../dependencies";
+import { TOidcClient, TOidcConfigStore, TUserGroupMemberships, TVerifiedEmailDomains } from "../dependencies";
 import { resolveOidcGroupMembershipChanges } from "../helpers/oidc-group-memberships";
 import { orgCipher } from "../helpers/org-cipher";
 import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
@@ -91,7 +84,6 @@ const LOGIN_REFUSED = "Failed to authenticate with OIDC SSO";
 export class OidcSignInService implements TOidcSignInService {
   constructor(
     private readonly oidcConfigStore: TOidcConfigStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
@@ -102,7 +94,7 @@ export class OidcSignInService implements TOidcSignInService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly groupService: TGroupService,
-    private readonly userGroupMemberships: Pick<TUserGroupMemberships, "within">,
+    private readonly userGroupMemberships: TUserGroupMemberships,
     private readonly oidcClient: Pick<TOidcClient, "discoverIssuer" | "secureIssuer" | "createClient">,
     // SITE_URL: the identity provider redirects back to it.
     private readonly siteUrl: string | undefined
@@ -347,13 +339,11 @@ export class OidcSignInService implements TOidcSignInService {
 
     for (const group of groupsToAddUserTo) {
       // eslint-disable-next-line no-await-in-loop
-      await this.transactionRunner.run(({ tx }) =>
-        this.userGroupMemberships.within(tx).addUsers({
-          group: toUserGroupRef(group, rootOrgId),
-          userIds: [userId],
-          strict: true
-        })
-      );
+      await this.userGroupMemberships.addUsers({
+        group: toUserGroupRef(group, rootOrgId),
+        userIds: [userId],
+        strict: true
+      });
     }
     if (groupsToAddUserTo.length) {
       audits.push(
@@ -371,13 +361,11 @@ export class OidcSignInService implements TOidcSignInService {
 
     for (const group of groupsToRemoveUserFrom) {
       // eslint-disable-next-line no-await-in-loop
-      await this.transactionRunner.run(({ tx }) =>
-        this.userGroupMemberships.within(tx).removeUsers({
-          group: toUserGroupRef(group, rootOrgId),
-          userIds: [userId],
-          strict: true
-        })
-      );
+      await this.userGroupMemberships.removeUsers({
+        group: toUserGroupRef(group, rootOrgId),
+        userIds: [userId],
+        strict: true
+      });
     }
     if (groupsToRemoveUserFrom.length) {
       audits.push(

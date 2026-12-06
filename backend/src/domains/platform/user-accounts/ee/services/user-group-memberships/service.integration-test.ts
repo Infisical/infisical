@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { TableName } from "@app/db/schemas";
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration, TIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner, TTransaction } from "@app/domains/lib/transactions";
 import {
@@ -123,6 +123,26 @@ describe("UserGroupMembershipService on Postgres", () => {
     expect(added.map((user) => user.id)).toEqual([member.id]);
     expect(removed.map((user) => user.id)).toEqual([leaving.id]);
     expect(await rows()).toEqual([{ userId: member.id, isPending: false }]);
+  });
+
+  test("should apply a batch of changes in one transaction, rolling back the earlier ones when a later one is refused", async () => {
+    // Setup
+    const service = build(h);
+    const { groupRef, orgUser, rows } = await arrange(h);
+    const joining = await orgUser();
+    const outsider = await orgUser();
+
+    // Action
+    const result = service.applyUserGroupChanges([
+      { action: "add", group: groupRef, userIds: [joining.id], strict: true },
+      { action: "remove", group: groupRef, userIds: [outsider.id], strict: true }
+    ]);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new PermissionDeniedError({ message: `User(s) are not part of the group ${groupRef.slug}` })
+    );
+    expect(await rows()).toEqual([]);
   });
 
   test("should roll back the whole strict add when one user is already in the group", async () => {

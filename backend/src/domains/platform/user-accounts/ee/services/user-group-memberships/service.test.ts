@@ -174,6 +174,25 @@ describe("UserGroupMembershipService.removeUsers", () => {
   });
 });
 
+describe("UserGroupMembershipService.applyUserGroupChanges", () => {
+  test("should apply the adds and removes in the order given", async () => {
+    // Setup
+    const { service, groupRef, orgUser, members } = await arrange();
+    const joining = await orgUser();
+    const leaving = await orgUser();
+    await service.addUsers({ group: groupRef, userIds: [leaving.id], strict: true });
+
+    // Action
+    await service.applyUserGroupChanges([
+      { action: "add", group: groupRef, userIds: [joining.id], strict: true },
+      { action: "remove", group: groupRef, userIds: [leaving.id], strict: true }
+    ]);
+
+    // Assert
+    expect(await members([joining.id, leaving.id])).toEqual([[joining.id, false]]);
+  });
+});
+
 describe("UserGroupMembershipService.within", () => {
   test("should leave out users already in the group, or not in it, when not strict", async () => {
     // Setup

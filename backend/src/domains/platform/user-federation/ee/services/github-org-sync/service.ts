@@ -9,7 +9,6 @@ import {
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   TGroupManagementService,
   TGroupMemberService,
@@ -29,12 +28,7 @@ import { logger } from "@app/lib/logger";
 
 import { GithubOrgSyncConfig } from "../../models/github-org-sync-config";
 import { GithubTeamSync, TGithubTeamMembershipChange } from "../../models/github-team-sync";
-import {
-  TGithubClient,
-  TGithubOrgSyncConfigStore,
-  TUserFederationEeStores,
-  TUserGroupMemberships
-} from "../dependencies";
+import { TGithubClient, TGithubOrgSyncConfigStore, TUserGroupMemberships } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 import { withGithubOrgSyncChanges } from "./sync-changes";
@@ -96,7 +90,6 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly githubClient: TGithubClient,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly groupManagementService: TGroupManagementService,
     private readonly groupService: TGroupService,
     private readonly groupMemberService: TGroupMemberService,
@@ -222,17 +215,14 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
 
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
     const changeUser = async (action: TGithubTeamMembershipChange["action"], groups: TSyncedGroup[]) => {
-      await this.transactionRunner.run(async ({ tx }) => {
-        const memberships = this.userGroupMemberships.within(tx);
-        for (const group of groups) {
-          const change = {
-            group: toUserGroupRef({ ...group, orgId }, rootOrgId),
-            userIds: [userId],
-            strict: false
-          };
-          await (action === "add" ? memberships.addUsers(change) : memberships.removeUsers(change));
-        }
-      });
+      await this.userGroupMemberships.applyUserGroupChanges(
+        groups.map((group) => ({
+          action,
+          group: toUserGroupRef({ ...group, orgId }, rootOrgId),
+          userIds: [userId],
+          strict: false
+        }))
+      );
       report.changes.push(...groups.map((group) => memberChange(action, group, { userId, username })));
     };
 
@@ -363,11 +353,10 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
             : [...currentUserIds].filter((userId) => !expectedUserIds.has(userId));
         if (!userIds.length) return;
 
-        await this.transactionRunner.run(async ({ tx }) => {
-          const change = { group: toUserGroupRef({ ...group, orgId }, rootOrgId), userIds, strict: false };
-          const memberships = this.userGroupMemberships.within(tx);
-          await (action === "add" ? memberships.addUsers(change) : memberships.removeUsers(change));
-        });
+        const change = { group: toUserGroupRef({ ...group, orgId }, rootOrgId), userIds, strict: false };
+        await (action === "add"
+          ? this.userGroupMemberships.addUsers(change)
+          : this.userGroupMemberships.removeUsers(change));
         updatedTeams.add(group.name.toLowerCase());
         if (action === "remove") removedMemberships += userIds.length;
         userIds.forEach((userId) => {

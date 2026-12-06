@@ -12,6 +12,7 @@ import { TUserGroupMembershipService, UserGroupMembershipService } from "./servi
 export type { TUserGroupMembershipService } from "./services/user-group-memberships/service";
 export type {
   TUserGroupChange,
+  TUserGroupMembershipChange,
   TUserGroupMembershipTransaction,
   TUserGroupRef
 } from "./services/user-group-memberships/user-group-membership-transaction";

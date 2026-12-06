@@ -26,7 +26,6 @@ import { LdapSignInService, TLdapLoginConfig, TLdapSignInInput } from "./service
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const ROOT_ORG_ID = "0b7e5c52-7c1d-4f43-8a0e-5d9f3a6b1c22";
 const PRIMARY = { readFrom: ReadFrom.Primary };
-const TX = { sentinel: "tx" };
 const CONFIG_ID = "9d2b6a4c-1e8f-4c37-b5a0-7f3e2d1c4b66";
 
 const UNOWNED_DOMAIN_MESSAGE =
@@ -50,7 +49,6 @@ const arrange = ({
   memberships.rootOrgId = ROOT_ORG_ID;
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
-  const transactionRunner = { run: async (callback: (scope: { tx: unknown }) => unknown) => callback({ tx: TX }) };
   const ldapClient = {
     pinTarget: vi.fn(async (url: string, tlsOptions: unknown) => ({ url: `${url}#pinned`, tlsOptions })),
     buildTlsOptions: vi.fn(() => undefined),
@@ -61,7 +59,6 @@ const arrange = ({
   const service = new LdapSignInService(
     ldapConfigStore,
     ldapGroupMapStore,
-    transactionRunner as never,
     accounts,
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods, trustLdapEmails } }),
@@ -536,7 +533,7 @@ describe("LdapSignInService.signIn", () => {
       expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
       expect(memberships.added).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[0],
           change: {
             group: { id: "g-eng", orgId: ORG_ID, rootOrgId: ROOT_ORG_ID, slug: "g-eng" },
             userIds: ["user-7"],
@@ -546,7 +543,7 @@ describe("LdapSignInService.signIn", () => {
       ]);
       expect(memberships.removed).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[0],
           change: {
             group: { id: "g-ops", orgId: ORG_ID, rootOrgId: ROOT_ORG_ID, slug: "g-ops" },
             userIds: ["user-7"],
@@ -554,6 +551,7 @@ describe("LdapSignInService.signIn", () => {
           }
         }
       ]);
+      expect(memberships.transactions).toHaveLength(1);
     });
 
     test("should not map a group of another org", async () => {

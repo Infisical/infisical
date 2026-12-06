@@ -311,11 +311,18 @@ export type TUserGroupChange = {
   strict: boolean;
 };
 
-// User Accounts EE's user group writes, which SSO group sync runs through on its own transaction. Declared here
-// because a domain reaches another only through its ce/module.
+export type TUserGroupMembershipChange = TUserGroupChange & { action: "add" | "remove" };
+
+// User Accounts EE's user group writes. SSO and GitHub group sync run them in transactions this opens; SCIM runs them
+// on its own transaction through within(tx). Declared here because a domain reaches another only through its ce/module.
 export type TUserGroupMemberships = {
   // The root of a group's org. Read it before opening the transaction.
   resolveRootOrgId(orgId: string): Promise<string>;
+  // Each in a transaction of its own. Returns the users added or removed.
+  addUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
+  removeUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
+  // The changes in the order given, in one transaction, so a refused change undoes the ones before it.
+  applyUserGroupChanges(changes: TUserGroupMembershipChange[]): Promise<void>;
   within(tx: TTransaction): {
     // Returns the users added.
     addUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
