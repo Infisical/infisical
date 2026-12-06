@@ -2,12 +2,14 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
+import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
-import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject } from "../models/access-token-policy";
+import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import {
   TAuthMethodAction,
   TAuthMethodAdminService,
   TAuthMethodChange,
+  TAuthMethodCredential,
   TMachineIdentitiesStores,
   TManagedIdentity
 } from "../services/dependencies";
@@ -21,7 +23,10 @@ import { FakeAccessTokenService } from "./fake-access-token-service";
 export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
   private readonly managed = new Map<string, TManagedIdentity>();
 
-  readonly checks: { identityId: string; action: TAuthMethodAction }[] = [];
+  readonly checks: {
+    identityId: string;
+    action: TAuthMethodAction | OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit;
+  }[] = [];
 
   readonly emitted: ReturnType<typeof buildIdentityAuthMethodChangedEvent>[] = [];
 
@@ -47,12 +52,35 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     identityId: string;
     action: TAuthMethodAction;
     baseMessage: string;
-    isActorSuperAdmin?: boolean;
+    guardInstanceAdmin?: boolean;
   }): Promise<TManagedIdentity> {
-    const managed = this.managed.get(identityId);
-    if (!managed) throw new EntityNotFoundError({ message: `Failed to find identity with ID ${identityId}` });
-    this.checks.push({ identityId, action });
-    return managed;
+    return this.$check(identityId, action);
+  }
+
+  async assertCanAccess({
+    identityId,
+    action
+  }: {
+    actor: TActorContext;
+    identityId: string;
+    action: OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit;
+    guardInstanceAdmin?: boolean;
+  }): Promise<TManagedIdentity> {
+    return this.$check(identityId, action);
+  }
+
+  async parseTrustedIps({
+    trustedIps,
+    subject
+  }: {
+    orgId: string;
+    trustedIps: { ipAddress: string }[];
+    subject: TrustedIpsSubject;
+  }): Promise<TTrustedIp[]> {
+    return AccessTokenPolicy.parseTrustedIps(trustedIps, {
+      isIpAllowlistingAllowed: this.isIpAllowlistingAllowed,
+      subject
+    });
   }
 
   async validatePolicy({
@@ -86,7 +114,10 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
   }
 
   async runChange<T>(
-    change: TAuthMethodChange & { actor: TActorContext },
+    change: Omit<TAuthMethodChange, "credential"> & {
+      actor: TActorContext;
+      credential?: TAuthMethodCredential | ((written: T) => TAuthMethodCredential);
+    },
     write: (ctx: { stores: TMachineIdentitiesStores; tx: TTransaction }) => Promise<T>
   ): Promise<T> {
     return this.stores.transactionRunner.run(async (ctx) => {
@@ -99,7 +130,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
           change: change.change,
           actorType: change.actor.principal.type,
           actorId: change.actor.principal.id,
-          credential: change.credential
+          credential: typeof change.credential === "function" ? change.credential(result) : change.credential
         })
       );
       return result;
@@ -110,5 +141,15 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     this.revoked.push(input);
     await this.accessTokenService.revokeAllForAuthMethod(input);
     await this.accessTokenService.invalidateTrustedIps(input);
+  }
+
+  private $check(
+    identityId: string,
+    action: TAuthMethodAction | OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit
+  ): TManagedIdentity {
+    const managed = this.managed.get(identityId);
+    if (!managed) throw new EntityNotFoundError({ message: `Failed to find identity with ID ${identityId}` });
+    this.checks.push({ identityId, action });
+    return managed;
   }
 }

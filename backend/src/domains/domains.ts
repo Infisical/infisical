@@ -546,7 +546,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
       maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,
-      legacyAccessTokenExpirationEnforcedAt: deps.envConfig.LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT
+      legacyAccessTokenExpirationEnforcedAt: deps.envConfig.LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT,
+      isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED,
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      siteUrl: deps.envConfig.SITE_URL
     }
   });
   const secrets = new SecretsModule({

@@ -264,6 +264,22 @@ describe("IdentityListingStore", () => {
     ).toMatchObject({ id: projectBot, projectId: project.id });
   });
 
+  test("reads an identity through its org membership, whichever org or project owns it", async () => {
+    const { parent, org, deployer, projectBot, inherited } = await seed();
+
+    expect(await store().findOrgMemberIdentity({ identityId: deployer, orgId: org.id })).toMatchObject({
+      identity: { id: deployer, orgId: org.id },
+      authMethods: [IdentityAuthMethod.TOKEN_AUTH]
+    });
+    expect(await store().findOrgMemberIdentity({ identityId: projectBot, orgId: org.id })).toMatchObject({
+      identity: { id: projectBot }
+    });
+    expect(await store().findOrgMemberIdentity({ identityId: inherited, orgId: org.id })).toMatchObject({
+      identity: { id: inherited, orgId: parent.id }
+    });
+    expect(await store().findOrgMemberIdentity({ identityId: deployer, orgId: parent.id })).toBeNull();
+  });
+
   test("lists the identities an org or a project owns", async () => {
     const { org, project, projectBot } = await seed();
 

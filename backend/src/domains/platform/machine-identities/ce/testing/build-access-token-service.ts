@@ -30,7 +30,7 @@ export const buildAccessTokenService = ({
 }: {
   accessTokenStore: TAccessTokenStore;
   revocationStore: TRevocationStore;
-  identityStore: TIdentityStore;
+  identityStore: Pick<TIdentityStore, "findTrustedIpsByAuthMethod">;
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
   keyStore?: TDomainKeyStore;
   authSecret?: string;

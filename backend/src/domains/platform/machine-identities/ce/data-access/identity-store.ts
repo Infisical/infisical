@@ -7,13 +7,11 @@ import { TTrustedIp } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { TIdentityStore } from "../services/dependencies";
 
-const AUTH_METHOD_TABLES: Record<IdentityAuthMethod, TableName> = {
-  [IdentityAuthMethod.TOKEN_AUTH]: TableName.IdentityTokenAuth,
-  [IdentityAuthMethod.UNIVERSAL_AUTH]: TableName.IdentityUniversalAuth,
+// The methods whose own store does not read their trusted IPs yet (see AuthMethodTrustedIps).
+const AUTH_METHOD_TABLES: Partial<Record<IdentityAuthMethod, TableName>> = {
   [IdentityAuthMethod.KUBERNETES_AUTH]: TableName.IdentityKubernetesAuth,
   [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth,
   [IdentityAuthMethod.ALICLOUD_AUTH]: TableName.IdentityAliCloudAuth,
-  [IdentityAuthMethod.AWS_AUTH]: TableName.IdentityAwsAuth,
   [IdentityAuthMethod.AZURE_AUTH]: TableName.IdentityAzureAuth,
   [IdentityAuthMethod.TLS_CERT_AUTH]: TableName.IdentityTlsCertAuth,
   [IdentityAuthMethod.OCI_AUTH]: TableName.IdentityOciAuth,

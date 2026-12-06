@@ -71,6 +71,89 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       expect(found).toBeNull();
     });
 
+    test("should find a token only under its own auth method, and only while live when asked", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const live = issue(identity.id);
+      const revoked = issue(identity.id);
+      revoked.revoke();
+      await Promise.all([live, revoked].map((token) => accessTokenStore.insert(token)));
+
+      // Action
+      const found = await Promise.all([
+        accessTokenStore.findForAuthMethod({ tokenId: live.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }),
+        accessTokenStore.findForAuthMethod({ tokenId: live.id, authMethod: IdentityAuthMethod.UNIVERSAL_AUTH }),
+        accessTokenStore.findForAuthMethod({ tokenId: revoked.id, authMethod: IdentityAuthMethod.TOKEN_AUTH }),
+        accessTokenStore.findForAuthMethod({
+          tokenId: revoked.id,
+          authMethod: IdentityAuthMethod.TOKEN_AUTH,
+          activeOnly: true
+        }),
+        accessTokenStore.findForAuthMethod({ tokenId: "not-a-uuid", authMethod: IdentityAuthMethod.TOKEN_AUTH })
+      ]);
+
+      // Assert
+      expect(found.map((token) => token?.id ?? null)).toEqual([live.id, null, revoked.id, null, null]);
+    });
+
+    test("should list the identity's tokens of the method, most recently updated first, a page at a time", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const issuedAt = (tokenName: string, secondsAgo: number) => {
+        const at = new Date(Date.now() - secondsAgo * 1000);
+        return AccessToken.restore({
+          ...issue(identity.id, IdentityAuthMethod.TOKEN_AUTH, tokenName).toJSON(),
+          createdAt: at,
+          updatedAt: at
+        });
+      };
+      const older = issuedAt("older", 60);
+      const newer = issuedAt("newer", 30);
+      await accessTokenStore.insert(older);
+      await accessTokenStore.insert(newer);
+      await accessTokenStore.insert(issue(identity.id, IdentityAuthMethod.UNIVERSAL_AUTH, null));
+      older.rename("renamed");
+      await accessTokenStore.update(older);
+
+      // Action
+      const firstPage = await accessTokenStore.listForAuthMethod({
+        identityId: identity.id,
+        authMethod: IdentityAuthMethod.TOKEN_AUTH,
+        offset: 0,
+        limit: 1
+      });
+      const all = await accessTokenStore.listForAuthMethod({
+        identityId: identity.id,
+        authMethod: IdentityAuthMethod.TOKEN_AUTH,
+        offset: 0,
+        limit: 10
+      });
+
+      // Assert
+      expect(firstPage.map((token) => token.name)).toEqual(["renamed"]);
+      expect(all.map((token) => token.name)).toEqual(["renamed", "newer"]);
+    });
+
+    test("should write a token's name and revoked flag and return the stored row", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const token = issue(identity.id);
+      await accessTokenStore.insert(token);
+      token.rename("rotated");
+      token.revoke();
+
+      // Action
+      const stored = await accessTokenStore.update(token);
+      const missing = await accessTokenStore.update(issue(identity.id));
+
+      // Assert
+      expect(stored?.toJSON()).toMatchObject({ id: token.id, name: "rotated", isAccessTokenRevoked: true });
+      expect(missing).toBeNull();
+    });
+
     test("should delete only the identity's tokens of the method", async () => {
       // Setup
       const { accessTokenStore, newIdentity } = await setup();

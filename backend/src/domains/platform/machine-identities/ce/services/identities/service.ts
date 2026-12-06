@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipRole, ProjectType } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import {
@@ -32,10 +32,12 @@ import {
 import { OrderByDirection } from "@app/lib/types";
 
 import { Identity, TIdentityRecord } from "../../models/identity";
+import { TokenAuth } from "../../models/token-auth";
 import {
   OrgIdentityOrderBy,
   OrgIdentitySearchOrderBy,
   SearchIdentitiesScope,
+  TAccessTokenService,
   TFolderGrantPermissions,
   TIdentityDetails,
   TIdentityListingStore,
@@ -89,6 +91,7 @@ export type TIdentityServiceDeps = {
   >;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
   organizationsService: Pick<TOrganizationsService, "within">;
+  accessTokenService: Pick<TAccessTokenService, "within">;
 };
 
 export class IdentityService implements TIdentityService {
@@ -111,11 +114,30 @@ export class IdentityService implements TIdentityService {
           await stores.identityStore.insert(identity);
           return identity;
         }),
-      attachTokenAuth: async () => {
-        throw new Error(
-          "attachTokenAuth is not available yet: it lands with Token Auth and the access token service",
-        );
-      },
+      attachTokenAuth: async ({
+        identity,
+        policy,
+        tokenName,
+        orgId,
+        rootOrgId,
+        parentOrgId,
+      }) =>
+        runner.run(async ({ stores }) => {
+          await stores.tokenAuthStore.insert(
+            TokenAuth.create({ identityId: identity.id, policy }),
+          );
+          return this.deps.accessTokenService.within(tx).issuePersisted({
+            identityId: identity.id,
+            identityName: identity.name,
+            authMethod: IdentityAuthMethod.TOKEN_AUTH,
+            orgId,
+            rootOrgId,
+            parentOrgId,
+            subOrganizationId: orgId,
+            policy,
+            name: tokenName,
+          });
+        }),
     };
   }
 

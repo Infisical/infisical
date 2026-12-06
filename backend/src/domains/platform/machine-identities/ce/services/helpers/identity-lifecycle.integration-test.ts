@@ -7,9 +7,8 @@ import { AlertingModule } from "@app/domains/platform/alerting/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 
-import { AccessTokenStore } from "../../data-access/access-token-store";
+import { buildStores } from "../../data-access/build-stores";
 import { IdentityStore } from "../../data-access/identity-store";
-import { RevocationStore } from "../../data-access/revocation-store";
 import { Identity } from "../../models/identity";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
 import { buildAccessTokenService } from "../../testing/build-access-token-service";
@@ -29,12 +28,7 @@ describe("IdentityLifecycle.delete", () => {
           throw new Error("row delete failed");
         };
       }
-      return {
-        identityStore,
-        accessTokenStore: new AccessTokenStore(singleStoreConnection(trx)),
-        revocationStore: new RevocationStore(singleStoreConnection(trx)),
-        locks
-      };
+      return { ...buildStores(singleStoreConnection(trx)), identityStore, locks };
     });
     const alerting = new AlertingModule({
       db: h.db,
@@ -48,11 +42,8 @@ describe("IdentityLifecycle.delete", () => {
         allowInternalIpWebhooks: false
       }
     } as never);
-    const connection = singleStoreConnection(h.db);
     const accessTokenService = buildAccessTokenService({
-      accessTokenStore: new AccessTokenStore(connection),
-      revocationStore: new RevocationStore(connection),
-      identityStore: new IdentityStore(connection),
+      ...buildStores(singleStoreConnection(h.db)),
       transactionRunner
     });
     const bumpVersion = vi.spyOn(accessTokenService, "bumpRevocationVersion");

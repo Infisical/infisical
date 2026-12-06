@@ -28,8 +28,14 @@ describe("FakeIdentityLoginService.login", () => {
     const identity = Identity.create({ name: "ci", orgId: "root" });
     await login.identityStore.insert(identity);
     login
-      .seedOrg({ id: "root", name: "Root", rootOrgId: null, parentOrgId: null })
-      .seedSubOrg("root", "child", { id: "child", name: "Child", rootOrgId: "root", parentOrgId: "root" });
+      .seedOrg({ id: "root", name: "Root", slug: "root", rootOrgId: null, parentOrgId: null })
+      .seedSubOrg("root", "child", {
+        id: "child",
+        name: "Child",
+        slug: "child",
+        rootOrgId: "root",
+        parentOrgId: "root"
+      });
     const verify = vi.fn(async () => ({ clientSecretId: "secret-1" }));
 
     // Action

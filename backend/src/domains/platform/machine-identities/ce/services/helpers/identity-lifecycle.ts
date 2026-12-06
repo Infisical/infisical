@@ -1,6 +1,5 @@
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   TMembershipService,
@@ -11,7 +10,6 @@ import {
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Identity } from "../../models/identity";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "../../models/identity-events";
@@ -21,6 +19,7 @@ import {
   TIdentityMetadataInput,
   TMachineIdentitiesStores
 } from "../dependencies";
+import { assertMayModifyInstanceAdminIdentity } from "./instance-admin-guard";
 
 export type TIdentityLifecycleDeps = {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
@@ -33,13 +32,6 @@ export type TIdentityLifecycleDeps = {
 
 export type TRoleAssignment = { roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };
 
-const INSTANCE_ADMIN_REFUSAL =
-  "You are attempting to modify an instance admin identity. This requires elevated instance admin privileges";
-
-const isInstanceAdminActor = ({ principal }: TActorContext) =>
-  (principal.type === ActorType.USER && principal.isSuperAdmin) ||
-  (principal.type === ActorType.IDENTITY && principal.isInstanceAdmin);
-
 // Shared by the org and project identity services: the write steps every identity create, update and delete takes, so
 // the two scopes cannot drift on the transaction they run.
 export class IdentityLifecycle {
@@ -47,10 +39,7 @@ export class IdentityLifecycle {
 
   // Only an instance admin may change or delete an instance admin identity.
   async assertMayModify(actor: TActorContext, identityId: string): Promise<void> {
-    if (isInstanceAdminActor(actor)) return;
-    if (await this.deps.instanceConfigService.isInstanceAdminIdentity(identityId)) {
-      throw new PermissionDeniedError({ message: INSTANCE_ADMIN_REFUSAL });
-    }
+    await assertMayModifyInstanceAdminIdentity(this.deps.instanceConfigService, actor, identityId);
   }
 
   // The identity, its org membership and, for a project-owned identity, its project membership. Runs the caller's
