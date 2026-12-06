@@ -6,7 +6,7 @@ import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { TLegacyIdentityNameStore } from "../services/dependencies";
 
 // Reads identities, which Machine Identities owns, only to name the identity a legacy gateway or relay is bound to
-// (declared in AGENTS.md).
+// (declared in AGENTS.md: Resource Auth is built first, so it can't take Machine Identities' identityService).
 export class LegacyIdentityNameStore implements TLegacyIdentityNameStore {
   constructor(private readonly connection: TStoreConnection) {}
 

@@ -31,7 +31,8 @@ export type TEnrollmentTokenStore = {
 };
 
 // Declared exception (see AGENTS.md): the auth-method view of a legacy identity-bound gateway or relay shows the
-// identity's name until Machine Identities is a domain.
+// identity's name. Resource Auth is built before Machine Identities (Gateway, which Machine Identities uses, builds on
+// it), so it can't take its identityService.
 export type TLegacyIdentityNameStore = {
   findName(identityId: string, options?: TReadOptions): Promise<string | null>;
 };
