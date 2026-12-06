@@ -95,7 +95,7 @@ import {
   type TCertificateAlertScope,
   toMemberEmails
 } from "../SettingsPage/alert-model";
-import { AlertWizard } from "../SettingsPage/alert-sheet";
+import { AlertDetailsSheet, AlertWizard } from "../SettingsPage/alert-sheet";
 import { type EnrollmentMethod, EnrollmentSheet, METHOD_LABELS } from "./enrollment-sheet";
 import { APPLICATION_DOCS, appCan, formatAlertBefore } from "./shared";
 
@@ -707,12 +707,13 @@ const AlertsCard = ({
   const hasEnterprise = settings.useHasEnterpriseAlerting(orgId).data ?? false;
   const [opened, setOpened] = useState<{ alert?: TAlert; session: number }>({ session: 0 });
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [viewing, setViewing] = useState<TAlert>();
   const canReadMembers = orgPermission.can(
     OrgPermissionMemberActions.Read,
     OrgPermissionSubjects.Member
   );
   const orgUsers = settings.useAlertOrgUsers(orgId, {
-    enabled: isWizardOpen && canReadMembers
+    enabled: (isWizardOpen || Boolean(viewing)) && canReadMembers
   });
   const members = toMemberEmails(orgUsers.data);
   const isMembersPending = canReadMembers && orgUsers.isPending;
@@ -744,6 +745,7 @@ const AlertsCard = ({
     setOpened((current) => ({ alert, session: current.session + 1 }));
     setIsWizardOpen(true);
   };
+  const activate = (alert: TAlert) => (canEdit ? openWizard(alert) : setViewing(alert));
 
   const toggle = async (alert: TAlert, enabled: boolean) => {
     try {
@@ -763,19 +765,16 @@ const AlertsCard = ({
       grow: true,
       text: (alert) => alert.name,
       secondary: (alert) => alert.description || undefined,
-      render: (alert) =>
-        canEdit ? (
-          <Button
-            variant="link"
-            underline="hover"
-            style={{ maxWidth: "100%" }}
-            onClick={() => openWizard(alert)}
-          >
-            <span className="truncate">{alert.name}</span>
-          </Button>
-        ) : (
-          alert.name
-        )
+      render: (alert) => (
+        <Button
+          variant="link"
+          underline="hover"
+          style={{ maxWidth: "100%" }}
+          onClick={() => activate(alert)}
+        >
+          <span className="truncate">{alert.name}</span>
+        </Button>
+      )
     },
     {
       id: "event",
@@ -858,14 +857,17 @@ const AlertsCard = ({
                   <Icon name="copy" />
                   Copy ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
-                  onSelect={() => openWizard(alert)}
-                >
-                  <Icon name="pencil" />
-                  Edit alert
-                </DropdownMenuItem>
+                {canEdit ? (
+                  <DropdownMenuItem onSelect={() => openWizard(alert)}>
+                    <Icon name="pencil" />
+                    Edit alert
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onSelect={() => setViewing(alert)}>
+                    <Icon name="eye" />
+                    View details
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -894,6 +896,12 @@ const AlertsCard = ({
           scope={scope}
         />
       )}
+      <AlertDetailsSheet
+        alert={viewing}
+        members={members}
+        scope={scope}
+        onClose={() => setViewing(undefined)}
+      />
       <ConfirmDelete
         open={Boolean(deleting)}
         title={`Delete ${deleting?.name ?? "alert"}?`}

@@ -1,15 +1,26 @@
 import { useState } from "react";
 
 import {
+  type CertSubjectAlternativeNameType,
+  CertSubjectAttributeType
+} from "@app/helpers/certificateConstants";
+import {
   buildPolicyRules,
   evaluateCustomExtensions,
   evaluateSubjectStep,
   getValidityHint,
+  normalizeSanValue,
   type TCustomExtensionDeclaration,
   validateTtlAgainstPolicy
 } from "@app/helpers/certificatePolicyGuidance";
-import type { SubjectAltName, SubjectAttribute } from "@app/helpers/certificateUtils";
+import {
+  getProfileReferenceSans,
+  isValidSanValue,
+  type SubjectAltName,
+  type SubjectAttribute
+} from "@app/helpers/certificateUtils";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import type { TCertificateProfileDefaults } from "@app/hooks/api/certificateProfiles/types";
 
 import { ruleKey } from "../policy-model";
 
@@ -22,6 +33,44 @@ export type RequestErrors = Partial<Record<string, string>>;
 
 export const keyed = <T extends object>(rows: (T & { key?: string })[]): Keyed<T>[] =>
   rows.map((row) => (row.key ? (row as Keyed<T>) : { ...row, key: ruleKey() }));
+
+export const withCommonNameSans = ({
+  rows,
+  subjectAttributes,
+  defaults,
+  dismissedTypes
+}: {
+  rows: SanRow[];
+  subjectAttributes: SubjectAttribute[];
+  defaults?: TCertificateProfileDefaults | null;
+  dismissedTypes: CertSubjectAlternativeNameType[];
+}): SanRow[] => {
+  const commonName =
+    subjectAttributes
+      .find((attr) => attr.type === CertSubjectAttributeType.COMMON_NAME)
+      ?.value.trim() ?? "";
+  if (!commonName) return rows;
+  const isListed = (type: CertSubjectAlternativeNameType) =>
+    rows.some(
+      (san) =>
+        san.type === type &&
+        normalizeSanValue(san.value.trim(), type) === normalizeSanValue(commonName, type)
+    );
+  const commonNameRowsFor = (dismissed: ReadonlySet<CertSubjectAlternativeNameType>): SanRow[] =>
+    getProfileReferenceSans(defaults)
+      .filter(
+        ({ type }) => !dismissed.has(type) && isValidSanValue(type, commonName) && !isListed(type)
+      )
+      .map(({ type }) => ({
+        key: `common-name-${type}`,
+        type,
+        value: commonName,
+        isFromCommonName: true
+      }));
+  const commonNameRows = commonNameRowsFor(new Set(dismissedTypes));
+  if (!rows.length && !commonNameRows.length) return commonNameRowsFor(new Set());
+  return [...rows, ...commonNameRows];
+};
 
 export const POLICY_FIELDS = [
   "subjectAttributes",

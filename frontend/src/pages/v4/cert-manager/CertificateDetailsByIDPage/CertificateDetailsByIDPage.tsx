@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import {
@@ -19,6 +20,7 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -461,6 +463,31 @@ const CertificateActionsMenu = ({
   );
 };
 
+const CustomExtensionsList = ({
+  extensions
+}: {
+  extensions: NonNullable<TCertificate["customExtensions"]>;
+}) =>
+  extensions.length ? (
+    <List label="Custom extensions" title="Custom extensions" size="sm">
+      {extensions.map((extension) => {
+        const label = customExtensionLabelFor(extension.oid);
+        const isNamed = label !== extension.oid;
+        return (
+          <ListRow
+            key={extension.oid}
+            value={extension.oid}
+            label={label}
+            title={isNamed ? label : <code>{extension.oid}</code>}
+            description={extension.displayValue ?? extension.value}
+            meta={isNamed ? <code>{extension.oid}</code> : undefined}
+            badge={extension.critical ? <Badge tone="warn">Critical</Badge> : undefined}
+          />
+        );
+      })}
+    </List>
+  ) : null;
+
 const CertificateDetail = ({
   cert,
   orgId,
@@ -587,6 +614,7 @@ const CertificateDetail = ({
             <ListRow key={san} value={san} label={san} title={<code>{san}</code>} meta="DNS name" />
           ))}
         </List>
+        <CustomExtensionsList extensions={cert.customExtensions ?? []} />
         <List label="Certificate chain" title="Certificate chain" size="sm">
           <ListRow
             value="leaf"

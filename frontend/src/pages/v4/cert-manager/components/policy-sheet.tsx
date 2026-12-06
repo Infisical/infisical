@@ -179,7 +179,7 @@ const RuleRow = ({
   );
 };
 
-const SanValueCombobox = ({
+export const SanValueCombobox = ({
   type,
   value,
   describedBy,
@@ -187,7 +187,7 @@ const SanValueCombobox = ({
 }: {
   type: SanType;
   value: string;
-  describedBy: string | undefined;
+  describedBy?: string;
   onChange: (value: string) => void;
 }) => {
   const literal = value && value !== COMMON_NAME_REFERENCE;

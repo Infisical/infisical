@@ -1,3 +1,7 @@
+import {
+  CertRequestReference,
+  CertSubjectAlternativeNameType
+} from "@app/helpers/certificateConstants";
 import type {
   TCertificatePolicy,
   TCustomExtensionRule
@@ -126,7 +130,10 @@ export const demoCertificateProfiles = createFixtureStore<TCertificateProfile[]>
       keyUsages: ["digital_signature", "key_encipherment"],
       extendedKeyUsages: ["server_auth"],
       organization: "Acme Corp",
-      country: "CA"
+      country: "CA",
+      subjectAltNames: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: CertRequestReference.COMMON_NAME }
+      ]
     },
     ...stamp(170, 12)
   },

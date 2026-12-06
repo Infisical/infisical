@@ -58,7 +58,7 @@ import {
   usageLabel,
   validateExtensionValue
 } from "./policy-model";
-import { CertificatePolicySheet } from "./policy-sheet";
+import { CertificatePolicySheet, SanValueCombobox } from "./policy-sheet";
 import {
   type DefaultEntry,
   defaultsToApi,
@@ -91,7 +91,8 @@ const EntryList = <T extends string>({
   placeholder,
   canAdd,
   onAdd,
-  onChange
+  onChange,
+  allowsCommonName
 }: {
   legend: string;
   emptyText: string;
@@ -104,67 +105,74 @@ const EntryList = <T extends string>({
   canAdd: boolean;
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
-}) => (
-  <FieldSet
-    legend={legend}
-    actions={
-      <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
-        {addLabel}
-      </Button>
-    }
-  >
-    <Stack gap={8}>
-      {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
-      {entries.map((entry) => (
-        <Inline key={entry.key} gap={8} align="start" wrap={false}>
-          <InlineGrow>
-            <Inline gap={8} align="center">
-              <Select
-                aria-label={`${legend} type`}
-                width="xs"
-                menuWidth="var(--cipher-size-field-md)"
-                options={[...new Set([entry.type, ...types(entry)])].map((type) =>
-                  ruleTypeOption(type, shortLabels, typeLabels)
-                )}
-                value={entry.type}
-                onChange={(type) =>
-                  onChange(
-                    entries.map((item) =>
-                      item.key === entry.key ? { ...item, type: type as T } : item
-                    )
-                  )
-                }
-              />
-              <InlineGrow>
-                <Input
-                  aria-label={`${typeLabels[entry.type]} value`}
-                  placeholder={placeholder(entry.type)}
-                  value={entry.value}
-                  autoComplete="off"
-                  onChange={(event) =>
+  allowsCommonName?: boolean;
+}) => {
+  const setValue = (key: string, value: string) =>
+    onChange(entries.map((item) => (item.key === key ? { ...item, value } : item)));
+  return (
+    <FieldSet
+      legend={legend}
+      actions={
+        <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      }
+    >
+      <Stack gap={8}>
+        {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
+        {entries.map((entry) => (
+          <Inline key={entry.key} gap={8} align="start" wrap={false}>
+            <InlineGrow>
+              <Inline gap={8} align="center">
+                <Select
+                  aria-label={`${legend} type`}
+                  width="xs"
+                  menuWidth="var(--cipher-size-field-md)"
+                  options={[...new Set([entry.type, ...types(entry)])].map((type) =>
+                    ruleTypeOption(type, shortLabels, typeLabels)
+                  )}
+                  value={entry.type}
+                  onChange={(type) =>
                     onChange(
                       entries.map((item) =>
-                        item.key === entry.key ? { ...item, value: event.target.value } : item
+                        item.key === entry.key ? { ...item, type: type as T } : item
                       )
                     )
                   }
                 />
-              </InlineGrow>
-            </Inline>
-          </InlineGrow>
-          <Button
-            variant="ghost"
-            icon="trash"
-            iconOnly
-            onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
-          >
-            Remove entry
-          </Button>
-        </Inline>
-      ))}
-    </Stack>
-  </FieldSet>
-);
+                <InlineGrow>
+                  {allowsCommonName ? (
+                    <SanValueCombobox
+                      type={entry.type as SanType}
+                      value={entry.value}
+                      onChange={(value) => setValue(entry.key, value)}
+                    />
+                  ) : (
+                    <Input
+                      aria-label={`${typeLabels[entry.type]} value`}
+                      placeholder={placeholder(entry.type)}
+                      value={entry.value}
+                      autoComplete="off"
+                      onChange={(event) => setValue(entry.key, event.target.value)}
+                    />
+                  )}
+                </InlineGrow>
+              </Inline>
+            </InlineGrow>
+            <Button
+              variant="ghost"
+              icon="trash"
+              iconOnly
+              onClick={() => onChange(entries.filter((item) => item.key !== entry.key))}
+            >
+              Remove entry
+            </Button>
+          </Inline>
+        ))}
+      </Stack>
+    </FieldSet>
+  );
+};
 
 const UsageChecks = ({
   legend,
@@ -779,6 +787,7 @@ const DefaultsFields = ({
           })
         }
         onChange={(sans) => setDefaults({ sans })}
+        allowsCommonName
       />
       <Separator />
       <AlgorithmDefaults

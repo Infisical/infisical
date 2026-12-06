@@ -22,7 +22,7 @@ export const ConstraintList = ({
         POLICY_STATE_LABELS[state],
         <Inline key={state} gap={4}>
           {rule[state]?.map((value) => (
-            <Badge key={value} tone="outline" mono={mono}>
+            <Badge key={value} tone="outline" mono={mono && format(value) === value}>
               {format(value)}
             </Badge>
           ))}

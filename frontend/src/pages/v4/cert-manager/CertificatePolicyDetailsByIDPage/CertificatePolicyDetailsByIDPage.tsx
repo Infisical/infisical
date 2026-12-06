@@ -26,6 +26,7 @@ import {
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -174,7 +175,12 @@ const SanCard = ({ rules }: { rules: NonNullable<TCertificatePolicy["sans"]> }) 
           (rule) =>
             [
               SAN_LABELS[rule.type as SanType] ?? rule.type,
-              <ConstraintList key={rule.type} rule={rule} mono />
+              <ConstraintList
+                key={rule.type}
+                rule={rule}
+                format={formatRequestReferenceValue}
+                mono
+              />
             ] as const
         )}
       />
