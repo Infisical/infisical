@@ -46,6 +46,8 @@ export const buildMachineIdentitiesRouterDeps = (
     kubernetesAuthService: domains.machineIdentities.kubernetesAuthService,
     oidcAuthService: domains.machineIdentities.oidcAuthService,
     spiffeAuthService: domains.machineIdentities.spiffeAuthService,
+    tlsCertAuthService: domains.machineIdentities.tlsCertAuthService,
+    ldapAuthService: domains.machineIdentities.ldapAuthService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     actorContextService,
     telemetry: domainTelemetryRecorder(() => server.services.telemetry),

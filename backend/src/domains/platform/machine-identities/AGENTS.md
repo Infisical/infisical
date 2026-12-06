@@ -60,10 +60,11 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
 - **Ports filled from outside**: `TFolderGrantPermissions` (Secrets' `secretsPermissionService`) and
   `TProjectMemberPolicy` (Project Management's product role rules and the admin a project must keep), both handed in
   once through `machineIdentities.register` because those domains are built later or may not be imported here;
-  `start()` refuses to run without them. Also `TIdentityLdapClient` (User Federation's LDAP client) and
-  `TAuthTemplateLinks` (the EE auth-template module), whose template reads `server/routes` hands in through
-  `machineIdentities.registerAuthTemplateResolver` (`machine-identities-auth-template-links.ts`). Until it is
-  registered, every `templateId` is refused with the auth template plan message.
+  `start()` refuses to run without them. `TAuthTemplateLinks` is the other outside port: the EE auth template reads
+  reach it through `machineIdentities.registerAuthTemplateResolver` (`server/routes/machine-identities-auth-template-links.ts`),
+  and until that runs every `templateId` is refused with the auth template plan message. `TIdentityLdapClient` and
+  `kmsDataKeyService` are plain constructor dependencies (`userFederationEe.ldapClient`, `kmsCore.kmsDataKeyService`),
+  built before this domain.
 - **Identity CRUD is two services over one write path.** `IdentityService` (`ce/services/identities/`) serves the v1
   `/identities` and v2 `/organization/identities` APIs; `ProjectIdentityService` (`ce/services/project-identities/`)
   serves identities a project owns. Both create, update and delete through `IdentityLifecycle`, so the two scopes keep
