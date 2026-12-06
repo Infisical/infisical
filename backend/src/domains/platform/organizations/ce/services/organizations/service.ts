@@ -55,6 +55,8 @@ export type TOrganizationsService = {
   // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
   // to sign in to it. Null when it doesn't exist.
   findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  // Any org's own row, root or sub-org. Null when it doesn't exist.
+  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null>;
   // When the org was created. Null when it doesn't exist.
   findCreatedAt(orgId: string): Promise<Date | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
@@ -80,6 +82,8 @@ export type TOrganizationsService = {
   // Sub-orgs of a root. Null when it doesn't exist under that root.
   findSubOrganization(input: { rootOrgId: string; id: string }): Promise<TSubOrganization | null>;
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
+  // A sub-org anywhere under the root, by slug.
+  findSubOrganizationInRootBySlug(input: { rootOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
@@ -152,6 +156,10 @@ export class OrganizationsService implements TOrganizationsService {
     return this.withAuthMethod(await this.organizationStore.findRow(orgId));
   }
 
+  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null> {
+    return this.organizationStore.findRow(orgId);
+  }
+
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
     return this.organizationStore.findRootMfaSettings(orgId);
   }
@@ -210,6 +218,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }) {
     return this.subOrgStore.findByParentAndSlug(input);
+  }
+
+  findSubOrganizationInRootBySlug(input: { rootOrgId: string; slug: string }) {
+    return this.subOrgStore.findInRootBySlug(input);
   }
 
   async listSubOrganizations({ accessibleTo, ...query }: TSubOrgListQuery) {

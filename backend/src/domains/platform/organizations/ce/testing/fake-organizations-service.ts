@@ -5,7 +5,8 @@ import {
   TOrganizationSettings,
   TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
-  TOrgMfaSettings
+  TOrgMfaSettings,
+  TSubOrganization
 } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
@@ -38,6 +39,13 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   // orgId -> row overrides for findOrganizationWithAuthMethod (rootOrgId, authEnforced, orgAuthMethod, ...).
   orgRows = new Map<string, Partial<TOrganizationWithAuthMethod>>();
+
+  findOrganizationRow: TOrganizationsService["findOrganizationRow"] = async (orgId) => {
+    const row = await this.findOrganizationWithAuthMethod(orgId);
+    if (!row) return null;
+    const { orgAuthMethod, ...organization } = row;
+    return organization;
+  };
 
   findOrganizationWithAuthMethod: TOrganizationsService["findOrganizationWithAuthMethod"] = async (orgId) => {
     if (this.missing.has(orgId)) return null;
@@ -167,6 +175,14 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findSubOrganization: TOrganizationsService["findSubOrganization"] = async () => null;
 
   findSubOrganizationBySlug: TOrganizationsService["findSubOrganizationBySlug"] = async () => null;
+
+  // rootOrgId -> slug -> sub-org; slugs missing from it don't exist.
+  readonly subOrgsBySlug = new Map<string, Map<string, TSubOrganization>>();
+
+  findSubOrganizationInRootBySlug: TOrganizationsService["findSubOrganizationInRootBySlug"] = async ({
+    rootOrgId,
+    slug
+  }) => this.subOrgsBySlug.get(rootOrgId)?.get(slug) ?? null;
 
   listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
 

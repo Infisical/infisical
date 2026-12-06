@@ -40,6 +40,21 @@ export class SubOrgStore implements TSubOrgStore {
     }
   }
 
+  async findInRootBySlug(
+    { rootOrgId, slug }: { rootOrgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TSubOrganization | null> {
+    try {
+      const row = await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ rootOrgId, slug })
+        .first(COLUMNS);
+      return (row as unknown as TSubOrganization | undefined) ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindSubOrgInRootBySlug" });
+    }
+  }
+
   async list(
     {
       rootOrgId,

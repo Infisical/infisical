@@ -97,5 +97,31 @@ export const describeSubOrgStoreContract = (name: string, setup: () => Promise<T
       // Assert
       expect(found).toMatchObject({ totalCount: 1, subOrgs: [{ id: platform.id }] });
     });
+
+    test("should find a sub-org by slug at any depth under its root and nowhere else", async () => {
+      // Setup
+      const { subOrgStore, organizationStore, newRootOrg, rootOrgId, subOrg } = await arrange();
+      const team = await subOrg("Team");
+      const nested = await organizationStore.insertSubOrganization({
+        id: randomUUID(),
+        name: "Nested",
+        slug: `nested-${randomUUID().slice(0, 8)}`,
+        rootOrgId,
+        parentOrgId: team.id
+      });
+      const otherRoot = await newRootOrg();
+
+      // Action
+      const found = await Promise.all([
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: team.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: nested.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId: otherRoot, slug: team.slug }),
+        subOrgStore.findInRootBySlug({ rootOrgId, slug: "missing" })
+      ]);
+
+      // Assert
+      expect(found.map((org) => org?.id ?? null)).toEqual([team.id, nested.id, null, null]);
+      expect(found[1]).toMatchObject({ rootOrgId, parentOrgId: team.id });
+    });
   });
 };

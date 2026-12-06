@@ -29,6 +29,11 @@ export class InMemorySubOrgStore implements TSubOrgStore {
     return row ?? null;
   }
 
+  async findInRootBySlug({ rootOrgId, slug }: { rootOrgId: string; slug: string }) {
+    const row = this.rows().find((r) => r.rootOrgId === rootOrgId && r.slug === slug);
+    return row ?? null;
+  }
+
   async list({ rootOrgId, orgIds, search, limit = 25, offset = 0 }: TSubOrgStoreListQuery) {
     const all = this.rows()
       .filter((row) => row.rootOrgId === rootOrgId)

@@ -192,6 +192,11 @@ export type TSubOrgStore = {
     input: { parentOrgId: string; slug: string },
     options?: TReadOptions
   ): Promise<TSubOrganization | null>;
+  // At any depth under the root; the first match when nested sub-orgs reuse a slug.
+  findInRootBySlug(
+    input: { rootOrgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TSubOrganization | null>;
   list(
     query: TSubOrgStoreListQuery,
     options?: TReadOptions
