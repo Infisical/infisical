@@ -1,5 +1,5 @@
 import { IdentityAuthMethod, TableName, TIdentities } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
@@ -80,9 +80,10 @@ export class IdentityStore implements TIdentityStore {
     const tableName = AUTH_METHOD_TABLES[authMethod];
     if (!tableName || !isUuidV4(identityId)) return null;
     try {
-      const row = (await this.connection.writer()(tableName).where({ identityId }).first("accessTokenTrustedIps")) as
-        | { accessTokenTrustedIps: TTrustedIp[] | null }
-        | undefined;
+      const row = (await this.connection
+        .reader({ readFrom: ReadFrom.Primary })(tableName)
+        .where({ identityId })
+        .first("accessTokenTrustedIps")) as { accessTokenTrustedIps: TTrustedIp[] | null } | undefined;
       return row?.accessTokenTrustedIps ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentityTrustedIpsByAuthMethod" });
