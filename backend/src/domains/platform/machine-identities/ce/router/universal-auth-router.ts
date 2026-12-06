@@ -1,21 +1,19 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityUaClientSecretsSchema, IdentityUniversalAuthsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, UNIVERSAL_AUTH } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { MAX_UA_CLIENT_SECRET_TTL_SECONDS } from "@app/services/identity-ua/identity-ua-types";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const sanitizedClientSecretSchema = IdentityUaClientSecretsSchema.pick({
+import { MAX_CLIENT_SECRET_TTL_SECONDS } from "../models/client-secret";
+import { identityLoginAudit } from "./helpers/identity-login-audit";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const sanitizedClientSecretSchema = IdentityUaClientSecretsSchema.pick({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -28,7 +26,11 @@ export const sanitizedClientSecretSchema = IdentityUaClientSecretsSchema.pick({
   isClientSecretRevoked: true
 });
 
-export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/auth.
+export const registerUniversalAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { universalAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
     url: "/universal-auth/login",
@@ -56,57 +58,32 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       try {
-        const {
-          identityUa,
-          accessToken,
-          identityAccessToken,
-          validClientSecretInfo,
-          identity,
-          accessTokenTTL,
-          accessTokenMaxTTL
-        } = await server.services.identityUa.login({
-          ...req.body,
-          ip: req.realIp,
-          userAgent: req.auditLogInfo.userAgent,
-          userAgentType: req.auditLogInfo.userAgentType
-        });
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityUa.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_UNIVERSAL_AUTH,
-            metadata: {
-              clientSecretId: validClientSecretInfo.id,
-              identityId: identityUa.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityUniversalAuthId: identityUa.id
-            }
-          }
-        });
-
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityUa.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityUa.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
-            }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityUa.identityId}]`);
+        const { universalAuth, clientSecret, accessToken, identityAccessToken, identity } =
+          await universalAuthService.login({
+            ...req.body,
+            client: { ipAddress: req.realIp, userAgent: req.headers["user-agent"] }
           });
 
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_UNIVERSAL_AUTH,
+            metadata: {
+              clientSecretId: clientSecret.id,
+              identityId: universalAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityUniversalAuthId: universalAuth.id
+            }
+          }
+        );
+        loginTelemetry.recordLogin({
+          identityId: identity.id,
+          orgId: identity.orgId,
+          authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+        });
+
+        const { accessTokenTTL, accessTokenMaxTTL } = identityAccessToken.toJSON();
         return {
           accessToken,
           tokenType: "Bearer" as const,
@@ -114,33 +91,10 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
           accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_UNIVERSAL_AUTH_FAILED,
-              metadata: {
-                clientId: req.body.clientId,
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_UNIVERSAL_AUTH_FAILED,
+          metadata: { clientId: req.body.clientId, ...refused }
+        }));
         throw error;
       }
     }
@@ -231,24 +185,21 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const identityUniversalAuth = await server.services.identityUa.attachUniversalAuth({
+      const identityUniversalAuth = await universalAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityUniversalAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_UNIVERSAL_AUTH,
           metadata: {
             identityId: identityUniversalAuth.identityId,
             accessTokenTTL: identityUniversalAuth.accessTokenTTL,
             accessTokenMaxTTL: identityUniversalAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
-            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityUniversalAuth.accessTokenNumUsesLimit,
             lockoutEnabled: identityUniversalAuth.lockoutEnabled,
             lockoutThreshold: identityUniversalAuth.lockoutThreshold,
@@ -258,20 +209,15 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityUniversalAuth.orgId,
-          properties: {
-            identityId: identityUniversalAuth.identityId,
-            orgId: identityUniversalAuth.orgId,
-            authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityUniversalAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityUniversalAuth.orgId,
+        properties: {
+          identityId: identityUniversalAuth.identityId,
+          orgId: identityUniversalAuth.orgId,
+          authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+        }
+      });
 
       return { identityUniversalAuth };
     }
@@ -368,24 +314,21 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const identityUniversalAuth = await server.services.identityUa.updateUniversalAuth({
+      const identityUniversalAuth = await universalAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityUniversalAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_UNIVERSAL_AUTH,
           metadata: {
             identityId: identityUniversalAuth.identityId,
             accessTokenTTL: identityUniversalAuth.accessTokenTTL,
             accessTokenMaxTTL: identityUniversalAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
-            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityUniversalAuth.accessTokenNumUsesLimit,
             lockoutEnabled: identityUniversalAuth.lockoutEnabled,
             lockoutThreshold: identityUniversalAuth.lockoutThreshold,
@@ -395,20 +338,15 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityUniversalAuth.orgId,
-          properties: {
-            identityId: identityUniversalAuth.identityId,
-            orgId: identityUniversalAuth.orgId,
-            authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityUniversalAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityUniversalAuth.orgId,
+        properties: {
+          identityId: identityUniversalAuth.identityId,
+          orgId: identityUniversalAuth.orgId,
+          authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+        }
+      });
 
       return { identityUniversalAuth };
     }
@@ -441,14 +379,12 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const identityUniversalAuth = await server.services.identityUa.getIdentityUniversalAuth({
+      const identityUniversalAuth = await universalAuthService.get({
         actor: req.actor,
         identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityUniversalAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_UNIVERSAL_AUTH,
           metadata: {
@@ -488,15 +424,12 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const identityUniversalAuth = await server.services.identityUa.revokeIdentityUniversalAuth({
+      const identityUniversalAuth = await universalAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityUniversalAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_UNIVERSAL_AUTH,
           metadata: {
@@ -505,20 +438,15 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityUniversalAuth.orgId,
-          properties: {
-            identityId: identityUniversalAuth.identityId,
-            orgId: identityUniversalAuth.orgId,
-            authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityUniversalAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityUniversalAuth.orgId,
+        properties: {
+          identityId: identityUniversalAuth.identityId,
+          orgId: identityUniversalAuth.orgId,
+          authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+        }
+      });
 
       return { identityUniversalAuth };
     }
@@ -550,7 +478,7 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         ttl: z
           .number()
           .min(0)
-          .max(MAX_UA_CLIENT_SECRET_TTL_SECONDS)
+          .max(MAX_CLIENT_SECRET_TTL_SECONDS)
           .default(0)
           .describe(UNIVERSAL_AUTH.CREATE_CLIENT_SECRET.ttl)
       }),
@@ -562,17 +490,13 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { clientSecret, clientSecretData, orgId } =
-        await server.services.identityUa.createUniversalAuthClientSecret({
-          actor: req.actor,
-          identityId: req.params.identityId,
-          isActorSuperAdmin: isSuperAdmin(req.auth),
-          ...req.body
-        });
+      const { clientSecret, clientSecretData, orgId } = await universalAuthService.createClientSecret({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        ...req.body
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.CREATE_IDENTITY_UNIVERSAL_AUTH_CLIENT_SECRET,
           metadata: {
@@ -582,19 +506,14 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityClientSecretCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: orgId,
-          properties: {
-            identityId: req.params.identityId,
-            orgId
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${req.params.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityClientSecretCreated,
+        organizationId: orgId,
+        properties: {
+          identityId: req.params.identityId,
+          orgId
+        }
+      });
 
       return { clientSecret, clientSecretData };
     }
@@ -627,16 +546,12 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const { clientSecrets: clientSecretData, orgId } = await server.services.identityUa.getUniversalAuthClientSecrets(
-        {
-          actor: req.actor,
-          identityId: req.params.identityId
-        }
-      );
+      const { clientSecrets: clientSecretData } = await universalAuthService.listClientSecrets({
+        actor: req.actor,
+        identityId: req.params.identityId
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_UNIVERSAL_AUTH_CLIENT_SECRETS,
           metadata: {
@@ -676,15 +591,13 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const clientSecretData = await server.services.identityUa.getUniversalAuthClientSecretById({
+      const clientSecretData = await universalAuthService.getClientSecret({
         actor: req.actor,
         identityId: req.params.identityId,
         clientSecretId: req.params.clientSecretId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: clientSecretData.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_UNIVERSAL_AUTH_CLIENT_SECRET_BY_ID,
           metadata: {
@@ -726,16 +639,13 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const clientSecretData = await server.services.identityUa.revokeUniversalAuthClientSecret({
+      const clientSecretData = await universalAuthService.revokeClientSecret({
         actor: req.actor,
         identityId: req.params.identityId,
-        clientSecretId: req.params.clientSecretId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        clientSecretId: req.params.clientSecretId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: clientSecretData.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_UNIVERSAL_AUTH_CLIENT_SECRET,
           metadata: {
@@ -745,19 +655,14 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityClientSecretRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: clientSecretData.orgId,
-          properties: {
-            identityId: clientSecretData.identityId,
-            orgId: clientSecretData.orgId
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${clientSecretData.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityClientSecretRevoked,
+        organizationId: clientSecretData.orgId,
+        properties: {
+          identityId: clientSecretData.identityId,
+          orgId: clientSecretData.orgId
+        }
+      });
 
       return { clientSecretData };
     }
@@ -790,15 +695,12 @@ export const registerIdentityUaRouter = async (server: FastifyZodProvider) => {
       }
     },
     handler: async (req) => {
-      const clearLockoutsData = await server.services.identityUa.clearUniversalAuthLockouts({
+      const clearLockoutsData = await universalAuthService.clearLockouts({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: clearLockoutsData.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.CLEAR_IDENTITY_UNIVERSAL_AUTH_LOCKOUTS,
           metadata: {

@@ -142,7 +142,6 @@ import { TIdentityOidcAuthServiceFactory } from "@app/services/identity-oidc-aut
 import { TIdentityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
 import { TIdentitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { TIdentityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-types";
-import { TIdentityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
 import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
@@ -348,7 +347,6 @@ declare module "fastify" {
     serviceToken: TServiceTokenServiceFactory;
     identityV1: TIdentityServiceFactory;
     identityProject: TIdentityProjectServiceFactory;
-    identityUa: TIdentityUaServiceFactory;
     identityKubernetesAuth: TIdentityKubernetesAuthServiceFactory;
     identityGcpAuth: TIdentityGcpAuthServiceFactory;
     identityAliCloudAuth: TIdentityAliCloudAuthServiceFactory;
