@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Spinner } from "@infisical/cipher/ui/spinner";
@@ -22,6 +23,7 @@ import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import { useV4Session } from "../../../../data/session/contract";
 import { useGo } from "../../../../links";
 import { syncHref } from "../../../IntegrationsPage/secret-syncs/model";
+import { DeletionProtected } from "../../../IntegrationsPage/secret-syncs/parts";
 import { ProviderLogo } from "../flows/provider-logo";
 import type { LocalSecretSync } from "./sync-model";
 
@@ -190,7 +192,12 @@ export function SecretSyncStatusBadge({
                       </RowLink>
                     </TableCell>
                     <TableCell>
-                      <SecretSyncRowStatusBadge sync={sync} />
+                      <Inline gap={8} align="center" wrap={false}>
+                        <SecretSyncRowStatusBadge sync={sync} />
+                        {sync.syncOptions?.disableSecretDeletion === true && (
+                          <DeletionProtected destination={sync.destination as SecretSync} />
+                        )}
+                      </Inline>
                     </TableCell>
                   </TableRow>
                 );

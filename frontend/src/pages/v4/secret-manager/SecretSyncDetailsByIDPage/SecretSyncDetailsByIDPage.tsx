@@ -56,6 +56,7 @@ import {
 } from "../IntegrationsPage/secret-syncs/model";
 import {
   AutoSyncOff,
+  DeletionProtected,
   SyncDialog,
   type SyncDialogKind,
   SyncJobs,
@@ -341,6 +342,9 @@ const SyncDetails = ({
             <Inline gap={8} align="center" wrap={false}>
               <SyncStatus sync={sync} size="control-sm" />
               {!sync.isAutoSyncEnabled && <AutoSyncOff size="control-sm" />}
+              {sync.syncOptions.disableSecretDeletion && (
+                <DeletionProtected destination={sync.destination} size="control-sm" />
+              )}
               <SyncJobs sync={sync} size="control-sm" />
             </Inline>
           }
