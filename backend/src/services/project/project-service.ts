@@ -19,7 +19,7 @@ import { InfisicalProjectTemplate, TProjectTemplateForProject, TProjectTemplateS
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -92,9 +92,7 @@ import { TCertificateTemplateDALFactory } from "../certificate-template/certific
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
 import { TPkiCollectionDALFactory } from "../pki-collection/pki-collection-dal";
@@ -148,8 +146,7 @@ type TProjectServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
   machineIdentityService: Pick<TIdentityService, "within">;
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
+  membershipService: Pick<TMembershipService, "within">;
   actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
   projectChatConfigService: TProjectChatConfigService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "find">;
@@ -240,9 +237,8 @@ export const projectServiceFactory = ({
   inAppNotificationService,
   identityDAL,
   machineIdentityService,
-  membershipIdentityDAL,
+  membershipService,
   membershipUserDAL,
-  membershipRoleDAL,
   actorGrantsService,
   roleDAL,
   groupDAL,
@@ -501,53 +497,29 @@ export const projectServiceFactory = ({
               projectId: project.id
             });
 
-            const orgMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Organization,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId
-              },
-              tx
-            );
-
-            const projectMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Project,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId,
-                scopeProjectId: project.id
-              },
-              tx
-            );
-
-            const roleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-
-            roleAssignments.push({
-              membershipId: orgMembership.id,
-              role: OrgMembershipRole.NoAccess
+            const memberships = membershipService.within(sealKnexTransaction(tx));
+            const identityActor = Actor.identity(newIdentity.id);
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Organization, orgId: project.orgId },
+              actors: [identityActor],
+              roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
+              customRoleIds: new Map()
             });
 
-            for (const roleSlug of templateIdentity.roles) {
-              if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                roleAssignments.push({
-                  membershipId: projectMembership.id,
-                  role: roleSlug
-                });
-              } else {
-                const customRoleId = roleSlugToId.get(roleSlug);
-                if (customRoleId) {
-                  roleAssignments.push({
-                    membershipId: projectMembership.id,
-                    role: ProjectMembershipRole.Custom,
-                    customRoleId
-                  });
-                }
-              }
-            }
-
-            if (roleAssignments.length) {
-              await membershipRoleDAL.insertMany(roleAssignments, tx);
-            }
+            const isBuiltIn = (slug: string) =>
+              Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
+            // A custom slug the project no longer has is skipped, as it always has been.
+            const assignableRoles = templateIdentity.roles.filter((slug) => isBuiltIn(slug) || roleSlugToId.has(slug));
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+              actors: [identityActor],
+              roles: assignableRoles.map((role) => ({ role, isTemporary: false })),
+              customRoleIds: new Map(
+                assignableRoles
+                  .filter((slug) => !isBuiltIn(slug))
+                  .map((slug) => [slug, roleSlugToId.get(slug) as string])
+              )
+            });
           }
         }
       } else if (createDefaultEnvs && productPolicy.createsDefaultEnvironments) {
