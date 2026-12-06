@@ -31,6 +31,12 @@
       "rule": "Database migrations must never depend on the license or feature flags, directly or transitively. Migrations run before the license service initializes, so any plan/entitlement/feature-flag lookup returns its default value instead of the deployment's real one, and a migration that branches on that value silently takes the wrong path and can corrupt data. (Real incident: a migration used getMigrationEncryptionServices, whose HSM check is license-gated; with the license uninitialized the flag read as off, so data was nearly re-encrypted with the wrong key.) Flag any migration that: reads the license service (LicenseModule, licenseService, getPlan, entitlement/feature-set lookups); reads a feature flag (getFeatureFlag or any flag-provider call); or calls a shared helper that does either check internally without the option that skips it (e.g. getMigrationEncryptionServices without skipHsmLicenseCheck: true, or isHsmActiveAndEnabled given a licenseService). Migrations may only branch on DB state and env config (e.g. the kms_root_config encryption strategy).",
       "severity": "high",
       "scope": ["backend/src/db/migrations/**"]
+    },
+    {
+      "id": "frontend-v3-v4-parity",
+      "rule": "This repo runs two frontends side by side until v3 is removed. v4 is frontend/src/pages/v4/** (built on @infisical/cipher). v3 is every other page and component under frontend/src/pages/** and frontend/src/components/**. A PR that changes user-facing frontend behavior in one must make the equivalent change in the other: pages, components, copy, forms and validation, permission gating, routes and links, empty and error states, and new or changed fields a page displays. When v3 user-facing files change with no matching change under frontend/src/pages/v4/** (or the reverse), raise a finding titled 'Missing v3/v4 parity' that names each changed file and the counterpart that was not updated, and give the PR a confidence score of 1/5 or lower. Shared code counts as both sides: frontend/src/hooks/**, frontend/src/lib/**, frontend/src/helpers/** and API types. Do not flag backend-only, docs-only or test-only PRs; v4 infrastructure with no v3 equivalent (the v4 switch, the /v4 gate, Cipher version bumps, v4 lint and design-lint config); or PRs whose description says the change has no counterpart and why, unless the reason is clearly wrong.",
+      "severity": "high",
+      "scope": ["frontend/src/**"]
     }
   ]
 }
