@@ -7,7 +7,9 @@ const arnSchema = z
     (val) => new RE2("^acs:ram::[0-9]{16}:(user|role)/.*$").test(val),
     "Invalid ARN format. Expected format: acs:ram::[0-9]{16}:(user|role)/*"
   );
-export const validateArns = z
+
+// A comma separated list of RAM user or role ARNs, stored normalized as "a, b".
+export const allowedArnsSchema = z
   .string()
   .trim()
   .min(1, "Allowed ARNs required")
