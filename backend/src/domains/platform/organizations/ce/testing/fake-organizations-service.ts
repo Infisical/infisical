@@ -5,7 +5,8 @@ import {
   TOrganizationSettings,
   TOrganizationRow,
   TOrganizationWithSubOrgs,
-  TOrgMfaSettings
+  TOrgMfaSettings,
+  TSubOrganization
 } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
@@ -168,6 +169,14 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findSubOrganization: TOrganizationsService["findSubOrganization"] = async () => null;
 
   findSubOrganizationBySlug: TOrganizationsService["findSubOrganizationBySlug"] = async () => null;
+
+  // rootOrgId -> slug -> sub-org; slugs missing from it don't exist.
+  readonly subOrgsBySlug = new Map<string, Map<string, TSubOrganization>>();
+
+  findSubOrganizationInRootBySlug: TOrganizationsService["findSubOrganizationInRootBySlug"] = async ({
+    rootOrgId,
+    slug
+  }) => this.subOrgsBySlug.get(rootOrgId)?.get(slug) ?? null;
 
   listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
 
