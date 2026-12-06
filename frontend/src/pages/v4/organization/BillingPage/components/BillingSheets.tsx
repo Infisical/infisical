@@ -178,7 +178,7 @@ export const InvoicesSheet = ({ overview, isOpen, onOpenChange }: SheetProps) =>
       <EmptyState
         size="sm"
         icon="file"
-        title="No invoices yet"
+        title="No invoices"
         description="Your first invoice appears after your next billing date."
       />
     ) : (
