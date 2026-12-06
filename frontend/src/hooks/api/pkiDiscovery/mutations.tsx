@@ -103,7 +103,7 @@ export const useTriggerPkiDiscoveryScan = () => {
       queryClient.invalidateQueries({ queryKey: pkiDiscoveryKeys.list(projectId) });
       queryClient.invalidateQueries({ queryKey: pkiInstallationKeys.list(projectId) });
       createNotification({
-        text: "Scan triggered successfully",
+        text: "Discovery scan triggered",
         type: "success"
       });
     }
