@@ -21,7 +21,8 @@ vi.mock("@app/lib/logger", () => ({
 
 type TCounts = { queries: number; keyStore: Record<string, number> };
 
-// Measured on the legacy identityAccessTokenServiceFactory before it was removed. The domain service must not do more.
+// Measured on the legacy identityAccessTokenServiceFactory before it was removed, except legacyClaimsCold. The domain
+// service must not do more.
 const LEGACY_BASELINE: Record<string, TCounts> = {
   cold: {
     queries: 3,
@@ -42,7 +43,8 @@ const LEGACY_BASELINE: Record<string, TCounts> = {
     keyStore: { getItemPrimary: 4, getItem: 2, setItemWithExpiryNX: 1, setItemWithExpiry: 2 }
   },
   trustedIpsWarm: { queries: 0, keyStore: { getItemPrimary: 2, getItem: 2 } },
-  // A token signed before JWTs carried every claim also reads its row and its org.
+  // Not measured: read off the legacy code, where a token signed before JWTs carried every claim also read its row
+  // and its org.
   legacyClaimsCold: {
     queries: 5,
     keyStore: { getItemPrimary: 4, getItem: 2, setItemWithExpiryNX: 1, setItemWithExpiry: 2 }
