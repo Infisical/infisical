@@ -6,7 +6,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { AccessTokenPolicy } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
-import { IdentityAuthMethodChange } from "../services/helpers/identity-events";
+import { IdentityAuthMethodChange } from "../models/identity-events";
 import { FakeAuthMethodAdminService } from "./fake-auth-method-admin-service";
 import { FakeIdentityLoginService } from "./fake-identity-login-service";
 import { FakeIdentityService } from "./fake-identity-service";
@@ -38,6 +38,7 @@ describe("FakeIdentityLoginService.login", () => {
       authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
       organizationSlug: "child",
       policy,
+      client: { ipAddress: "203.0.113.7" },
       verify
     });
     const refused = login.login({
@@ -45,6 +46,7 @@ describe("FakeIdentityLoginService.login", () => {
       authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
       organizationSlug: "missing",
       policy,
+      client: { ipAddress: "203.0.113.7" },
       verify
     });
 

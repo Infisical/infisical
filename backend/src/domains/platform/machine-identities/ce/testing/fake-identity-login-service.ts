@@ -1,7 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 
-import { AccessTokenPolicy } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
 import { TIdentityLoginService, TIssuedAccessToken, TLoginOrg, TVerifiedLogin } from "../services/dependencies";
 import { FakeAccessTokenService } from "./fake-access-token-service";
@@ -40,13 +39,7 @@ export class FakeIdentityLoginService implements TIdentityLoginService {
     organizationSlug,
     policy,
     verify
-  }: {
-    identityId: string;
-    authMethod: IdentityAuthMethod;
-    organizationSlug?: string;
-    policy: AccessTokenPolicy;
-    verify: (context: { identity: Identity; org: TLoginOrg }) => Promise<TVerifiedLogin>;
-  }): Promise<TIssuedAccessToken & { identity: Identity }> {
+  }: Parameters<TIdentityLoginService["login"]>[0]): Promise<TIssuedAccessToken & { identity: Identity }> {
     const identity = await this.identityStore.findById(identityId);
     const org = identity ? this.orgs.get(identity.orgId) : undefined;
     if (!identity || !org) {

@@ -37,13 +37,11 @@ export * from "./models/identity";
 export * from "./models/lockout-policy";
 export * from "./models/revocation-marker";
 export {
-  buildIdentityAuthMethodChangedEvent,
   IDENTITY_AUTH_METHOD_CHANGED_EVENT,
   IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
-} from "./services/helpers/identity-events";
-export type { TIdentityAuthMethodChangeInput } from "./services/helpers/identity-events";
+} from "./models/identity-events";
 export { AuthTemplateMethod } from "./services/dependencies";
 export type {
   TAccessTokenService,
@@ -65,6 +63,7 @@ export type {
   TIssueAccessTokenInput,
   TIssuedAccessToken,
   TLinkedAuthTemplate,
+  TLoginClient,
   TLoginOrg,
   TMachineIdentitiesDependents,
   TManagedIdentity,

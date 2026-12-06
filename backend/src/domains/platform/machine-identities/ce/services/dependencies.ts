@@ -15,9 +15,9 @@ import {
 import { AccessToken } from "../models/access-token";
 import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import { Identity } from "../models/identity";
+import { IdentityAuthMethodChange } from "../models/identity-events";
 import { TLockoutState } from "../models/lockout-policy";
 import { RevocationDenyReason, RevocationMarker, TRevocationCheckedToken } from "../models/revocation-marker";
-import { IdentityAuthMethodChange } from "./helpers/identity-events";
 
 export type TIdentityStore = {
   findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
@@ -252,7 +252,8 @@ export type TValidatedAccessToken = {
   authMethod: IdentityAuthMethod;
 };
 
-// DB only, plus the uses counter a persisted token writes before the caller commits, as legacy does.
+// DB only. A persisted token's uses counter is seeded by its first use, as after a Redis flush, so a rolled back
+// transaction leaves nothing in Redis.
 export type TAccessTokenTransaction = {
   // Token Auth and the instance admin bootstrap: the token's row commits with the caller's other writes.
   issuePersisted(input: TIssueAccessTokenInput & { name: string | null }): Promise<TIssuedAccessToken>;
@@ -313,6 +314,11 @@ export type TLoginOrg = {
   parentOrgId: string | null;
 };
 
+export type TLoginClient = {
+  ipAddress?: string;
+  userAgent?: string;
+};
+
 export type TIdentityLoginService = {
   // Loads the identity and its org, runs verify inside the metered block, resolves the sub-organization from
   // organizationSlug, records the last login and issues the token. Refusals are AuthenticationRefusedError with
@@ -322,6 +328,8 @@ export type TIdentityLoginService = {
     authMethod: IdentityAuthMethod;
     organizationSlug?: string;
     policy: AccessTokenPolicy;
+    // The caller's address and user agent, for the auth attempt metrics.
+    client: TLoginClient;
     verify: (context: { identity: Identity; org: TLoginOrg }) => Promise<TVerifiedLogin>;
   }): Promise<TIssuedAccessToken & { identity: Identity }>;
 };
