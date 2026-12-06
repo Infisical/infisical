@@ -191,9 +191,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `KeyStorePrefixes` / `KeyStoreTtls` verbatim; pods of the previous release read the same entries during a rolling
   deploy.
 - **User group members are EE** (`ee/`): `userGroupMembershipService` checks no permission. `addUsers` /
-  `removeUsers` each open their own transaction, for Org Management's group member routes, which authorize first;
-  `within(tx).addUsers` / `removeUsers` are for SCIM and the SAML, OIDC, LDAP and GitHub syncs, which call it in their
-  own transaction. It turns users into members (pending until they accept the org invite) and refuses missing ones
+  `removeUsers` each open their own transaction, for Org Management's group member routes, which authorize first, and
+  for the GitHub team sync and OIDC (one call per group); `applyUserGroupChanges` applies a list of adds and removes
+  in order in one transaction, for the SAML, LDAP and GitHub user syncs; `within(tx).addUsers` / `removeUsers` are for
+  SCIM, which calls them in its own transaction. It turns users into members (pending until they accept the org invite) and refuses missing ones
   when `strict`; the rows and events are Access Control's `groupMemberService`. Resolve `rootOrgId`
   (`resolveRootOrgId`) before opening the transaction, since that read goes to the pool.
 - **Router:** `router/session-router.ts` serves `/api/v1/auth` (`logout`, `checkAuth`, `token`) and

@@ -23,12 +23,7 @@ import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { fetchGithubEmails, fetchGithubUser, selectGithubLoginEmail } from "@app/lib/requests/github";
-import {
-  AuthAttemptAuthMethod,
-  AuthAttemptAuthResult,
-  authAttemptCounter,
-  recordAuthAttemptMetric
-} from "@app/lib/telemetry/metrics";
+import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
@@ -170,41 +165,34 @@ const registerOauthMiddlewares = (
 
             cb(null, loginResult);
 
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.GOOGLE,
+              result: AuthAttemptAuthResult.SUCCESS,
+              orgId: loginResult.orgId,
+              attributes: {
                 "infisical.user.email": email,
                 "infisical.user.id": loginResult.user.id,
                 "infisical.organization.id": loginResult.orgId,
                 "infisical.organization.name": loginResult.orgName,
-                "infisical.auth.method": AuthAttemptAuthMethod.GOOGLE,
-                "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
                 "client.address": requestContext.get("ip"),
                 "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.GOOGLE,
-              result: AuthAttemptAuthResult.SUCCESS,
-              orgId: loginResult.orgId
+              }
             });
           } catch (error) {
             logger.error(error);
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
-                "infisical.user.email": email,
-                "infisical.auth.method": AuthAttemptAuthMethod.GOOGLE,
-                "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-            recordAuthAttemptMetric({
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
               startTime: authMetricStartTime,
               method: AuthAttemptAuthMethod.GOOGLE,
               result: AuthAttemptAuthResult.FAILURE,
-              error
+              error,
+              attributes: {
+                "infisical.user.email": email,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              }
             });
             cb(error as Error, false);
           }
@@ -288,40 +276,33 @@ const registerOauthMiddlewares = (
 
             done(null, { ...loginResult, externalProviderAccessToken: accessToken });
 
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.GITHUB,
+              result: AuthAttemptAuthResult.SUCCESS,
+              orgId: loginResult.orgId,
+              attributes: {
                 "infisical.user.email": email,
                 "infisical.user.id": loginResult.user.id,
                 "infisical.organization.id": loginResult.orgId,
                 "infisical.organization.name": loginResult.orgName,
-                "infisical.auth.method": AuthAttemptAuthMethod.GITHUB,
-                "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
                 "client.address": requestContext.get("ip"),
                 "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.GITHUB,
-              result: AuthAttemptAuthResult.SUCCESS,
-              orgId: loginResult.orgId
+              }
             });
           } catch (err) {
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
-                "infisical.user.email": email,
-                "infisical.auth.method": AuthAttemptAuthMethod.GITHUB,
-                "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-            recordAuthAttemptMetric({
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
               startTime: authMetricStartTime,
               method: AuthAttemptAuthMethod.GITHUB,
               result: AuthAttemptAuthResult.FAILURE,
-              error: err
+              error: err,
+              attributes: {
+                "infisical.user.email": email,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              }
             });
             logger.error(err);
             done(err as Error, false);
@@ -399,41 +380,33 @@ const registerOauthMiddlewares = (
 
             cb(null, loginResult);
 
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.GITLAB,
+              result: AuthAttemptAuthResult.SUCCESS,
+              orgId: loginResult.orgId,
+              attributes: {
                 "infisical.user.email": email,
                 "infisical.user.id": loginResult.user.id,
                 "infisical.organization.id": loginResult.orgId,
                 "infisical.organization.name": loginResult.orgName,
-                "infisical.auth.method": AuthAttemptAuthMethod.GITLAB,
-                "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
                 "client.address": requestContext.get("ip"),
                 "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.GITLAB,
-              result: AuthAttemptAuthResult.SUCCESS,
-              orgId: loginResult.orgId
+              }
             });
           } catch (error) {
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
-                "infisical.user.email": email,
-                "infisical.auth.method": AuthAttemptAuthMethod.GITLAB,
-                "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
               startTime: authMetricStartTime,
               method: AuthAttemptAuthMethod.GITLAB,
               result: AuthAttemptAuthResult.FAILURE,
-              error
+              error,
+              attributes: {
+                "infisical.user.email": email,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              }
             });
 
             logger.error(error);

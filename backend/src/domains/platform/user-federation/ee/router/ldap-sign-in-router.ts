@@ -15,12 +15,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { recordSignInAudits, ExternalIdentity, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
-import {
-  AuthAttemptAuthMethod,
-  AuthAttemptAuthResult,
-  authAttemptCounter,
-  recordAuthAttemptMetric
-} from "@app/lib/telemetry/metrics";
+import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { writeLimit } from "@app/server/config/rateLimiter";
 
 import { TLdapLoginConfig, TLdapSignInInput } from "../services/ldap-sign-in/service";
@@ -46,43 +41,35 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
         });
       }
 
-      if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-        authAttemptCounter.add(1, {
-          "infisical.user.email": dto.email,
-          "infisical.organization.id": dto.orgId,
-          "infisical.auth.method": AuthAttemptAuthMethod.LDAP,
-          "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-          "client.address": dto.ip,
-          "user_agent.original": dto.userAgent
-        });
-      }
-
-      recordAuthAttemptMetric({
+      recordUserSignInAttempt({
+        countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
         startTime: authMetricStartTime,
         method: AuthAttemptAuthMethod.LDAP,
         result: AuthAttemptAuthResult.SUCCESS,
-        orgId: dto.orgId
+        orgId: dto.orgId,
+        attributes: {
+          "infisical.user.email": dto.email,
+          "infisical.organization.id": dto.orgId,
+          "client.address": dto.ip,
+          "user_agent.original": dto.userAgent
+        }
       });
 
       return callbackResult;
     } catch (error) {
-      if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-        authAttemptCounter.add(1, {
-          "infisical.user.email": dto.email,
-          "infisical.organization.id": dto.orgId,
-          "infisical.auth.method": AuthAttemptAuthMethod.LDAP,
-          "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-          "client.address": dto.ip,
-          "user_agent.original": dto.userAgent
-        });
-      }
-
-      recordAuthAttemptMetric({
+      recordUserSignInAttempt({
+        countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
         startTime: authMetricStartTime,
         method: AuthAttemptAuthMethod.LDAP,
         result: AuthAttemptAuthResult.FAILURE,
         orgId: dto.orgId,
-        error
+        error,
+        attributes: {
+          "infisical.user.email": dto.email,
+          "infisical.organization.id": dto.orgId,
+          "client.address": dto.ip,
+          "user_agent.original": dto.userAgent
+        }
       });
 
       throw error;

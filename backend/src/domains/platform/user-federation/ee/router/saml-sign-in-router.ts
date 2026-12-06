@@ -17,12 +17,7 @@ import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-a
 import { SamlSso } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
-import {
-  AuthAttemptAuthMethod,
-  AuthAttemptAuthResult,
-  authAttemptCounter,
-  recordAuthAttemptMetric
-} from "@app/lib/telemetry/metrics";
+import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
@@ -228,41 +223,33 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
 
           cb(null, loginResult);
 
-          if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-            authAttemptCounter.add(1, {
+          recordUserSignInAttempt({
+            countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+            startTime: authMetricStartTime,
+            method: AuthAttemptAuthMethod.SAML,
+            result: AuthAttemptAuthResult.SUCCESS,
+            orgId: loginResult.orgId,
+            attributes: {
               "infisical.user.email": email.toLowerCase(),
               "infisical.user.id": loginResult.userId,
               "infisical.organization.id": loginResult.orgId,
               "infisical.organization.name": loginResult.orgName,
-              "infisical.auth.method": AuthAttemptAuthMethod.SAML,
-              "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
               "client.address": requestContext.get("ip"),
               "user_agent.original": requestContext.get("userAgent")
-            });
-          }
-
-          recordAuthAttemptMetric({
-            startTime: authMetricStartTime,
-            method: AuthAttemptAuthMethod.SAML,
-            result: AuthAttemptAuthResult.SUCCESS,
-            orgId: loginResult.orgId
+            }
           });
         } catch (error) {
-          if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED && email) {
-            authAttemptCounter.add(1, {
-              "infisical.user.email": email.toLowerCase(),
-              "infisical.auth.method": AuthAttemptAuthMethod.SAML,
-              "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-              "client.address": requestContext.get("ip"),
-              "user_agent.original": requestContext.get("userAgent")
-            });
-          }
-
-          recordAuthAttemptMetric({
+          recordUserSignInAttempt({
+            countAttempt: Boolean(appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED && email),
             startTime: authMetricStartTime,
             method: AuthAttemptAuthMethod.SAML,
             result: AuthAttemptAuthResult.FAILURE,
-            error
+            error,
+            attributes: {
+              "infisical.user.email": email?.toLowerCase(),
+              "client.address": requestContext.get("ip"),
+              "user_agent.original": requestContext.get("userAgent")
+            }
           });
 
           logger.error(error);

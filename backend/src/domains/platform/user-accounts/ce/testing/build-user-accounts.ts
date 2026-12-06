@@ -98,8 +98,6 @@ const TEST_SIGNUP_CONFIG: TSignupConfig = {
 
 const TEST_SIGN_IN_CONFIG: TSignInConfig = {
   authSecret: TEST_AUTH_SECRET,
-  accessTokenLifetime: "1d",
-  refreshTokenLifetime: "90d",
   mfaTokenLifetime: "5m",
   signupTokenLifetime: "15m",
   siteUrl: "https://app.infisical.test",

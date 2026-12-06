@@ -741,6 +741,26 @@ export const recordAuthAttemptMetric = (params: {
   authAttemptDurationHistogram.record((performance.now() - params.startTime) / 1000, attributes);
 };
 
+// A user sign-in attempt. The counter carries who signed in and from where, so the caller decides whether it is
+// recorded; the duration histogram checks the telemetry setting itself.
+export const recordUserSignInAttempt = ({
+  countAttempt,
+  attributes,
+  ...attempt
+}: Parameters<typeof recordAuthAttemptMetric>[0] & {
+  countAttempt: boolean | undefined;
+  attributes: Record<string, string | undefined>;
+}) => {
+  if (countAttempt) {
+    authAttemptCounter.add(1, {
+      ...attributes,
+      "infisical.auth.method": attempt.method,
+      "infisical.auth.result": attempt.result
+    });
+  }
+  recordAuthAttemptMetric(attempt);
+};
+
 // Machine identity access token renewals. Distinct from the auth.attempt series (initial login).
 export const tokenRenewalCounter = infisicalCoreMeter.createCounter("infisical.auth.token.renewal.count", {
   description: "Machine identity access token renewal attempts by outcome.",
