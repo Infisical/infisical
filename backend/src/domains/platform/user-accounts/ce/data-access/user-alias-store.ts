@@ -3,6 +3,7 @@ import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 
 import { ORG_SCOPED_USER_ALIAS_TYPES, UserAlias } from "../models/user-alias";
 import { TUserAliasStore } from "../services/dependencies";
@@ -99,7 +100,7 @@ export class UserAliasStore implements TUserAliasStore {
         .returning("*")) as TUserAliases[];
       return UserAlias.restore(row);
     } catch (error) {
-      if ((error as { code?: string } | undefined)?.code === DatabaseErrorCode.UniqueViolation) throw aliasTaken();
+      if (hasPostgresErrorCode(error, DatabaseErrorCode.UniqueViolation)) throw aliasTaken();
       throw new DatabaseError({ error, name: "Create user alias" });
     }
   }

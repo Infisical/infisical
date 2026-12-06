@@ -78,7 +78,7 @@ export class PasskeyService implements TPasskeyService {
   constructor(
     private readonly userStore: TUserStore,
     private readonly webAuthnCredentialStore: TWebAuthnCredentialStore,
-    private readonly challengeCache: TMfaChallengeCache,
+    private readonly mfaChallengeCache: TMfaChallengeCache,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly mfaFactorService: TMfaFactorService,
     private readonly config: TPasskeyConfig
@@ -107,7 +107,7 @@ export class PasskeyService implements TPasskeyService {
       authenticatorSelection: { requireResidentKey: true, residentKey: "required", userVerification: "required" }
     });
 
-    await this.challengeCache.putWebAuthnChallenge(userId, options.challenge);
+    await this.mfaChallengeCache.putWebAuthnChallenge(userId, options.challenge);
     return options;
   }
 
@@ -123,7 +123,7 @@ export class PasskeyService implements TPasskeyService {
     const user = await this.userStore.findById(userId);
     if (!user) throw new EntityNotFoundError({ message: "User not found" });
 
-    const expectedChallenge = await this.challengeCache.findWebAuthnChallenge(userId);
+    const expectedChallenge = await this.mfaChallengeCache.findWebAuthnChallenge(userId);
     if (!expectedChallenge) {
       throw new RuleViolationError({ message: "Challenge not found or expired. Please try registering again." });
     }
@@ -139,7 +139,7 @@ export class PasskeyService implements TPasskeyService {
         supportedAlgorithmIDs: SUPPORTED_COSE_ALGORITHM_IDS
       });
     } catch (error: unknown) {
-      await this.challengeCache.deleteWebAuthnChallenge(userId);
+      await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({
         message: `Registration verification failed: ${error instanceof Error ? error.message : "Unknown error"}`,
         cause: error
@@ -147,13 +147,13 @@ export class PasskeyService implements TPasskeyService {
     }
 
     if (!verification.verified || !verification.registrationInfo) {
-      await this.challengeCache.deleteWebAuthnChallenge(userId);
+      await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({ message: "Registration verification failed" });
     }
 
     const { credential: registered } = verification.registrationInfo;
     if (await this.webAuthnCredentialStore.findByCredentialId(registered.id)) {
-      await this.challengeCache.deleteWebAuthnChallenge(userId);
+      await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({ message: "This credential has already been registered" });
     }
 
@@ -165,7 +165,7 @@ export class PasskeyService implements TPasskeyService {
       transports: registrationResponse.response.transports || null,
       name: name || "Passkey"
     });
-    await this.challengeCache.deleteWebAuthnChallenge(userId);
+    await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
 
     return { credentialId: credential.credentialId, name: credential.name };
   }
@@ -183,7 +183,7 @@ export class PasskeyService implements TPasskeyService {
       userVerification: "required"
     });
 
-    await this.challengeCache.putWebAuthnChallenge(userId, options.challenge);
+    await this.mfaChallengeCache.putWebAuthnChallenge(userId, options.challenge);
     return options;
   }
 
@@ -200,7 +200,7 @@ export class PasskeyService implements TPasskeyService {
     if (!credential) throw new EntityNotFoundError({ message: "Credential not found" });
     credential.assertOwnedBy(userId);
 
-    const expectedChallenge = await this.challengeCache.findWebAuthnChallenge(userId);
+    const expectedChallenge = await this.mfaChallengeCache.findWebAuthnChallenge(userId);
     if (!expectedChallenge) {
       throw new RuleViolationError({ message: "Challenge not found or expired. Please try authenticating again." });
     }
@@ -220,7 +220,7 @@ export class PasskeyService implements TPasskeyService {
         requireUserVerification: true
       });
     } catch (error: unknown) {
-      await this.challengeCache.deleteWebAuthnChallenge(userId);
+      await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({
         message: `Authentication verification failed: ${error instanceof Error ? error.message : "Unknown error"}`,
         cause: error
@@ -228,7 +228,7 @@ export class PasskeyService implements TPasskeyService {
     }
 
     if (!verification.verified) {
-      await this.challengeCache.deleteWebAuthnChallenge(userId);
+      await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
       throw new RuleViolationError({ message: "Authentication verification failed" });
     }
 
@@ -236,7 +236,7 @@ export class PasskeyService implements TPasskeyService {
     if (!(await this.webAuthnCredentialStore.saveUse(credential))) {
       throw new EntityNotFoundError({ message: "Credential not found" });
     }
-    await this.challengeCache.deleteWebAuthnChallenge(userId);
+    await this.mfaChallengeCache.deleteWebAuthnChallenge(userId);
 
     const sessionToken = await this.oneTimeTokenService.issue({ type: TokenType.TOKEN_WEBAUTHN_SESSION, userId });
     return { verified: true, credentialId: credential.credentialId, sessionToken };

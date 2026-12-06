@@ -13,7 +13,7 @@ import { BadRequestError } from "../../../lib/errors";
 type TMfaDeps = {
   mfaSessionService: Pick<
     TMfaSessionService,
-    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
+    "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendStepUpMfaCode"
   >;
   orgDAL: Pick<TOrgDALFactory, "findRootOrgDetails">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -65,7 +65,7 @@ export const enforceMfa = async (
     });
 
     if (mfaMethod === MfaMethod.EMAIL && actorEmail) {
-      await mfaSessionService.sendMfaCode(userId, actorEmail);
+      await mfaSessionService.sendStepUpMfaCode(userId, actorEmail);
     }
 
     throw new BadRequestError({

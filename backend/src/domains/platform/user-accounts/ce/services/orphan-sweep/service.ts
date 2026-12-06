@@ -26,7 +26,7 @@ export type TOrphanSweepService = {
 export class OrphanSweepService implements TOrphanSweepService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TUserStores>,
-    private readonly membershipService: Pick<TMembershipService, "within">,
+    private readonly membershipService: TMembershipService,
     private readonly config: TOrphanSweepConfig = DEFAULT_CONFIG
   ) {}
 

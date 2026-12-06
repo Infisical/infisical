@@ -31,7 +31,7 @@ const makeDeps = (patch: TDepsPatch = {}) => {
     ),
     enforceStepUpMfaLockout: vi.fn().mockResolvedValue(undefined),
     createMfaSession: vi.fn().mockResolvedValue("new-session"),
-    sendMfaCode: vi.fn().mockResolvedValue(undefined),
+    sendStepUpMfaCode: vi.fn().mockResolvedValue(undefined),
     getStepUpMethod: vi
       .fn()
       .mockResolvedValue(patch.resolved ?? { challenge: MfaMethod.TOTP, accepted: [MfaMethod.TOTP] }),
@@ -162,7 +162,7 @@ describe("ensureStepUpMfa binds prior proof to the factors the action would chal
     });
 
     await expect(ensureStepUpMfa(deps, baseArgs)).rejects.toMatchObject({ name: "SESSION_MFA_REQUIRED" });
-    expect(mfaSessionService.sendMfaCode).toHaveBeenCalledWith(USER_ID, "user@example.com");
+    expect(mfaSessionService.sendStepUpMfaCode).toHaveBeenCalledWith(USER_ID, "user@example.com");
   });
 
   test("skips everything when no step-up is required for MFA management", async () => {

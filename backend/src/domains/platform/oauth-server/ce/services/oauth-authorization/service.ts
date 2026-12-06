@@ -176,8 +176,6 @@ export type TOauthAuthorizationService = {
 
 const SESSION_PAGE_SIZE = 100;
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const mcpTurnedOffFor = (orgName: string) =>
   `MCP access is turned off for the organization ${orgName}. An organization admin can turn it back on in Organization Settings.`;
 
@@ -569,11 +567,11 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     // up would show the revoked one again.
     const { authorizations, totalCount } = await this.oauthAuthorizationStore.findByOrg(
       { orgId: actor.org.id, resource: OauthAuthorizationResource.Mcp, search, offset, limit },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
     const members = await this.membershipService.findUsersWithActiveOrgMembership(
       { orgId: actor.org.id, userIds: [...new Set(authorizations.map(({ userId }) => userId))] },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
 
     return {
@@ -607,13 +605,18 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
   private async findMcpConnection(orgId: string, sessionId: string): Promise<TMcpConnection | null> {
     const authorization = await this.oauthAuthorizationStore.findOneInOrg(
       { orgId, sessionId, resource: OauthAuthorizationResource.Mcp },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
-    const session = authorization ? await this.sessionService.findSessionById(sessionId, PRIMARY) : null;
+    const session = authorization
+      ? await this.sessionService.findSessionById(sessionId, { readFrom: ReadFrom.Primary })
+      : null;
     if (!authorization || !session) return null;
     const [user, members] = await Promise.all([
-      this.userService.findUser(session.userId, PRIMARY),
-      this.membershipService.findUsersWithActiveOrgMembership({ orgId, userIds: [session.userId] }, PRIMARY)
+      this.userService.findUser(session.userId, { readFrom: ReadFrom.Primary }),
+      this.membershipService.findUsersWithActiveOrgMembership(
+        { orgId, userIds: [session.userId] },
+        { readFrom: ReadFrom.Primary }
+      )
     ]);
     if (!user) return null;
     const { clientName, scopes } = authorization.toJSON();
@@ -645,7 +648,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       // eslint-disable-next-line no-await-in-loop
       const recordedIds = await this.oauthAuthorizationStore.listRecordedSessionIds(
         sessions.map(({ id }) => id),
-        PRIMARY
+        { readFrom: ReadFrom.Primary }
       );
       const recorded = new Set(recordedIds);
       const shared = sessions.find(({ id }) => !recorded.has(id));

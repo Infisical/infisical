@@ -202,7 +202,7 @@ export const buildUserAccounts = ({
     organizationsService,
     { authSecret: TEST_AUTH_SECRET, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" }
   );
-  const challengeCache = new MfaChallengeCache(keyStore);
+  const mfaChallengeCache = new MfaChallengeCache(keyStore);
   const mfaFactorService = new MfaFactorService(
     userStore,
     totpFactorStore,
@@ -215,7 +215,7 @@ export const buildUserAccounts = ({
       recoveryCodeStore,
       locks
     })),
-    challengeCache,
+    mfaChallengeCache,
     kmsCore.kmsRootKeyService,
     organizationsService,
     mfaConfig
@@ -366,7 +366,7 @@ export const buildUserAccounts = ({
     passkeyService: new PasskeyService(
       userStore,
       webAuthnCredentialStore,
-      challengeCache,
+      mfaChallengeCache,
       oneTimeTokenService,
       mfaFactorService,
       mfaConfig
@@ -374,7 +374,7 @@ export const buildUserAccounts = ({
     mfaSessionService: new MfaSessionService(
       userStore,
       new MfaSessionCache(keyStore),
-      challengeCache,
+      mfaChallengeCache,
       oneTimeTokenService,
       sessionService,
       mailer,
