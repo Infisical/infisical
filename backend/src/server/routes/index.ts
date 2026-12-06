@@ -351,9 +351,6 @@ import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-conn
 import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
 import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
-import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
-import { identityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { identityServiceFactory } from "@app/services/identity/identity-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -365,7 +362,6 @@ import { legacyPkiDeprecationQueueFactory } from "@app/services/legacy-pki-depre
 import { memberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
 import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { membershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
-import { membershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
 import { membershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { membershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { membershipUserServiceFactory } from "@app/services/membership-user/membership-user-service";
@@ -636,9 +632,7 @@ export const registerRoutes = async (
   const webhookDAL = webhookDALFactory(db);
   const serviceTokenDAL = serviceTokenDALFactory(db);
 
-  const identityDAL = identityDALFactory(db);
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
-  const identityProjectDAL = identityProjectDALFactory(db);
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
 
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
@@ -715,7 +709,6 @@ export const registerRoutes = async (
 
   const membershipDAL = membershipDALFactory(db);
   const membershipUserDAL = membershipUserDALFactory(db);
-  const membershipIdentityDAL = membershipIdentityDALFactory(db);
   const membershipGroupDAL = membershipGroupDALFactory(db);
   const additionalPrivilegeDAL = additionalPrivilegeDALFactory(db);
   const folderPermissionDAL = folderPermissionDALFactory(db);
@@ -1009,14 +1002,10 @@ export const registerRoutes = async (
     orgMembershipService: domains.organizations.orgMembershipService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     membershipService: domains.accessControl.membershipService,
-    orgPermissionService,
-    secretsPermissionService,
-    identityDAL,
-    membershipIdentityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     orgDAL,
     usageMeteringService,
     applicationMembershipCleanupService,
-    projectDAL,
     keyStore,
     alertLifecycleService,
     accessTokenService,
@@ -2029,10 +2018,8 @@ export const registerRoutes = async (
     projectTemplateService: domains.projectManagementEe.projectTemplateService,
     smtpService,
     inAppNotificationService,
-    identityDAL,
     machineIdentityService: domains.machineIdentities.identityService,
-    membershipIdentityDAL,
-    membershipRoleDAL,
+    membershipService: domains.accessControl.membershipService,
     membershipUserDAL,
     actorGrantsService,
     roleDAL,
@@ -2306,15 +2293,8 @@ export const registerRoutes = async (
     orgPermissionService,
     instanceConfigService,
     usageMeteringService,
-    membershipIdentityDAL,
     membershipIdentityService,
     machineIdentityService: domains.machineIdentities.identityService
-  });
-
-  const identityProjectService = identityProjectServiceFactory({
-    projectPermissionService,
-    identityProjectDAL,
-    membershipIdentityDAL
   });
 
   const identityAuthTemplateService = identityAuthTemplateServiceFactory({
@@ -4481,7 +4461,6 @@ export const registerRoutes = async (
     membershipIdentity: membershipIdentityService,
     membershipGroup: membershipGroupService,
     folderPermission: folderPermissionService,
-    identityProject: identityProjectService,
     convertor: convertorService,
     pkiAlertV2: pkiAlertV2Service,
     approvalPolicy: approvalPolicyService,

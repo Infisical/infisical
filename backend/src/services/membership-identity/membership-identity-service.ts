@@ -6,7 +6,11 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TAccessTokenService, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import {
+  IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
+  TAccessTokenService,
+  TIdentityService
+} from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -15,7 +19,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
-import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";

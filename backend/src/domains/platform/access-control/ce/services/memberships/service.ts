@@ -146,6 +146,8 @@ export type TMembershipService = {
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
+  // Of these identities, those that can be granted something in the org now, by the same rule.
+  findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>>;
   // Stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must be active and accepted; without
   // one, an account that finished signup in an active group holding one. The caller loads the accounts from User
   // Accounts and leaves out ghost users. Reads the replica unless options say otherwise.
@@ -307,6 +309,11 @@ export class MembershipService implements TMembershipService {
   async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
+  }
+
+  async findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>> {
+    if (!identityIds.length) return new Set();
+    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds })).identityIds;
   }
 
   // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't

@@ -91,7 +91,6 @@ import { expandInternalCa } from "../certificate-authority/certificate-authority
 import { TCertificateTemplateDALFactory } from "../certificate-template/certificate-template-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
@@ -144,8 +143,7 @@ type TProjectServiceFactoryDep = {
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne" | "delete" | "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
-  machineIdentityService: Pick<TIdentityService, "within">;
+  machineIdentityService: Pick<TIdentityService, "within" | "findByIds">;
   membershipService: Pick<TMembershipService, "within">;
   actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
   projectChatConfigService: TProjectChatConfigService;
@@ -235,7 +233,6 @@ export const projectServiceFactory = ({
   projectTemplateService,
   smtpService,
   inAppNotificationService,
-  identityDAL,
   machineIdentityService,
   membershipService,
   membershipUserDAL,
@@ -419,10 +416,9 @@ export const projectServiceFactory = ({
         }
 
         if (projectTemplate.identities?.length) {
-          const orgIdentities = await identityDAL.find({
-            orgId: organization.id,
-            $in: { id: projectTemplate.identities.map((i) => i.identityId) }
-          });
+          const orgIdentities = (
+            await machineIdentityService.findByIds(projectTemplate.identities.map((i) => i.identityId))
+          ).filter((identity) => identity.orgId === organization.id);
           const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
           for (const identity of orgIdentities) {
             templateMembers.push({

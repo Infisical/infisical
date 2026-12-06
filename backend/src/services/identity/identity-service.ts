@@ -13,7 +13,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TActorInput } from "@app/lib/types";
 
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipIdentityServiceFactory } from "../membership-identity/membership-identity-service";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 
@@ -23,12 +22,11 @@ export type TDeleteIdentityDTO = {
 } & TActorInput;
 
 type TIdentityServiceFactoryDep = {
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "getIdentityById">;
   membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "removeIdentityFromOrg">;
   orgPermissionService: TOrgPermissionService;
   usageMeteringService: TUsageMeteringService;
   instanceConfigService: TInstanceConfigService;
-  machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById">;
+  machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById" | "findIdentityMembership">;
 };
 
 export type TIdentityServiceFactory = ReturnType<typeof identityServiceFactory>;
@@ -39,7 +37,6 @@ export const identityServiceFactory = ({
   orgPermissionService,
   usageMeteringService,
   instanceConfigService,
-  membershipIdentityDAL,
   membershipIdentityService,
   machineIdentityService
 }: TIdentityServiceFactoryDep) => {
@@ -51,11 +48,8 @@ export const identityServiceFactory = ({
       return machineIdentityService.deleteOwnedOrgIdentity({ actor, identityId: id });
     }
 
-    const identityOrgMembership = await membershipIdentityDAL.getIdentityById({
-      scopeData: {
-        scope: AccessScope.Organization,
-        orgId: actor.org.id
-      },
+    const identityOrgMembership = await machineIdentityService.findIdentityMembership({
+      scope: { scope: AccessScope.Organization, orgId: actor.org.id },
       identityId: id
     });
     if (!identityOrgMembership || !identity) {

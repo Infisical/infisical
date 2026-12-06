@@ -95,6 +95,9 @@ export class FakeMembershipService implements TMembershipService {
   findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
     this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
 
+  findIdentitiesWithActiveOrgAccess = (orgId: string, identityIds: string[]) =>
+    this.access.membershipService.findIdentitiesWithActiveOrgAccess(orgId, identityIds);
+
   findUsersWithAcceptedOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
     this.access.membershipService.findUsersWithAcceptedOrgAccess(orgId, accounts, options);
 

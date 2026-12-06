@@ -20,12 +20,14 @@ import {
 } from "@app/domains/platform/machine-identities/ce/module";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
+  registerIdentityOrgMembershipRouter,
   registerIncidentContactRouter,
   registerOrganizationRouter,
   registerOrgGroupMembershipRouter
 } from "@app/domains/platform/org-management/ce/module";
 import {
   registerOrgAdminProjectRouter,
+  registerProjectIdentityMembershipRouter,
   registerProjectRouter as registerProjectManagementRouter,
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
@@ -91,7 +93,7 @@ import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
 import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
-import { registerIdentityOrgMembershipRouter } from "./identity-org-membership-router";
+import { registerIdentityOrgMembershipRemovalRouter } from "./identity-org-membership-router";
 import { registerIdentityProjectMembershipRouter } from "./identity-project-membership-router";
 import { registerIdentityRouter } from "./identity-router";
 import { registerInstanceRouter } from "./instance-router";
@@ -199,7 +201,11 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       });
       await orgRouter.register(registerOrgAiConfigRouter);
       await orgRouter.register(registerOrgIdentityRouter, machineIdentitiesRouterDeps);
-      await orgRouter.register(registerIdentityOrgMembershipRouter);
+      await orgRouter.register(registerIdentityOrgMembershipRouter, {
+        identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
+      await orgRouter.register(registerIdentityOrgMembershipRemovalRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
     },
     { prefix: "/organization" }
@@ -290,13 +296,19 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await projectRouter.register(registerProjectEnvRouter);
       await projectRouter.register(registerSecretTagRouter);
       await projectRouter.register(registerGroupProjectRouter);
-      await projectRouter.register(registerDeprecatedIdentityProjectMembershipRouter);
+      await projectRouter.register(registerDeprecatedIdentityProjectMembershipRouter, {
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
+      });
     },
     { prefix: "/projects" }
   );
 
   await server.register(
     async (membershipsRouter) => {
+      await membershipsRouter.register(registerProjectIdentityMembershipRouter, {
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
       await membershipsRouter.register(registerIdentityProjectMembershipRouter);
       await membershipsRouter.register(registerProjectGroupMembershipsRouter);
     },
@@ -361,7 +373,8 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await pkiRouter.register(registerCertManagerAccessRouter, {
         prefix: "/access",
         projectRoleService: domains.projectManagement.projectRoleService,
-        invitationService: domains.orgManagement.invitationService
+        invitationService: domains.orgManagement.invitationService,
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
       });
       await pkiRouter.register(
         async (pkiSyncRouter) => {

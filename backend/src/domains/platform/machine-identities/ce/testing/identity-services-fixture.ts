@@ -130,7 +130,14 @@ export const buildIdentityServices = ({
       .mockResolvedValue({ identityMemberships: [], totalCount: 0 }),
     findIdentityRootOrg: vi.fn<TIdentityListingStore["findIdentityRootOrg"]>().mockResolvedValue(undefined),
     listOrgProjectIds: vi.fn<TIdentityListingStore["listOrgProjectIds"]>().mockResolvedValue([]),
-    listActorProjectIds: vi.fn<TIdentityListingStore["listActorProjectIds"]>().mockResolvedValue([])
+    listActorProjectIds: vi.fn<TIdentityListingStore["listActorProjectIds"]>().mockResolvedValue([]),
+    findIdentityMembership: vi.fn<TIdentityListingStore["findIdentityMembership"]>().mockResolvedValue(null),
+    pageIdentityMemberships: vi
+      .fn<TIdentityListingStore["pageIdentityMemberships"]>()
+      .mockResolvedValue({ docs: [], totalCount: 0 }),
+    listAvailableIdentities: vi.fn<TIdentityListingStore["listAvailableIdentities"]>().mockResolvedValue([]),
+    listProjectIdentityMembers: vi.fn<TIdentityListingStore["listProjectIdentityMembers"]>().mockResolvedValue([]),
+    countProjectIdentityMembers: vi.fn<TIdentityListingStore["countProjectIdentityMembers"]>().mockResolvedValue(0)
   } satisfies TIdentityListingStore;
 
   const actorPermission = (actor: TActorContext) =>

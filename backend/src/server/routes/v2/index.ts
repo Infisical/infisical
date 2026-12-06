@@ -112,7 +112,9 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectServer) => {
       await projectServer.register(registerDeprecatedProjectRouter);
-      await projectServer.register(registerDeprecatedIdentityProjectRouter);
+      await projectServer.register(registerDeprecatedIdentityProjectRouter, {
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
+      });
       await projectServer.register(registerDeprecatedGroupProjectRouter);
       await projectServer.register(registerDeprecatedProjectMembershipRouter, {
         invitationService: domains.orgManagement.invitationService
