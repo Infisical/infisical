@@ -34,6 +34,7 @@ func TestMachineIdentity_Create(t *testing.T) {
 		got := getIdentity(t, tn, res.JSON200.Identity.Id).JSON200.Identity
 		require.Equal(t, name, got.Identity.Name)
 		require.Equal(t, "member", got.Role)
+		require.Equal(t, []string{}, res.JSON200.Identity.AuthMethods)
 	})
 
 	t.Run("should refuse a role the actor cannot grant and create no identity", func(t *testing.T) {
@@ -139,6 +140,30 @@ func TestMachineIdentity_Create(t *testing.T) {
 	})
 }
 
+func TestMachineIdentity_Update(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should return the new name and show it on a later read when an identity is renamed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		identityID := createIdentity(t, tn, api.CreateMachineIdentityJSONRequestBody{Role: new("admin")})
+		name := "renamed-" + id.Short()
+
+		// Action
+		res, err := tn.Admin.API.UpdateMachineIdentityWithResponse(t.Context(), identityID.String(),
+			api.UpdateMachineIdentityJSONRequestBody{Name: &name, Role: new("member")})
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, name, res.JSON200.Identity.Name)
+		require.Equal(t, name, getIdentity(t, tn, identityID).JSON200.Identity.Identity.Name)
+	})
+}
+
 func TestMachineIdentity_RoleChange(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -203,6 +228,24 @@ func TestMachineIdentity_Delete(t *testing.T) {
 		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "Identity has delete protection")
 		requireWorks(t, identity.API)
+	})
+
+	t.Run("should answer with the deleted identity and leave it out of the org", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		name := "i-" + id.Short()
+		identityID := createIdentity(t, tn, api.CreateMachineIdentityJSONRequestBody{Name: name, Role: new("admin")})
+
+		// Action
+		res, err := tn.Admin.API.DeleteMachineIdentityWithResponse(t.Context(), identityID.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		require.Equal(t, name, res.JSON200.Identity.Name)
+		require.NotContains(t, identityNames(t, tn.Admin.API, tn.OrgID.String()), name)
 	})
 
 	t.Run("should only remove the membership when a sub-org deletes a linked root identity", func(t *testing.T) {
