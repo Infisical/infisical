@@ -45,6 +45,16 @@ to Org Core.
 - **Org group memberships:** `ce/router/org-group-membership-router.ts` serves list, link, read and update under
   `/api/v1/organizations/memberships/groups` over Org Core's `orgMembershipService`. The unlink (DELETE) stays in the
   legacy router because `detachGroupFromOrg` runs legacy cleanup in its transaction.
+- **Identity org memberships (`identityOrgMembershipService`, ce):** add, update (roles, `isActive`), get, list and
+  available identities for `/api/v1/organization/identity-memberships`, `/available-identities` and
+  `/identities/available` (`ce/router/identity-org-membership-router.ts`, given the service and the audit log recorder
+  from `v1/index.ts`). It authorizes through Org Core's `authorizeIdentityAdd` / `authorizeIdentityUpdate`, reads
+  identities and membership listings through Machine Identities' `identityService` (no permission checks there), and
+  writes through Org Core's `orgMembershipService.within(tx)` and Machine Identities' `accessTokenService.within(tx)`
+  revocation markers in one Org Management transaction; `bumpRevocationVersion` runs after commit. Revoke or restore
+  follows `wasActive` read under the row lock, so decide on it, not on an earlier read. Removal (DELETE) stays in
+  legacy `membership-identity-service` because its transaction runs project access revocation, alerts and application
+  cleanup.
 - **EE (`ee/module.ts`, `OrgManagementEeModule`):**
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
     member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.

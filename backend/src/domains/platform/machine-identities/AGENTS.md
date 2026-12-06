@@ -1,7 +1,7 @@
 # Machine Identities domain
 
 Machine identities, their 13 auth methods, and the access tokens they log in for. The legacy code
-(`src/services/identity*`, `membership-identity`, the `identity-*-auth` folders, `ee/services/identity-auth-template`)
+(`src/services/identity*`, `membership-identity`, the `identity-*-auth` folders)
 moves here in phases; until a piece has moved, the legacy copy is the live one and this domain only holds its types.
 `THROW-SITES.md` maps every legacy throw to its domain error kind; it goes away when the legacy code does.
 
@@ -60,9 +60,10 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
 - **Ports filled from outside**: `TFolderGrantPermissions` (Secrets' `secretsPermissionService`) and
   `TProjectMemberPolicy` (Project Management's product role rules and the admin a project must keep), both handed in
   once through `machineIdentities.register` because those domains are built later or may not be imported here;
-  `start()` refuses to run without them. `TAuthTemplateLinks` is the other outside port: the EE auth template reads
-  reach it through `machineIdentities.registerAuthTemplateResolver` (`server/routes/machine-identities-auth-template-links.ts`),
-  and until that runs every `templateId` is refused with the auth template plan message. `TIdentityLdapClient` and
+  `start()` refuses to run without them. `TAuthTemplateLinks` is the other outside port: `createDomains` builds
+  `MachineIdentitiesEeModule` after Secrets and hands its `authTemplateService` in once through
+  `machineIdentities.registerAuthTemplateResolver`; until that runs every `templateId` is refused with the auth
+  template plan message. `TIdentityLdapClient` and
   `kmsDataKeyService` are plain constructor dependencies (`userFederationEe.ldapClient`, `kmsCore.kmsDataKeyService`),
   built before this domain.
 - **Identity CRUD is two services over one write path.** `IdentityService` (`ce/services/identities/`) serves the v1
@@ -152,6 +153,12 @@ detail responses, ported query for query from the legacy DALs. It joins:
 - Projects: `projects` (name, slug, type; projects with `deleteAfter` set are left out).
 - Organizations: `organizations` (the root org an identity belongs to).
 
+Identity membership reads (`findIdentityMembership`, `pageIdentityMemberships`, `listAvailableIdentities`,
+`listProjectIdentityMembers`, `countProjectIdentityMembers`, `listLockedAuthMethods`) are on `identityService` with no
+permission checks: Org Management and Project Management authorize, then read through them. They keep the legacy
+DatabaseError names (`MembershipGetByIdentityId`, `MembershipfindIdentity`, `ListAvailableIdentities`,
+`FindByProjectId`, `GetCountByProjectId`) and join only the tables listed above.
+
 `IdentityStore.countSecretManagerProjectIdentities` (`ce/data-access/identity-store.ts`) counts an org's identities in
 its live V3 Secrets Management projects, so it reads `memberships`, `identity_group_memberships` and `projects`.
 
@@ -160,3 +167,18 @@ an alert's scan to identities its org owns and has as members.
 
 Writes to those tables go through their owners' services, never through these stores. `memberships.scopeProjectId` is
 text, not uuid: bind project id lists with `inList(..., "text")`.
+
+## EE: auth templates
+
+`ee/` owns `identity_auth_templates` and serves `/api/v1/identity-templates` (`ee/router/identity-template-router.ts`,
+re-exported through `domains.ts`). `AuthTemplateService` is also the `TAuthTemplateResolver` the CE Kubernetes, OIDC
+and LDAP methods link through, so never call it from CE code directly. A template edit or delete writes linked configs
+only through `TTemplateLinkedConfigStore.applyTemplateFields` / `unlinkTemplate` on the CE method stores, scoped to the
+identity ids it checked edit-auth on; keep that scoping, since the privilege check does not rest on the row lock alone.
+`updateTemplate` and `deleteTemplate` take the template row `FOR UPDATE` as the transaction's first statement and
+re-read usages under it (409 via `AuthTemplate.assertNoLinksSince` when an identity was linked meanwhile). The service
+returns a `TAuthTemplatePropagation` and the router audits each config as an `UPDATE_IDENTITY_*_AUTH` event before the
+template event, so a new write path must return one too. `AUTH_TEMPLATE_FIELD_KEYS` must list exactly the keys of each
+method's request schema (`auth-template-schemas.test.ts` enforces it), or the service refuses a field the route
+accepted. URL checks go through `TTemplateUrlGuard` (`ee/clients/template-url-guard`), never through the URL validator
+directly.
