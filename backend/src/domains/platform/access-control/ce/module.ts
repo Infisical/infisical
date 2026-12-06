@@ -43,7 +43,13 @@ export * from "./models/rule-identity";
 export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
-export type { TActorAttribute, TActorMembership, TGrantScope, TGroup, TReachableProjectsPage } from "./services/dependencies";
+export type {
+  TActorAttribute,
+  TActorMembership,
+  TGrantScope,
+  TGroup,
+  TReachableProjectsPage
+} from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";
 export type {
   TGroupMembershipFilter,
