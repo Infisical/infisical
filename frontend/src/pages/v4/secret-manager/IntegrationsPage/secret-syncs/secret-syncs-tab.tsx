@@ -361,7 +361,7 @@ export const SecretSyncsTab = ({
           <Input
             icon="search"
             aria-label="Search secret syncs"
-            placeholder="Search secret syncs..."
+            placeholder="Search syncs..."
             slashShortcut
             value={query}
             onChange={(event) => {
