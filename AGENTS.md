@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Until v3 is removed, make every frontend or frontend-adjacent change in both v3 and v4. That covers pages, components, copy, forms, validation, permission gating, routes and links, and changes to API hooks a page consumes.
 
-- v4 pages live under `frontend/src/pages/v4/` and use Cipher. v3 is everything else under `frontend/src/`.
+- v4 pages and their components live under `frontend/src/pages/v4/` and use Cipher. The other pages and components under `frontend/src/` are v3. Hooks, helpers and API types are shared, so one change there covers both sides when both pages consume it.
 - A backend change that adds or changes a field a page shows updates both pages.
 - When a change has no counterpart (a v4-only switch or Cipher pin, a v3-only legacy page v4 doesn't have), say so and why in the PR description.
 - Reviewers block PRs that cover only one side.
