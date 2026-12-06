@@ -4,11 +4,13 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { randomId } from "@app/domains/lib/testing/integration/run";
 
 import { AccessTokenPolicy } from "../models/access-token-policy";
+import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "../models/auth-method-config";
 import { Identity } from "../models/identity";
 import { awsAuthFactory, tokenAuthFactory, universalAuthFactory } from "../testing/auth-method-factories";
 import { describeAuthMethodStoreContract } from "../testing/auth-method-store-contract";
 import { describeClientSecretStoreContract } from "../testing/client-secret-store-contract";
 import { describeUniversalAuthStoreContract } from "../testing/universal-auth-store-contract";
+import { AuthMethodStore } from "./auth-method-store";
 import { AwsAuthStore } from "./aws-auth-store";
 import { ClientSecretStore } from "./client-secret-store";
 import { IdentityStore } from "./identity-store";
@@ -68,4 +70,47 @@ describe("Auth method stores", () => {
         .update({ createdAt } as never);
     }
   }));
+
+  describe("AuthMethodStore on a table without accessTokenPeriod", () => {
+    type TPeriodlessRecord = TAuthMethodConfigRecord & { encryptedCaCertificate: Buffer };
+    const restore = (record: TPeriodlessRecord) => ({
+      id: record.id,
+      identityId: record.identityId,
+      policy: policyOf(record),
+      toJSON: () => record
+    });
+    const store = () =>
+      new AuthMethodStore(connection(), {
+        table: TableName.IdentityTlsCertAuth,
+        name: "IdentityTlsCertAuth",
+        restore,
+        withoutAccessTokenPeriod: true
+      });
+    const configFor = (identityId: string): TPeriodlessRecord => ({
+      ...newAuthMethodConfigRecord(
+        identityId,
+        AccessTokenPolicy.create({
+          accessTokenTTL: 3600,
+          accessTokenMaxTTL: 7200,
+          accessTokenNumUsesLimit: 0,
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: []
+        })
+      ),
+      encryptedCaCertificate: Buffer.from("ca")
+    });
+
+    test("should insert, update and read a config with the period read as 0", async () => {
+      // Setup
+      const record = configFor(await newIdentityId());
+
+      // Action
+      await store().insert(restore(record));
+      await store().update(restore({ ...record, accessTokenTTL: 60 }));
+      const found = await store().findByIdentityId(record.identityId);
+
+      // Assert
+      expect(found?.policy.toJSON()).toMatchObject({ accessTokenTTL: 60, accessTokenPeriod: 0 });
+    });
+  });
 });
