@@ -3,6 +3,7 @@ import { describe, expectTypeOf, test } from "vitest";
 import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
+import type { TLdapAllowedField } from "@app/domains/platform/machine-identities/ce/module";
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
@@ -67,7 +68,6 @@ import type {
   CrlReason
 } from "@app/services/certificate/certificate-types";
 import type { ExternalMigrationImportStatus } from "@app/services/external-migration/external-migration-types";
-import type { TAllowedFields } from "@app/services/identity-ldap-auth/identity-ldap-auth-types";
 import type { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import type { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import type { OrgAccessRemovalCause } from "@app/services/org/org-membership-events";
@@ -142,7 +142,7 @@ describe("audit log catalog", () => {
 
   test("should accept what each producer type it replaced carries", () => {
     expectTypeOf<TIdentityTrustedIp>().toExtend<Catalog.TAuditLogTrustedIp>();
-    expectTypeOf<TAllowedFields>().toExtend<Catalog.TAuditLogAllowedField>();
+    expectTypeOf<TLdapAllowedField>().toExtend<Catalog.TAuditLogAllowedField>();
     expectTypeOf<TIdpMfaSignal>().toExtend<Catalog.TAuditLogIdpMfaSignal>();
     expectTypeOf<TRenewalAuditChange>().toExtend<Catalog.TAuditLogRenewalChange>();
     expectTypeOf<THealthCheckCommandResult>().toExtend<Catalog.TAuditLogHostCommandResult>();
