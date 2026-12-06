@@ -388,8 +388,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole

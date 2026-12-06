@@ -126863,6 +126863,35 @@ func (c *ClientWithResponses) ListAvailableOrganizationGroupsWithResponse(ctx co
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteOrganizationMachineIdentityResponse is the answer to DeleteOrganizationMachineIdentity.
+type DeleteOrganizationMachineIdentityResponse struct {
+	Response
+	JSON200 *struct {
+		Identity struct {
+			AuthMethods         *[]string          `json:"authMethods,omitempty"`
+			CreatedAt           time.Time          `json:"createdAt"`
+			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Metadata            *[]struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"metadata,omitempty"`
+			Name      string             `json:"name"`
+			OrgId     openapi_types.UUID `json:"orgId"`
+			ProjectId *string            `json:"projectId,omitempty"`
+			UpdatedAt time.Time          `json:"updatedAt"`
+		} `json:"identity"`
+	}
+}
+
+// DeleteOrganizationMachineIdentityWithResponse calls DELETE /api/v1/organization/identities/{identityId}.
+func (c *ClientWithResponses) DeleteOrganizationMachineIdentityWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationMachineIdentityResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/organization/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(DeleteOrganizationMachineIdentityResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteOrganizationIdentityMembershipResponse is the answer to DeleteOrganizationIdentityMembership.
 type DeleteOrganizationIdentityMembershipResponse struct {
 	Response
@@ -134917,6 +134946,38 @@ func (c *ClientWithResponses) CreateProjectMachineIdentityWithBodyWithResponse(c
 	req.pathParam("projectId", projectId)
 	req.setBody(contentType, body)
 	res := new(CreateProjectMachineIdentityResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteProjectMachineIdentityResponse is the answer to DeleteProjectMachineIdentity.
+type DeleteProjectMachineIdentityResponse struct {
+	Response
+	JSON200 *struct {
+		Identity struct {
+			ActiveLockoutAuthMethods *[]string          `json:"activeLockoutAuthMethods,omitempty"`
+			AuthMethods              *[]string          `json:"authMethods,omitempty"`
+			CreatedAt                time.Time          `json:"createdAt"`
+			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                       openapi_types.UUID `json:"id"`
+			Metadata                 *[]struct {
+				Id    string `json:"id"`
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"metadata,omitempty"`
+			Name      string             `json:"name"`
+			OrgId     openapi_types.UUID `json:"orgId"`
+			ProjectId *string            `json:"projectId,omitempty"`
+			UpdatedAt time.Time          `json:"updatedAt"`
+		} `json:"identity"`
+	}
+}
+
+// DeleteProjectMachineIdentityWithResponse calls DELETE /api/v1/projects/{projectId}/identities/{identityId}.
+func (c *ClientWithResponses) DeleteProjectMachineIdentityWithResponse(ctx context.Context, projectId string, identityId string, reqEditors ...RequestEditorFn) (*DeleteProjectMachineIdentityResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/projects/{projectId}/identities/{identityId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("identityId", identityId)
+	res := new(DeleteProjectMachineIdentityResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
