@@ -1,9 +1,4 @@
-import { AuthTokenType } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
-import { crypto } from "@app/lib/crypto";
-import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
-
-import { AuthModeAccountRecoveryTokenPayload, AuthModeSignUpTokenPayload } from "./auth-type";
+import { UnauthorizedError } from "@app/lib/errors";
 
 export const extractBearerToken = (token?: string): string => {
   if (!token) {
@@ -24,58 +19,6 @@ export const extractBearerToken = (token?: string): string => {
     });
   }
   return authTokenValue;
-};
-
-export const validateSignUpAuthorization = (token: string, userId: string, validate = true) => {
-  const appCfg = getConfig();
-  const authTokenValue = extractBearerToken(token);
-
-  const decodedToken = crypto.jwt().verify(authTokenValue, appCfg.AUTH_SECRET) as AuthModeSignUpTokenPayload;
-  if (!validate) return decodedToken;
-
-  if (decodedToken.authTokenType !== AuthTokenType.SIGNUP_TOKEN) throw new UnauthorizedError();
-  if (decodedToken.userId !== userId) throw new UnauthorizedError();
-
-  return decodedToken;
-};
-
-export const validatePasswordResetAuthorization = (token?: string) => {
-  const appCfg = getConfig();
-  const authTokenValue = extractBearerToken(token);
-
-  const decodedToken = crypto.jwt().verify(authTokenValue, appCfg.AUTH_SECRET) as AuthModeAccountRecoveryTokenPayload;
-
-  if (decodedToken.authTokenType !== AuthTokenType.ACCOUNT_RECOVERY_TOKEN) {
-    throw new UnauthorizedError({
-      message: `The provided authentication token type is not supported.`
-    });
-  }
-
-  return decodedToken;
-};
-
-export const enforceUserLockStatus = (isLocked: boolean, temporaryLockDateEnd?: Date | null) => {
-  if (isLocked) {
-    throw new ForbiddenRequestError({
-      name: "UserLocked",
-      message:
-        "User is locked due to multiple failed login attempts. An email has been sent to you in order to unlock your account. You can also reset your password to unlock your account."
-    });
-  }
-
-  if (temporaryLockDateEnd) {
-    const timeDiff = new Date().getTime() - temporaryLockDateEnd.getTime();
-    if (timeDiff < 0) {
-      const secondsDiff = (-1 * timeDiff) / 1000;
-      const timeDisplay =
-        secondsDiff > 60 ? `${Math.ceil(secondsDiff / 60)} minutes` : `${Math.ceil(secondsDiff)} seconds`;
-
-      throw new ForbiddenRequestError({
-        name: "UserLocked",
-        message: `User is temporary locked due to multiple failed login attempts. Try again after ${timeDisplay}. You can also reset your password now to proceed.`
-      });
-    }
-  }
 };
 
 /*

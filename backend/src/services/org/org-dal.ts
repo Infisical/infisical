@@ -268,68 +268,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  // special query
-  const findAllOrgsByUserId = async (
-    userId: string
-  ): Promise<
-    (TOrganizations & { orgAuthMethod: string; userRole: string; userStatus: string; userJoinedAt: Date })[]
-  > => {
-    try {
-      const org = (await db
-        .replicaNode()(TableName.Membership)
-        .where(`${TableName.Membership}.actorUserId`, userId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
-        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.LdapConfig, (qb) => {
-          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.LdapConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .select(selectAllTableCols(TableName.Organization))
-        .select(db.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
-        .select(db.ref("status").withSchema(TableName.Membership).as("userStatus"))
-        .select(db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
-              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )) as (TOrganizations & {
-        orgAuthMethod: string;
-        userRole: string;
-        userStatus: string;
-        userJoinedAt: Date;
-      })[];
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find all org by user id" });
-    }
-  };
-
   // Root orgs where nobody but the user can sign in, so they are deleted with the user's account. Anyone else
   // with an accepted, active membership (direct or via a group, in the org or one of its sub-orgs, since those
   // go with the root) keeps the org. Ghost users are legacy service accounts and do not count. The user's own
@@ -801,38 +739,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findActiveEffectiveOrgMembershipsByUserId = async (userId: string, tx?: Knex): Promise<TMemberships[]> => {
-    try {
-      const conn = tx ?? db.replicaNode();
-
-      const userGroupIdsSubquery = conn(TableName.UserGroupMembership)
-        .where(`${TableName.UserGroupMembership}.userId`, userId)
-        .select(db.ref("groupId").withSchema(TableName.UserGroupMembership));
-
-      const rows = await conn(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .where(`${TableName.Membership}.isActive`, true)
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, userId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-        })
-        .where((qb) => {
-          void qb
-            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
-            .orWhereNull(`${TableName.Membership}.status`);
-        })
-        .select(selectAllTableCols(TableName.Membership));
-      return rows as TMemberships[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find active effective org memberships by user id" });
-    }
-  };
-
-  /**
-   * Returns the first effective org membership for an actor (user or identity): direct or via group.
-   * Use for access checks and to get a single membership id/role. For all memberships use findEffectiveOrgMemberships.
-   */
   const findEffectiveOrgMembership = async (dto: {
     actorType: ActorType;
     actorId: string;
@@ -1117,7 +1023,6 @@ export const orgDALFactory = (db: TDbClient) => {
     countSecretManagerProjectMembers,
     findOrgById,
     findOrgBySlug,
-    findAllOrgsByUserId,
     findOrgsWhereUserIsLastMember,
     lockOrgTreeAccessForDeletion,
     findOrganizationsByFilter,
@@ -1126,8 +1031,6 @@ export const orgDALFactory = (db: TDbClient) => {
     updateById,
     findMembership,
     findEffectiveOrgMembership,
-    findEffectiveOrgMemberships,
-    findActiveEffectiveOrgMembershipsByUserId,
     findActorsWithOrgAccess,
     findActorsWithActiveOrgAccess,
     findOrphanedProjectActors,

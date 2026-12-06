@@ -181,8 +181,6 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
     },
     preValidation: passport.authenticate("ldapauth", {
       session: false
-      // failureFlash: true,
-      // failureRedirect: "/login/provider/error"
       // this is due to zod type difference
     }) as any,
     handler: async (req, res) => {

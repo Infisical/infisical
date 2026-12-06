@@ -2,7 +2,6 @@ import { Knex } from "knex";
 
 import {
   buildGroupLinkRemovedEvents,
-  buildGroupMembershipRemovedEvents,
   buildGroupRemovedEvents,
   buildOrgMembershipRemovedEvents,
   TOrgMembershipActor
@@ -26,16 +25,6 @@ export {
   toOrgMembershipActors
 } from "@app/domains/platform/access-control/ce/module";
 export type { TOrgMembershipActor, TOrgMembershipEventPayload } from "@app/domains/platform/access-control/ce/module";
-
-export const emitGroupMembershipRemoved = async (
-  eventEmitter: TEventEmitter,
-  input: { groupId: string; orgIds: string[]; actors: TOrgMembershipActor[] },
-  tx?: Knex
-) => {
-  const events = buildGroupMembershipRemovedEvents(input);
-  if (!events.length) return;
-  await eventEmitter.emit(events, tx);
-};
 
 export const emitGroupLinkRemoved = (
   eventEmitter: TEventEmitter,

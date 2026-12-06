@@ -335,8 +335,8 @@ export class OidcSignInService implements TOidcSignInService {
     },
     audits: TSignInAudit[]
   ): Promise<void> {
-    // The primary, as SAML and LDAP group sync read (legacy OIDC read the replica): a strict add or remove computed
-    // from a lagging replica fails the sign-in.
+    // The primary, as SAML and LDAP group sync read: a strict add or remove computed from a lagging replica fails the
+    // sign-in.
     const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY);
     const orgGroups = await this.groupManagementService.listOrgGroups(orgId, PRIMARY);
 

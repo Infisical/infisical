@@ -5,9 +5,9 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { TExternalGroupRoleMappingLocks } from "../services/dependencies";
 
-// Frozen: the key PgSqlLock.ExternalGroupOrgRoleMappingUpdate in @app/keystore/keystore computes, which the legacy
-// mapping DAL still takes. Changing it or the hash (generic domain locks use hashtextextended) would let a legacy and a
-// domain save of the same org's mappings run at once and overwrite each other unchecked.
+// Frozen: the key PgSqlLock.ExternalGroupOrgRoleMappingUpdate in @app/keystore/keystore computes, which pods of the
+// previous release take. Changing it or the hash (generic domain locks use hashtextextended) would let their save and
+// a domain save of the same org's mappings run at once during a rolling deploy and overwrite each other unchecked.
 export const EXTERNAL_GROUP_ROLE_MAPPING_LOCK_IDS = {
   orgMappings: (orgId: string) => pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`)
 };
