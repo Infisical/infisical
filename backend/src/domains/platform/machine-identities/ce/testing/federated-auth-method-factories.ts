@@ -1,4 +1,5 @@
 import { JwtAuth, JwtConfigurationType } from "../models/jwt-auth";
+import { KubernetesAuth, KubernetesTokenReviewMode } from "../models/kubernetes-auth";
 import { OidcAuth } from "../models/oidc-auth";
 import { SpiffeAuth, SpiffeTrustBundleProfile } from "../models/spiffe-auth";
 import { TAuthMethodModelFactory } from "./auth-method-store-contract";
@@ -64,6 +65,36 @@ export const spiffeAuthFactory: TAuthMethodModelFactory<SpiffeAuth> = {
         bundleEndpointUrl: null,
         encryptedBundleEndpointCaCert: null,
         allowedSpiffeIds: "spiffe://example.org/batch"
+      },
+      policy
+    )
+};
+
+export const kubernetesAuthFactory: TAuthMethodModelFactory<KubernetesAuth> = {
+  create: (identityId, policy) =>
+    KubernetesAuth.create({
+      identityId,
+      policy,
+      kubernetesHost: "https://k8s.example.com:6443",
+      tokenReviewMode: KubernetesTokenReviewMode.Api,
+      allowedNamespaces: "default",
+      allowedNames: "api",
+      allowedAudience: "",
+      encryptedKubernetesTokenReviewerJwt: Buffer.from("reviewer-jwt-blob"),
+      encryptedKubernetesCaCertificate: Buffer.from("ca-cert-blob"),
+      gatewayV2Id: null,
+      gatewayPoolId: null,
+      verifyTlsCertificate: true,
+      templateId: null,
+      isTokenReviewerJwtTemplateSourced: false
+    }),
+  change: (kubernetesAuth, policy) =>
+    kubernetesAuth.update(
+      {
+        allowedNamespaces: "default, kube-*",
+        allowedAudience: "infisical",
+        encryptedKubernetesTokenReviewerJwt: null,
+        verifyTlsCertificate: false
       },
       policy
     )
