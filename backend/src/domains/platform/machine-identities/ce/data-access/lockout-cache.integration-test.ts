@@ -126,9 +126,9 @@ describe("LockoutCache on Redis", () => {
     await lockout("client-a", 300, true, IdentityAuthMethod.UNIVERSAL_AUTH);
     for (let i = 0; i < 400; i += 1) {
       // eslint-disable-next-line no-await-in-loop
-      await lockout(`old-${i}`, 1, true);
+      await lockout(`old-${i}`, 2, true);
     }
-    await sleep(1_100);
+    await sleep(2_100);
     expect(await indexSize()).toBe(401);
 
     // Action

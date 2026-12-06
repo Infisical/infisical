@@ -129,7 +129,13 @@ export class LdapAuthService implements TLdapAuthService {
       verify: async ({ identity: verified }) => {
         ldapUser = await this.$bindUnderLockout(ldapAuth, verified, username, async () => {
           const caCert = decryptOptional(cipher, ldapAuth.encryptedLdapCaCertificate);
-          const target = await this.deps.ldapClient.pinTarget(ldapAuth.url, caCert ? { ca: [caCert] } : undefined);
+          // Legacy pinned inside passport's options callback, which turns any error into a failed login, so a refused
+          // address or a host that does not resolve counts toward the lockout and answers "Invalid credentials".
+          const target = await this.deps.ldapClient
+            .pinTarget(ldapAuth.url, caCert ? { ca: [caCert] } : undefined)
+            .catch(() => {
+              throw new AuthenticationRefusedError({ message: "LDAP authentication failed" });
+            });
           const user = await authenticate({
             url: target.url,
             bindDN: decrypt(cipher, ldapAuth.encryptedBindDN),
