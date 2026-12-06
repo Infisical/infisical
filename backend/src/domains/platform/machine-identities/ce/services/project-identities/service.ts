@@ -1,14 +1,30 @@
-import { AccessScope, ProjectMembershipRole, ProjectType, TemporaryPermissionMode } from "@app/db/schemas";
+import {
+  AccessScope,
+  ProjectMembershipRole,
+  ProjectType,
+  TemporaryPermissionMode,
+} from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TMembershipService, TRoleInput, TRoleService } from "@app/domains/platform/access-control/ce/module";
-import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  EntityNotFoundError,
+  RuleViolationError,
+} from "@app/domains/lib/errors";
+import {
+  TMembershipService,
+  TRoleInput,
+  TRoleService,
+} from "@app/domains/platform/access-control/ce/module";
+import {
+  PlanFeature,
+  TLicenseService,
+} from "@app/domains/platform/license/ce/module";
 import {
   isCustomProjectRole,
+  ProjectPermission,
   ProjectPermissionIdentityActions,
   ProjectPermissionSub,
   TProjectPermissionService,
-  TProjectsService
+  TProjectsService,
 } from "@app/domains/platform/projects/ce/module";
 
 import { Identity, TIdentityRecord } from "../../models/identity";
@@ -23,27 +39,42 @@ import {
   TLockoutCache,
   TPage,
   TProjectIdentityService,
-  TProjectMemberPolicy
+  TProjectMemberPolicy,
 } from "../dependencies";
-import { IdentityLifecycle, TRoleAssignment } from "../helpers/identity-lifecycle";
-
-const RBAC_REFUSAL =
-  "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.";
-const IDENTITY_LIMIT_REFUSAL =
-  "Failed to create identity due to identity limit reached. Upgrade plan to create more identities.";
-const DELETE_PROTECTED = "Cannot delete identity while delete protection is enabled";
+import {
+  IdentityLifecycle,
+  TRoleAssignment,
+} from "../helpers/identity-lifecycle";
+import {
+  assertIdentitySeatAvailable,
+  CUSTOM_ROLE_NEEDS_RBAC,
+  V2_DELETE_PROTECTED,
+} from "../helpers/identity-plan-rules";
 
 // Products whose members hold Admin or Member only: an identity created there without roles starts as a Member.
-const MEMBER_BY_DEFAULT = new Set<string>([ProjectType.CertificateManager, ProjectType.PAM, ProjectType.AgentVault]);
+const MEMBER_BY_DEFAULT = new Set<string>([
+  ProjectType.CertificateManager,
+  ProjectType.PAM,
+  ProjectType.AgentVault,
+]);
 
 export type TProjectIdentityServiceDeps = {
   identityStore: Pick<TIdentityStore, "findById">;
-  listingStore: Pick<TIdentityListingStore, "findIdentityDetails" | "listIdentities">;
+  listingStore: Pick<
+    TIdentityListingStore,
+    "findIdentityDetails" | "listIdentities"
+  >;
   lockoutCache: Pick<TLockoutCache, "listLockedAuthMethods">;
   lifecycle: IdentityLifecycle;
   membershipService: Pick<TMembershipService, "getMember">;
-  folderGrantPermissions: Pick<TFolderGrantPermissions, "getProjectPermissionWithFolderGrants">;
-  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermissionByRoles">;
+  folderGrantPermissions: Pick<
+    TFolderGrantPermissions,
+    "getProjectPermissionWithFolderGrants"
+  >;
+  projectPermissionService: Pick<
+    TProjectPermissionService,
+    "getProjectPermissionByRoles"
+  >;
   projectMemberPolicy: TProjectMemberPolicy;
   projectsService: Pick<TProjectsService, "findProject">;
   roleService: Pick<TRoleService, "resolveRoles">;
@@ -59,7 +90,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
     name,
     hasDeleteProtection,
     metadata,
-    roles
+    roles,
   }: {
     actor: TActorContext;
     projectId: string;
@@ -68,31 +99,44 @@ export class ProjectIdentityService implements TProjectIdentityService {
     metadata?: TIdentityMetadataInput;
     roles?: TCreateProjectIdentityRole[];
   }): Promise<TIdentityDetails> {
-    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
+    const permission =
+      await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+        {
+          actor,
+          projectId,
+        },
+      );
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Create,
+      subject: ProjectPermissionSub.Identity,
     });
-    permission.assert({ action: ProjectPermissionIdentityActions.Create, subject: ProjectPermissionSub.Identity });
 
     const orgId = actor.org.id;
-    const plan = await this.deps.licenseService.getPlan(orgId);
-    if (plan.isLimited(PlanLimit.Identities)) {
-      const { identitiesUsed } = await this.deps.licenseService.getSeatUsage(orgId);
-      if (plan.exceeds(PlanLimit.Identities, identitiesUsed)) {
-        throw new RuleViolationError({ message: IDENTITY_LIMIT_REFUSAL });
-      }
-    }
+    const plan = await assertIdentitySeatAvailable(
+      this.deps.licenseService,
+      orgId,
+    );
 
     const projectRoles = roles?.length
-      ? await this.resolveRequestedRoles({ actor, projectId, roles, rbac: plan.has(PlanFeature.Rbac) })
+      ? await this.resolveRequestedRoles({
+          actorPermission: permission,
+          projectId,
+          roles,
+          rbac: plan.has(PlanFeature.Rbac),
+        })
       : await this.defaultRole(projectId);
 
-    const identity = Identity.create({ name, orgId, projectId, hasDeleteProtection });
+    const identity = Identity.create({
+      name,
+      orgId,
+      projectId,
+      hasDeleteProtection,
+    });
     const written = await this.deps.lifecycle.create({
       identity,
       orgRoles: IdentityLifecycle.noAccessOrgRole(),
       project: { projectId, ...projectRoles },
-      metadata
+      metadata,
     });
     await this.deps.lifecycle.afterCreate({ orgId, inProject: true });
     return { ...identity.toJSON(), authMethods: [], metadata: written };
@@ -104,7 +148,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
     identityId,
     name,
     hasDeleteProtection,
-    metadata
+    metadata,
   }: {
     actor: TActorContext;
     projectId: string;
@@ -113,76 +157,96 @@ export class ProjectIdentityService implements TProjectIdentityService {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
-    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
-    });
+    const permission =
+      await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+        {
+          actor,
+          projectId,
+        },
+      );
     permission.assert({
       action: ProjectPermissionIdentityActions.Edit,
       subject: ProjectPermissionSub.Identity,
-      fields: { identityId }
+      fields: { identityId },
     });
 
-    const identity = await this.requireProjectIdentity(actor, projectId, identityId);
+    const identity = await this.requireProjectIdentity(
+      actor,
+      projectId,
+      identityId,
+    );
     await this.deps.lifecycle.assertMayModify(actor, identityId);
     if (name !== undefined) identity.assertCanBeRenamedTo(name);
 
     // Compared against undefined: `hasDeleteProtection: false` is a real change.
     const changed = name !== undefined || hasDeleteProtection !== undefined;
-    if (name !== undefined) identity.rename(name);
-    if (hasDeleteProtection === true) identity.enableDeleteProtection();
-    if (hasDeleteProtection === false) identity.disableDeleteProtection();
-    const saved = await this.deps.lifecycle.update({ identity, changed, metadata });
+    identity.applyEdits({ name, hasDeleteProtection });
+    const saved = await this.deps.lifecycle.update({
+      identity,
+      changed,
+      metadata,
+    });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
 
   async deleteProjectIdentity({
     actor,
     projectId,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     projectId: string;
     identityId: string;
   }): Promise<TIdentityRecord> {
-    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
-    });
+    const permission =
+      await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+        {
+          actor,
+          projectId,
+        },
+      );
     permission.assert({
       action: ProjectPermissionIdentityActions.Delete,
       subject: ProjectPermissionSub.Identity,
-      fields: { identityId }
+      fields: { identityId },
     });
     const target = await this.deps.membershipService.getMember(
       { scope: AccessScope.Project, orgId: actor.org.id, projectId },
-      Actor.identity(identityId)
+      Actor.identity(identityId),
     );
-    const held = await this.deps.projectPermissionService.getProjectPermissionByRoles({
-      projectId,
-      roles: target ? target.boundedRoleSlugs() : [],
-      ignoreUnresolvedRoles: true
-    });
+    const held =
+      await this.deps.projectPermissionService.getProjectPermissionByRoles({
+        projectId,
+        roles: target ? target.boundedRoleSlugs() : [],
+        ignoreUnresolvedRoles: true,
+      });
     permission.assertOutranks({
       actions: ProjectPermissionIdentityActions.Delete,
       subject: ProjectPermissionSub.Identity,
       fields: { identityId },
       held,
-      message: "Failed to remove a more privileged identity from the project"
+      message: "Failed to remove a more privileged identity from the project",
     });
 
-    const identity = await this.requireProjectIdentity(actor, projectId, identityId);
+    const identity = await this.requireProjectIdentity(
+      actor,
+      projectId,
+      identityId,
+    );
     await this.deps.lifecycle.assertMayModify(actor, identityId);
-    identity.assertDeletable(DELETE_PROTECTED);
+    identity.assertDeletable(V2_DELETE_PROTECTED);
 
     const project = await this.deps.projectsService.findProject(projectId);
     const rule = project
-      ? this.deps.projectMemberPolicy.retainAdminIn({ id: project.id, type: project.type })
+      ? this.deps.projectMemberPolicy.retainAdminIn({
+          id: project.id,
+          type: project.type,
+        })
       : undefined;
     await this.deps.lifecycle.delete({
       identity,
       meterOrgId: actor.org.id,
-      retainAdmin: rule ? { projectId, rule } : undefined
+      retainAdmin: rule ? { projectId, rule } : undefined,
     });
     return identity.toJSON();
   }
@@ -190,25 +254,36 @@ export class ProjectIdentityService implements TProjectIdentityService {
   async getProjectIdentity({
     actor,
     projectId,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     projectId: string;
     identityId: string;
   }): Promise<TIdentityDetails & { activeLockoutAuthMethods: string[] }> {
-    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
-    });
+    const permission =
+      await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+        {
+          actor,
+          projectId,
+        },
+      );
     permission.assert({
       action: ProjectPermissionIdentityActions.Read,
       subject: ProjectPermissionSub.Identity,
-      fields: { identityId }
+      fields: { identityId },
     });
 
-    const identity = await this.deps.listingStore.findIdentityDetails({ identityId, orgId: actor.org.id, projectId });
-    if (!identity) throw new EntityNotFoundError({ message: `Identity with id ${identityId} not found` });
-    const activeLockoutAuthMethods = await this.deps.lockoutCache.listLockedAuthMethods(identity.id);
+    const identity = await this.deps.listingStore.findIdentityDetails({
+      identityId,
+      orgId: actor.org.id,
+      projectId,
+    });
+    if (!identity)
+      throw new EntityNotFoundError({
+        message: `Identity with id ${identityId} not found`,
+      });
+    const activeLockoutAuthMethods =
+      await this.deps.lockoutCache.listLockedAuthMethods(identity.id);
     return { ...identity, activeLockoutAuthMethods };
   }
 
@@ -218,23 +293,33 @@ export class ProjectIdentityService implements TProjectIdentityService {
     projectId,
     limit,
     offset,
-    search
-  }: TPage & { actor: TActorContext; projectId: string; search?: string }): Promise<{
+    search,
+  }: TPage & {
+    actor: TActorContext;
+    projectId: string;
+    search?: string;
+  }): Promise<{
     docs: TIdentityWithMetadata[];
     count: number;
   }> {
-    const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
+    const permission =
+      await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+        {
+          actor,
+          projectId,
+        },
+      );
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Read,
+      subject: ProjectPermissionSub.Identity,
     });
-    permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
     const { docs, count } = await this.deps.listingStore.listIdentities({
       orgId: actor.org.id,
       projectId,
       search,
       offset,
-      limit
+      limit,
     });
     return {
       count,
@@ -242,93 +327,123 @@ export class ProjectIdentityService implements TProjectIdentityService {
         permission.can({
           action: ProjectPermissionIdentityActions.Read,
           subject: ProjectPermissionSub.Identity,
-          fields: { identityId: identity.id }
-        })
-      )
+          fields: { identityId: identity.id },
+        }),
+      ),
     };
   }
 
   // Clients rely on this refusal order: permanent role, product roles, privilege boundary, plan, unknown custom role,
   // then the temporary mode.
   private async resolveRequestedRoles({
-    actor,
+    actorPermission,
     projectId,
     roles,
-    rbac
+    rbac,
   }: {
-    actor: TActorContext;
+    actorPermission: ProjectPermission;
     projectId: string;
     roles: TCreateProjectIdentityRole[];
     rbac: boolean;
   }): Promise<TRoleAssignment> {
     if (roles.every((role) => role.isTemporary)) {
-      throw new RuleViolationError({ message: "Identity must have at least one permanent role" });
+      throw new RuleViolationError({
+        message: "Identity must have at least one permanent role",
+      });
     }
-    const actorPermission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-      actor,
-      projectId
-    });
     const project = await this.deps.projectsService.findProject(projectId);
     this.deps.projectMemberPolicy.assertAllowsRoleSlugs(project?.type, roles);
 
-    const requested = await this.deps.projectPermissionService.getProjectPermissionByRoles({
-      projectId,
-      roles: roles.filter((role) => role.role !== ProjectMembershipRole.NoAccess).map((role) => role.role)
-    });
+    const requested =
+      await this.deps.projectPermissionService.getProjectPermissionByRoles({
+        projectId,
+        roles: roles
+          .filter((role) => role.role !== ProjectMembershipRole.NoAccess)
+          .map((role) => role.role),
+      });
     requested.forEach((rolePermission) => {
       actorPermission.assertBounds({
-        actions: [ProjectPermissionIdentityActions.AssignRole, ProjectPermissionIdentityActions.GrantPrivileges],
+        actions: [
+          ProjectPermissionIdentityActions.AssignRole,
+          ProjectPermissionIdentityActions.GrantPrivileges,
+        ],
         subject: ProjectPermissionSub.Identity,
-        targets: [{ permission: rolePermission.permission, roleSlug: rolePermission.role?.slug }],
-        message: "Failed to create identity project membership"
+        targets: [
+          {
+            permission: rolePermission.permission,
+            roleSlug: rolePermission.role?.slug,
+          },
+        ],
+        message: "Failed to create identity project membership",
       });
     });
 
-    const customSlugs = roles.filter((role) => isCustomProjectRole(role.role)).map((role) => role.role);
-    if (customSlugs.length && !rbac) throw new RuleViolationError({ message: RBAC_REFUSAL });
+    const customSlugs = roles
+      .filter((role) => isCustomProjectRole(role.role))
+      .map((role) => role.role);
+    if (customSlugs.length && !rbac)
+      throw new RuleViolationError({ message: CUSTOM_ROLE_NEEDS_RBAC });
     const resolved = customSlugs.length
       ? (
           await this.deps.roleService.resolveRoles({
             owner: { projectId },
             slugs: customSlugs,
             builtInSlugs: Object.values(ProjectMembershipRole),
-            ignoreUnresolvedRoles: true
+            ignoreUnresolvedRoles: true,
           })
         ).filter((role) => role.role)
       : [];
     if (resolved.length !== customSlugs.length) {
-      throw new EntityNotFoundError({ message: "One or more custom roles not found" });
+      throw new EntityNotFoundError({
+        message: "One or more custom roles not found",
+      });
     }
 
     const roleInputs: TRoleInput[] = roles.map((role) => {
       if (!role.isTemporary) return { role: role.role, isTemporary: false };
       if (role.temporaryMode !== TemporaryPermissionMode.Relative) {
-        throw new RuleViolationError({ message: "Only relative temporary permission mode is supported" });
+        throw new RuleViolationError({
+          message: "Only relative temporary permission mode is supported",
+        });
       }
       return {
         role: role.role,
         isTemporary: true,
         temporaryRange: role.temporaryRange,
-        temporaryAccessStartTime: role.temporaryAccessStartTime
+        temporaryAccessStartTime: role.temporaryAccessStartTime,
       };
     });
     return {
       roles: roleInputs,
-      customRoleIds: new Map(resolved.map((role) => [role.slug, role.role?.id as string]))
+      customRoleIds: new Map(
+        resolved.map((role) => [role.slug, role.role?.id as string]),
+      ),
     };
   }
 
   private async defaultRole(projectId: string): Promise<TRoleAssignment> {
     const project = await this.deps.projectsService.findProject(projectId);
     const role =
-      project && MEMBER_BY_DEFAULT.has(project.type) ? ProjectMembershipRole.Member : ProjectMembershipRole.NoAccess;
+      project && MEMBER_BY_DEFAULT.has(project.type)
+        ? ProjectMembershipRole.Member
+        : ProjectMembershipRole.NoAccess;
     return { roles: [{ role, isTemporary: false }], customRoleIds: new Map() };
   }
 
-  private async requireProjectIdentity(actor: TActorContext, projectId: string, identityId: string): Promise<Identity> {
+  private async requireProjectIdentity(
+    actor: TActorContext,
+    projectId: string,
+    identityId: string,
+  ): Promise<Identity> {
     const identity = await this.deps.identityStore.findById(identityId);
-    if (!identity || !identity.isOwnedBy(actor.org.id) || identity.projectId !== projectId) {
-      throw new EntityNotFoundError({ message: `Identity with id ${identityId} not found` });
+    if (
+      !identity ||
+      !identity.isOwnedBy(actor.org.id) ||
+      identity.projectId !== projectId
+    ) {
+      throw new EntityNotFoundError({
+        message: `Identity with id ${identityId} not found`,
+      });
     }
     return identity;
   }

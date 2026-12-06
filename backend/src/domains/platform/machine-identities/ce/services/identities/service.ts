@@ -1,8 +1,14 @@
 import { AccessScope, OrgMembershipRole, ProjectType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import {
+  EntityNotFoundError,
+  RuleViolationError,
+} from "@app/domains/lib/errors";
+import {
+  TTransaction,
+  TTransactionRunner,
+} from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   Meter,
@@ -10,16 +16,19 @@ import {
   PlanLimit,
   SeatUsage,
   TLicenseService,
-  TUsageMeteringService
+  TUsageMeteringService,
 } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
-  TOrgPermissionService
+  TOrgPermissionService,
 } from "@app/domains/platform/organizations/ce/module";
-import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionIdentityActions,
+  ProjectPermissionSub,
+} from "@app/domains/platform/projects/ce/module";
 import { OrderByDirection } from "@app/lib/types";
 
 import { Identity, TIdentityRecord } from "../../models/identity";
@@ -42,16 +51,19 @@ import {
   TMachineIdentitiesStores,
   TOrgIdentityMembership,
   TPage,
-  TScopedIdentityMembership
+  TScopedIdentityMembership,
 } from "../dependencies";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
-import { filterByIdentityPermission, TProjectReadAccess } from "./identity-search-access";
-
-const RBAC_REFUSAL =
-  "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.";
-const IDENTITY_LIMIT_REFUSAL =
-  "Failed to create identity due to identity limit reached. Upgrade plan to create more identities.";
-const V2_DELETE_PROTECTED = "Cannot delete identity while delete protection is enabled";
+import {
+  assertIdentitySeatAvailable,
+  CUSTOM_ROLE_NEEDS_RBAC,
+  IDENTITY_LIMIT_REACHED,
+  V2_DELETE_PROTECTED,
+} from "../helpers/identity-plan-rules";
+import {
+  filterByIdentityPermission,
+  TProjectReadAccess,
+} from "./identity-search-access";
 
 export type TIdentityServiceDeps = {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
@@ -59,10 +71,22 @@ export type TIdentityServiceDeps = {
   listingStore: TIdentityListingStore;
   lockoutCache: Pick<TLockoutCache, "listLockedAuthMethods">;
   lifecycle: IdentityLifecycle;
-  membershipService: Pick<TMembershipService, "findEffectiveOrgMembership" | "getMemberById" | "getMember">;
-  orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission" | "getOrgPermissionByRoles">;
-  folderGrantPermissions: Pick<TFolderGrantPermissions, "getProjectPermissionWithFolderGrants">;
-  licenseService: Pick<TLicenseService, "getPlan" | "getSeatCountScope" | "getSeatUsage">;
+  membershipService: Pick<
+    TMembershipService,
+    "findEffectiveOrgMembership" | "getMemberById" | "getMember"
+  >;
+  orgPermissionService: Pick<
+    TOrgPermissionService,
+    "getOrgPermission" | "getOrgPermissionByRoles"
+  >;
+  folderGrantPermissions: Pick<
+    TFolderGrantPermissions,
+    "getProjectPermissionWithFolderGrants"
+  >;
+  licenseService: Pick<
+    TLicenseService,
+    "getPlan" | "getSeatCountScope" | "getSeatUsage"
+  >;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
   organizationsService: Pick<TOrganizationsService, "within">;
 };
@@ -70,7 +94,10 @@ export type TIdentityServiceDeps = {
 export class IdentityService implements TIdentityService {
   constructor(private readonly deps: TIdentityServiceDeps) {}
 
-  async findById(identityId: string, options?: TReadOptions): Promise<Identity | null> {
+  async findById(
+    identityId: string,
+    options?: TReadOptions,
+  ): Promise<Identity | null> {
     return this.deps.identityStore.findById(identityId, options);
   }
 
@@ -85,8 +112,10 @@ export class IdentityService implements TIdentityService {
           return identity;
         }),
       attachTokenAuth: async () => {
-        throw new Error("attachTokenAuth is not available yet: it lands with Token Auth and the access token service");
-      }
+        throw new Error(
+          "attachTokenAuth is not available yet: it lands with Token Auth and the access token service",
+        );
+      },
     };
   }
 
@@ -96,7 +125,7 @@ export class IdentityService implements TIdentityService {
     name,
     role,
     hasDeleteProtection,
-    metadata
+    metadata,
   }: {
     actor: TActorContext;
     orgId: string;
@@ -105,44 +134,64 @@ export class IdentityService implements TIdentityService {
     hasDeleteProtection: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityDetails> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionIdentityActions.Create, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Create,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
-    const [rolePermission] = await this.deps.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] });
+    const [rolePermission] =
+      await this.deps.orgPermissionService.getOrgPermissionByRoles({
+        orgId,
+        roles: [role],
+      });
     const customRole = rolePermission?.role;
-    if (customRole) {
-      const plan = await this.deps.licenseService.getPlan(orgId);
-      if (!plan.has(PlanFeature.Rbac)) throw new RuleViolationError({ message: RBAC_REFUSAL });
-    }
+    // Before the transaction: a plan cache miss calls the License Server.
+    const plan = await this.deps.licenseService.getPlan(orgId);
+    if (customRole && !plan.has(PlanFeature.Rbac))
+      throw new RuleViolationError({ message: CUSTOM_ROLE_NEEDS_RBAC });
     if (role !== OrgMembershipRole.NoAccess) {
       permission.assertBounds({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
         targets: [{ permission: rolePermission.permission }],
-        message: "Failed to create identity"
+        message: "Failed to create identity",
       });
     }
 
     const identity = Identity.create({ name, orgId, hasDeleteProtection });
-    // Before the transaction: a plan cache miss calls the License Server.
-    const plan = await this.deps.licenseService.getPlan(orgId);
     const seatCountScope = this.deps.licenseService.getSeatCountScope(orgId);
     const written = await this.deps.lifecycle.create({
       identity,
       orgRoles: {
         roles: [{ role, isTemporary: false }],
-        customRoleIds: customRole ? new Map([[role, customRole.id]]) : new Map()
+        customRoleIds: customRole
+          ? new Map([[role, customRole.id]])
+          : new Map(),
       },
       metadata,
       // Counted under the seat lock in the create's transaction, so concurrent creates can't pass the limit together.
       beforeCreate: async (tx) => {
         if (!plan.isLimited(PlanLimit.Identities)) return;
-        const counts = await this.deps.organizationsService.within(tx).lockAndCountBillableOrgActors(seatCountScope);
-        if (!counts) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
-        if (plan.exceeds(PlanLimit.Identities, SeatUsage.fromBillableActors(counts).identitiesUsed)) {
-          throw new RuleViolationError({ message: IDENTITY_LIMIT_REFUSAL });
+        const counts = await this.deps.organizationsService
+          .within(tx)
+          .lockAndCountBillableOrgActors(seatCountScope);
+        if (!counts)
+          throw new EntityNotFoundError({
+            message: `Organization with ID '${orgId}' not found`,
+          });
+        if (
+          plan.exceeds(
+            PlanLimit.Identities,
+            SeatUsage.fromBillableActors(counts).identitiesUsed,
+          )
+        ) {
+          throw new RuleViolationError({ message: IDENTITY_LIMIT_REACHED });
         }
-      }
+      },
     });
     await this.deps.usageMeteringService.syncSeats(orgId);
     this.deps.usageMeteringService.emit(orgId, Meter.Identities);
@@ -155,7 +204,7 @@ export class IdentityService implements TIdentityService {
     name,
     role,
     hasDeleteProtection,
-    metadata
+    metadata,
   }: {
     actor: TActorContext;
     identityId: string;
@@ -164,42 +213,58 @@ export class IdentityService implements TIdentityService {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
-    const membership = await this.deps.membershipService.findEffectiveOrgMembership({
-      actor: Actor.identity(identityId),
-      orgId: actor.org.id
-    });
-    if (!membership) throw new EntityNotFoundError({ message: `Failed to find identity with id ${identityId}` });
+    const membership =
+      await this.deps.membershipService.findEffectiveOrgMembership({
+        actor: Actor.identity(identityId),
+        orgId: actor.org.id,
+      });
+    if (!membership)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`,
+      });
 
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: actor.org.id });
-    permission.assert({ action: OrgPermissionIdentityActions.Edit, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: actor.org.id,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Edit,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
     let customRoleId: string | undefined;
     if (role) {
-      const [rolePermission] = await this.deps.orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: [role]
-      });
+      const [rolePermission] =
+        await this.deps.orgPermissionService.getOrgPermissionByRoles({
+          orgId: actor.org.id,
+          roles: [role],
+        });
       if (rolePermission?.role) {
         const plan = await this.deps.licenseService.getPlan(actor.org.id);
-        if (!plan.has(PlanFeature.Rbac)) throw new RuleViolationError({ message: RBAC_REFUSAL });
+        if (!plan.has(PlanFeature.Rbac))
+          throw new RuleViolationError({ message: CUSTOM_ROLE_NEEDS_RBAC });
       }
-      const current = await this.deps.membershipService.getMemberById(membership.id);
-      const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
-        orgId: actor.org.id,
-        roles: current ? current.boundedRoleSlugs() : [],
-        ignoreUnresolvedRoles: true
-      });
+      const current = await this.deps.membershipService.getMemberById(
+        membership.id,
+      );
+      const held = await this.deps.orgPermissionService.getOrgPermissionByRoles(
+        {
+          orgId: actor.org.id,
+          roles: current ? current.boundedRoleSlugs() : [],
+          ignoreUnresolvedRoles: true,
+        },
+      );
       permission.assertOutranks({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
         held,
-        message: "Failed to change the roles of a more privileged identity"
+        message: "Failed to change the roles of a more privileged identity",
       });
       permission.assertBounds({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
         targets: [{ permission: rolePermission?.permission }],
-        message: "Failed to update identity"
+        message: "Failed to update identity",
       });
       customRoleId = rolePermission?.role?.id;
     }
@@ -213,7 +278,7 @@ export class IdentityService implements TIdentityService {
     // check is the v1 API's: `hasDeleteProtection: false` alone changes nothing.
     const owned = identity.isOwnedBy(actor.org.id);
     const changed = owned && Boolean(name || hasDeleteProtection);
-    if (changed) IdentityService.applyChanges(identity, { name, hasDeleteProtection });
+    if (changed) identity.applyEdits({ name, hasDeleteProtection });
 
     const saved = await this.deps.lifecycle.update({
       identity,
@@ -225,47 +290,65 @@ export class IdentityService implements TIdentityService {
               membershipId: membership.id,
               roles: {
                 roles: [{ role, isTemporary: false }],
-                customRoleIds: customRoleId ? new Map([[role, customRoleId]]) : new Map()
-              }
+                customRoleIds: customRoleId
+                  ? new Map([[role, customRoleId]])
+                  : new Map(),
+              },
             });
           }
-        : undefined
+        : undefined,
     });
-    return { ...saved.identity.toJSON(), metadata: saved.metadata, orgId: actor.org.id };
+    return {
+      ...saved.identity.toJSON(),
+      metadata: saved.metadata,
+      orgId: actor.org.id,
+    };
   }
 
   async deleteOwnedOrgIdentity({
     actor,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     identityId: string;
   }): Promise<TIdentityRecord> {
     const current = await this.deps.membershipService.getMember(
       { scope: AccessScope.Organization, orgId: actor.org.id },
-      Actor.identity(identityId)
+      Actor.identity(identityId),
     );
-    if (!current) throw new EntityNotFoundError({ message: `Failed to find identity with id ${identityId}` });
+    if (!current)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`,
+      });
 
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: actor.org.id });
-    permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: actor.org.id,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Delete,
+      subject: OrgPermissionSubjects.Identity,
+    });
     const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: current.boundedRoleSlugs(),
-      ignoreUnresolvedRoles: true
+      ignoreUnresolvedRoles: true,
     });
     permission.assertOutranks({
       actions: OrgPermissionIdentityActions.Delete,
       subject: OrgPermissionSubjects.Identity,
       held,
-      message: "Failed to remove a more privileged identity from the organization"
+      message:
+        "Failed to remove a more privileged identity from the organization",
     });
     await this.deps.lifecycle.assertMayModify(actor, identityId);
 
     const identity = await this.requireIdentity(identityId);
     identity.assertNotProjectManaged();
     if (!identity.isOwnedBy(actor.org.id)) {
-      throw new RuleViolationError({ message: "Identity is not owned by this organization" });
+      throw new RuleViolationError({
+        message: "Identity is not owned by this organization",
+      });
     }
     identity.assertDeletable();
     await this.deps.lifecycle.delete({ identity, meterOrgId: actor.org.id });
@@ -274,18 +357,35 @@ export class IdentityService implements TIdentityService {
 
   async getOrgIdentityMembership({
     actor,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     identityId: string;
-  }): Promise<TOrgIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } }> {
-    const [doc] = await this.deps.listingStore.listOrgIdentityMemberships({ orgId: actor.org.id, identityId });
-    if (!doc) throw new EntityNotFoundError({ message: `Failed to find identity with id ${identityId}` });
+  }): Promise<
+    TOrgIdentityMembership & {
+      identity: { activeLockoutAuthMethods: string[] };
+    }
+  > {
+    const [doc] = await this.deps.listingStore.listOrgIdentityMemberships({
+      orgId: actor.org.id,
+      identityId,
+    });
+    if (!doc)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`,
+      });
 
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: doc.orgId });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: doc.orgId,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
-    const activeLockoutAuthMethods = await this.deps.lockoutCache.listLockedAuthMethods(identityId);
+    const activeLockoutAuthMethods =
+      await this.deps.lockoutCache.listLockedAuthMethods(identityId);
     return { ...doc, identity: { ...doc.identity, activeLockoutAuthMethods } };
   }
 
@@ -296,26 +396,38 @@ export class IdentityService implements TIdentityService {
     offset,
     orderBy,
     orderDirection,
-    search
+    search,
   }: TPage & {
     actor: TActorContext;
     orgId: string;
     orderBy?: OrgIdentityOrderBy;
     orderDirection?: OrderByDirection;
     search?: string;
-  }): Promise<{ identityMemberships: TOrgIdentityMembership[]; totalCount: number }> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
-
-    const identityMemberships = await this.deps.listingStore.listOrgIdentityMemberships({
+  }): Promise<{
+    identityMemberships: TOrgIdentityMembership[];
+    totalCount: number;
+  }> {
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
       orgId,
-      limit,
-      offset,
-      orderBy,
-      orderDirection,
-      search
     });
-    const totalCount = await this.deps.listingStore.countOrgIdentityMemberships({ orgId, search });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
+
+    const identityMemberships =
+      await this.deps.listingStore.listOrgIdentityMemberships({
+        orgId,
+        limit,
+        offset,
+        orderBy,
+        orderDirection,
+        search,
+      });
+    const totalCount = await this.deps.listingStore.countOrgIdentityMemberships(
+      { orgId, search },
+    );
     return { identityMemberships, totalCount };
   }
 
@@ -325,27 +437,36 @@ export class IdentityService implements TIdentityService {
     offset,
     orderBy,
     orderDirection,
-    searchFilter = {}
+    searchFilter = {},
   }: TPage & {
     actor: TActorContext;
     orderBy?: OrgIdentityOrderBy;
     orderDirection?: OrderByDirection;
     searchFilter?: TIdentitySearchFilter;
   }): Promise<{
-    identityMemberships: (TOrgIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } })[];
+    identityMemberships: (TOrgIdentityMembership & {
+      identity: { activeLockoutAuthMethods: string[] };
+    })[];
     totalCount: number;
   }> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: actor.org.id });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
-
-    const { docs, totalCount } = await this.deps.listingStore.searchOrgIdentityMemberships({
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
       orgId: actor.org.id,
-      limit,
-      offset,
-      orderBy,
-      orderDirection,
-      searchFilter
     });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
+
+    const { docs, totalCount } =
+      await this.deps.listingStore.searchOrgIdentityMemberships({
+        orgId: actor.org.id,
+        limit,
+        offset,
+        orderBy,
+        orderDirection,
+        searchFilter,
+      });
     return { identityMemberships: await this.withLockouts(docs), totalCount };
   }
 
@@ -359,20 +480,39 @@ export class IdentityService implements TIdentityService {
     search?: string;
     orderDirection?: OrderByDirection;
     excludeProjectType?: ProjectType;
-  }): Promise<{ identityMemberships: TIdentityProjectMembership[]; totalCount: number }> {
-    const membership = await this.deps.membershipService.findEffectiveOrgMembership({
-      actor: Actor.identity(identityId),
-      orgId: actor.org.id
+  }): Promise<{
+    identityMemberships: TIdentityProjectMembership[];
+    totalCount: number;
+  }> {
+    const membership =
+      await this.deps.membershipService.findEffectiveOrgMembership({
+        actor: Actor.identity(identityId),
+        orgId: actor.org.id,
+      });
+    if (!membership)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`,
+      });
+
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+      orgId: actor.org.id,
     });
-    if (!membership) throw new EntityNotFoundError({ message: `Failed to find identity with id ${identityId}` });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor, orgId: actor.org.id });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
-
-    return this.deps.listingStore.listIdentityProjectMemberships({ identityId, orgId: actor.org.id, ...filter });
+    return this.deps.listingStore.listIdentityProjectMemberships({
+      identityId,
+      orgId: actor.org.id,
+      ...filter,
+    });
   }
 
-  async getIdentityRootOrg(identityId: string): Promise<TIdentityRootOrg | undefined> {
+  async getIdentityRootOrg(
+    identityId: string,
+  ): Promise<TIdentityRootOrg | undefined> {
     return this.deps.listingStore.findIdentityRootOrg(identityId);
   }
 
@@ -380,30 +520,29 @@ export class IdentityService implements TIdentityService {
     actor,
     name,
     hasDeleteProtection,
-    metadata
+    metadata,
   }: {
     actor: TActorContext;
     name: string;
     hasDeleteProtection: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityDetails> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionIdentityActions.Create, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Create,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
     const orgId = actor.org.id;
-    const plan = await this.deps.licenseService.getPlan(orgId);
-    if (plan.isLimited(PlanLimit.Identities)) {
-      const { identitiesUsed } = await this.deps.licenseService.getSeatUsage(orgId);
-      if (plan.exceeds(PlanLimit.Identities, identitiesUsed)) {
-        throw new RuleViolationError({ message: IDENTITY_LIMIT_REFUSAL });
-      }
-    }
+    await assertIdentitySeatAvailable(this.deps.licenseService, orgId);
 
     const identity = Identity.create({ name, orgId, hasDeleteProtection });
     const written = await this.deps.lifecycle.create({
       identity,
       orgRoles: IdentityLifecycle.noAccessOrgRole(),
-      metadata
+      metadata,
     });
     await this.deps.lifecycle.afterCreate({ orgId, inProject: false });
     return { ...identity.toJSON(), authMethods: [], metadata: written };
@@ -414,7 +553,7 @@ export class IdentityService implements TIdentityService {
     identityId,
     name,
     hasDeleteProtection,
-    metadata
+    metadata,
   }: {
     actor: TActorContext;
     identityId: string;
@@ -422,8 +561,13 @@ export class IdentityService implements TIdentityService {
     hasDeleteProtection?: boolean;
     metadata?: TIdentityMetadataInput;
   }): Promise<TIdentityWithMetadata> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionIdentityActions.Edit, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Edit,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
     const identity = await this.requireOrgOwnedIdentity(actor, identityId);
     await this.deps.lifecycle.assertMayModify(actor, identityId);
@@ -431,34 +575,44 @@ export class IdentityService implements TIdentityService {
 
     // Compared against undefined: `hasDeleteProtection: false` is a real change here.
     const changed = name !== undefined || hasDeleteProtection !== undefined;
-    IdentityService.applyChanges(identity, { name, hasDeleteProtection });
-    const saved = await this.deps.lifecycle.update({ identity, changed, metadata });
+    identity.applyEdits({ name, hasDeleteProtection });
+    const saved = await this.deps.lifecycle.update({
+      identity,
+      changed,
+      metadata,
+    });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
 
   async deleteOrgIdentity({
     actor,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     identityId: string;
   }): Promise<TIdentityRecord> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Delete,
+      subject: OrgPermissionSubjects.Identity,
+    });
     const current = await this.deps.membershipService.getMember(
       { scope: AccessScope.Organization, orgId: actor.org.id },
-      Actor.identity(identityId)
+      Actor.identity(identityId),
     );
     const held = await this.deps.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: current ? current.boundedRoleSlugs() : [],
-      ignoreUnresolvedRoles: true
+      ignoreUnresolvedRoles: true,
     });
     permission.assertOutranks({
       actions: OrgPermissionIdentityActions.Delete,
       subject: OrgPermissionSubjects.Identity,
       held,
-      message: "Failed to remove a more privileged identity from the organization"
+      message:
+        "Failed to remove a more privileged identity from the organization",
     });
 
     const identity = await this.requireOrgOwnedIdentity(actor, identityId);
@@ -470,21 +624,30 @@ export class IdentityService implements TIdentityService {
 
   async getOrgIdentity({
     actor,
-    identityId
+    identityId,
   }: {
     actor: TActorContext;
     identityId: string;
   }): Promise<TIdentityDetails & { activeLockoutAuthMethods: string[] }> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
 
     const identity = await this.deps.listingStore.findIdentityDetails({
       identityId,
       orgId: actor.org.id,
-      projectId: null
+      projectId: null,
     });
-    if (!identity) throw new EntityNotFoundError({ message: `Identity with id ${identityId} not found` });
-    const activeLockoutAuthMethods = await this.deps.lockoutCache.listLockedAuthMethods(identity.id);
+    if (!identity)
+      throw new EntityNotFoundError({
+        message: `Identity with id ${identityId} not found`,
+      });
+    const activeLockoutAuthMethods =
+      await this.deps.lockoutCache.listLockedAuthMethods(identity.id);
     return { ...identity, activeLockoutAuthMethods };
   }
 
@@ -492,11 +655,25 @@ export class IdentityService implements TIdentityService {
     actor,
     limit,
     offset,
-    search
-  }: TPage & { actor: TActorContext; search?: string }): Promise<{ docs: TIdentityWithMetadata[]; count: number }> {
-    const permission = await this.deps.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
-    return this.deps.listingStore.listIdentities({ orgId: actor.org.id, projectId: null, search, offset, limit });
+    search,
+  }: TPage & { actor: TActorContext; search?: string }): Promise<{
+    docs: TIdentityWithMetadata[];
+    count: number;
+  }> {
+    const permission = await this.deps.orgPermissionService.getOrgPermission({
+      actor,
+    });
+    permission.assert({
+      action: OrgPermissionIdentityActions.Read,
+      subject: OrgPermissionSubjects.Identity,
+    });
+    return this.deps.listingStore.listIdentities({
+      orgId: actor.org.id,
+      projectId: null,
+      search,
+      offset,
+      limit,
+    });
   }
 
   async searchIdentities({
@@ -506,7 +683,7 @@ export class IdentityService implements TIdentityService {
     offset,
     orderBy,
     orderDirection,
-    searchFilter = {}
+    searchFilter = {},
   }: TPage & {
     actor: TActorContext;
     scope: SearchIdentitiesScope[];
@@ -514,7 +691,9 @@ export class IdentityService implements TIdentityService {
     orderDirection?: OrderByDirection;
     searchFilter?: TIdentitySearchFilter;
   }): Promise<{
-    identityMemberships: (TScopedIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } })[];
+    identityMemberships: (TScopedIdentityMembership & {
+      identity: { activeLockoutAuthMethods: string[] };
+    })[];
     totalCount: number;
   }> {
     const access = await this.resolveSearchAccess(actor, scope);
@@ -524,44 +703,50 @@ export class IdentityService implements TIdentityService {
       orgId: actor.org.id,
       scope: Array.from(access.scope),
       accessibleProjectIds: access.accessibleProjectIds,
-      searchFilter
+      searchFilter,
     };
     if (access.conditionalProjectIds.size === 0) {
-      const { docs, totalCount } = await this.deps.listingStore.searchScopedIdentityMemberships({
-        ...search,
-        limit,
-        offset,
-        orderBy,
-        orderDirection
-      });
+      const { docs, totalCount } =
+        await this.deps.listingStore.searchScopedIdentityMemberships({
+          ...search,
+          limit,
+          offset,
+          orderBy,
+          orderDirection,
+        });
       return { identityMemberships: await this.withLockouts(docs), totalCount };
     }
 
     // A conditional Read rule hides some rows SQL can't tell apart, so page in memory after the per-row check.
-    const { docs } = await this.deps.listingStore.searchScopedIdentityMemberships({
-      ...search,
-      orderBy,
-      orderDirection
-    });
+    const { docs } =
+      await this.deps.listingStore.searchScopedIdentityMemberships({
+        ...search,
+        orderBy,
+        orderDirection,
+      });
     const visible = filterByIdentityPermission(docs, access);
     const pageOffset = offset ?? 0;
     const pageLimit = limit ?? visible.length;
     return {
-      identityMemberships: await this.withLockouts(visible.slice(pageOffset, pageOffset + pageLimit)),
-      totalCount: visible.length
+      identityMemberships: await this.withLockouts(
+        visible.slice(pageOffset, pageOffset + pageLimit),
+      ),
+      totalCount: visible.length,
     };
   }
 
   async countIdentities({
     actor,
     scope,
-    searchFilter = {}
+    searchFilter = {},
   }: {
     actor: TActorContext;
     scope: SearchIdentitiesScope[];
     searchFilter?: TIdentitySearchFilter;
   }): Promise<{ organization?: number; project?: number }> {
-    const requestedOrg = scope.includes(SearchIdentitiesScope.OrganizationScope);
+    const requestedOrg = scope.includes(
+      SearchIdentitiesScope.OrganizationScope,
+    );
     const requestedProject = scope.includes(SearchIdentitiesScope.ProjectScope);
     const access = await this.resolveSearchAccess(actor, scope);
 
@@ -571,33 +756,45 @@ export class IdentityService implements TIdentityService {
     if (!access.scope.size) return counts;
 
     if (access.conditionalProjectIds.size === 0) {
-      const found = await this.deps.listingStore.countScopedIdentityMemberships({
-        orgId: actor.org.id,
-        scope: Array.from(access.scope),
-        accessibleProjectIds: access.accessibleProjectIds,
-        searchFilter
-      });
-      if (requestedOrg && found.organization !== undefined) counts.organization = found.organization;
-      if (requestedProject && found.project !== undefined) counts.project = found.project;
+      const found = await this.deps.listingStore.countScopedIdentityMemberships(
+        {
+          orgId: actor.org.id,
+          scope: Array.from(access.scope),
+          accessibleProjectIds: access.accessibleProjectIds,
+          searchFilter,
+        },
+      );
+      if (requestedOrg && found.organization !== undefined)
+        counts.organization = found.organization;
+      if (requestedProject && found.project !== undefined)
+        counts.project = found.project;
       return counts;
     }
 
     // Org rows take no per-identity conditions, so SQL still counts them; project rows are listed and checked.
-    if (requestedOrg && access.scope.has(SearchIdentitiesScope.OrganizationScope)) {
-      const found = await this.deps.listingStore.countScopedIdentityMemberships({
-        orgId: actor.org.id,
-        scope: [SearchIdentitiesScope.OrganizationScope],
-        accessibleProjectIds: [],
-        searchFilter
-      });
+    if (
+      requestedOrg &&
+      access.scope.has(SearchIdentitiesScope.OrganizationScope)
+    ) {
+      const found = await this.deps.listingStore.countScopedIdentityMemberships(
+        {
+          orgId: actor.org.id,
+          scope: [SearchIdentitiesScope.OrganizationScope],
+          accessibleProjectIds: [],
+          searchFilter,
+        },
+      );
       counts.organization = found.organization ?? 0;
     }
-    if (requestedProject && access.scope.has(SearchIdentitiesScope.ProjectScope)) {
+    if (
+      requestedProject &&
+      access.scope.has(SearchIdentitiesScope.ProjectScope)
+    ) {
       const refs = await this.deps.listingStore.listScopedIdentityRefs({
         orgId: actor.org.id,
         scope: [SearchIdentitiesScope.ProjectScope],
         accessibleProjectIds: access.accessibleProjectIds,
-        searchFilter
+        searchFilter,
       });
       counts.project = filterByIdentityPermission(refs, access).length;
     }
@@ -608,99 +805,129 @@ export class IdentityService implements TIdentityService {
   // per-project check; anyone else gets the projects they are in whose permission allows reading identities.
   private async resolveSearchAccess(
     actor: TActorContext,
-    requested: SearchIdentitiesScope[]
-  ): Promise<{ scope: Set<SearchIdentitiesScope>; accessibleProjectIds: string[] } & TProjectReadAccess> {
+    requested: SearchIdentitiesScope[],
+  ): Promise<
+    {
+      scope: Set<SearchIdentitiesScope>;
+      accessibleProjectIds: string[];
+    } & TProjectReadAccess
+  > {
     const scope = new Set(requested);
-    const orgPermission = await this.deps.orgPermissionService.getOrgPermission({ actor });
+    const orgPermission = await this.deps.orgPermissionService.getOrgPermission(
+      { actor },
+    );
     const canReadOrgIdentities = orgPermission.can({
       action: OrgPermissionIdentityActions.Read,
-      subject: OrgPermissionSubjects.Identity
+      subject: OrgPermissionSubjects.Identity,
     });
-    if (!canReadOrgIdentities) scope.delete(SearchIdentitiesScope.OrganizationScope);
+    if (!canReadOrgIdentities)
+      scope.delete(SearchIdentitiesScope.OrganizationScope);
 
     const accessibleProjectIds: string[] = [];
-    const projectPermissions: TProjectReadAccess["projectPermissions"] = new Map();
+    const projectPermissions: TProjectReadAccess["projectPermissions"] =
+      new Map();
     const conditionalProjectIds = new Set<string>();
     if (scope.has(SearchIdentitiesScope.ProjectScope)) {
       const canAccessAllProjects = orgPermission.can({
         action: OrgPermissionAdminConsoleAction.AccessAllProjects,
-        subject: OrgPermissionSubjects.AdminConsole
+        subject: OrgPermissionSubjects.AdminConsole,
       });
       // Org identity:read gates it too, so access-all-projects alone can't enumerate project identities.
       if (canAccessAllProjects && canReadOrgIdentities) {
-        accessibleProjectIds.push(...(await this.deps.listingStore.listOrgProjectIds(actor.org.id)));
+        accessibleProjectIds.push(
+          ...(await this.deps.listingStore.listOrgProjectIds(actor.org.id)),
+        );
       } else {
         const candidates = await this.deps.listingStore.listActorProjectIds({
           actor: Actor.fromPrincipal(actor.principal),
-          orgId: actor.org.id
+          orgId: actor.org.id,
         });
         const checks = await Promise.all(
           candidates.map(async (projectId) => {
             try {
-              const permission = await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants({
-                actor,
-                projectId
-              });
+              const permission =
+                await this.deps.folderGrantPermissions.getProjectPermissionWithFolderGrants(
+                  {
+                    actor,
+                    projectId,
+                  },
+                );
               // A conditional rule passes this broad check too; the per-row check honors its identityId condition.
               return permission.can({
                 action: ProjectPermissionIdentityActions.Read,
-                subject: ProjectPermissionSub.Identity
+                subject: ProjectPermissionSub.Identity,
               })
                 ? { projectId, permission: permission.toAbility() }
                 : null;
             } catch {
               return null;
             }
-          })
+          }),
         );
         checks.forEach((entry) => {
           if (!entry) return;
           accessibleProjectIds.push(entry.projectId);
           projectPermissions.set(entry.projectId, entry.permission);
-          const rules = entry.permission.rulesFor(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity);
-          if (rules.some((rule) => rule.conditions)) conditionalProjectIds.add(entry.projectId);
+          const rules = entry.permission.rulesFor(
+            ProjectPermissionIdentityActions.Read,
+            ProjectPermissionSub.Identity,
+          );
+          if (rules.some((rule) => rule.conditions))
+            conditionalProjectIds.add(entry.projectId);
         });
       }
-      if (accessibleProjectIds.length === 0) scope.delete(SearchIdentitiesScope.ProjectScope);
+      if (accessibleProjectIds.length === 0)
+        scope.delete(SearchIdentitiesScope.ProjectScope);
     }
-    return { scope, accessibleProjectIds, projectPermissions, conditionalProjectIds };
+    return {
+      scope,
+      accessibleProjectIds,
+      projectPermissions,
+      conditionalProjectIds,
+    };
   }
 
   private async withLockouts<T extends { identity: { id: string } }>(
-    rows: T[]
-  ): Promise<(T & { identity: T["identity"] & { activeLockoutAuthMethods: string[] } })[]> {
+    rows: T[],
+  ): Promise<
+    (T & { identity: T["identity"] & { activeLockoutAuthMethods: string[] } })[]
+  > {
     return Promise.all(
       rows.map(async (row) => ({
         ...row,
         identity: {
           ...row.identity,
-          activeLockoutAuthMethods: await this.deps.lockoutCache.listLockedAuthMethods(row.identity.id)
-        }
-      }))
+          activeLockoutAuthMethods:
+            await this.deps.lockoutCache.listLockedAuthMethods(row.identity.id),
+        },
+      })),
     );
   }
 
   private async requireIdentity(identityId: string): Promise<Identity> {
     const identity = await this.deps.identityStore.findById(identityId);
-    if (!identity) throw new EntityNotFoundError({ message: `Failed to find identity with id ${identityId}` });
+    if (!identity)
+      throw new EntityNotFoundError({
+        message: `Failed to find identity with id ${identityId}`,
+      });
     return identity;
   }
 
   // The v2 org routes reach only identities the actor's org owns, never a project's.
-  private async requireOrgOwnedIdentity(actor: TActorContext, identityId: string): Promise<Identity> {
+  private async requireOrgOwnedIdentity(
+    actor: TActorContext,
+    identityId: string,
+  ): Promise<Identity> {
     const identity = await this.deps.identityStore.findById(identityId);
-    if (!identity || !identity.isOwnedBy(actor.org.id) || identity.isProjectManaged()) {
-      throw new EntityNotFoundError({ message: `Identity with id ${identityId} not found` });
+    if (
+      !identity ||
+      !identity.isOwnedBy(actor.org.id) ||
+      identity.isProjectManaged()
+    ) {
+      throw new EntityNotFoundError({
+        message: `Identity with id ${identityId} not found`,
+      });
     }
     return identity;
-  }
-
-  private static applyChanges(
-    identity: Identity,
-    { name, hasDeleteProtection }: { name?: string; hasDeleteProtection?: boolean }
-  ): void {
-    if (name !== undefined) identity.rename(name);
-    if (hasDeleteProtection === true) identity.enableDeleteProtection();
-    if (hasDeleteProtection === false) identity.disableDeleteProtection();
   }
 }
