@@ -266,6 +266,12 @@ export class Membership {
     return this.record.projectFavorites ?? [];
   }
 
+  // Any assignment of the slug, temporary, expired or on an inactive membership included. holdsPermanently is the check
+  // for what the membership grants now.
+  assignsRole(slug: string): boolean {
+    return this.roleAssignments.some((role) => role.role === slug);
+  }
+
   // A custom role with the same slug doesn't count.
   holdsPermanently(builtInSlug: string): boolean {
     return (

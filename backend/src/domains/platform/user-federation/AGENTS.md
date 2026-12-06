@@ -116,7 +116,9 @@ import it directly.
   resets, certificates, mTLS pairing), `LdapGroupMap` (case-insensitive CN matching), `ScimToken` (expiry),
   `SamlAssertion` (replay window). Plan checks and anything needing a decrypted value stay with the caller, which
   passes the verdict in (`secretsChanged`, `hasCertificate`).
-- **Encrypted columns stay encrypted** in the models and stores. Callers decrypt with the org's data key.
+- **Encrypted columns stay encrypted** in the models and stores. Callers decrypt with the org's data key through
+  `orgCipher` (`ee/services/helpers/org-cipher.ts`), or `decryptLdapServer` for an LDAP config's bind and TLS fields,
+  rather than building their own cipher pair.
 - **Verifies subject tokens for the OAuth Server:** `oidcService` implements the OAuth Server's `TSubjectTokenVerifier`
   (`findSubjectTokenVerificationBlocker`, `verifySubjectToken`) and `domains.ts` passes it in, because the OIDC config
   is EE. Verification goes through `SubjectTokenClient` (`ee/clients/oidc/`), which fetches discovery documents and

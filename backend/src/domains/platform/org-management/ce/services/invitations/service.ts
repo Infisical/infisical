@@ -154,7 +154,7 @@ export class InvitationService implements TInvitationService {
     }
     if (!newUserEmails.length && existingUsers.every((user) => skippedIds.has(user.id))) return {};
 
-    const isEmailLoginEnabled = (await this.instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
+    const isEmailLoginEnabled = await this.isEmailLoginEnabled();
     const newExistingUsers = existingUsers.filter((user) => !skippedIds.has(user.id));
     const addition = await this.orgMembershipService.authorizeUserAdd({
       actor,
@@ -232,10 +232,7 @@ export class InvitationService implements TInvitationService {
     const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
     const membership = await this.membershipService.getMemberById(membershipId);
     const invitee =
-      membership &&
-      membership.scope === AccessScope.Organization &&
-      membership.orgId === orgId &&
-      membership.actor.type === ActorType.USER
+      membership?.isInScope({ scope: AccessScope.Organization, orgId }) && membership.actor.type === ActorType.USER
         ? await this.userService.findUser(membership.actor.id)
         : null;
     if (!membership || !invitee) {
@@ -259,7 +256,7 @@ export class InvitationService implements TInvitationService {
     }
 
     if (!org?.authEnforced && !(await this.isEmailLoginEnabled())) {
-      if (!membership.roles.some((assignment) => assignment.role === OrgMembershipRole.Admin)) {
+      if (!membership.assignsRole(OrgMembershipRole.Admin)) {
         throw new RuleViolationError({
           message:
             "Failed to resend the invitation because email login is disabled on this instance. The invitee can join by signing in with one of the enabled login methods."
@@ -303,17 +300,7 @@ export class InvitationService implements TInvitationService {
     }
 
     await releaseOnFailure(() =>
-      this.mailer.sendMail({
-        template: SmtpTemplates.OrgInvite,
-        subjectLine: ORG_INVITE_SUBJECT,
-        recipients: [inviteeEmail],
-        substitutions: {
-          inviterFirstName: invitingUser?.firstName,
-          inviterUsername: invitingUser?.email,
-          organizationName: org?.name,
-          callback_url: callbackUrl
-        }
-      })
+      this.sendOrgInvite({ recipient: inviteeEmail, inviter: invitingUser, organizationName: org?.name, callbackUrl })
     );
     await this.membershipService.markInvited([membership.id]);
     return { signupToken: undefined };
@@ -329,7 +316,7 @@ export class InvitationService implements TInvitationService {
     adminUserId: string;
   }): Promise<TResentMembership> {
     const membership = await this.membershipService.getMemberById(membershipId);
-    if (!membership || membership.scope !== AccessScope.Organization || membership.orgId !== orgId) {
+    if (!membership?.isInScope({ scope: AccessScope.Organization, orgId })) {
       throw new EntityNotFoundError({ name: "Organization Membership", message: "Organization membership not found" });
     }
     if (membership.status === OrgMembershipStatus.Accepted) {
@@ -350,16 +337,11 @@ export class InvitationService implements TInvitationService {
       userId: membership.actor.id,
       orgId
     });
-    await this.mailer.sendMail({
-      template: SmtpTemplates.OrgInvite,
-      subjectLine: ORG_INVITE_SUBJECT,
-      recipients: [inviteEmail],
-      substitutions: {
-        inviterFirstName: serverAdmin?.firstName,
-        inviterUsername: serverAdmin?.email,
-        organizationName: org?.name,
-        callback_url: this.signupInviteUrl(token, inviteEmail, orgId)
-      }
+    await this.sendOrgInvite({
+      recipient: inviteEmail,
+      inviter: serverAdmin,
+      organizationName: org?.name,
+      callbackUrl: this.signupInviteUrl(token, inviteEmail, orgId)
     });
 
     const { roles: _roles, ...row } = membership.toJSON();
@@ -401,7 +383,7 @@ export class InvitationService implements TInvitationService {
     // An account that already finished signing up is accepted into the org when it next signs in.
     if (user.isAccepted) return { organizationName: org.name };
 
-    const isAdminInvite = membership.roles.some((assignment) => assignment.role === OrgMembershipRole.Admin);
+    const isAdminInvite = membership.assignsRole(OrgMembershipRole.Admin);
     if (!isAdminInvite && !(await this.isEmailLoginEnabled())) return { organizationName: org.name };
     if (org.authEnforced && !(org.bypassOrgAuthEnabled && isAdminInvite)) return { organizationName: org.name };
 
@@ -597,17 +579,7 @@ export class InvitationService implements TInvitationService {
       }
       await Promise.allSettled(
         emails.map((email) =>
-          this.mailer.sendMail({
-            template: SmtpTemplates.OrgInvite,
-            subjectLine: ORG_INVITE_SUBJECT,
-            recipients: [email],
-            substitutions: {
-              inviterFirstName: inviter?.firstName,
-              inviterUsername: inviter?.email,
-              organizationName: org.name,
-              callback_url: ssoLoginUrl
-            }
-          })
+          this.sendOrgInvite({ recipient: email, inviter, organizationName: org.name, callbackUrl: ssoLoginUrl })
         )
       );
     } else if (isEmailLoginEnabled) {
@@ -625,16 +597,11 @@ export class InvitationService implements TInvitationService {
               link: `${this.siteUrl}/signupinvite?token=${token}&to=${user.email}&organization_id=${org.id}`
             });
           }
-          await this.mailer.sendMail({
-            template: SmtpTemplates.OrgInvite,
-            subjectLine: ORG_INVITE_SUBJECT,
-            recipients: [user.email],
-            substitutions: {
-              inviterFirstName: inviter?.firstName,
-              inviterUsername: inviter?.email,
-              organizationName: org.name,
-              callback_url: this.signupInviteUrl(token, user.email, org.id)
-            }
+          await this.sendOrgInvite({
+            recipient: user.email,
+            inviter,
+            organizationName: org.name,
+            callbackUrl: this.signupInviteUrl(token, user.email, org.id)
           });
         })
       );
@@ -682,6 +649,30 @@ export class InvitationService implements TInvitationService {
     const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
     if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
     return org;
+  }
+
+  private sendOrgInvite({
+    recipient,
+    inviter,
+    organizationName,
+    callbackUrl
+  }: {
+    recipient: string;
+    inviter: { firstName: string | null; email: string | null } | null;
+    organizationName: string | undefined;
+    callbackUrl: string;
+  }) {
+    return this.mailer.sendMail({
+      template: SmtpTemplates.OrgInvite,
+      subjectLine: ORG_INVITE_SUBJECT,
+      recipients: [recipient],
+      substitutions: {
+        inviterFirstName: inviter?.firstName,
+        inviterUsername: inviter?.email,
+        organizationName,
+        callback_url: callbackUrl
+      }
+    });
   }
 
   private async isEmailLoginEnabled(): Promise<boolean> {

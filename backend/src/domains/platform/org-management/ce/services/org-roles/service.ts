@@ -92,8 +92,8 @@ export class OrgRoleService implements TOrgRoleService {
   async createRole({ actor, slug, name, description, rules }: TCreateOrgRoleInput): Promise<TOrgRoleView> {
     if (isSubOrg(actor)) OrgRoles.assertAllowedInSubOrg(rules);
     await this.assertAllowed(actor, OrgPermissionActions.Create);
-    await this.assertPlanAllowsCustomRoles(
-      actor,
+    (await this.licenseService.getPlan(actor.org.id)).assert(
+      PlanFeature.Rbac,
       "Failed to create custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to create custom roles."
     );
     const role = await this.roleService.createRole({ owner: { orgId: actor.org.id }, name, slug, description, rules });
@@ -103,8 +103,8 @@ export class OrgRoleService implements TOrgRoleService {
   async updateRole({ actor, roleId, changes }: TUpdateOrgRoleInput): Promise<TOrgRoleView> {
     if (isSubOrg(actor) && changes.rules) OrgRoles.assertAllowedInSubOrg(changes.rules);
     await this.assertAllowed(actor, OrgPermissionActions.Edit);
-    await this.assertPlanAllowsCustomRoles(
-      actor,
+    (await this.licenseService.getPlan(actor.org.id)).assert(
+      PlanFeature.Rbac,
       "Failed to update custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to update custom roles."
     );
     const role = await this.roleService.updateRole({ owner: { orgId: actor.org.id }, roleId, changes });
@@ -159,10 +159,5 @@ export class OrgRoleService implements TOrgRoleService {
   private async assertAllowed(actor: TActorContext, action: OrgPermissionActions) {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action, subject: OrgPermissionSubjects.Role });
-  }
-
-  private async assertPlanAllowsCustomRoles(actor: TActorContext, refusal: string) {
-    const plan = await this.licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.Rbac)) throw new RuleViolationError({ message: refusal });
   }
 }

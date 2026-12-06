@@ -1,10 +1,10 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -14,7 +14,6 @@ import {
   withSignInAudits
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import {
@@ -27,7 +26,9 @@ import {
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
-import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
+import { decryptLdapServer } from "../helpers/ldap-server";
+import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { toUserGroupRef } from "../helpers/user-group-ref";
 
 // The org's active LDAP config with its credentials decrypted, as the login strategy reads it.
 export type TLdapLoginConfig = {
@@ -164,31 +165,28 @@ export class LdapSignInService implements TLdapSignInService {
     userAgent,
     callbackPort
   }: TLdapSignInInput): Promise<TLdapSignIn> {
-    const loginPolicy = await this.instanceConfigService.getLoginPolicy();
-    if (!loginPolicy.allows(LoginMethod.LDAP)) {
-      throw new PermissionDeniedError({ message: "Login with LDAP is disabled by administrator." });
-    }
-
-    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
-    const sanitizedEmail = sanitizeEmail(email);
-    validateEmail(sanitizedEmail);
-
-    const ref = { aliasType: UserAliasType.LDAP, externalId, orgId };
-    const account = await this.federatedAccountService.findExternalAccount(ref, sanitizedEmail);
-
-    const organization = await this.organizationsService.findRootOrganization(orgId);
-    if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+    const { loginPolicy, ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
+      {
+        instanceConfigService: this.instanceConfigService,
+        verifiedEmailDomains: this.verifiedEmailDomains,
+        federatedAccountService: this.federatedAccountService,
+        organizationsService: this.organizationsService
+      },
+      {
+        loginMethod: LoginMethod.LDAP,
+        disabledMessage: "Login with LDAP is disabled by administrator.",
+        aliasType: UserAliasType.LDAP,
+        externalId,
+        email,
+        orgId
+      }
+    );
 
     // The instance-level trustLdapEmails flag is a server admin's own decision to skip verification and is kept apart
     // from the IdP's authority.
-    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
     const skipEmailVerification = isIdpAuthoritative || loginPolicy.trustsLdapEmails();
 
-    // The existing user's stored address must be on the org's domains too, so an alias can't carry the sign-in into
-    // an account another org's domain owns.
-    if (account.alias && account.user) {
-      await assertEmailDomainOwned(this.verifiedEmailDomains, { email: account.user.username, orgId });
-    }
+    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
 
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
     // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
@@ -264,12 +262,7 @@ export class LdapSignInService implements TLdapSignInService {
       });
     }
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null | undefined) =>
-      cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
+    const server = await decryptLdapServer(this.kmsDataKeyService, config);
     const record = config.toJSON();
 
     return {
@@ -277,16 +270,16 @@ export class LdapSignInService implements TLdapSignInService {
       organization: record.orgId,
       isActive: record.isActive,
       url: record.url,
-      bindDN: decrypt(record.encryptedLdapBindDN),
-      bindPass: decrypt(record.encryptedLdapBindPass),
+      bindDN: server.bindDN,
+      bindPass: server.bindPass,
       uniqueUserAttribute: record.uniqueUserAttribute,
       searchBase: record.searchBase,
       searchFilter: record.searchFilter,
       groupSearchBase: record.groupSearchBase,
       groupSearchFilter: record.groupSearchFilter,
-      caCert: decrypt(record.encryptedLdapCaCertificate),
-      clientCertificate: decrypt(record.encryptedLdapClientCertificate),
-      clientKeyCertificate: decrypt(record.encryptedLdapClientKeyCertificate)
+      caCert: server.caCert,
+      clientCertificate: server.clientCertificate,
+      clientKeyCertificate: server.clientKeyCertificate
     };
   }
 
@@ -332,7 +325,7 @@ export class LdapSignInService implements TLdapSignInService {
         if (!currentGroupIds.has(group.id)) {
           // eslint-disable-next-line no-await-in-loop
           await memberships.addUsers({
-            group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+            group: toUserGroupRef(group, rootOrgId),
             userIds: [userId],
             strict: true
           });
@@ -343,7 +336,7 @@ export class LdapSignInService implements TLdapSignInService {
         if (!groupIdsToBePartOf.has(group.id)) {
           // eslint-disable-next-line no-await-in-loop
           await memberships.removeUsers({
-            group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+            group: toUserGroupRef(group, rootOrgId),
             userIds: [userId],
             strict: true
           });

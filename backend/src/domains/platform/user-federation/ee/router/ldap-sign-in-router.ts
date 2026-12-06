@@ -22,10 +22,9 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { writeLimit } from "@app/server/config/rateLimiter";
-import { setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
 import { TLdapLoginConfig, TLdapSignInInput } from "../services/ldap-sign-in/service";
+import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TLdapSignInRouterDeps } from "./types";
 
 // Mounted at /api/v1/sso/ldap, and at /api/v1/ldap as a legacy path: LDAP sign-in.
@@ -186,23 +185,14 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
     }) as any,
     handler: async (req, res) => {
       const passportResult = req.passportUser;
-      const cbPort = passportResult.callbackPort;
       await recordSignInAudits(deps, passportResult.audits);
-      let nextUrl;
 
-      if (passportResult.result === ProviderAuthResult.SESSION) {
-        setRefreshTokenCookie(res, passportResult.tokens.refresh, appCfg.HTTPS_ENABLED);
-        const sessionUrl = new URL("/login/select-organization", appCfg.SITE_URL);
-        if (cbPort) sessionUrl.searchParams.set("callback_port", String(cbPort));
-        nextUrl = sessionUrl.toString();
-      } else if (passportResult.result === ProviderAuthResult.SIGNUP_REQUIRED) {
-        const signupUrl = new URL("/signup/sso", appCfg.SITE_URL);
-        signupUrl.searchParams.set("token", passportResult.signupToken);
-        if (cbPort) signupUrl.searchParams.set("callback_port", String(cbPort));
-        nextUrl = signupUrl.toString();
-      } else {
-        throw new RuleViolationError({ message: "Unexpected auth result" });
-      }
+      const nextUrl = ssoCallbackUrl(res, passportResult, {
+        siteUrl: appCfg.SITE_URL,
+        httpsEnabled: appCfg.HTTPS_ENABLED,
+        setAuthOriginCookie: false
+      });
+      if (!nextUrl) throw new RuleViolationError({ message: "Unexpected auth result" });
 
       return res.status(200).send({ nextUrl });
     }

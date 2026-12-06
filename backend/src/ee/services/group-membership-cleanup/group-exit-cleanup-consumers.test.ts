@@ -4,10 +4,9 @@ import { GROUP_MEMBERSHIP_REMOVED_EVENT, ORG_MEMBERSHIP_REMOVED_EVENT } from "@a
 
 import {
   groupExitAlertRecipientCleanupConsumerFactory,
-  groupExitPamSessionCleanupConsumerFactory,
-  TOrgAccessLockDeps
+  groupExitPamSessionCleanupConsumerFactory
 } from "./group-exit-cleanup-consumers";
-import { ACTORS_PER_CLEANUP_TX, groupExitConsumerFactory } from "./group-exit-consumer";
+import { ACTORS_PER_CLEANUP_TX, groupExitConsumerFactory, TOrgAccessLockDeps } from "./group-exit-consumer";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },

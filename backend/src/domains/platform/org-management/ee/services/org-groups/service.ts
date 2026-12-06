@@ -58,8 +58,8 @@ export class OrgGroupService implements TOrgGroupService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionGroupActions.Create, subject: OrgPermissionSubjects.Groups });
 
-    await this.assertPlanAllowsGroups(
-      actor,
+    (await this.licenseService.getPlan(actor.org.id)).assert(
+      PlanFeature.Groups,
       "Failed to create group due to plan restriction. Upgrade plan to create group."
     );
 
@@ -85,8 +85,8 @@ export class OrgGroupService implements TOrgGroupService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionGroupActions.Edit, subject: OrgPermissionSubjects.Groups });
 
-    await this.assertPlanAllowsGroups(
-      actor,
+    (await this.licenseService.getPlan(actor.org.id)).assert(
+      PlanFeature.Groups,
       "Failed to update group due to plan restriction Upgrade plan to update group."
     );
 
@@ -101,11 +101,10 @@ export class OrgGroupService implements TOrgGroupService {
       });
     }
 
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: Membership.boundedSlugsOf(orgGroup.roles),
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      Membership.boundedSlugsOf(orgGroup.roles)
+    );
 
     // IdP syncs match groups by name, so a rename can pull an IdP group's members into a more privileged group.
     // Bound it like adding a member.
@@ -173,10 +172,5 @@ export class OrgGroupService implements TOrgGroupService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
     return this.groupManagementService.listOrgGroups(actor.org.id);
-  }
-
-  private async assertPlanAllowsGroups(actor: TActorContext, refusal: string) {
-    const plan = await this.licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.Groups)) throw new RuleViolationError({ message: refusal });
   }
 }

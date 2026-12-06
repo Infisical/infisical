@@ -1,6 +1,5 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   clearPersonalValuesInOrgs,
   TClearPersonalValuesInProjectsDeps
@@ -11,10 +10,9 @@ import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { groupExitConsumerFactory, withOrgAccessLocks } from "./group-exit-consumer";
+import { groupExitConsumerFactory, TOrgAccessLockDeps, withOrgAccessLocks } from "./group-exit-consumer";
 import { TGroupMembershipCleanupDALFactory } from "./group-membership-cleanup-dal";
 
 export const GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER = "group-exit-privilege-cleanup";
@@ -22,11 +20,6 @@ export const GROUP_EXIT_PROJECT_KEY_CLEANUP_CONSUMER = "group-exit-project-key-c
 export const GROUP_EXIT_AGENT_VAULT_CLEANUP_CONSUMER = "group-exit-agent-vault-cleanup";
 export const GROUP_EXIT_ALERT_RECIPIENT_CLEANUP_CONSUMER = "group-exit-alert-recipient-cleanup";
 export const GROUP_EXIT_PAM_SESSION_CLEANUP_CONSUMER = "group-exit-pam-session-cleanup";
-
-export type TOrgAccessLockDeps = {
-  orgDAL: Pick<TOrgDALFactory, "findById" | "transaction" | "primaryNode">;
-  membershipService: Pick<TMembershipService, "within">;
-};
 
 // Additional privileges are keyed on actor and project, not on a membership, so they would come back if the member
 // were ever added again. Reaps them in every project of the org the member no longer reaches, folder grants included.

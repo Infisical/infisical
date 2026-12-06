@@ -140,8 +140,8 @@ export class SubOrgService implements TSubOrgService {
   }
 
   async joinSubOrg({ actor, subOrgId }: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord> {
-    await this.assertPlanAllowsSubOrgs(
-      actor,
+    (await this.licenseService.getPlan(actor.org.rootOrgId)).assert(
+      PlanFeature.SubOrganization,
       "Sub-organization feature is not available. Please upgrade your instance to Infisical's Enterprise plan."
     );
     const subOrg = await this.findSubOrg(actor.org.rootOrgId, subOrgId);
@@ -175,8 +175,8 @@ export class SubOrgService implements TSubOrgService {
     slug?: string;
   }): Promise<SubOrganization> {
     await this.assertAllowed(actor, OrgPermissionSubOrgActions.Create);
-    await this.assertPlanAllowsSubOrgs(
-      actor,
+    (await this.licenseService.getPlan(actor.org.rootOrgId)).assert(
+      PlanFeature.SubOrganization,
       "Sub-organization creation failed. Please upgrade your instance to Infisical's Enterprise plan."
     );
     const subOrg = SubOrganization.create({ name, slug, parent: actor.org });
@@ -220,10 +220,5 @@ export class SubOrgService implements TSubOrgService {
       scope: OrganizationActionScope.ParentOrganization
     });
     permission.assert({ action, subject: OrgPermissionSubjects.SubOrganization });
-  }
-
-  private async assertPlanAllowsSubOrgs(actor: TActorContext, refusal: string) {
-    const plan = await this.licenseService.getPlan(actor.org.rootOrgId);
-    if (!plan.has(PlanFeature.SubOrganization)) throw new RuleViolationError({ message: refusal });
   }
 }

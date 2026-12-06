@@ -102,11 +102,10 @@ export class UserGroupMemberService implements TUserGroupMemberService {
       throw new RuleViolationError({ message: change.ssoRefusal });
     }
 
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: Membership.boundedSlugsOf(orgGroup.roles),
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      Membership.boundedSlugsOf(orgGroup.roles)
+    );
     permission.assertOutranks({
       actions: change.bounds,
       subject: OrgPermissionSubjects.Groups,

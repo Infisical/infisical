@@ -349,10 +349,12 @@ export class Plan {
     return Boolean(this.features[feature]);
   }
 
-  assert(feature: PlanFeature): void {
+  // The refusal names the feature unless the caller words its own.
+  assert(feature: PlanFeature, message?: string): void {
     if (!this.has(feature)) {
       throw new RuleViolationError({
-        message: `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
+        message:
+          message ?? `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
       });
     }
   }

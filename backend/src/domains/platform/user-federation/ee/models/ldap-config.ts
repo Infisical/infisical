@@ -24,16 +24,6 @@ export type TLdapConfigSettings = {
   encryptedLdapClientKeyCertificate?: Buffer | null;
 };
 
-const assertMtlsPaired = (
-  record: Pick<TLdapConfigRecord, "encryptedLdapClientCertificate" | "encryptedLdapClientKeyCertificate">
-) => {
-  if (Boolean(record.encryptedLdapClientCertificate) !== Boolean(record.encryptedLdapClientKeyCertificate)) {
-    throw new RuleViolationError({
-      message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
-    });
-  }
-};
-
 // An org's LDAP sign-in. One per org; at most one SSO method of an org is active at a time. Like SAML and OIDC it
 // records its last sign-in, which enforcing SSO through it requires.
 export class LdapConfig {
@@ -70,8 +60,26 @@ export class LdapConfig {
       createdAt: now,
       updatedAt: now
     };
-    assertMtlsPaired(record);
+    LdapConfig.assertMtlsPaired({
+      clientCertificate: record.encryptedLdapClientCertificate,
+      clientKeyCertificate: record.encryptedLdapClientKeyCertificate
+    });
     return new LdapConfig(record);
+  }
+
+  // Plain or encrypted, a client certificate and its key come together or not at all.
+  static assertMtlsPaired({
+    clientCertificate,
+    clientKeyCertificate
+  }: {
+    clientCertificate?: unknown;
+    clientKeyCertificate?: unknown;
+  }): void {
+    if (Boolean(clientCertificate) !== Boolean(clientKeyCertificate)) {
+      throw new RuleViolationError({
+        message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
+      });
+    }
   }
 
   static restore(record: TLdapConfigRecord): LdapConfig {
@@ -164,7 +172,10 @@ export class LdapConfig {
 
     const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
     const next = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
-    assertMtlsPaired(next);
+    LdapConfig.assertMtlsPaired({
+      clientCertificate: next.encryptedLdapClientCertificate,
+      clientKeyCertificate: next.encryptedLdapClientKeyCertificate
+    });
     this.record = next;
     this.lastUsedReset = this.lastUsedReset || connectionChanged;
     return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };

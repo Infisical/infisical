@@ -49,7 +49,7 @@ const splitActors = (actors: TOrgMembershipActor[]): TGroupExitActors => ({
   identityIds: actors.filter((actor) => actor.actorType === ActorType.IDENTITY).map((actor) => actor.actorId)
 });
 
-type TOrgAccessLockDeps = {
+export type TOrgAccessLockDeps = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "transaction" | "primaryNode">;
   membershipService: Pick<TMembershipService, "within">;
 };

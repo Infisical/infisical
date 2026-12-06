@@ -8,7 +8,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TOrganizationsService,
@@ -23,7 +23,6 @@ import {
   withSignInAudits
 } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
@@ -36,7 +35,9 @@ import {
   TVerifiedEmailDomains
 } from "../dependencies";
 import { resolveOidcGroupMembershipChanges } from "../helpers/oidc-group-memberships";
-import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
+import { orgCipher } from "../helpers/org-cipher";
+import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { toUserGroupRef } from "../helpers/user-group-ref";
 
 const PRIMARY = { readFrom: ReadFrom.Primary };
 
@@ -131,11 +132,7 @@ export class OidcSignInService implements TOidcSignInService {
     const org = await this.organizationsService.findOrganization(resolvedOrgId);
     if (!org) throw new PermissionDeniedError({ message: LOGIN_REFUSED });
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
+    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
     const record = config.toJSON();
 
     let issuer: Issuer;
@@ -201,28 +198,23 @@ export class OidcSignInService implements TOidcSignInService {
     manageGroupMemberships,
     idpMfa
   }: TOidcSignInInput): Promise<TOidcSignIn> {
-    const loginPolicy = await this.instanceConfigService.getLoginPolicy();
-    if (!loginPolicy.allows(LoginMethod.OIDC)) {
-      throw new PermissionDeniedError({ message: "Login with OIDC is disabled by administrator." });
-    }
-
-    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
-    const sanitizedEmail = sanitizeEmail(email);
-    validateEmail(sanitizedEmail);
-
-    const ref = { aliasType: UserAliasType.OIDC, externalId, orgId };
-    const account = await this.federatedAccountService.findExternalAccount(ref, sanitizedEmail);
-
-    const organization = await this.organizationsService.findRootOrganization(orgId);
-    if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
-
-    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
-
-    // The existing user's stored address must be on the org's domains too, so an alias can't carry the sign-in into
-    // an account another org's domain owns.
-    if (account.alias && account.user) {
-      await assertEmailDomainOwned(this.verifiedEmailDomains, { email: account.user.username, orgId });
-    }
+    const { ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
+      {
+        instanceConfigService: this.instanceConfigService,
+        verifiedEmailDomains: this.verifiedEmailDomains,
+        federatedAccountService: this.federatedAccountService,
+        organizationsService: this.organizationsService
+      },
+      {
+        loginMethod: LoginMethod.OIDC,
+        disabledMessage: "Login with OIDC is disabled by administrator.",
+        aliasType: UserAliasType.OIDC,
+        externalId,
+        email,
+        orgId
+      }
+    );
+    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
 
     const rootOrgId = organization.rootOrgId || orgId;
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
@@ -357,7 +349,7 @@ export class OidcSignInService implements TOidcSignInService {
       // eslint-disable-next-line no-await-in-loop
       await this.transactionRunner.run(({ tx }) =>
         this.userGroupMemberships.within(tx).addUsers({
-          group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+          group: toUserGroupRef(group, rootOrgId),
           userIds: [userId],
           strict: true
         })
@@ -381,7 +373,7 @@ export class OidcSignInService implements TOidcSignInService {
       // eslint-disable-next-line no-await-in-loop
       await this.transactionRunner.run(({ tx }) =>
         this.userGroupMemberships.within(tx).removeUsers({
-          group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+          group: toUserGroupRef(group, rootOrgId),
           userIds: [userId],
           strict: true
         })
