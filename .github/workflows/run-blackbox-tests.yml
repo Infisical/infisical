@@ -98,31 +98,18 @@ jobs:
           path: tests/clients/api/api.gen.go
           retention-days: 3
 
-  suites:
-    name: Suites
+  # Every shard tests the same image, so it is built once here and handed to them. A shard
+  # building its own would build it from scratch on a PR's first run: this workflow runs
+  # only on pull requests, so main never saves a build cache for a new PR to start from.
+  backend-image:
+    name: Build backend image
     runs-on: ubuntu-latest
-    needs: lint-and-unit
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
-      - name: Free up disk space
-        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          swap-storage: true
-          docker-images: true
-
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: 🔧 Setup Go
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
-          go-version-file: tests/go.mod
-          cache-dependency-path: tests/go.sum
+          sparse-checkout: backend
 
       - name: Read pinned versions
         run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
@@ -135,17 +122,66 @@ jobs:
         with:
           context: backend
           file: backend/Dockerfile
-          load: true
           tags: infisical-test:ci
+          outputs: type=docker,dest=${{ runner.temp }}/infisical-test.tar
           build-args: |
             INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
           cache-from: type=gha,scope=infisical-blackbox-backend
           cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
 
+      - name: Upload backend image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}/infisical-test.tar
+          retention-days: 1
+
+  # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
+  # added its whole run to every PR's wait.
+  #
+  # Each shard runs a slice of the shared packages on its own stack, then the same slice of
+  # the isolated ones. `make` deals the packages out by `SHARD`, so each runs in exactly one
+  # shard. Three shards keep the runner time close to one job running every package; each
+  # more adds a runner's setup and its own stack.
+  suites:
+    name: Suites (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    needs: backend-image
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      # The runner's disk holds a full run with room to spare, so there is no cleanup step.
+      # The suites read only tests/ and the files at the root; infra.RepoRoot finds the
+      # root by backend/Dockerfile.
+      - name: ☁️ Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            tests
+            backend
+
+      - name: 🔧 Setup Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: tests/go.mod
+          cache-dependency-path: tests/go.sum
+
+      - name: Download backend image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}
+
+      - name: Load backend image
+        run: docker load --input "${{ runner.temp }}/infisical-test.tar"
+
       - name: Run suites
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
         # they fail by design until it does (tests/AGENTS.md). PAM runs in its own job.
-        run: make test-suites PKGS="$(go list ./suites/... | grep -v /suites/pam/ | tr '\n' ' ')" TEST_FLAGS="-skip KnownIssues"
+        run: make test-suites SHARD=${{ matrix.shard }} PKGS="$(go list ./suites/... | grep -v /suites/pam/ | tr '\n' ' ')" TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
@@ -164,7 +200,7 @@ jobs:
       # not hide the other.
       - name: Run isolated suites
         if: ${{ !cancelled() }}
-        run: make test-isolated ISOLATED_PKGS="$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep -v /suitesisolated/pam/ | tr '\n' ' ')"
+        run: make test-isolated SHARD=${{ matrix.shard }} ISOLATED_PKGS="$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep -v /suitesisolated/pam/ | tr '\n' ' ')"
         working-directory: tests
         env:
           INFISICAL_TEST_IMAGE: infisical-test:ci
@@ -173,7 +209,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: blackbox-logs-${{ github.run_id }}
+          name: blackbox-logs-${{ github.run_id }}-${{ strategy.job-index }}
           path: tests/**/.logs/
           include-hidden-files: true
           retention-days: 3
@@ -182,22 +218,18 @@ jobs:
   pam-suites:
     name: PAM suites
     runs-on: ubuntu-latest
-    needs: lint-and-unit
+    needs: backend-image
     timeout-minutes: 60
     steps:
-      - name: Free up disk space
-        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          swap-storage: true
-          docker-images: true
-
+      # The runner's disk holds a full run with room to spare, so there is no cleanup step.
+      # The suites read only tests/ and the files at the root; infra.RepoRoot finds the
+      # root by backend/Dockerfile.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            tests
+            backend
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -205,23 +237,14 @@ jobs:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
 
-      - name: Read pinned versions
-        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build backend image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Download backend image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: backend
-          file: backend/Dockerfile
-          load: true
-          tags: infisical-test:ci
-          build-args: |
-            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
-          cache-from: type=gha,scope=infisical-blackbox-backend
-          cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
+          name: backend-image
+          path: ${{ runner.temp }}
+
+      - name: Load backend image
+        run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
       - name: Run PAM suites
         # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
