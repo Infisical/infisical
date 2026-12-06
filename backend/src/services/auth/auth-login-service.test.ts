@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { logger } from "@app/lib/logger";
+import { authAttemptCounter } from "@app/lib/telemetry/metrics";
 
 import { authLoginServiceFactory } from "./auth-login-service";
 import { ProviderAuthResult } from "./auth-type";
@@ -13,7 +15,8 @@ vi.mock("@app/lib/config/env", () => ({
     AUTH_SECRET: "test-secret-for-auth-login-unit-tests",
     JWT_AUTH_LIFETIME: "1h",
     JWT_REFRESH_LIFETIME: "1d",
-    JWT_SIGNUP_LIFETIME: "15m"
+    JWT_SIGNUP_LIFETIME: "15m",
+    OTEL_TELEMETRY_COLLECTION_ENABLED: true
   })
 }));
 
@@ -144,4 +147,21 @@ describe("oauth2Login", () => {
       expect(smtpService.sendMail).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("login", () => {
+  test("leaves the typed email out of the log and the metrics when no user has it", async () => {
+    const countAttempt = vi.spyOn(authAttemptCounter, "add");
+    const service = authLoginServiceFactory({
+      userDAL: { findOne: vi.fn().mockResolvedValue(undefined) },
+      instanceConfigService: new FakeInstanceConfigService()
+    } as unknown as TDeps);
+
+    await expect(
+      service.login({ email: "nobody@example.com", password: "x", ip: "127.0.0.1", userAgent: "test" })
+    ).rejects.toThrow("Invalid credentials");
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("nobody@example.com");
+    expect(countAttempt).toHaveBeenCalled();
+    expect(JSON.stringify(countAttempt.mock.calls)).not.toContain("nobody@example.com");
+  });
 });
