@@ -131,7 +131,6 @@ import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-se
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { TIdentityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
-import { TIdentityAwsAuthServiceFactory } from "@app/services/identity-aws-auth/identity-aws-auth-service";
 import { TIdentityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
 import { TIdentityGcpAuthServiceFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-service";
 import { TIdentityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
@@ -356,7 +355,6 @@ declare module "fastify" {
     identityGcpAuth: TIdentityGcpAuthServiceFactory;
     identityAliCloudAuth: TIdentityAliCloudAuthServiceFactory;
     identityTlsCertAuth: TIdentityTlsCertAuthServiceFactory;
-    identityAwsAuth: TIdentityAwsAuthServiceFactory;
     identityAzureAuth: TIdentityAzureAuthServiceFactory;
     identityOciAuth: TIdentityOciAuthServiceFactory;
     identityOidcAuth: TIdentityOidcAuthServiceFactory;

@@ -1,5 +1,6 @@
 import type { TDomains } from "@app/domains/domains";
 import {
+  registerAwsAuthRouter,
   registerIdentityAccessTokenRouter,
   registerIdentityRouter as registerDomainIdentityRouter,
   registerOrgIdentityRouter,
@@ -79,7 +80,6 @@ import { registerGroupOrgMembershipRouter } from "./group-org-membership-router"
 import { registerGroupProjectRouter } from "./group-project-router";
 import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
 import { registerIdentityAliCloudAuthRouter } from "./identity-alicloud-auth-router";
-import { registerIdentityAwsAuthRouter } from "./identity-aws-iam-auth-router";
 import { registerIdentityAzureAuthRouter } from "./identity-azure-auth-router";
 import { registerIdentityGcpAuthRouter } from "./identity-gcp-auth-router";
 import { registerIdentityJwtAuthRouter } from "./identity-jwt-auth-router";
@@ -151,7 +151,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         accessTokenService: domains.machineIdentities.accessTokenService
       });
       await authRouter.register(registerIdentityAliCloudAuthRouter);
-      await authRouter.register(registerIdentityAwsAuthRouter);
+      await authRouter.register(registerAwsAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityTlsCertAuthRouter, { prefix: "/tls-cert-auth" });
       await authRouter.register(registerIdentityAzureAuthRouter);
       await authRouter.register(registerIdentityOciAuthRouter);
