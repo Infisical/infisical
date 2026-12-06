@@ -100,6 +100,9 @@ describe("OrgMembershipService invite seats on Postgres", () => {
       .finally(() => {
         settled = true;
       });
+    // The add can reject while the test awaits the holder, before the assertion attaches a handler, which Vitest
+    // reports as an unhandled rejection.
+    result.catch(() => {});
     await new Promise((resolve) => {
       setTimeout(resolve, 500);
     });
