@@ -1,8 +1,12 @@
 import type { TDomains } from "@app/domains/domains";
 import {
+  registerAliCloudAuthRouter,
   registerAwsAuthRouter,
+  registerAzureAuthRouter,
+  registerGcpAuthRouter,
   registerIdentityAccessTokenRouter,
   registerIdentityRouter as registerDomainIdentityRouter,
+  registerOciAuthRouter,
   registerOrgIdentityRouter,
   registerProjectIdentityRouter,
   registerTokenAuthRouter,
@@ -81,13 +85,9 @@ import { registerGitHubAppRouter } from "./github-app-router";
 import { registerGroupOrgMembershipRouter } from "./group-org-membership-router";
 import { registerGroupProjectRouter } from "./group-project-router";
 import { registerCertManagerHsmConnectorRouter } from "./hsm-connector-router";
-import { registerIdentityAliCloudAuthRouter } from "./identity-alicloud-auth-router";
-import { registerIdentityAzureAuthRouter } from "./identity-azure-auth-router";
-import { registerIdentityGcpAuthRouter } from "./identity-gcp-auth-router";
 import { registerIdentityJwtAuthRouter } from "./identity-jwt-auth-router";
 import { registerIdentityKubernetesRouter } from "./identity-kubernetes-auth-router";
 import { registerIdentityLdapAuthRouter } from "./identity-ldap-auth-router";
-import { registerIdentityOciAuthRouter } from "./identity-oci-auth-router";
 import { registerIdentityOidcAuthRouter } from "./identity-oidc-auth-router";
 import { registerIdentityOrgMembershipRouter } from "./identity-org-membership-router";
 import { registerIdentityProjectMembershipRouter } from "./identity-project-membership-router";
@@ -146,15 +146,15 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await authRouter.register(registerTokenAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerUniversalAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityKubernetesRouter);
-      await authRouter.register(registerIdentityGcpAuthRouter);
+      await authRouter.register(registerGcpAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityAccessTokenRouter, {
         accessTokenService: domains.machineIdentities.accessTokenService
       });
-      await authRouter.register(registerIdentityAliCloudAuthRouter);
+      await authRouter.register(registerAliCloudAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerAwsAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityTlsCertAuthRouter, { prefix: "/tls-cert-auth" });
-      await authRouter.register(registerIdentityAzureAuthRouter);
-      await authRouter.register(registerIdentityOciAuthRouter);
+      await authRouter.register(registerAzureAuthRouter, machineIdentitiesRouterDeps);
+      await authRouter.register(registerOciAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityOidcAuthRouter);
       await authRouter.register(registerIdentityJwtAuthRouter);
       await authRouter.register(registerIdentitySpiffeAuthRouter);

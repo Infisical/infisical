@@ -17,7 +17,11 @@ import { TProjectPermissionService, TProjectsService } from "@app/domains/platfo
 import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { AccessTokenSigner } from "./clients/access-token/signer";
+import { AliCloudStsClient } from "./clients/alicloud-sts/client";
 import { AwsStsClient } from "./clients/aws-sts/client";
+import { AzureIdentityClient } from "./clients/azure/client";
+import { GcpIdentityClient } from "./clients/gcp/client";
+import { OciIdentityClient } from "./clients/oci/client";
 import { AuthMethodTrustedIps } from "./data-access/auth-method-trusted-ips";
 import { buildStores } from "./data-access/build-stores";
 import { ClientSecretUsageDebounceCache } from "./data-access/client-secret-usage-debounce-cache";
@@ -30,18 +34,24 @@ import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
 import { AccessTokenService } from "./services/access-tokens/service";
 import { IdentityCredentialAlertProvider } from "./services/alert-provider/provider";
+import { AliCloudAuthService } from "./services/alicloud-auth/service";
 import { AuthMethodAdminService } from "./services/auth-method-admin/service";
 import { AwsAuthService } from "./services/aws-auth/service";
+import { AzureAuthService } from "./services/azure-auth/service";
 import {
   TAccessTokenService,
+  TAliCloudAuthService,
   TAuthMethodAdminService,
   TAwsAuthService,
+  TAzureAuthService,
+  TGcpAuthService,
   TIdentityLoginService,
   TIdentityService,
   TLastLoginDebounceCache,
   TLockoutCache,
   TMachineIdentitiesDependents,
   TMachineIdentitiesStores,
+  TOciAuthService,
   TProjectIdentityService,
   TRevocationCache,
   TTokenAuthService,
@@ -50,10 +60,12 @@ import {
   TTrustedIpsReaders,
   TUniversalAuthService
 } from "./services/dependencies";
+import { GcpAuthService } from "./services/gcp-auth/service";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
+import { OciAuthService } from "./services/oci-auth/service";
 import { ProjectIdentityService } from "./services/project-identities/service";
 import { TokenAuthService } from "./services/token-auth/service";
 import { UniversalAuthService } from "./services/universal-auth/service";
@@ -70,7 +82,11 @@ export {
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
 } from "./models/identity-events";
+export { registerAliCloudAuthRouter } from "./router/alicloud-auth-router";
 export { registerAwsAuthRouter } from "./router/aws-auth-router";
+export { registerAzureAuthRouter } from "./router/azure-auth-router";
+export { registerGcpAuthRouter } from "./router/gcp-auth-router";
+export { registerOciAuthRouter } from "./router/oci-auth-router";
 export { readClientCertificateHeader } from "./router/client-certificate-header";
 export {
   registerIdentityAccessTokenRouter,
@@ -93,13 +109,16 @@ export type {
   TProjectIdentityService,
   TAccessTokenService,
   TAccessTokenTransaction,
+  TAliCloudAuthService,
   TAuthMethodAction,
   TAuthMethodAdminService,
   TAuthMethodChange,
   TAuthTemplateLinks,
   TAuthTemplateLinksTransaction,
   TAwsAuthService,
+  TAzureAuthService,
   TFolderGrantPermissions,
+  TGcpAuthService,
   TIdentityAuthClaims,
   TIdentityAuthRefusal,
   TIdentityLdapClient,
@@ -115,6 +134,7 @@ export type {
   TLoginOrg,
   TMachineIdentitiesDependents,
   TManagedIdentity,
+  TOciAuthService,
   TTokenAuthService,
   TUniversalAuthService,
   TValidatedAccessToken,
@@ -140,7 +160,11 @@ export type TMachineIdentitiesConfig = {
 const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTrustedIpsReaders => ({
   [IdentityAuthMethod.UNIVERSAL_AUTH]: stores.universalAuthStore,
   [IdentityAuthMethod.TOKEN_AUTH]: stores.tokenAuthStore,
-  [IdentityAuthMethod.AWS_AUTH]: stores.awsAuthStore
+  [IdentityAuthMethod.AWS_AUTH]: stores.awsAuthStore,
+  [IdentityAuthMethod.GCP_AUTH]: stores.gcpAuthStore,
+  [IdentityAuthMethod.AZURE_AUTH]: stores.azureAuthStore,
+  [IdentityAuthMethod.ALICLOUD_AUTH]: stores.aliCloudAuthStore,
+  [IdentityAuthMethod.OCI_AUTH]: stores.ociAuthStore
 });
 
 export type TMachineIdentitiesDeps = {
@@ -182,6 +206,14 @@ export class MachineIdentitiesModule {
   readonly tokenAuthService: TTokenAuthService;
 
   readonly awsAuthService: TAwsAuthService;
+
+  readonly gcpAuthService: TGcpAuthService;
+
+  readonly azureAuthService: TAzureAuthService;
+
+  readonly aliCloudAuthService: TAliCloudAuthService;
+
+  readonly ociAuthService: TOciAuthService;
 
   readonly alertProvider: TResourceAlertProvider;
 
@@ -308,6 +340,30 @@ export class MachineIdentitiesModule {
     this.awsAuthService = new AwsAuthService({
       awsAuthStore: this.stores.awsAuthStore,
       awsStsClient: new AwsStsClient(),
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.gcpAuthService = new GcpAuthService({
+      gcpAuthStore: this.stores.gcpAuthStore,
+      gcpIdentityClient: new GcpIdentityClient(),
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.azureAuthService = new AzureAuthService({
+      azureAuthStore: this.stores.azureAuthStore,
+      azureIdentityClient: new AzureIdentityClient(),
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.aliCloudAuthService = new AliCloudAuthService({
+      aliCloudAuthStore: this.stores.aliCloudAuthStore,
+      aliCloudStsClient: new AliCloudStsClient(),
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
+    });
+    this.ociAuthService = new OciAuthService({
+      ociAuthStore: this.stores.ociAuthStore,
+      ociIdentityClient: new OciIdentityClient(),
       identityLoginService: this.identityLoginService,
       authMethodAdminService: this.authMethodAdminService
     });

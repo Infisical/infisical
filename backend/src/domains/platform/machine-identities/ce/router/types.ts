@@ -5,8 +5,12 @@ import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/c
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 
 import type {
+  TAliCloudAuthService,
   TAwsAuthService,
+  TAzureAuthService,
+  TGcpAuthService,
   TIdentityService,
+  TOciAuthService,
   TProjectIdentityService,
   TTokenAuthService,
   TUniversalAuthService
@@ -24,6 +28,10 @@ export type TMachineIdentitiesRouterDeps = {
   universalAuthService: TUniversalAuthService;
   tokenAuthService: TTokenAuthService;
   awsAuthService: TAwsAuthService;
+  gcpAuthService: TGcpAuthService;
+  azureAuthService: TAzureAuthService;
+  aliCloudAuthService: TAliCloudAuthService;
+  ociAuthService: TOciAuthService;
   auditLogRecorderService: TAuditLogRecorderService;
   // Login routes have no request actor: their audits are recorded on a system context for the identity's org.
   actorContextService: Pick<TActorContextService<TActorContext>, "system">;

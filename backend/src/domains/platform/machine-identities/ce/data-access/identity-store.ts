@@ -11,10 +11,7 @@ import { TIdentityStore } from "../services/dependencies";
 const AUTH_METHOD_TABLES: Partial<Record<IdentityAuthMethod, TableName>> = {
   [IdentityAuthMethod.KUBERNETES_AUTH]: TableName.IdentityKubernetesAuth,
   [IdentityAuthMethod.GCP_AUTH]: TableName.IdentityGcpAuth,
-  [IdentityAuthMethod.ALICLOUD_AUTH]: TableName.IdentityAliCloudAuth,
-  [IdentityAuthMethod.AZURE_AUTH]: TableName.IdentityAzureAuth,
   [IdentityAuthMethod.TLS_CERT_AUTH]: TableName.IdentityTlsCertAuth,
-  [IdentityAuthMethod.OCI_AUTH]: TableName.IdentityOciAuth,
   [IdentityAuthMethod.OIDC_AUTH]: TableName.IdentityOidcAuth,
   [IdentityAuthMethod.JWT_AUTH]: TableName.IdentityJwtAuth,
   [IdentityAuthMethod.LDAP_AUTH]: TableName.IdentityLdapAuth,
