@@ -371,8 +371,6 @@ import { identitySpiffeAuthDALFactory } from "@app/services/identity-spiffe-auth
 import { identitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
 import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
-import { identityTokenAuthDALFactory } from "@app/services/identity-token-auth/identity-token-auth-dal";
-import { identityTokenAuthServiceFactory } from "@app/services/identity-token-auth/identity-token-auth-service";
 import { identityUaClientSecretDALFactory } from "@app/services/identity-ua/identity-ua-client-secret-dal";
 import { identityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { identityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
@@ -670,7 +668,6 @@ export const registerRoutes = async (
   const identityProjectDAL = identityProjectDALFactory(db);
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
 
-  const identityTokenAuthDAL = identityTokenAuthDALFactory(db);
   const identityUaDAL = identityUaDALFactory(db);
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
   const identityUaClientSecretDAL = identityUaClientSecretDALFactory(db);
@@ -1306,8 +1303,7 @@ export const registerRoutes = async (
     userAliasDAL,
     emailDomainDAL,
     emailDomainService: domains.organizationsEe.emailDomainService,
-    identityTokenAuthDAL,
-    accessTokenService,
+    identityService: domains.machineIdentities.identityService,
     signInService,
     instanceConfigService,
     orgService,
@@ -2383,22 +2379,6 @@ export const registerRoutes = async (
     auditLogService,
     gatewayReadService,
     gatewayAttachService
-  });
-
-  const identityTokenAuthService = identityTokenAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityTokenAuthDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    orgDAL,
-    keyStore,
-    membershipIdentityDAL,
-    accessTokenService
   });
 
   const identityUaService = identityUaServiceFactory({
@@ -4616,7 +4596,6 @@ export const registerRoutes = async (
     serviceToken: serviceTokenService,
     identityV1: identityService,
     identityAuthTemplate: identityAuthTemplateService,
-    identityTokenAuth: identityTokenAuthService,
     identityUa: identityUaService,
     identityKubernetesAuth: identityKubernetesAuthService,
     identityGcpAuth: identityGcpAuthService,

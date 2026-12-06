@@ -1,19 +1,21 @@
 import { z } from "zod";
 
 import { IdentityAccessTokensSchema, IdentityAuthMethod, IdentityTokenAuthsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, TOKEN_AUTH } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider) => {
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+// Mounted at /api/v1/auth.
+export const registerTokenAuthRouter = async (
+  server: FastifyZodProvider,
+  { tokenAuthService, auditLogRecorderService, telemetry }: TMachineIdentitiesRouterDeps
+) => {
   server.route({
     method: "POST",
     url: "/token-auth/identities/:identityId",
@@ -76,42 +78,34 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const identityTokenAuth = await server.services.identityTokenAuth.attachTokenAuth({
+      const identityTokenAuth = await tokenAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityTokenAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_TOKEN_AUTH,
           metadata: {
             identityId: identityTokenAuth.identityId,
             accessTokenTTL: identityTokenAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityTokenAuth.accessTokenNumUsesLimit
           }
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityTokenAuth.orgId,
-          properties: {
-            identityId: identityTokenAuth.identityId,
-            orgId: identityTokenAuth.orgId,
-            authMethod: IdentityAuthMethod.TOKEN_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTokenAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityTokenAuth.orgId,
+        properties: {
+          identityId: identityTokenAuth.identityId,
+          orgId: identityTokenAuth.orgId,
+          authMethod: IdentityAuthMethod.TOKEN_AUTH
+        }
+      });
 
       return {
         identityTokenAuth
@@ -175,42 +169,34 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const identityTokenAuth = await server.services.identityTokenAuth.updateTokenAuth({
+      const identityTokenAuth = await tokenAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityTokenAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_TOKEN_AUTH,
           metadata: {
             identityId: identityTokenAuth.identityId,
             accessTokenTTL: identityTokenAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityTokenAuth.accessTokenNumUsesLimit
           }
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityTokenAuth.orgId,
-          properties: {
-            identityId: identityTokenAuth.identityId,
-            orgId: identityTokenAuth.orgId,
-            authMethod: IdentityAuthMethod.TOKEN_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTokenAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityTokenAuth.orgId,
+        properties: {
+          identityId: identityTokenAuth.identityId,
+          orgId: identityTokenAuth.orgId,
+          authMethod: IdentityAuthMethod.TOKEN_AUTH
+        }
+      });
 
       return {
         identityTokenAuth
@@ -245,14 +231,12 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const identityTokenAuth = await server.services.identityTokenAuth.getTokenAuth({
+      const identityTokenAuth = await tokenAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityTokenAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -292,15 +276,12 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const identityTokenAuth = await server.services.identityTokenAuth.revokeIdentityTokenAuth({
+      const identityTokenAuth = await tokenAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityTokenAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -309,20 +290,15 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityTokenAuth.orgId,
-          properties: {
-            identityId: identityTokenAuth.identityId,
-            orgId: identityTokenAuth.orgId,
-            authMethod: IdentityAuthMethod.TOKEN_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTokenAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityTokenAuth.orgId,
+        properties: {
+          identityId: identityTokenAuth.identityId,
+          orgId: identityTokenAuth.orgId,
+          authMethod: IdentityAuthMethod.TOKEN_AUTH
+        }
+      });
 
       return { identityTokenAuth };
     }
@@ -363,17 +339,18 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { identityTokenAuth, accessToken, identityAccessToken, identity } =
-        await server.services.identityTokenAuth.createTokenAuthToken({
-          actor: req.actor,
-          identityId: req.params.identityId,
-          isActorSuperAdmin: isSuperAdmin(req.auth),
-          ...req.body
-        });
+      const {
+        tokenAuth: identityTokenAuth,
+        accessToken,
+        token: identityAccessToken,
+        identity
+      } = await tokenAuthService.createToken({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        ...req.body
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identity.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.CREATE_TOKEN_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -383,19 +360,14 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityTokenCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identity.orgId,
-          properties: {
-            identityId: identityTokenAuth.identityId,
-            orgId: identity.orgId
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityTokenAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityTokenCreated,
+        organizationId: identity.orgId,
+        properties: {
+          identityId: identityTokenAuth.identityId,
+          orgId: identity.orgId
+        }
+      });
 
       return {
         accessToken,
@@ -438,16 +410,13 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { tokens, identityMembershipOrg } = await server.services.identityTokenAuth.getTokenAuthTokens({
+      const { tokens } = await tokenAuthService.listTokens({
         actor: req.actor,
         identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth),
         ...req.query
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityMembershipOrg.scopeOrgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_TOKENS_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -489,19 +458,17 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { token, identityMembershipOrg } = await server.services.identityTokenAuth.getTokenAuthTokenById({
+      const { token, identity } = await tokenAuthService.getToken({
         tokenId: req.params.tokenId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityMembershipOrg.scopeOrgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_TOKEN_IDENTITY_TOKEN_AUTH,
           metadata: {
             identityId: token.identityId,
-            identityName: identityMembershipOrg.identity.name,
+            identityName: identity.name,
             tokenId: token.id
           }
         }
@@ -538,19 +505,17 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { token, identityMembershipOrg } = await server.services.identityTokenAuth.getTokenAuthTokenById({
+      const { token, identity } = await tokenAuthService.getToken({
         tokenId: req.params.tokenId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityMembershipOrg.scopeOrgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_TOKEN_IDENTITY_TOKEN_AUTH,
           metadata: {
-            identityId: identityMembershipOrg.identity.id,
-            identityName: identityMembershipOrg.identity.name,
+            identityId: identity.id,
+            identityName: identity.name,
             tokenId: token.id
           }
         }
@@ -590,16 +555,13 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { token, identityMembershipOrg } = await server.services.identityTokenAuth.updateTokenAuthToken({
+      const { token } = await tokenAuthService.updateToken({
         actor: req.actor,
         tokenId: req.params.tokenId,
-        isActorSuperAdmin: isSuperAdmin(req.auth),
         ...req.body
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityMembershipOrg.scopeOrgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_TOKEN_IDENTITY_TOKEN_AUTH,
           metadata: {
@@ -641,25 +603,19 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { revokedToken } = await server.services.identityTokenAuth.revokeTokenAuthToken({
+      const { token: revokedToken } = await tokenAuthService.revokeToken({
         actor: req.actor,
-        tokenId: req.params.tokenId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        tokenId: req.params.tokenId
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityTokenRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            identityId: revokedToken.identityId,
-            orgId: req.actor.orgId
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${revokedToken.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityTokenRevoked,
+        organizationId: req.actor.org.id,
+        properties: {
+          identityId: revokedToken.identityId,
+          orgId: req.actor.org.id
+        }
+      });
 
       return {
         message: "Successfully revoked access token"
