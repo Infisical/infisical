@@ -238,6 +238,26 @@ describe("ProjectService.createProject", () => {
       })
     );
   });
+
+  test.each([
+    ["has no roles", []],
+    ["has only custom role slugs the project doesn't have", ["missing"]]
+  ])("should add a template identity that %s with no access", async (_case, roles) => {
+    // Setup
+    const { create, addMembers } = setupFromTemplate([{ name: "ci", roles }]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(addMembers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        scope: { scope: AccessScope.Project, orgId: "root", projectId: "project" },
+        roles: [{ role: ProjectMembershipRole.NoAccess, isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
+  });
 });
 
 describe("org-scoped product projects", () => {

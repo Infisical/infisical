@@ -504,12 +504,16 @@ export const projectServiceFactory = ({
 
             const isBuiltIn = (slug: string) =>
               Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
-            // A custom slug the project no longer has is skipped, as it always has been.
+            // A custom slug the project no longer has is skipped, as it always has been. With nothing left the
+            // identity joins with no-access: a membership needs a role, and that grants what a roleless one did.
             const assignableRoles = templateIdentity.roles.filter((slug) => isBuiltIn(slug) || roleSlugToId.has(slug));
             await memberships.addMembers({
               scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
               actors: [identityActor],
-              roles: assignableRoles.map((role) => ({ role, isTemporary: false })),
+              roles: (assignableRoles.length ? assignableRoles : [ProjectMembershipRole.NoAccess]).map((role) => ({
+                role,
+                isTemporary: false
+              })),
               customRoleIds: new Map(
                 assignableRoles
                   .filter((slug) => !isBuiltIn(slug))
