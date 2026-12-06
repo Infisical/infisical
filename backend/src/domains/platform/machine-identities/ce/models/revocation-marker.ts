@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+
+export type TRevocationMarkerRecord = {
+  // The JWT jti for a per-token marker, the identity id for an identity-wide one, a random id for a scoped one.
+  id: string;
+  identityId: string;
+  expiresAt: Date;
+  // Set on every marker but a per-token one: tokens issued before it are refused.
+  revokedAt: Date | null;
+  // Null for per-token and identity-wide markers. Otherwise a client secret id, an auth method or an org id.
+  scope: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// Why a token is refused. Frozen strings: the revocation verdict cache stores them and pods of the previous release
+// read them.
+export enum RevocationDenyReason {
+  Token = "token",
+  Identity = "identity",
+  ClientSecret = "client-secret",
+  AuthMethod = "auth-method",
+  OrgMembership = "org-membership",
+  OrgMembershipInactive = "org-membership-inactive"
+}
+
+export type TRevocationDenyMessagePrefix = "Failed to authorize" | "Cannot renew";
+
+export type TRevocationCheckedToken = {
+  tokenId: string;
+  identityId: string;
+  issuedAtMs: number;
+  clientSecretId?: string;
+  authMethod?: string;
+  orgId?: string;
+};
+
+const DENY_MESSAGE_SUFFIX: Record<RevocationDenyReason, string> = {
+  [RevocationDenyReason.Token]: "token has been revoked",
+  [RevocationDenyReason.Identity]: "identity tokens have been revoked",
+  [RevocationDenyReason.ClientSecret]: "client secret has been revoked",
+  [RevocationDenyReason.AuthMethod]: "auth method has been revoked",
+  [RevocationDenyReason.OrgMembership]: "Identity is not a member of the organization",
+  [RevocationDenyReason.OrgMembershipInactive]: "Identity organization membership is inactive"
+};
+
+// A row that refuses identity access tokens until it expires. Every marker outlives the tokens it can block, so a
+// marker that expired can be pruned.
+export class RevocationMarker {
+  private constructor(
+    readonly id: string,
+    readonly identityId: string,
+    readonly expiresAt: Date,
+    readonly revokedAt: Date | null,
+    readonly scope: string | null,
+    readonly createdAt: Date,
+    readonly updatedAt: Date
+  ) {}
+
+  // Refuses one token by id. The caller computes the latest expiry of any JWT it must block.
+  static forToken(
+    { tokenId, identityId, expiresAt }: { tokenId: string; identityId: string; expiresAt: Date },
+    now = new Date()
+  ) {
+    return new RevocationMarker(tokenId, identityId, expiresAt, null, null, now, now);
+  }
+
+  // Refuses every token of the identity issued before now. One per identity: its id is the identity id.
+  static forIdentity(
+    { identityId, maxTokenAgeSeconds }: { identityId: string; maxTokenAgeSeconds: number },
+    now = new Date()
+  ) {
+    return new RevocationMarker(
+      identityId,
+      identityId,
+      new Date(now.getTime() + maxTokenAgeSeconds * 1000),
+      now,
+      null,
+      now,
+      now
+    );
+  }
+
+  // Refuses the identity's tokens issued before now whose client secret, auth method or org matches the scope.
+  static forScope(
+    { identityId, scope, maxTokenAgeSeconds }: { identityId: string; scope: string; maxTokenAgeSeconds: number },
+    now = new Date()
+  ) {
+    return new RevocationMarker(
+      randomUUID(),
+      identityId,
+      new Date(now.getTime() + maxTokenAgeSeconds * 1000),
+      now,
+      scope,
+      now,
+      now
+    );
+  }
+
+  static restore(record: TRevocationMarkerRecord): RevocationMarker {
+    return new RevocationMarker(
+      record.id,
+      record.identityId,
+      record.expiresAt,
+      record.revokedAt ?? null,
+      record.scope ?? null,
+      record.createdAt,
+      record.updatedAt
+    );
+  }
+
+  // The first reason across the markers, in their order, like the legacy evaluation.
+  static firstDenyReason(markers: RevocationMarker[], token: TRevocationCheckedToken): RevocationDenyReason | null {
+    for (const marker of markers) {
+      const reason = marker.denyReasonFor(token);
+      if (reason) return reason;
+    }
+    return null;
+  }
+
+  // Membership denies can be undone (re-added, reactivated, access through a group), so their cached verdicts are
+  // trusted only while the identity's revocation version holds.
+  static isMembershipReason(reason: RevocationDenyReason): boolean {
+    return reason === RevocationDenyReason.OrgMembership || reason === RevocationDenyReason.OrgMembershipInactive;
+  }
+
+  static denyMessage(reason: RevocationDenyReason, prefix: TRevocationDenyMessagePrefix): string {
+    return `${prefix}: ${DENY_MESSAGE_SUFFIX[reason] ?? DENY_MESSAGE_SUFFIX[RevocationDenyReason.AuthMethod]}`;
+  }
+
+  isExpired(now: Date = new Date()): boolean {
+    return this.expiresAt.getTime() <= now.getTime();
+  }
+
+  denyReasonFor({ tokenId, identityId, issuedAtMs, clientSecretId, authMethod, orgId }: TRevocationCheckedToken) {
+    const issuedBeforeRevocation = issuedAtMs < (this.revokedAt ?? this.createdAt).getTime();
+    if (this.scope === null) {
+      if (this.id === tokenId) return RevocationDenyReason.Token;
+      if (this.id === identityId && issuedBeforeRevocation) return RevocationDenyReason.Identity;
+      return null;
+    }
+    if (!issuedBeforeRevocation) return null;
+    if (clientSecretId && this.scope === clientSecretId) return RevocationDenyReason.ClientSecret;
+    if (authMethod && this.scope === authMethod) return RevocationDenyReason.AuthMethod;
+    if (orgId && this.scope === orgId) return RevocationDenyReason.OrgMembership;
+    return null;
+  }
+
+  toJSON(): TRevocationMarkerRecord {
+    return {
+      id: this.id,
+      identityId: this.identityId,
+      expiresAt: this.expiresAt,
+      revokedAt: this.revokedAt,
+      scope: this.scope,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
+  }
+}
