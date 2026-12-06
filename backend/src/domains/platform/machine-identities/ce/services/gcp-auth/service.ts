@@ -136,6 +136,7 @@ export class GcpAuthService implements TGcpAuthService {
       ? await this.deps.gcpAuthStore.findByIdentityId(identityId)
       : null;
     if (!gcpAuth) throw new RuleViolationError({ message: "Failed to update GCP Auth" });
+    gcpAuth.assertUpdateKeepsTrustBinding({ type, allowedServiceAccounts, allowedProjects });
 
     const policy = await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,

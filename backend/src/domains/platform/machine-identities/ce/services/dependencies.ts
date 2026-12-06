@@ -523,6 +523,8 @@ export type TAuthMethodAdminService = {
     // The privilege boundary's refusal message.
     baseMessage: string;
     guardInstanceAdmin?: boolean;
+    // Replaces "Failed to find identity with ID <id>" where the legacy route answered another message.
+    notFoundMessage?: string;
   }): Promise<TManagedIdentity>;
   // The same lookup with the plain identity Read or Edit permission (the project's for a project identity) instead of
   // the privilege boundary: reading a method's config and tokens, revoking one token, clearing lockouts. The instance

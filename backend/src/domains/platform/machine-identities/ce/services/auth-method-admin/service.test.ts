@@ -120,6 +120,23 @@ describe("AuthMethodAdminService.assertCanManage", () => {
     });
   });
 
+  test("should answer a missing identity with the route's own message when one is given", async () => {
+    // Setup
+    const { service } = build();
+
+    // Action
+    const refused = service.assertCanManage({
+      actor: buildActor(),
+      identityId: "missing",
+      action: OrgPermissionIdentityActions.RevokeAuth,
+      baseMessage: "Failed to revoke jwt auth of identity with more privileged role",
+      notFoundMessage: "Failed to find identity"
+    });
+
+    // Assert
+    await expect(refused).rejects.toMatchObject({ name: "EntityNotFoundError", message: "Failed to find identity" });
+  });
+
   test("should refuse a parent org's identity invited into the actor's org", async () => {
     // Setup
     const { service, seed } = build();

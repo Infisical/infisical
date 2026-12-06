@@ -8,6 +8,9 @@ export class AuthMethodTrustedIps implements TAuthMethodTrustedIps {
   constructor(private readonly readers: TTrustedIpsReaders) {}
 
   async findTrustedIpsByAuthMethod(identityId: string, authMethod: IdentityAuthMethod): Promise<TTrustedIp[] | null> {
-    return this.readers[authMethod].findTrustedIps(identityId);
+    // A token's authMethod comes from its claims, which an older release may have written with a method that has no
+    // table; legacy read those as no trusted IPs.
+    const reader = this.readers[authMethod] as TTrustedIpsReaders[IdentityAuthMethod] | undefined;
+    return reader ? reader.findTrustedIps(identityId) : null;
   }
 }

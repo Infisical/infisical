@@ -66,15 +66,17 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     identityId,
     action,
     baseMessage,
-    guardInstanceAdmin = true
+    guardInstanceAdmin = true,
+    notFoundMessage
   }: {
     actor: TActorContext;
     identityId: string;
     action: TAuthMethodAction;
     baseMessage: string;
     guardInstanceAdmin?: boolean;
+    notFoundMessage?: string;
   }): Promise<TManagedIdentity> {
-    const managed = await this.$findManaged(actor, identityId);
+    const managed = await this.$findManaged(actor, identityId, notFoundMessage);
     const { identity } = managed;
     await assertIdentityAuthAccessAllowed(this.deps, {
       identityId,
@@ -204,9 +206,13 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
 
   // Through the identity's org membership, so a parent org's identity invited in is found, then refused: only the org
   // that owns an identity manages its auth.
-  private async $findManaged(actor: TActorContext, identityId: string): Promise<TManagedIdentity> {
+  private async $findManaged(
+    actor: TActorContext,
+    identityId: string,
+    notFoundMessage = `Failed to find identity with ID ${identityId}`
+  ): Promise<TManagedIdentity> {
     const found = await this.deps.listingStore.findOrgMemberIdentity({ identityId, orgId: actor.org.id });
-    if (!found) throw new EntityNotFoundError({ message: `Failed to find identity with ID ${identityId}` });
+    if (!found) throw new EntityNotFoundError({ message: notFoundMessage });
     if (found.identity.orgId !== actor.org.id) {
       throw new PermissionDeniedError({ message: "Sub organization not authorized to access this identity" });
     }
