@@ -348,15 +348,12 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
 import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
 import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
 import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
 import { identityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
-import { identityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
-import { identityOrgDALFactory } from "@app/services/identity/identity-org-dal";
 import { identityServiceFactory } from "@app/services/identity/identity-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
@@ -640,9 +637,6 @@ export const registerRoutes = async (
   const serviceTokenDAL = serviceTokenDALFactory(db);
 
   const identityDAL = identityDALFactory(db);
-  const identityMetadataDAL = identityMetadataDALFactory(db);
-  const identityAccessTokenDAL = identityAccessTokenDALFactory(db);
-  const identityOrgMembershipDAL = identityOrgDALFactory(db);
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
   const identityProjectDAL = identityProjectDALFactory(db);
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
@@ -752,7 +746,7 @@ export const registerRoutes = async (
   const assumePrivilegeService = assumePrivilegeServiceFactory({
     projectPermissionService,
     actorContextService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL
   });
 
@@ -1052,7 +1046,6 @@ export const registerRoutes = async (
   const groupService = groupServiceFactory({
     eventBusService,
     orgPermissionService,
-    identityDAL,
     membershipDAL,
     identityGroupMembershipDAL,
     userDAL,
@@ -1101,7 +1094,7 @@ export const registerRoutes = async (
     folderCheckpointDAL,
     folderTreeCheckpointDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     folderDAL,
     folderVersionDAL,
     secretVersionV2BridgeDAL,
@@ -1262,7 +1255,6 @@ export const registerRoutes = async (
     orgMembershipService: domains.organizations.orgMembershipService,
     eventBusService,
     userDAL,
-    identityDAL,
     userAliasDAL,
     emailDomainDAL,
     emailDomainService: domains.organizationsEe.emailDomainService,
@@ -1465,7 +1457,7 @@ export const registerRoutes = async (
     membershipDAL,
     membershipRoleDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1479,7 +1471,7 @@ export const registerRoutes = async (
     membershipDAL,
     membershipRoleDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1583,7 +1575,7 @@ export const registerRoutes = async (
     agentVaultOauthService,
     userDAL,
     groupDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     agentVaultDelegationDAL,
     orgDAL
   });
@@ -1616,7 +1608,7 @@ export const registerRoutes = async (
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
     accessBundlePermissionService,
     actorContextService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL,
     agentVaultDelegationDAL,
     agentVaultDelegationSubjectDAL,
@@ -1638,7 +1630,7 @@ export const registerRoutes = async (
     projectPermissionService,
     agentVaultMemberDAL,
     membershipDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     membershipRoleDAL,
     groupDAL,
     projectAccessRequestDAL,
@@ -1704,7 +1696,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultProxyService = agentVaultProxyServiceFactory({
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     projectPermissionService,
     accessBundlePermissionService,
     actorContextService,
@@ -1855,7 +1847,7 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     usageMeteringService,
     gatewayConnectionService
   });
@@ -1939,7 +1931,7 @@ export const registerRoutes = async (
     projectEnvDAL,
     webhookDAL,
     auditLogService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL,
     serviceTokenDAL,
     projectMembershipDAL,
@@ -2003,7 +1995,6 @@ export const registerRoutes = async (
     kmsDataKeyService,
     smtpService,
     userDAL,
-    identityDAL,
     projectMembershipDAL,
     projectDAL
   });
@@ -2144,7 +2135,7 @@ export const registerRoutes = async (
     secretQueueService,
     secretValidationRuleService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     smtpService,
     inAppNotificationService,
@@ -2240,7 +2231,7 @@ export const registerRoutes = async (
     kmsRootKeyService,
     smtpService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     licenseService
   });
 
@@ -2293,7 +2284,6 @@ export const registerRoutes = async (
 
   const accessTokenQueue = accessTokenQueueServiceFactory({
     keyStore,
-    identityAccessTokenDAL,
     queueService,
     serviceTokenDAL
   });
@@ -2313,7 +2303,6 @@ export const registerRoutes = async (
   const identityService = identityServiceFactory({
     orgPermissionService,
     instanceConfigService,
-    identityDAL,
     usageMeteringService,
     membershipIdentityDAL,
     membershipIdentityService,
@@ -2439,7 +2428,7 @@ export const registerRoutes = async (
     licenseService,
     kmsDataKeyService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     secretValidationRuleService
   });
 
@@ -2546,7 +2535,7 @@ export const registerRoutes = async (
   const externalMigrationQueue = externalMigrationQueueFactory({
     actorContextService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     eventEmitter,
     projectEnvService,
     projectDAL,
@@ -2919,8 +2908,7 @@ export const registerRoutes = async (
     secretImportDAL,
     secretV2BridgeDAL,
     userDAL,
-    identityDAL,
-    identityMetadataDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     kmsDataKeyService,
@@ -2945,7 +2933,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     orgDAL,
-    identityOrgMembershipDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     dynamicSecretLeaseDAL,
     insightsDAL
   });
@@ -2980,7 +2968,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     insightsDAL,
     dynamicSecretLeaseDAL,
-    identityOrgMembershipDAL
+    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const pkiSyncQueue = pkiSyncQueueFactory({
@@ -3422,7 +3410,7 @@ export const registerRoutes = async (
     internalCertificateAuthorityDAL,
     signerDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     actorContextService,
     orgDAL,
     approvalPolicyService,
@@ -3453,7 +3441,7 @@ export const registerRoutes = async (
     resourceMetadataDAL,
     queueService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     certificateProfileDAL,
     certificateAuthorityDAL,
     auditLogService,
@@ -3580,7 +3568,7 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamFolderDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     pamFolderNotificationConfigDAL,
     workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     approvalPolicyService,
@@ -3775,7 +3763,7 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     certificateRequestDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     approvalPolicyService,
     resourceMetadataDAL,
     pkiAlertV2Queue,
@@ -4154,7 +4142,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     inAppNotificationService,
     smtpService,
     chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,

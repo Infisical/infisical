@@ -104,7 +104,7 @@ import { TokenAuthService } from "./services/token-auth/service";
 import { UniversalAuthService } from "./services/universal-auth/service";
 
 export * from "./models/access-token";
-export { AccessTokenClaims } from "./models/access-token-claims";
+export { AccessTokenClaims, type TIdentityAccessTokenJwtPayload } from "./models/access-token-claims";
 export * from "./models/access-token-policy";
 export * from "./models/identity";
 export * from "./models/lockout-policy";

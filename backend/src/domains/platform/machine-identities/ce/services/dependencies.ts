@@ -9,13 +9,13 @@ import { OrgPermissionIdentityActions } from "@app/domains/platform/organization
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { TSearchResourceOperator } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
-import {
-  TCertificateConfirmation,
-  TIdentityAccessTokenJwtPayload
-} from "@app/services/identity-access-token/identity-access-token-types";
 
 import { AccessToken } from "../models/access-token";
-import { AccessTokenClaims } from "../models/access-token-claims";
+import {
+  AccessTokenClaims,
+  TCertificateConfirmation,
+  TIdentityAccessTokenJwtPayload
+} from "../models/access-token-claims";
 import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
 import { TAuthMethodConfig } from "../models/auth-method-config";
 import { Identity, TIdentityRecord } from "../models/identity";
@@ -56,6 +56,13 @@ export type * from "./universal-auth/dependencies";
 
 export type TIdentityStore = {
   findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
+  // In no particular order; ids with no identity are left out.
+  findByIds(identityIds: string[], options?: TReadOptions): Promise<Identity[]>;
+  // Every identity of every org whose name contains the search term, case-insensitively, ordered by name.
+  searchByName(input: TIdentityNameSearch, options?: TReadOptions): Promise<{ identities: Identity[]; total: number }>;
+  // Identities in the org's live V3 Secrets Management projects through an active membership, directly or through a
+  // group. Reads Access Control's memberships and Projects' projects.
+  countSecretManagerProjectIdentities(orgId: string, options?: TReadOptions): Promise<number>;
   insert(identity: Identity): Promise<void>;
   // Writes the name and delete protection; the table's trigger moves updatedAt.
   update(identity: Identity): Promise<void>;
@@ -566,7 +573,11 @@ export type TAuthMethodAdminService = {
   afterRevoke(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<void>;
 };
 
+export type TIdentityNameSearch = { searchTerm: string; limit: number; offset: number };
+
 export type TIdentityTransaction = {
+  // Reads on the caller's transaction, for a legacy read that runs inside one.
+  findById(identityId: string): Promise<Identity | null>;
   createIdentity(input: {
     name: string;
     orgId: string;
@@ -887,6 +898,9 @@ export type TOrgIdentityService = {
 export type TIdentityService = TOrgIdentityMembershipService &
   TOrgIdentityService & {
     findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
+    findByIds(identityIds: string[], options?: TReadOptions): Promise<Identity[]>;
+    searchByName(input: TIdentityNameSearch): Promise<{ identities: Identity[]; total: number }>;
+    countSecretManagerProjectIdentities(orgId: string): Promise<number>;
     within(tx: TTransaction): TIdentityTransaction;
   };
 
