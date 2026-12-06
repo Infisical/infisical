@@ -531,7 +531,7 @@ export type TQueueJobTypes = {
       caId: string;
       commonName?: string;
       altNames?: Array<{ type: string; value: string }>;
-      ttl: string;
+      ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;
       keyUsages?: string[];
