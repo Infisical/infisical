@@ -1,8 +1,11 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
 import { SsoProvider } from "@app/lib/types";
 
 import { TIncidentContact } from "../models/incident-contact";
 import { InviteQuota } from "../models/invite-quota";
+
+export type TOrgManagementStores = { locks: TStoreLocks };
 
 export type TIncidentContactStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<TIncidentContact[]>;
