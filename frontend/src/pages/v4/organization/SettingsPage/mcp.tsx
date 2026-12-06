@@ -25,12 +25,11 @@ import { UnplugIcon } from "lucide-react";
 import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
 import type { TMcpConnection } from "@app/hooks/api/mcpConnections/types";
 import type { Organization } from "@app/hooks/api/organization/types";
-import { timeAgo } from "@app/lib/fn/date";
 
 import { useDebounced } from "../../access/org/use-debounced";
-import { formatDateTime } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, ListToolbar, RESTRICTED } from "../../access/ui";
+import { RelativeTime } from "../../components/relative-time";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -44,14 +43,6 @@ const ACCESS_LEVEL_TONE: Record<string, BadgeTone> = {
 
 const memberName = ({ firstName, lastName, username, email }: TMcpConnection["user"]) =>
   [firstName, lastName].filter(Boolean).join(" ") || username || email || "Unknown member";
-
-const RelativeTime = ({ date }: { date: string }) => (
-  <Tooltip content={formatDateTime(date)}>
-    <time dateTime={date} className="w-fit cursor-help">
-      {timeAgo(new Date(date), new Date())}
-    </time>
-  </Tooltip>
-);
 
 const connectionColumns: DataTableColumn<TMcpConnection>[] = [
   {
