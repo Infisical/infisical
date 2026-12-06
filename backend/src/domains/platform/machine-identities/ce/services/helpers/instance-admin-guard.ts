@@ -6,7 +6,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 const INSTANCE_ADMIN_REFUSAL =
   "You are attempting to modify an instance admin identity. This requires elevated instance admin privileges";
 
-const isInstanceAdminActor = ({ principal }: TActorContext) =>
+export const isInstanceAdminActor = ({ principal }: TActorContext) =>
   (principal.type === ActorType.USER && principal.isSuperAdmin) ||
   (principal.type === ActorType.IDENTITY && principal.isInstanceAdmin);
 

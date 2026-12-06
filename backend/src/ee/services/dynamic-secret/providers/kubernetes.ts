@@ -10,10 +10,10 @@ import {
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
+import { TKubernetesTokenRequest } from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
-import { TKubernetesTokenRequest } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-types";
 
 import {
   ActorIdentityAttributes,
