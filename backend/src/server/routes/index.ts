@@ -4609,6 +4609,7 @@ export const registerRoutes = async (
   domains.gatewayEe.start();
   secretReadActivityQueue.init();
   alerting.start();
+  domains.machineIdentities.start();
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();
@@ -4892,6 +4893,7 @@ export const registerRoutes = async (
 
   server.addHook("onClose", async () => {
     domains.gatewayEe.stop();
+    domains.machineIdentities.stop();
     cronJobs.forEach((job) => job.stop());
     await cronJob.stop();
     await workerHeartbeat.stop();
