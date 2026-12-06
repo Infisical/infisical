@@ -200,3 +200,43 @@ describe("DELETE /identity-templates/:templateId", () => {
     ]);
   });
 });
+
+describe("POST /identity-templates/:templateId/delete-usage", () => {
+  let app: FastifyInstance | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  test("should audit each unlinked config as the editor and answer an empty 200", async () => {
+    // Setup
+    const unlinkTemplateUsages = vi.fn().mockResolvedValue(propagation(AuthTemplateMethod.Kubernetes, 2));
+    const built = await buildServer({ unlinkTemplateUsages });
+    app = built.app;
+
+    // Action
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/v1/identity-templates/${TEMPLATE_ID}/delete-usage`,
+      payload: { identityIds: ["identity-0", "identity-1"] }
+    });
+
+    // Assert
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe("");
+    expect(unlinkTemplateUsages).toHaveBeenCalledWith({
+      actor: ACTOR,
+      templateId: TEMPLATE_ID,
+      identityIds: ["identity-0", "identity-1"]
+    });
+    expect(built.deps.auditLogRecorderService.record.mock.calls.map(([actor]) => actor as unknown)).toEqual([
+      ACTOR,
+      ACTOR
+    ]);
+    expect(recordedEvents(built.deps.auditLogRecorderService.record).map(({ type }) => type)).toEqual([
+      EventType.UPDATE_IDENTITY_KUBENETES_AUTH,
+      EventType.UPDATE_IDENTITY_KUBENETES_AUTH
+    ]);
+  });
+});
