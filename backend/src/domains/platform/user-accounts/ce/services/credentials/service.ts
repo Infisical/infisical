@@ -12,7 +12,6 @@ import { BREACHED_PASSWORD_ERROR_NAME, BREACHED_PASSWORD_MESSAGE } from "@app/li
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { TokenType } from "../../models/one-time-token";
 import { User } from "../../models/user";
-import { TCaptchaService } from "../captcha/service";
 import {
   TAccountRecoveryTokenCache,
   TBreachedPasswordClient,
@@ -70,7 +69,6 @@ export class CredentialService implements TCredentialService {
     private readonly sessionService: TSessionService,
     private readonly membershipService: TMembershipService,
     private readonly emailDispatchService: TEmailDispatchService,
-    private readonly captchaService: TCaptchaService,
     private readonly accountRecoveryTokenCache: TAccountRecoveryTokenCache,
     private readonly breachedPasswordClient: TBreachedPasswordClient,
     private readonly emailDispatchMetrics: TEmailDispatchMetrics,
@@ -181,12 +179,7 @@ export class CredentialService implements TCredentialService {
   }) {
     const purpose = EmailDispatchPurpose.AccountRecovery;
 
-    try {
-      await this.captchaService.verifyPublicEmailCaptcha(captchaToken);
-    } catch (error) {
-      this.emailDispatchMetrics.recordRequest({ purpose, email: unsanitizedUsername, outcome: "captcha-rejected" });
-      throw error;
-    }
+    await this.emailDispatchService.verifyPublicEmailCaptcha({ purpose, email: unsanitizedUsername, captchaToken });
 
     const { mailboxHash } = await this.emailDispatchService.checkMailboxCooldown({
       purpose,
@@ -195,9 +188,7 @@ export class CredentialService implements TCredentialService {
 
     await this.emailDispatchService.startMailboxCooldown({ purpose, mailboxHash });
 
-    const { isNewSource, isNewMailbox } = await this.emailDispatchService.probeTraffic({ purpose, mailboxHash, ip });
-    if (isNewSource) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "source" });
-    if (isNewMailbox) this.emailDispatchMetrics.recordDistinct({ purpose, dimension: "mailbox" });
+    await this.emailDispatchService.probeTraffic({ purpose, mailboxHash, ip });
 
     // Not awaited, so a response doesn't reveal through its timing whether the account exists.
     void this.mailRecoveryCode({ unsanitizedUsername, mailboxHash }).catch((err) =>
@@ -226,7 +217,7 @@ export class CredentialService implements TCredentialService {
 
     await this.emailDispatchService.clearMailboxThrottle({
       purpose: EmailDispatchPurpose.AccountRecovery,
-      mailboxHash: this.emailDispatchService.hashAddress(username).mailboxHash
+      email: username
     });
 
     const token = crypto.jwt().sign(

@@ -6,6 +6,9 @@ import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 
 import { EmailDispatchCache } from "../../data-access/email-dispatch-cache";
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
+import { FakeCaptchaClient } from "../../testing/fake-captcha-client";
+import { FakeEmailDispatchMetrics } from "../../testing/fake-email-dispatch-metrics";
+import { CaptchaService } from "../captcha/service";
 import { EmailDispatchService } from "./service";
 
 const AUTH_SECRET = "test-secret-for-email-dispatch-unit-tests";
@@ -17,8 +20,15 @@ const hmac = (value: string) => createHmac("sha256", AUTH_SECRET).update(value).
 const arrange = () => {
   const clock = { now: NOW_MS };
   const keyStore = new InMemoryKeyStore(() => clock.now);
-  const service = new EmailDispatchService(new EmailDispatchCache(keyStore), { authSecret: AUTH_SECRET });
-  return { keyStore, service, clock };
+  const captchaClient = new FakeCaptchaClient();
+  const metrics = new FakeEmailDispatchMetrics();
+  const service = new EmailDispatchService(
+    new EmailDispatchCache(keyStore),
+    new CaptchaService(captchaClient, { secret: "captcha-secret", siteKey: "captcha-site-key" }),
+    metrics,
+    { authSecret: AUTH_SECRET }
+  );
+  return { keyStore, service, clock, captchaClient, metrics };
 };
 
 const cooldownKey = (purpose: EmailDispatchPurpose, mailbox: string) =>
@@ -207,13 +217,45 @@ describe("EmailDispatchService.clearMailboxThrottle", () => {
     await service.consumeMailboxAllowance({ purpose: EmailDispatchPurpose.Signup, mailboxHash });
 
     // Action
-    await service.clearMailboxThrottle({ purpose: EmailDispatchPurpose.AccountRecovery, mailboxHash });
+    await service.clearMailboxThrottle({ purpose: EmailDispatchPurpose.AccountRecovery, email: DAVE });
 
     // Assert
     expect(await keyStore.ttl(cooldownKey(EmailDispatchPurpose.AccountRecovery, DAVE))).toBe(-2);
     expect(await keyStore.ttl(sendsKey(EmailDispatchPurpose.AccountRecovery, DAVE))).toBe(-2);
     expect(await keyStore.ttl(cooldownKey(EmailDispatchPurpose.Signup, DAVE))).toBeGreaterThan(0);
     expect(await keyStore.ttl(sendsKey(EmailDispatchPurpose.Signup, DAVE))).toBeGreaterThan(0);
+  });
+});
+
+describe("EmailDispatchService.verifyPublicEmailCaptcha", () => {
+  test("should record a captcha-rejected request for the address when the captcha is refused", async () => {
+    // Setup
+    const { service, metrics } = arrange();
+
+    // Action
+    const result = service.verifyPublicEmailCaptcha({ purpose: EmailDispatchPurpose.Signup, email: DAVE });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "Captcha Required" });
+    expect(metrics.requests).toEqual([
+      { purpose: EmailDispatchPurpose.Signup, email: DAVE, outcome: "captcha-rejected" }
+    ]);
+  });
+
+  test("should record nothing when the captcha is accepted", async () => {
+    // Setup
+    const { service, metrics, captchaClient } = arrange();
+    captchaClient.accepted.add("good-token");
+
+    // Action
+    await service.verifyPublicEmailCaptcha({
+      purpose: EmailDispatchPurpose.Signup,
+      email: DAVE,
+      captchaToken: "good-token"
+    });
+
+    // Assert
+    expect(metrics.requests).toEqual([]);
   });
 });
 
@@ -231,6 +273,23 @@ describe("EmailDispatchService.probeTraffic", () => {
     // Assert
     expect(first).toEqual({ isNewSource: true, isNewMailbox: true });
     expect(second).toEqual({ isNewSource: false, isNewMailbox: false });
+  });
+
+  test("should record a new source and a new mailbox only the first time", async () => {
+    // Setup
+    const { service, metrics } = arrange();
+    const { mailboxHash } = service.hashAddress(DAVE);
+    const input = { purpose: EmailDispatchPurpose.Signup, mailboxHash, ip: "203.0.113.7" };
+
+    // Action
+    await service.probeTraffic(input);
+    await service.probeTraffic(input);
+
+    // Assert
+    expect(metrics.distinct).toEqual([
+      { purpose: EmailDispatchPurpose.Signup, dimension: "source" },
+      { purpose: EmailDispatchPurpose.Signup, dimension: "mailbox" }
+    ]);
   });
 
   test("should probe under HMACs of the source and the mailbox, never the address or the IP", async () => {

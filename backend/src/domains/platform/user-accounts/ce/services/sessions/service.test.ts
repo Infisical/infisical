@@ -937,3 +937,60 @@ describe("SessionService.issueDelegatedTokens", () => {
     expect((crypto.jwt().verify(accessToken, TEST_AUTH_SECRET) as Record<string, unknown>).scopes).toEqual([]);
   });
 });
+
+describe("SessionService.issueSessionTokens", () => {
+  test("should cap the access token by the org's session length and give the refresh token that length", async () => {
+    // Setup
+    const { sessionService, organizationsService, user } = arrange();
+    organizationsService.userTokenExpirations.set("org-id", "2h");
+    const session = await sessionService.createSession({ userId: user.id, ip: "127.0.0.1", userAgent: "ua" });
+
+    // Action
+    const tokens = await sessionService.issueSessionTokens({
+      session,
+      claims: {
+        authMethod: AuthMethod.EMAIL,
+        userId: user.id,
+        tokenVersionId: session.id,
+        organizationId: "org-id",
+        subOrganizationId: "sub-org-id"
+      }
+    });
+
+    // Assert
+    const access = crypto.jwt().verify(tokens.access, TEST_AUTH_SECRET) as Record<string, unknown>;
+    const refresh = crypto.jwt().verify(tokens.refresh, TEST_AUTH_SECRET) as Record<string, unknown>;
+    expect(access).toMatchObject({
+      authTokenType: AuthTokenType.ACCESS_TOKEN,
+      accessVersion: session.accessVersion,
+      organizationId: "org-id",
+      subOrganizationId: "sub-org-id"
+    });
+    expect(Number(access.exp) - Number(access.iat)).toBe(7200);
+    expect(refresh).toMatchObject({
+      authTokenType: AuthTokenType.REFRESH_TOKEN,
+      refreshVersion: session.refreshVersion
+    });
+    expect(Number(refresh.exp) - Number(refresh.iat)).toBe(7200);
+    expect(tokens.tokenVersionId).toBe(session.id);
+  });
+
+  test("should use the instance lifetimes when the tokens name no org", async () => {
+    // Setup
+    const { sessionService, user } = arrange();
+    const session = await sessionService.createSession({ userId: user.id, ip: "127.0.0.1", userAgent: "ua" });
+
+    // Action
+    const tokens = await sessionService.issueSessionTokens({
+      session,
+      claims: { authMethod: AuthMethod.EMAIL, userId: user.id, tokenVersionId: session.id }
+    });
+
+    // Assert
+    const access = crypto.jwt().verify(tokens.access, TEST_AUTH_SECRET) as Record<string, unknown>;
+    const refresh = crypto.jwt().verify(tokens.refresh, TEST_AUTH_SECRET) as Record<string, unknown>;
+    expect(Number(access.exp) - Number(access.iat)).toBe(86400);
+    expect(Number(refresh.exp) - Number(refresh.iat)).toBe(90 * 86400);
+    expect(access).not.toHaveProperty("subOrganizationId");
+  });
+});

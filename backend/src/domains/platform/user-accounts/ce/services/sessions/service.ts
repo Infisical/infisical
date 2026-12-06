@@ -5,8 +5,9 @@ import { AuthenticationRefusedError, EntityNotFoundError, PermissionDeniedError 
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
-import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { OauthDelegationMode } from "@app/lib/auth/oauth";
+import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getMinExpiresIn } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -87,6 +88,21 @@ export type TDelegatedTokenClaims = {
 // A token is checked against its session's version for its type (accessVersion or refreshVersion).
 export type TDelegatedTokenSigning = { version: number; expiresIn: string | number };
 
+// The claims every first-party session token carries.
+export type TSessionTokenClaims = {
+  authMethod: AuthMethod;
+  userId: string;
+  tokenVersionId: string;
+  organizationId?: string;
+  subOrganizationId?: string;
+  issuingRootOrgId?: string;
+  isMfaVerified?: boolean;
+  mfaMethod?: MfaMethod;
+  idpMfaOrgId?: string;
+};
+
+export type TUserTokens = { access: string; refresh: string; tokenVersionId: string };
+
 // Creating a session on the caller's transaction, for the OAuth Server, which records an MCP connection with the session
 // it creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together.
 export type TSessionTransaction = {
@@ -137,6 +153,9 @@ export type TSessionService = {
     access: TDelegatedTokenSigning;
     refresh?: TDelegatedTokenSigning;
   }): { accessToken: string; refreshToken?: string };
+  // Signs a sign-in's access and refresh tokens on a session the caller already found or created. The claims'
+  // organizationId sets the lifetimes: the org's session length caps the access token and is the refresh token's.
+  issueSessionTokens(input: { session: Session; claims: TSessionTokenClaims }): Promise<TUserTokens>;
   within(tx: TTransaction): TSessionTransaction;
 };
 
@@ -303,22 +322,10 @@ export class SessionService implements TSessionService {
       ? await this.organizationsService.getUserTokenExpiration(decodedToken.organizationId)
       : this.config.refreshTokenLifetime;
 
-    const newRefreshToken = crypto.jwt().sign(
-      {
-        authMethod: decodedToken.authMethod,
-        authTokenType: AuthTokenType.REFRESH_TOKEN,
-        userId: decodedToken.userId,
-        tokenVersionId: updatedSession.id,
-        refreshVersion: updatedSession.refreshVersion,
-        organizationId: decodedToken.organizationId,
-        ...(decodedToken.subOrganizationId && { subOrganizationId: decodedToken.subOrganizationId }),
-        issuingRootOrgId: decodedToken.issuingRootOrgId,
-        isMfaVerified: decodedToken.isMfaVerified,
-        mfaMethod: decodedToken.mfaMethod,
-        idpMfaOrgId: decodedToken.idpMfaOrgId
-      },
-      this.config.authSecret,
-      { expiresIn: refreshTokenExpiresIn }
+    const newRefreshToken = this.signSessionToken(
+      SessionService.claimsOf(decodedToken, updatedSession.id),
+      AuthTokenType.REFRESH_TOKEN,
+      { version: updatedSession.refreshVersion, expiresIn: refreshTokenExpiresIn }
     );
 
     return { isGraceHit: false, newRefreshToken, updatedSession };
@@ -340,40 +347,17 @@ export class SessionService implements TSessionService {
     if (decodedToken.organizationId) {
       const orgId = decodedToken.subOrganizationId || decodedToken.organizationId;
       // Refuses a session the org's sign-in policy no longer accepts (SSO enforced since it began).
-      await this.actorContextService.forSession({
-        principal: {
-          type: ActorType.USER,
-          id: user.id,
-          username: user.username,
-          email: user.email ?? null,
-          authMethod: decodedToken.authMethod,
-          isSuperAdmin: false
-        },
-        orgId
-      });
+      await this.actorContextService.forSession({ principal: userPrincipal(user, decodedToken.authMethod), orgId });
       expiresIn = getMinExpiresIn(
         this.config.accessTokenLifetime,
         await this.organizationsService.getUserTokenExpiration(orgId)
       );
     }
 
-    const token = crypto.jwt().sign(
-      {
-        authMethod: decodedToken.authMethod,
-        authTokenType: AuthTokenType.ACCESS_TOKEN,
-        userId: decodedToken.userId,
-        tokenVersionId: session.id,
-        accessVersion: session.accessVersion,
-        organizationId: decodedToken.organizationId,
-        ...(decodedToken.subOrganizationId && { subOrganizationId: decodedToken.subOrganizationId }),
-        issuingRootOrgId: decodedToken.issuingRootOrgId,
-        isMfaVerified: decodedToken.isMfaVerified,
-        mfaMethod: decodedToken.mfaMethod,
-        idpMfaOrgId: decodedToken.idpMfaOrgId
-      },
-      this.config.authSecret,
-      { expiresIn }
-    );
+    const token = this.signSessionToken(SessionService.claimsOf(decodedToken, session.id), AuthTokenType.ACCESS_TOKEN, {
+      version: session.accessVersion,
+      expiresIn
+    });
 
     return {
       token,
@@ -452,10 +436,53 @@ export class SessionService implements TSessionService {
     };
   }
 
-  private signDelegatedToken(
-    claims: TDelegatedTokenClaims,
+  async issueSessionTokens({
+    session,
+    claims
+  }: {
+    session: Session;
+    claims: TSessionTokenClaims;
+  }): Promise<TUserTokens> {
+    let accessTokenLifetime: string | number = this.config.accessTokenLifetime;
+    let refreshTokenLifetime: string | number = this.config.refreshTokenLifetime;
+    if (claims.organizationId) {
+      const orgLifetime = await this.organizationsService.getUserTokenExpiration(claims.organizationId);
+      accessTokenLifetime = getMinExpiresIn(this.config.accessTokenLifetime, orgLifetime);
+      refreshTokenLifetime = orgLifetime;
+    }
+    return {
+      access: this.signSessionToken(claims, AuthTokenType.ACCESS_TOKEN, {
+        version: session.accessVersion,
+        expiresIn: accessTokenLifetime
+      }),
+      refresh: this.signSessionToken(claims, AuthTokenType.REFRESH_TOKEN, {
+        version: session.refreshVersion,
+        expiresIn: refreshTokenLifetime
+      }),
+      tokenVersionId: session.id
+    };
+  }
+
+  // A refresh token's claims, carried over to the tokens a refresh signs.
+  private static claimsOf(decodedToken: AuthModeRefreshJwtTokenPayload, tokenVersionId: string): TSessionTokenClaims {
+    return {
+      authMethod: decodedToken.authMethod,
+      userId: decodedToken.userId,
+      tokenVersionId,
+      organizationId: decodedToken.organizationId,
+      subOrganizationId: decodedToken.subOrganizationId,
+      issuingRootOrgId: decodedToken.issuingRootOrgId,
+      isMfaVerified: decodedToken.isMfaVerified,
+      mfaMethod: decodedToken.mfaMethod,
+      idpMfaOrgId: decodedToken.idpMfaOrgId
+    };
+  }
+
+  private signSessionToken(
+    claims: TSessionTokenClaims,
     tokenType: AuthTokenType.ACCESS_TOKEN | AuthTokenType.REFRESH_TOKEN,
-    { version, expiresIn }: TDelegatedTokenSigning
+    { version, expiresIn }: TDelegatedTokenSigning,
+    extraClaims: Record<string, unknown> = {}
   ): string {
     return crypto.jwt().sign(
       {
@@ -465,15 +492,40 @@ export class SessionService implements TSessionService {
         tokenVersionId: claims.tokenVersionId,
         ...(tokenType === AuthTokenType.ACCESS_TOKEN ? { accessVersion: version } : { refreshVersion: version }),
         organizationId: claims.organizationId,
+        ...(claims.subOrganizationId && { subOrganizationId: claims.subOrganizationId }),
         issuingRootOrgId: claims.issuingRootOrgId,
         isMfaVerified: claims.isMfaVerified,
         mfaMethod: claims.mfaMethod,
-        oauthClientId: claims.oauthClientId,
-        ...(claims.delegation ? { delegation: claims.delegation } : { scopes: claims.scopes }),
-        ...(claims.resource ? { aud: claims.resource } : {})
+        idpMfaOrgId: claims.idpMfaOrgId,
+        ...extraClaims
       },
       this.config.authSecret,
       { expiresIn }
+    );
+  }
+
+  private signDelegatedToken(
+    claims: TDelegatedTokenClaims,
+    tokenType: AuthTokenType.ACCESS_TOKEN | AuthTokenType.REFRESH_TOKEN,
+    signing: TDelegatedTokenSigning
+  ): string {
+    return this.signSessionToken(
+      {
+        authMethod: claims.authMethod,
+        userId: claims.userId,
+        tokenVersionId: claims.tokenVersionId,
+        organizationId: claims.organizationId,
+        issuingRootOrgId: claims.issuingRootOrgId,
+        isMfaVerified: claims.isMfaVerified,
+        mfaMethod: claims.mfaMethod
+      },
+      tokenType,
+      signing,
+      {
+        oauthClientId: claims.oauthClientId,
+        ...(claims.delegation ? { delegation: claims.delegation } : { scopes: claims.scopes }),
+        ...(claims.resource ? { aud: claims.resource } : {})
+      }
     );
   }
 

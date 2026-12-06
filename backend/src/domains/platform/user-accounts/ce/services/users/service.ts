@@ -27,6 +27,7 @@ import {
   TUserStore,
   TUserStores
 } from "../dependencies";
+import { hasAtLeastNonGhostUsers } from "../helpers/non-ghost-users";
 import { TUserTransaction, UserTransaction } from "./user-transaction";
 
 const PRIMARY = { readFrom: ReadFrom.Primary };
@@ -262,20 +263,17 @@ export class UserService implements TUserService {
     return lastMemberOrgs;
   }
 
-  // Ghosts are few, so this stops within a page or two however many members the orgs have.
-  private async hasOtherSignInUser(orgIds: string[], userId: string): Promise<boolean> {
-    let afterUserId: string | undefined;
-    for (;;) {
-      // eslint-disable-next-line no-await-in-loop
-      const userIds = await this.membershipService.pageSignInUserIds(
-        { orgIds, excludeUserId: userId, afterUserId, limit: SIGN_IN_USER_PAGE_SIZE },
-        PRIMARY
-      );
-      if (!userIds.length) return false;
-      // eslint-disable-next-line no-await-in-loop
-      if ((await this.userStore.listByIds(userIds, PRIMARY)).length) return true;
-      if (userIds.length < SIGN_IN_USER_PAGE_SIZE) return false;
-      afterUserId = userIds[userIds.length - 1];
-    }
+  private hasOtherSignInUser(orgIds: string[], userId: string): Promise<boolean> {
+    return hasAtLeastNonGhostUsers({
+      userStore: this.userStore,
+      pageUserIds: (afterUserId) =>
+        this.membershipService.pageSignInUserIds(
+          { orgIds, excludeUserId: userId, afterUserId, limit: SIGN_IN_USER_PAGE_SIZE },
+          PRIMARY
+        ),
+      threshold: 1,
+      pageSize: SIGN_IN_USER_PAGE_SIZE,
+      options: PRIMARY
+    });
   }
 }

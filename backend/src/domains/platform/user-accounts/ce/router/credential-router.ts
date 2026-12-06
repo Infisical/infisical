@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { normalizeEmail } from "@app/lib/validator";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
 import {
@@ -14,20 +13,13 @@ import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 import { UserEncryption } from "@app/services/user/user-types";
 
 import { TCredentialService } from "../services/credentials/service";
+import { emailKeyedSmtpRateLimit } from "./helpers/email-rate-limit";
 
 export type TCredentialRouterDeps = {
   credentialService: TCredentialService;
   // HTTPS_ENABLED: the cookies a password change clears or sets are sent over HTTPS only.
   secureCookies: boolean;
 };
-
-const recoveryRateLimit = () =>
-  smtpRateLimit({
-    keyGenerator: (req) => {
-      const email = (req.body as { email?: string })?.email;
-      return email ? normalizeEmail(email).substring(0, 100) : req.realIp;
-    }
-  });
 
 // /api/v1/password
 export const registerPasswordRouter = async (
@@ -155,7 +147,7 @@ export const registerAccountRecoveryRouter = async (
     method: "POST",
     url: "/send-email",
     config: {
-      rateLimit: recoveryRateLimit()
+      rateLimit: emailKeyedSmtpRateLimit()
     },
     schema: {
       operationId: "sendAccountRecoveryEmail",
@@ -186,7 +178,7 @@ export const registerAccountRecoveryRouter = async (
     method: "POST",
     url: "/verify-email",
     config: {
-      rateLimit: recoveryRateLimit()
+      rateLimit: emailKeyedSmtpRateLimit()
     },
     schema: {
       operationId: "verifyAccountRecoveryEmail",

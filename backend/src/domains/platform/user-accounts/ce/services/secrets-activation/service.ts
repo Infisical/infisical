@@ -10,6 +10,7 @@ import {
 
 import { SecretsActivation, TSecretsActivationStage, TSecretsActivationTimes } from "../../models/secrets-activation";
 import { TSecretsActivationStores, TUserStore } from "../dependencies";
+import { hasAtLeastNonGhostUsers } from "../helpers/non-ghost-users";
 
 export type TSecretsActivationStatus = {
   shouldShowActivation: boolean;
@@ -77,26 +78,17 @@ export class SecretsActivationService implements TSecretsActivationService {
     });
   }
 
-  // Accepted, active, non-ghost users with a direct membership. Ghosts are few, so paging stops soon after the
-  // threshold instead of reading every member of a large org.
+  // Accepted, active, non-ghost users with a direct membership.
   private async hasAtLeastMembers(orgId: string, threshold: number): Promise<boolean> {
     if (threshold <= 0) return true;
     if ((await this.membershipService.countAcceptedUserMembers(orgId)) < threshold) return false;
 
-    let found = 0;
-    let afterUserId: string | undefined;
-    for (;;) {
-      // eslint-disable-next-line no-await-in-loop
-      const userIds = await this.membershipService.pageAcceptedUserMemberIds({
-        orgId,
-        afterUserId,
-        limit: MEMBER_PAGE_SIZE
-      });
-      // eslint-disable-next-line no-await-in-loop
-      found += (await this.userStore.listByIds(userIds)).length;
-      if (found >= threshold) return true;
-      if (userIds.length < MEMBER_PAGE_SIZE) return false;
-      afterUserId = userIds[userIds.length - 1];
-    }
+    return hasAtLeastNonGhostUsers({
+      userStore: this.userStore,
+      pageUserIds: (afterUserId) =>
+        this.membershipService.pageAcceptedUserMemberIds({ orgId, afterUserId, limit: MEMBER_PAGE_SIZE }),
+      threshold,
+      pageSize: MEMBER_PAGE_SIZE
+    });
   }
 }

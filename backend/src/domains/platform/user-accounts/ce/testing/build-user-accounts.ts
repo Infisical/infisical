@@ -227,10 +227,13 @@ export const buildUserAccounts = ({
     mailer,
     mfaConfig
   );
-  const emailDispatchService = new EmailDispatchService(new EmailDispatchCache(keyStore), {
-    authSecret: TEST_AUTH_SECRET
-  });
   const captchaService = new CaptchaService(captchaClient, captcha);
+  const emailDispatchService = new EmailDispatchService(
+    new EmailDispatchCache(keyStore),
+    captchaService,
+    emailDispatchMetrics,
+    { authSecret: TEST_AUTH_SECRET }
+  );
   const signInService = new SignInService(
     userStore,
     sessionService,
@@ -291,7 +294,6 @@ export const buildUserAccounts = ({
     onboardingResponseStore,
     oneTimeTokenService,
     emailDispatchService,
-    captchaService,
     emailDispatchMetrics,
     instanceConfigService,
     ssoEnforcedDomains,
@@ -325,7 +327,6 @@ export const buildUserAccounts = ({
       sessionService,
       membershipService,
       emailDispatchService,
-      captchaService,
       new AccountRecoveryTokenCache(keyStore),
       breachedPasswordClient,
       emailDispatchMetrics,

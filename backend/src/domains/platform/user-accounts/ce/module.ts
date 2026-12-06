@@ -406,18 +406,23 @@ export class UserAccountsModule {
       this.mfaLockoutService,
       organizationsService
     );
-    this.emailDispatchService = new EmailDispatchService(new EmailDispatchCache(keyStore), emailDispatch);
+    const emailDispatchMetrics = new OtelEmailDispatchMetrics();
     this.captchaService = new CaptchaService(new CaptchaClient(captcha.secret), captcha);
+    this.emailDispatchService = new EmailDispatchService(
+      new EmailDispatchCache(keyStore),
+      this.captchaService,
+      emailDispatchMetrics,
+      emailDispatch
+    );
     this.credentialService = new CredentialService(
       userStore,
       this.oneTimeTokenService,
       this.sessionService,
       membershipService,
       this.emailDispatchService,
-      this.captchaService,
       new AccountRecoveryTokenCache(keyStore),
       new BreachedPasswordClient(),
-      new OtelEmailDispatchMetrics(),
+      emailDispatchMetrics,
       mailer,
       credentials
     );
@@ -492,8 +497,7 @@ export class UserAccountsModule {
       new OnboardingResponseStore(connection),
       this.oneTimeTokenService,
       this.emailDispatchService,
-      this.captchaService,
-      new OtelEmailDispatchMetrics(),
+      emailDispatchMetrics,
       instanceConfigService,
       ssoEnforcedDomains,
       mailer,
