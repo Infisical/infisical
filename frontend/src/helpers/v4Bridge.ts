@@ -100,12 +100,28 @@ const isV3OnlyRoute = (matches: readonly BridgeMatch[]) =>
 
 const DEMO_PATH = /^\/v4\/organizations\/demo(?:\/|$)/;
 
+const decodeSegment = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+const normalizedPath = (pathname: string) =>
+  pathname
+    .replace(/\/{2,}/g, "/")
+    .split("/")
+    .map(decodeSegment)
+    .join("/")
+    .toLowerCase();
+
 const isDemoPreview = (pathname: string, search: Record<string, unknown>) =>
   Boolean(search.preview) ||
   search.demo === true ||
   search.demo === "true" ||
   search.org === "demo" ||
-  DEMO_PATH.test(pathname);
+  DEMO_PATH.test(normalizedPath(pathname));
 
 export const classicHrefOf = (v4Href: string) => {
   const v3Href = toV3Href(v4Href);
