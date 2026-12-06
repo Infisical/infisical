@@ -1,5 +1,5 @@
 import { TableName, TIdentityAccessTokenRevocations } from "@app/db/schemas";
-import { TStoreConnection } from "@app/domains/lib/data-access";
+import { ReadFrom, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { RevocationMarker } from "../models/revocation-marker";
@@ -53,7 +53,7 @@ export class RevocationStore implements TRevocationStore {
     identityId: string;
     scopes: string[];
   }): Promise<RevocationMarker[]> {
-    const db = this.connection.writer();
+    const db = this.connection.reader({ readFrom: ReadFrom.Primary });
     try {
       // Equality-only UNION ALL arms, so the id arm serves from the primary key and the scope arm from the partial
       // (identityId, scope) index instead of scanning a busy identity's markers by expiresAt.
