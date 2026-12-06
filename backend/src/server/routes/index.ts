@@ -4834,7 +4834,12 @@ export const registerRoutes = async (
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
   await server.register(secretsOrgBudget, { keyStore });
-  await server.register(identityLoginRateLimit, { keyStore, identityDAL, licenseService, organizationsService });
+  await server.register(identityLoginRateLimit, {
+    keyStore,
+    identityService: domains.machineIdentities.identityService,
+    licenseService,
+    organizationsService
+  });
   await server.register(secretReadConcurrencyLimit);
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);
