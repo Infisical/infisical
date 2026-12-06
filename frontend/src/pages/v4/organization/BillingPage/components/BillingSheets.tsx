@@ -102,7 +102,7 @@ export const PaymentSheet = ({
       <EmptyState
         size="sm"
         icon="lock"
-        title="No payment method"
+        title="No payment method added"
         description="You haven't added a payment method yet."
       />
     )}
