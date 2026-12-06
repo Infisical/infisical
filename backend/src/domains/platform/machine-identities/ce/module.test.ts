@@ -16,6 +16,11 @@ const folderGrantPermissions = {
   getFolderGrantPermissions: async () => []
 };
 
+const projectMemberPolicy = {
+  assertAllowsRoleSlugs: () => {},
+  retainAdminIn: () => undefined
+};
+
 describe("MachineIdentitiesModule.start", () => {
   test("should refuse to start before register", () => {
     // Setup
@@ -31,7 +36,7 @@ describe("MachineIdentitiesModule.start", () => {
   test("should start once after register and again only after stop", () => {
     // Setup
     const machineIdentities = buildModule();
-    machineIdentities.register({ folderGrantPermissions });
+    machineIdentities.register({ folderGrantPermissions, projectMemberPolicy });
 
     // Action
     machineIdentities.start();
@@ -48,10 +53,10 @@ describe("MachineIdentitiesModule.register", () => {
   test("should refuse a second registration", () => {
     // Setup
     const machineIdentities = buildModule();
-    machineIdentities.register({ folderGrantPermissions });
+    machineIdentities.register({ folderGrantPermissions, projectMemberPolicy });
 
     // Action
-    const again = () => machineIdentities.register({ folderGrantPermissions });
+    const again = () => machineIdentities.register({ folderGrantPermissions, projectMemberPolicy });
 
     // Assert
     expect(again).toThrow("Machine Identities' dependents were already registered");

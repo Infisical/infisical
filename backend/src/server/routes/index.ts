@@ -378,9 +378,6 @@ import { identityTokenAuthServiceFactory } from "@app/services/identity-token-au
 import { identityUaClientSecretDALFactory } from "@app/services/identity-ua/identity-ua-client-secret-dal";
 import { identityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { identityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
-import { identityV2DALFactory } from "@app/services/identity-v2/identity-dal";
-import { identityMembershipV2DALFactory } from "@app/services/identity-v2/identity-membership-dal";
-import { identityV2ServiceFactory } from "@app/services/identity-v2/identity-service";
 import { identityCredentialAlertDALFactory } from "@app/services/identity/identity-credential-alert-dal";
 import { identityCredentialAlertProviderFactory } from "@app/services/identity/identity-credential-alert-provider";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
@@ -668,8 +665,6 @@ export const registerRoutes = async (
   const serviceTokenDAL = serviceTokenDALFactory(db);
 
   const identityDAL = identityDALFactory(db);
-  const identityV2DAL = identityV2DALFactory(db);
-  const identityMembershipV2DAL = identityMembershipV2DALFactory(db);
   const identityMetadataDAL = identityMetadataDALFactory(db);
   const identityAccessTokenDAL = identityAccessTokenDALFactory(db);
   const identityOrgMembershipDAL = identityOrgDALFactory(db);
@@ -2088,6 +2083,7 @@ export const registerRoutes = async (
     smtpService,
     inAppNotificationService,
     identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,
@@ -2363,38 +2359,10 @@ export const registerRoutes = async (
     orgPermissionService,
     instanceConfigService,
     identityDAL,
-    identityOrgMembershipDAL,
-    identityProjectDAL,
-    licenseService,
     usageMeteringService,
-    organizationsService,
-    identityMetadataDAL,
-    keyStore,
-    orgDAL,
     membershipIdentityDAL,
     membershipIdentityService,
-    membershipRoleDAL,
-    alertLifecycleService,
-    accessTokenService
-  });
-
-  const identityV2Service = identityV2ServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    instanceConfigService,
-    membershipIdentityDAL,
-    membershipRoleDAL,
-    identityMetadataDAL,
-    licenseService,
-    usageMeteringService,
-    identityDAL: identityV2DAL,
-    identityMembershipV2DAL,
-    accessTokenService,
-    keyStore,
-    projectDAL,
-    roleDAL,
-    alertLifecycleService
+    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const identityProjectService = identityProjectServiceFactory({
@@ -4667,7 +4635,6 @@ export const registerRoutes = async (
     webhook: webhookService,
     serviceToken: serviceTokenService,
     identityV1: identityService,
-    identityV2: identityV2Service,
     identityAuthTemplate: identityAuthTemplateService,
     identityTokenAuth: identityTokenAuthService,
     identityUa: identityUaService,

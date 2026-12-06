@@ -64,7 +64,7 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       const identity = Identity.create({ name: "before", orgId: await newOrgId() }, at("2026-01-01T00:00:00Z"));
       await identityStore.insert(identity);
       identity.rename("after", at("2026-02-01T00:00:00Z"));
-      identity.setDeleteProtection(true, at("2026-02-01T00:00:00Z"));
+      identity.enableDeleteProtection(at("2026-02-01T00:00:00Z"));
 
       // Action
       await identityStore.update(identity);

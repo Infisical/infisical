@@ -2,15 +2,21 @@ import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TActorGrantsService, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import {
+  TActorContextService,
+  TOrganizationsService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { AccessTokenSigner } from "./clients/access-token/signer";
 import { AccessTokenStore } from "./data-access/access-token-store";
+import { IdentityListingStore } from "./data-access/identity-listing-store";
 import { IdentityStore } from "./data-access/identity-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
 import { LockoutCache } from "./data-access/lockout-cache";
@@ -22,17 +28,22 @@ import { AccessTokenService } from "./services/access-tokens/service";
 import {
   TAccessTokenService,
   TAccessTokenStore,
+  TIdentityService,
   TIdentityStore,
   TLastLoginDebounceCache,
   TLockoutCache,
   TMachineIdentitiesDependents,
   TMachineIdentitiesStores,
+  TProjectIdentityService,
   TRevocationCache,
   TRevocationStore,
   TTokenUsesCache,
   TTrustedIpCache
 } from "./services/dependencies";
+import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
+import { IdentityService } from "./services/identities/service";
+import { ProjectIdentityService } from "./services/project-identities/service";
 
 export * from "./models/access-token";
 export { AccessTokenClaims } from "./models/access-token-claims";
@@ -51,8 +62,19 @@ export {
   registerIdentityAccessTokenRouter,
   type TIdentityAccessTokenRouterServices
 } from "./router/identity-access-token-router";
-export { AuthTemplateMethod } from "./services/dependencies";
+export { registerIdentityRouter, registerIdentityV2Router } from "./router/identity-router";
+export { registerOrgIdentityRouter } from "./router/org-identity-router";
+export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
+export { registerProjectIdentityRouter } from "./router/project-identity-router";
+export type { TMachineIdentitiesRouterDeps } from "./router/types";
+export {
+  AuthTemplateMethod,
+  OrgIdentityOrderBy,
+  OrgIdentitySearchOrderBy,
+  SearchIdentitiesScope
+} from "./services/dependencies";
 export type {
+  TProjectIdentityService,
   TAccessTokenService,
   TAccessTokenTransaction,
   TAuthMethodAction,
@@ -100,15 +122,23 @@ export type TMachineIdentitiesDeps = {
   projectPermissionService: TProjectPermissionService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
+  usageMeteringService: TUsageMeteringService;
+  organizationsService: TOrganizationsService;
+  alertLifecycleService: TAlertLifecycleService;
+  roleService: TRoleService;
+  projectsService: TProjectsService;
   eventEmitterService: TEventEmitterService;
   config: TMachineIdentitiesConfig;
 };
 
-// The services land in later phases; until then the module builds the stores, caches and dependents they will take.
 export class MachineIdentitiesModule {
   private readonly dependents = new MachineIdentitiesDependents();
 
   private started = false;
+
+  readonly identityService: TIdentityService;
+
+  readonly projectIdentityService: TProjectIdentityService;
 
   private readonly identityStore: TIdentityStore;
 
@@ -162,6 +192,42 @@ export class MachineIdentitiesModule {
         legacyAccessTokenExpirationEnforcedAt: deps.config.legacyAccessTokenExpirationEnforcedAt
       }
     );
+
+    const listingStore = new IdentityListingStore(connection);
+    const lifecycle = new IdentityLifecycle({
+      transactionRunner: this.transactionRunner,
+      membershipService: deps.membershipService,
+      accessTokenService: this.accessTokenService,
+      alertLifecycleService: deps.alertLifecycleService,
+      usageMeteringService: deps.usageMeteringService,
+      instanceConfigService: deps.instanceConfigService
+    });
+    this.identityService = new IdentityService({
+      transactionRunner: this.transactionRunner,
+      identityStore: this.identityStore,
+      listingStore,
+      lockoutCache: this.lockoutCache,
+      lifecycle,
+      membershipService: deps.membershipService,
+      orgPermissionService: deps.orgPermissionService,
+      folderGrantPermissions: this.dependents.folderGrantPermissions,
+      licenseService: deps.licenseService,
+      usageMeteringService: deps.usageMeteringService,
+      organizationsService: deps.organizationsService
+    });
+    this.projectIdentityService = new ProjectIdentityService({
+      identityStore: this.identityStore,
+      listingStore,
+      lockoutCache: this.lockoutCache,
+      lifecycle,
+      membershipService: deps.membershipService,
+      folderGrantPermissions: this.dependents.folderGrantPermissions,
+      projectPermissionService: deps.projectPermissionService,
+      projectMemberPolicy: this.dependents.projectMemberPolicy,
+      projectsService: deps.projectsService,
+      roleService: deps.roleService,
+      licenseService: deps.licenseService
+    });
   }
 
   // Secrets is built after this domain, so createDomains hands its folder grants in here, once. start() refuses to run

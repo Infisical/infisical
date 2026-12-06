@@ -3,7 +3,7 @@ import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import { TIdentityAttributeStore } from "../services/dependencies";
+import { TActorAttribute, TIdentityAttributeStore } from "../services/dependencies";
 import { ATTRIBUTE_OWNER_COLUMNS } from "./actor-columns";
 
 const ownerColumn = (actor: TPrincipalActor) => ATTRIBUTE_OWNER_COLUMNS[actor.type];
@@ -19,17 +19,17 @@ export class IdentityAttributeStore implements TIdentityAttributeStore {
     orgId: string;
     actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
-  }): Promise<void> {
+  }): Promise<TActorAttribute[]> {
     try {
       const knex = this.connection.writer();
       await knex(TableName.IdentityMetadata)
         .where({ orgId, [ownerColumn(actor)]: actor.id })
         .delete();
-      if (attributes.length) {
-        await knex(TableName.IdentityMetadata).insert(
-          attributes.map(({ key, value }) => ({ orgId, key, value, [ownerColumn(actor)]: actor.id }))
-        );
-      }
+      if (!attributes.length) return [];
+      const inserted = (await knex(TableName.IdentityMetadata)
+        .insert(attributes.map(({ key, value }) => ({ orgId, key, value, [ownerColumn(actor)]: actor.id })))
+        .returning(["id", "key", "value"])) as TActorAttribute[];
+      return inserted.map(({ id, key, value }) => ({ id, key, value }));
     } catch (error) {
       throw new DatabaseError({ error, name: "Replace actor attributes" });
     }

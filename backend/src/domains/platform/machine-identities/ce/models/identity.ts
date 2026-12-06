@@ -16,17 +16,19 @@ export type TIdentityRecord = {
   updatedAt: Date;
 };
 
+const DELETE_PROTECTED = "Identity has delete protection";
+
 // A machine identity. Its memberships, roles and auth methods live elsewhere and are read separately.
 export class Identity {
   private constructor(
-    readonly id: string,
-    private currentName: string,
-    readonly orgId: string,
-    readonly projectId: string | null,
+    private readonly idValue: string,
+    private nameValue: string,
+    private readonly orgIdValue: string,
+    private readonly projectIdValue: string | null,
     private deleteProtected: boolean,
     private readonly legacyAuthMethod: string | null,
-    readonly createdAt: Date,
-    private lastUpdatedAt: Date
+    private readonly createdAtValue: Date,
+    private updatedAtValue: Date
   ) {}
 
   static create(
@@ -55,25 +57,41 @@ export class Identity {
     );
   }
 
+  get id(): string {
+    return this.idValue;
+  }
+
   get name(): string {
-    return this.currentName;
+    return this.nameValue;
+  }
+
+  get orgId(): string {
+    return this.orgIdValue;
+  }
+
+  get projectId(): string | null {
+    return this.projectIdValue;
   }
 
   get hasDeleteProtection(): boolean {
     return this.deleteProtected;
   }
 
+  get createdAt(): Date {
+    return this.createdAtValue;
+  }
+
   get updatedAt(): Date {
-    return this.lastUpdatedAt;
+    return this.updatedAtValue;
   }
 
   isProjectManaged(): boolean {
-    return this.projectId !== null;
+    return this.projectIdValue !== null;
   }
 
   // Owned by this org, as opposed to reaching it through a membership from its parent org.
   isOwnedBy(orgId: string): boolean {
-    return this.orgId === orgId;
+    return this.orgIdValue === orgId;
   }
 
   // Org-level changes (update, delete) refuse a project-managed identity: its project manages it.
@@ -81,33 +99,45 @@ export class Identity {
     if (this.isProjectManaged()) throw new RuleViolationError({ message: "Identity is managed by project" });
   }
 
-  assertDeletable(): void {
-    if (this.deleteProtected) throw new RuleViolationError({ message: "Identity has delete protection" });
+  // The v1 and v2 APIs word the refusal differently, and clients match on both.
+  assertDeletable(refusal: string = DELETE_PROTECTED): void {
+    if (this.deleteProtected) throw new RuleViolationError({ message: refusal });
   }
 
   // Only a new name is checked, so an identity named before the rule existed can keep its name.
-  rename(name: string, now: Date = new Date()): void {
-    if (name === this.currentName) return;
-    Identity.assertNameIsLogSafe(name);
-    this.currentName = name;
-    this.lastUpdatedAt = now;
+  assertCanBeRenamedTo(name: string): void {
+    if (name !== this.nameValue) Identity.assertNameIsLogSafe(name);
   }
 
-  setDeleteProtection(hasDeleteProtection: boolean, now: Date = new Date()): void {
-    this.deleteProtected = hasDeleteProtection;
-    this.lastUpdatedAt = now;
+  rename(name: string, now: Date = new Date()): void {
+    if (name === this.nameValue) return;
+    Identity.assertNameIsLogSafe(name);
+    this.nameValue = name;
+    this.updatedAtValue = now;
+  }
+
+  enableDeleteProtection(now: Date = new Date()): void {
+    if (this.deleteProtected) return;
+    this.deleteProtected = true;
+    this.updatedAtValue = now;
+  }
+
+  disableDeleteProtection(now: Date = new Date()): void {
+    if (!this.deleteProtected) return;
+    this.deleteProtected = false;
+    this.updatedAtValue = now;
   }
 
   toJSON(): TIdentityRecord {
     return {
-      id: this.id,
-      name: this.currentName,
-      orgId: this.orgId,
-      projectId: this.projectId,
+      id: this.idValue,
+      name: this.nameValue,
+      orgId: this.orgIdValue,
+      projectId: this.projectIdValue,
       hasDeleteProtection: this.deleteProtected,
       authMethod: this.legacyAuthMethod,
-      createdAt: this.createdAt,
-      updatedAt: this.lastUpdatedAt
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
     };
   }
 

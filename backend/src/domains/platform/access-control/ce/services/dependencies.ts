@@ -386,12 +386,15 @@ export type TGroupMemberStore = {
 };
 
 // identity_metadata: the attributes a user or identity holds in one org.
+export type TActorAttribute = { id: string; key: string; value: string };
+
 export type TIdentityAttributeStore = {
+  // Returns the rows it inserted.
   replace(input: {
     orgId: string;
     actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
-  }): Promise<void>;
+  }): Promise<TActorAttribute[]>;
   deleteForActor(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
 };
 

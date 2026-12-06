@@ -1,4 +1,4 @@
-import { TFolderGrantPermissions, TMachineIdentitiesDependents } from "../dependencies";
+import { TFolderGrantPermissions, TMachineIdentitiesDependents, TProjectMemberPolicy } from "../dependencies";
 
 const NEVER_REGISTERED =
   "Machine Identities' dependents were never registered. Call machineIdentities.register in createDomains before machineIdentities.start.";
@@ -22,6 +22,12 @@ export class MachineIdentitiesDependents {
     getProjectPermissionWithFolderGrants: async (input) =>
       this.require().folderGrantPermissions.getProjectPermissionWithFolderGrants(input),
     getFolderGrantPermissions: async (input) => this.require().folderGrantPermissions.getFolderGrantPermissions(input)
+  };
+
+  readonly projectMemberPolicy: TProjectMemberPolicy = {
+    assertAllowsRoleSlugs: (projectType, roles) =>
+      this.require().projectMemberPolicy.assertAllowsRoleSlugs(projectType, roles),
+    retainAdminIn: (project) => this.require().projectMemberPolicy.retainAdminIn(project)
   };
 
   private require(): TMachineIdentitiesDependents {

@@ -180,6 +180,10 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
   recipient cleanup commits with the delete it follows. `TAlertLifecycleTransaction` and `TAlertRecipientTransaction`
   make no KMS or network call: they run Alerting's stores and Access Control's `within(tx)` reads on the caller's
   connection, and anything that needs KMS is done by a `prepare*` method before the transaction.
+- **Machine Identities brings Alerting into its identity delete** (`IdentityLifecycle.delete` calls
+  `alertLifecycleService.within(tx).deleteAlertsForDeletedResource` for the `identity.authentication` resource type),
+  so the reap commits or rolls back with the identity row and its revocation marker. It is the one domain that joins
+  Alerting this way; the same no-KMS, no-network guarantee applies.
 - `alert_channels.workflowIntegrationId` keeps its foreign key onto `workflow_integrations` (`ON DELETE SET NULL`).
 
 ## Tests

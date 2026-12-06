@@ -6,6 +6,7 @@ import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
 import {
   TAccessControlStores,
+  TActorAttribute,
   TOrgActors,
   TPrincipalIds,
   TPrincipalReach,
@@ -69,11 +70,12 @@ export type TMembershipsTransaction = {
   // No event either.
   removeResourceMembershipsInOrgs(input: TOrgActors): Promise<TRemoveMembersResult>;
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
+  // Returns the attributes it wrote, with their ids.
   replaceAttributes(input: {
     orgId: string;
     actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
-  }): Promise<void>;
+  }): Promise<TActorAttribute[]>;
   deleteAttributes(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput

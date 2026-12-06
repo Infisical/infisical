@@ -6,9 +6,15 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { OrgIdentityOrderBy } from "@app/services/identity/identity-types";
 
-export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
+import { OrgIdentityOrderBy } from "../services/dependencies";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+// Mounted at /api/v2/organizations.
+export const registerOrgIdentityMembershipsRouter = async (
+  server: FastifyZodProvider,
+  { identityService }: TMachineIdentitiesRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/:orgId/identity-memberships",
@@ -21,11 +27,7 @@ export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
       operationId: "listOrgIdentityMemberships",
       tags: [ApiDocsTags.Organizations],
       description: "Return organization identity memberships",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
+      security: [{ bearerAuth: [] }],
       params: z.object({
         orgId: z.string().trim().describe(ORGANIZATIONS.LIST_IDENTITY_MEMBERSHIPS.orgId)
       }),
@@ -34,7 +36,8 @@ export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
         limit: z.coerce
           .number()
           .min(1)
-          .max(20000) // TODO: temp limit until combobox added to add identity to project modal, reduce once added
+          // Until the add-identity-to-project modal pages with a combobox.
+          .max(20000)
           .default(100)
           .describe(ORGANIZATIONS.LIST_IDENTITY_MEMBERSHIPS.limit)
           .optional(),
@@ -70,8 +73,8 @@ export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
         })
       }
     },
-    handler: async (req) => {
-      const { identityMemberships, totalCount } = await server.services.identityV1.listOrgIdentities({
+    handler: async (req) =>
+      identityService.listOrgIdentityMemberships({
         actor: req.actor,
         orgId: req.params.orgId,
         limit: req.query.limit,
@@ -79,9 +82,6 @@ export const registerIdentityOrgRouter = async (server: FastifyZodProvider) => {
         orderBy: req.query.orderBy,
         orderDirection: req.query.orderDirection,
         search: req.query.search
-      });
-
-      return { identityMemberships, totalCount };
-    }
+      })
   });
 };
