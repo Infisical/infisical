@@ -502,6 +502,40 @@ describe("MembershipService.recordUserLogin", () => {
   });
 });
 
+describe("MembershipService.recordIdentityLogin", () => {
+  test("should stamp the auth method on the identity's own org membership", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, orgScope } = arrange();
+    const identityId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId } });
+
+    // Action
+    await membershipService.recordIdentityLogin({ identityId, orgId, authMethod: "universal-auth" });
+
+    // Assert
+    const [membership] = await membershipStore.findByActors(orgScope, [Actor.identity(identityId)]);
+    expect(membership.toJSON().lastLoginAuthMethod).toBe("universal-auth");
+    expect(membership.toJSON().lastLoginTime).toBeInstanceOf(Date);
+  });
+
+  test("should stamp the project membership when the identity is project-managed", async () => {
+    // Setup
+    const { membershipService, membershipStore, seed, orgId, projectId, orgScope, projectScope } = arrange();
+    const identityId = randomUUID();
+    await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId } });
+    await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { identityId } });
+
+    // Action
+    await membershipService.recordIdentityLogin({ identityId, orgId, projectId, authMethod: "oidc-auth" });
+
+    // Assert
+    const [projectRow] = await membershipStore.findByActors(projectScope, [Actor.identity(identityId)]);
+    const [orgRow] = await membershipStore.findByActors(orgScope, [Actor.identity(identityId)]);
+    expect(projectRow.toJSON().lastLoginAuthMethod).toBe("oidc-auth");
+    expect(orgRow.toJSON().lastLoginAuthMethod ?? null).toBeNull();
+  });
+});
+
 describe("MembershipService.acceptUserInvitation", () => {
   test("should accept the user's invited org membership", async () => {
     // Setup

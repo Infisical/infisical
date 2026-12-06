@@ -80,6 +80,9 @@ export class FakeMembershipService implements TMembershipService {
   recordUserLogin = (input: { userId: string; orgId: string; authMethod: string }) =>
     this.access.membershipService.recordUserLogin(input);
 
+  recordIdentityLogin = (input: { identityId: string; orgId: string; projectId?: string | null; authMethod: string }) =>
+    this.access.membershipService.recordIdentityLogin(input);
+
   acceptUserInvitation = (input: { userId: string; orgId: string; onlyIfInvited: boolean }) =>
     this.access.membershipService.acceptUserInvitation(input);
 
