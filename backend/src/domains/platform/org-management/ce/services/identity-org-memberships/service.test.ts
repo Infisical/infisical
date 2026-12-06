@@ -57,7 +57,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
     findIdentityMembership: vi.fn(),
     pageIdentityMemberships: vi.fn(),
     listAvailableIdentities: vi.fn(),
-    listLockedAuthMethods: vi.fn(async (_identityId: string): Promise<string[]> => []),
+    listLockedAuthMethods: vi.fn<(identityId: string) => Promise<string[]>>(async () => []),
     withLockedAuthMethods: async <T extends { identity: { id: string } }>(rows: T[]) =>
       Promise.all(
         rows.map(async (row) => ({
