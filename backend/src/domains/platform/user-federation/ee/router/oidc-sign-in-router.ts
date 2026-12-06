@@ -15,12 +15,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { recordSignInAudits, ExternalIdentity, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import {
-  AuthAttemptAuthMethod,
-  AuthAttemptAuthResult,
-  authAttemptCounter,
-  recordAuthAttemptMetric
-} from "@app/lib/telemetry/metrics";
+import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
@@ -106,46 +101,38 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
             }
             cb(null, loginResult);
 
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
+              startTime: authMetricStartTime,
+              method: AuthAttemptAuthMethod.OIDC,
+              result: AuthAttemptAuthResult.SUCCESS,
+              orgId: org.id,
+              attributes: {
                 "infisical.user.email": claims?.email?.toLowerCase(),
                 "infisical.user.id": loginResult.userId,
                 "infisical.organization.id": org.id,
                 "infisical.organization.name": org.name,
-                "infisical.auth.method": AuthAttemptAuthMethod.OIDC,
-                "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
                 "client.address": requestContext.get("ip"),
                 "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
-              startTime: authMetricStartTime,
-              method: AuthAttemptAuthMethod.OIDC,
-              result: AuthAttemptAuthResult.SUCCESS,
-              orgId: org.id
+              }
             });
           })
           .catch(async (error: unknown) => {
             await recordSignInAudits(deps, signInAuditsOf(error));
-            if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
-              authAttemptCounter.add(1, {
-                "infisical.user.email": claims?.email?.toLowerCase(),
-                "infisical.organization.id": org.id,
-                "infisical.organization.name": org.name,
-                "infisical.auth.method": AuthAttemptAuthMethod.OIDC,
-                "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-                "client.address": requestContext.get("ip"),
-                "user_agent.original": requestContext.get("userAgent")
-              });
-            }
-
-            recordAuthAttemptMetric({
+            recordUserSignInAttempt({
+              countAttempt: appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED,
               startTime: authMetricStartTime,
               method: AuthAttemptAuthMethod.OIDC,
               result: AuthAttemptAuthResult.FAILURE,
               orgId: org.id,
-              error
+              error,
+              attributes: {
+                "infisical.user.email": claims?.email?.toLowerCase(),
+                "infisical.organization.id": org.id,
+                "infisical.organization.name": org.name,
+                "client.address": requestContext.get("ip"),
+                "user_agent.original": requestContext.get("userAgent")
+              }
             });
 
             cb(error);

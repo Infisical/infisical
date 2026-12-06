@@ -73,8 +73,6 @@ export const buildUserAccountsModule = (
     captcha: {},
     signIn: {
       authSecret: TEST_AUTH_SECRET,
-      accessTokenLifetime: "1d",
-      refreshTokenLifetime: "90d",
       mfaTokenLifetime: "5m",
       signupTokenLifetime: "15m",
       siteUrl: "https://app.infisical.test",

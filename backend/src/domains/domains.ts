@@ -360,8 +360,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     captcha: { secret: deps.envConfig.CAPTCHA_SECRET, siteKey: deps.envConfig.CAPTCHA_SITE_KEY },
     signIn: {
       authSecret: deps.envConfig.AUTH_SECRET,
-      accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
-      refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME,
       mfaTokenLifetime: deps.envConfig.JWT_MFA_LIFETIME,
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME,
       siteUrl: deps.envConfig.SITE_URL,

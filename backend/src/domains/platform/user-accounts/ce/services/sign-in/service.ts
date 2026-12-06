@@ -24,12 +24,7 @@ import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto, generateSrpServerKey } from "@app/lib/crypto";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import {
-  AuthAttemptAuthMethod,
-  AuthAttemptAuthResult,
-  authAttemptCounter,
-  recordAuthAttemptMetric
-} from "@app/lib/telemetry/metrics";
+import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { sanitizeEmail } from "@app/lib/validator";
 import type { AuthModeMfaJwtTokenPayload, TProviderAuthCallback } from "@app/services/auth/auth-type";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
@@ -53,10 +48,6 @@ export type { TSignInAudit, TUserTokens };
 export type TSignInConfig = {
   // AUTH_SECRET: signs the session, MFA and signup tokens.
   authSecret: string;
-  // JWT_AUTH_LIFETIME, capped by the org's own session lifetime.
-  accessTokenLifetime: string;
-  // JWT_REFRESH_LIFETIME, for a refresh token not scoped to an org.
-  refreshTokenLifetime: string;
   // JWT_MFA_LIFETIME
   mfaTokenLifetime: string;
   // JWT_SIGNUP_LIFETIME
@@ -274,38 +265,32 @@ export class SignInService implements TSignInService {
       await this.userStore.resetFailedPasswordAttempts(user.id);
       const token = await this.issueUserTokens({ userId: user.id, ip, userAgent, authMethod: AuthMethod.EMAIL });
 
-      if (this.config.isTelemetryEnabled) {
-        authAttemptCounter.add(1, {
-          "infisical.user.email": email,
-          "infisical.user.id": user.id,
-          "infisical.auth.method": AuthAttemptAuthMethod.EMAIL,
-          "infisical.auth.result": AuthAttemptAuthResult.SUCCESS,
-          "client.address": ip,
-          "user_agent.original": userAgent
-        });
-      }
-      recordAuthAttemptMetric({
+      recordUserSignInAttempt({
+        countAttempt: this.config.isTelemetryEnabled,
         startTime,
         method: AuthAttemptAuthMethod.EMAIL,
-        result: AuthAttemptAuthResult.SUCCESS
+        result: AuthAttemptAuthResult.SUCCESS,
+        attributes: {
+          "infisical.user.email": email,
+          "infisical.user.id": user.id,
+          "client.address": ip,
+          "user_agent.original": userAgent
+        }
       });
 
       return { tokens: { accessToken: token.access, refreshToken: token.refresh }, user: user.toJSON() };
     } catch (error) {
-      if (this.config.isTelemetryEnabled) {
-        authAttemptCounter.add(1, {
-          "infisical.user.email": email,
-          "infisical.auth.method": AuthAttemptAuthMethod.EMAIL,
-          "infisical.auth.result": AuthAttemptAuthResult.FAILURE,
-          "client.address": ip,
-          "user_agent.original": userAgent
-        });
-      }
-      recordAuthAttemptMetric({
+      recordUserSignInAttempt({
+        countAttempt: this.config.isTelemetryEnabled,
         startTime,
         method: AuthAttemptAuthMethod.EMAIL,
         result: AuthAttemptAuthResult.FAILURE,
-        error
+        error,
+        attributes: {
+          "infisical.user.email": email,
+          "client.address": ip,
+          "user_agent.original": userAgent
+        }
       });
       throw error;
     }
@@ -832,7 +817,7 @@ export class SignInService implements TSignInService {
       { actorType: ActorType.USER }
     );
     const adminIds = members
-      .filter((membership) => membership.roles.some((role) => role.role === OrgMembershipRole.Admin))
+      .filter((membership) => membership.assignsRole(OrgMembershipRole.Admin))
       .map((membership) => membership.actor.id)
       .filter((adminId) => adminId !== user.id);
     const admins = await this.userStore.listByIds([...new Set(adminIds)]);
