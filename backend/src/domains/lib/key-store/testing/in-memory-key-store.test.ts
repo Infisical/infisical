@@ -150,4 +150,126 @@ describe("InMemoryKeyStore", () => {
     expect(await store.getItemPrimary("a")).toBeNull();
     expect(await store.getItemPrimary("b")).toBe("2");
   });
+
+  test("should leave a missing key missing on decrementIfExists and keep counting below zero", async () => {
+    // Setup
+    const store = new InMemoryKeyStore();
+    await store.setItemWithExpiry("uses", 60, 1);
+
+    // Action
+    const missing = await store.decrementIfExists("absent");
+    const first = await store.decrementIfExists("uses");
+    const second = await store.decrementIfExists("uses");
+
+    // Assert
+    expect([missing, first, second]).toEqual([null, 0, -1]);
+    expect(await store.getItem("absent")).toBeNull();
+    expect(await store.ttl("uses")).toBe(60);
+  });
+
+  test("should seed a missing key above the seed and increment an existing one by one", async () => {
+    // Setup
+    const time = clock();
+    const store = new InMemoryKeyStore(time.now);
+
+    // Action
+    const seeded = await store.incrementSeededWithExpiry("v", 5_000, 10);
+    const bumped = await store.incrementSeededWithExpiry("v", 9_999, 10);
+    time.advance(10_000);
+    const reseeded = await store.incrementSeededWithExpiry("v", 7_000, 10);
+
+    // Assert
+    expect([seeded, bumped, reseeded]).toEqual([5_001, 5_002, 7_001]);
+  });
+
+  test("should index only flagged members and prune members whose deadline has passed", async () => {
+    // Setup
+    const time = clock();
+    const store = new InMemoryKeyStore(time.now);
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "a",
+      itemKey: "item-a",
+      value: "1",
+      expiryInSeconds: 5,
+      indexed: true
+    });
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "b",
+      itemKey: "item-b",
+      value: "2",
+      expiryInSeconds: 60,
+      indexed: false
+    });
+
+    // Action
+    const before = await store.sortedSetRangeByScore("idx", time.now(), "+inf");
+    time.advance(5_000);
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "c",
+      itemKey: "item-c",
+      value: "3",
+      expiryInSeconds: 60,
+      indexed: true
+    });
+    const after = await store.sortedSetMembersPrimary("idx");
+
+    // Assert
+    expect(before).toEqual(["a"]);
+    expect(after).toEqual(["c"]);
+    expect(await store.getItem("item-b")).toBe("2");
+  });
+
+  test("should delete indexed members and their items and drop the empty index", async () => {
+    // Setup
+    const store = new InMemoryKeyStore();
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "a",
+      itemKey: "item-a",
+      value: "1",
+      expiryInSeconds: 60,
+      indexed: true
+    });
+
+    // Action
+    await store.deleteIndexedItems({ indexKey: "idx", members: ["a"], itemKeys: ["item-a"] });
+
+    // Assert
+    expect(await store.sortedSetMembersPrimary("idx")).toEqual([]);
+    expect(await store.getItem("item-a")).toBeNull();
+    expect(await store.getItem("idx")).toBeNull();
+  });
+
+  test("should range sorted set members by inclusive score bounds", async () => {
+    // Setup
+    const time = clock();
+    const store = new InMemoryKeyStore(time.now);
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "late",
+      itemKey: "i1",
+      value: "1",
+      expiryInSeconds: 30,
+      indexed: true
+    });
+    await store.setIndexedItemWithExpiry({
+      indexKey: "idx",
+      member: "early",
+      itemKey: "i2",
+      value: "1",
+      expiryInSeconds: 10,
+      indexed: true
+    });
+
+    // Action
+    const all = await store.sortedSetRangeByScore("idx", "-inf", "+inf");
+    const upToEarly = await store.sortedSetRangeByScore("idx", "-inf", time.now() + 10_000);
+
+    // Assert
+    expect(all).toEqual(["early", "late"]);
+    expect(upToEarly).toEqual(["early"]);
+  });
 });

@@ -99,6 +99,93 @@ export class InMemoryKeyStore implements TDomainKeyStore {
     return current - 1;
   };
 
+  // Leaves a missing key missing and returns null; otherwise DECR, which keeps the TTL and may go below zero.
+  decrementIfExists = async (key: string): Promise<number | null> => {
+    const current = this.read(key);
+    if (current === null) return null;
+    const next = Number(current) - 1;
+    this.entries.set(key, { value: String(next), expiresAt: (this.entries.get(key) as TEntry).expiresAt });
+    return next;
+  };
+
+  // A missing key starts at 1 + seed, like the Lua script rebasing a fresh INCR. The TTL is reset on every call.
+  incrementSeededWithExpiry = async (key: string, seed: number, expiryInSeconds: number): Promise<number> => {
+    const current = this.read(key);
+    const next = current === null ? 1 + seed : Number(current) + 1;
+    await this.setItemWithExpiry(key, expiryInSeconds, next);
+    return next;
+  };
+
+  // The item gets its own TTL; an indexed member is scored by the same deadline. Members whose deadline has passed
+  // are pruned on every write, an empty index is dropped, and the index TTL only ever grows, like the Lua script.
+  setIndexedItemWithExpiry = async ({
+    indexKey,
+    member,
+    itemKey,
+    value,
+    expiryInSeconds,
+    indexed
+  }: {
+    indexKey: string;
+    member: string;
+    itemKey: string;
+    value: string;
+    expiryInSeconds: number;
+    indexed: boolean;
+  }): Promise<void> => {
+    const now = this.now();
+    await this.setItemWithExpiry(itemKey, expiryInSeconds, value);
+    const index = this.liveIndex(indexKey);
+    if (indexed) index.set(member, now + expiryInSeconds * 1000);
+    else index.delete(member);
+    [...index.entries()].forEach(([name, score]) => {
+      if (score <= now) index.delete(name);
+    });
+    if (index.size === 0) {
+      this.sortedSets.delete(indexKey);
+      this.entries.delete(indexKey);
+      return;
+    }
+    this.sortedSets.set(indexKey, index);
+    const currentExpiry = this.entries.get(indexKey)?.expiresAt;
+    const wanted = now + expiryInSeconds * 1000;
+    if (currentExpiry === undefined || currentExpiry < wanted) {
+      this.entries.set(indexKey, { value: "zset", expiresAt: wanted });
+    }
+  };
+
+  deleteIndexedItems = async ({
+    indexKey,
+    members,
+    itemKeys
+  }: {
+    indexKey: string;
+    members: string[];
+    itemKeys: string[];
+  }): Promise<void> => {
+    if (!members.length && !itemKeys.length) return;
+    const index = this.liveIndex(indexKey);
+    members.forEach((member) => index.delete(member));
+    itemKeys.forEach((itemKey) => this.entries.delete(itemKey));
+    if (index.size === 0) {
+      this.sortedSets.delete(indexKey);
+      this.entries.delete(indexKey);
+    }
+  };
+
+  // ZRANGEBYSCORE: inclusive bounds, "-inf" and "+inf" accepted, members in score order.
+  sortedSetRangeByScore = async (key: string, min: string | number, max: string | number): Promise<string[]> => {
+    const lower = InMemoryKeyStore.score(min);
+    const upper = InMemoryKeyStore.score(max);
+    return [...this.liveIndex(key).entries()]
+      .filter(([, score]) => score >= lower && score <= upper)
+      .sort((a, b) => a[1] - b[1])
+      .map(([member]) => member);
+  };
+
+  sortedSetMembersPrimary = async (key: string): Promise<string[]> =>
+    [...this.liveIndex(key).entries()].sort((a, b) => a[1] - b[1]).map(([member]) => member);
+
   // Picks the lowest base plus reserved count, ties to the first, and increments it. The expiry is set only on the
   // first increment. Returns the 1-based index, or 0 when no keys were given.
   claimLeastLoaded = async (keys: string[], baseOccupancies: number[], expiryInSeconds: number) => {
@@ -218,6 +305,20 @@ export class InMemoryKeyStore implements TDomainKeyStore {
   private readonly locks = new Set<string>();
 
   private readonly distinctMembers = new Map<string, Set<string>>();
+
+  // Sorted sets, member to score. The set's own TTL lives in `entries` under the same key.
+  private readonly sortedSets = new Map<string, Map<string, number>>();
+
+  private liveIndex(key: string): Map<string, number> {
+    if (this.read(key) === null) this.sortedSets.delete(key);
+    return this.sortedSets.get(key) ?? new Map<string, number>();
+  }
+
+  private static score(bound: string | number): number {
+    if (bound === "+inf") return Infinity;
+    if (bound === "-inf") return -Infinity;
+    return Number(bound);
+  }
 
   private static streamSeqOf(id: string): number {
     return Number(id.split("-")[0]);
