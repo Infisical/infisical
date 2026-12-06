@@ -22,6 +22,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { writeLimit } from "@app/server/config/rateLimiter";
+import { setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
 import { TLdapLoginConfig, TLdapSignInInput } from "../services/ldap-sign-in/service";
@@ -190,12 +191,7 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
       let nextUrl;
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
-        void res.setCookie("jid", passportResult.tokens.refresh, {
-          httpOnly: true,
-          path: "/api",
-          sameSite: "strict",
-          secure: appCfg.HTTPS_ENABLED
-        });
+        setRefreshTokenCookie(res, passportResult.tokens.refresh, appCfg.HTTPS_ENABLED);
         const sessionUrl = new URL("/login/select-organization", appCfg.SITE_URL);
         if (cbPort) sessionUrl.searchParams.set("callback_port", String(cbPort));
         nextUrl = sessionUrl.toString();

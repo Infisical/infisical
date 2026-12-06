@@ -4,6 +4,11 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { normalizeEmail } from "@app/lib/validator";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
+import {
+  clearAssumedPrivilegesCookie,
+  clearAuthOriginDomainCookie,
+  clearRefreshTokenCookie
+} from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 import { UserEncryption } from "@app/services/user/user-types";
@@ -81,12 +86,7 @@ export const registerPasswordRouter = async (
         token: req.body.token
       });
 
-      void res.cookie("jid", "", {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies
-      });
+      clearRefreshTokenCookie(res, secureCookies, { expire: false });
 
       return { message: "Successfully setup password" };
     }
@@ -139,28 +139,9 @@ export const registerPasswordV2Router = async (
         newPassword: req.body.newPassword
       });
 
-      void res.cookie("jid", "", {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies
-      });
-
-      void res.cookie("infisical-project-assume-privileges", "", {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies,
-        maxAge: 0
-      });
-
-      void res.cookie("aod", "", {
-        httpOnly: false,
-        path: "/api",
-        sameSite: "lax",
-        secure: secureCookies,
-        maxAge: 0
-      });
+      clearRefreshTokenCookie(res, secureCookies, { expire: false });
+      clearAssumedPrivilegesCookie(res, secureCookies);
+      clearAuthOriginDomainCookie(res, secureCookies);
     }
   });
 };

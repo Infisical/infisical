@@ -88,6 +88,8 @@ export type TOrganizationsService = {
   // Root orgs only. Invitations are left out.
   listUserOrganizations(userId: string): Promise<TUserOrganization[]>;
   listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]>;
+  // Whether the user is an admin of a root org they joined, as listUserOrganizations reads it.
+  isAdminOfAnyOrg(userId: string): Promise<boolean>;
   // One-way: denials are only recorded on the new privilege system.
   upgradePrivilegeSystem(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
   // For a limit check that must be atomic with its write, and for org create and delete, whose legacy orchestrators
@@ -256,6 +258,11 @@ export class OrganizationsService implements TOrganizationsService {
       if (!org || org.rootOrgId) return [];
       return roles.map((role) => ({ ...org, userRole: role, userStatus: status, userJoinedAt: createdAt }));
     });
+  }
+
+  async isAdminOfAnyOrg(userId: string): Promise<boolean> {
+    const organizations = await this.listUserOrganizations(userId);
+    return organizations.some((organization) => organization.userRole === OrgMembershipRole.Admin);
   }
 
   async listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {

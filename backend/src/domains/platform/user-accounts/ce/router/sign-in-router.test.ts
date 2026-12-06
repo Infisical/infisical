@@ -11,7 +11,10 @@ import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { AuditedSignInRefusal, TSignInAudit, TSignInService } from "../services/sign-in/service";
 import { registerSignInRouter, TSignInRouterDeps } from "./sign-in-router";
 
-vi.mock("@app/server/lib/cookie", () => ({ addAuthOriginDomainCookie: vi.fn() }));
+vi.mock("@app/server/lib/cookie", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/server/lib/cookie")>()),
+  addAuthOriginDomainCookie: vi.fn()
+}));
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }

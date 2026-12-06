@@ -6,7 +6,7 @@ import { AuthenticationRefusedError, RuleViolationError } from "@app/domains/lib
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
 import { authRateLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, clearAssumedPrivilegesCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { AuditedSignInRefusal, TSignInService } from "../services/sign-in/service";
@@ -38,16 +38,6 @@ export type TSignInRouterDeps = TSignInAuditDeps & {
 // /api/v3/auth: password sign-in and picking the org a session is for.
 export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSignInRouterDeps) => {
   const { signInService, signInTelemetry, githubOrgSync, secureCookies } = deps;
-
-  const clearAssumedPrivileges = (res: Parameters<typeof addAuthOriginDomainCookie>[0]) => {
-    void res.cookie("infisical-project-assume-privileges", "", {
-      httpOnly: true,
-      path: "/api",
-      sameSite: "strict",
-      secure: secureCookies,
-      maxAge: 0
-    });
-  };
 
   server.route({
     method: "POST",
@@ -156,15 +146,10 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
           });
       }
 
-      void res.setCookie("jid", selection.refresh, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies
-      });
+      setRefreshTokenCookie(res, selection.refresh, secureCookies);
 
       addAuthOriginDomainCookie(res);
-      clearAssumedPrivileges(res);
+      clearAssumedPrivilegesCookie(res, secureCookies);
 
       return { token: selection.access, isMfaEnabled: false };
     }
@@ -214,15 +199,10 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
       signInTelemetry.identifyUser(user);
       signInTelemetry.recordPasswordLogin(user, { email: req.body.email, userAgent });
 
-      void res.setCookie("jid", tokens.refreshToken, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies
-      });
+      setRefreshTokenCookie(res, tokens.refreshToken, secureCookies);
 
       addAuthOriginDomainCookie(res);
-      clearAssumedPrivileges(res);
+      clearAssumedPrivilegesCookie(res, secureCookies);
 
       return { token: tokens.accessToken, encryptionVersion: 2 };
     }
@@ -262,15 +242,10 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
 
       signInTelemetry.identifyUser(user);
 
-      void res.setCookie("jid", tokens.refreshToken, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: secureCookies
-      });
+      setRefreshTokenCookie(res, tokens.refreshToken, secureCookies);
 
       addAuthOriginDomainCookie(res);
-      clearAssumedPrivileges(res);
+      clearAssumedPrivilegesCookie(res, secureCookies);
 
       return { accessToken: tokens.accessToken };
     }

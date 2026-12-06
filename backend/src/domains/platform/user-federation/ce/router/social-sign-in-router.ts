@@ -30,7 +30,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { authRateLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { OrgAuthMethod } from "@app/services/org/org-types";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
@@ -606,12 +606,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         });
       }
 
-      void res.setCookie("jid", passportResult.tokens.refresh, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
-      });
+      setRefreshTokenCookie(res, passportResult.tokens.refresh, appCfg.HTTPS_ENABLED);
       addAuthOriginDomainCookie(res);
       const sessionUrl = new URL("/login/select-organization", reqOrigin);
       if (isAdminLogin) sessionUrl.searchParams.set("isAdminLogin", isAdminLogin);

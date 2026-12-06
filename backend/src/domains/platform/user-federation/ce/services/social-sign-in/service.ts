@@ -1,4 +1,4 @@
-import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -124,7 +124,7 @@ export class SocialSignInService implements TSocialSignInService {
     const loginPolicy = await this.instanceConfigService.getLoginPolicy();
     if (!loginPolicy.allows(provider.loginMethod)) {
       // Existing org admins keep access, so disabling a login method can't lock an org out.
-      const canBypass = user ? await this.isOrgAdmin(user.id) : false;
+      const canBypass = user ? await this.organizationsService.isAdminOfAnyOrg(user.id) : false;
       if (!canBypass) throw refused(provider.disabledMessage);
     }
 
@@ -266,10 +266,5 @@ export class SocialSignInService implements TSocialSignInService {
       }
       return { user: raced.user, alias: raced.alias, isNewUser: false, isStale: raced.isStale, audits: [] };
     }
-  }
-
-  private async isOrgAdmin(userId: string) {
-    const organizations = await this.organizationsService.listUserOrganizations(userId);
-    return organizations.some((organization) => organization.userRole === OrgMembershipRole.Admin);
   }
 }

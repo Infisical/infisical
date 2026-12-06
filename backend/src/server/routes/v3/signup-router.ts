@@ -4,7 +4,7 @@ import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { CompleteAccountType } from "@app/services/auth/auth-signup-type";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
@@ -122,12 +122,7 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
         );
       }
 
-      void res.setCookie("jid", refreshToken, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
-      });
+      setRefreshTokenCookie(res, refreshToken, appCfg.HTTPS_ENABLED);
 
       addAuthOriginDomainCookie(res);
 

@@ -3,6 +3,12 @@ import { z } from "zod";
 import { AuthTokenSessionsSchema } from "@app/db/schemas";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { authRateLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import {
+  clearAssumedPrivilegesCookie,
+  clearAuthOriginDomainCookie,
+  clearRefreshTokenCookie,
+  setRefreshTokenCookie
+} from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TSessionService } from "../services/sessions/service";
@@ -12,14 +18,6 @@ export type TSessionRouterDeps = {
   // HTTPS_ENABLED: the session cookies are sent over HTTPS only.
   secureCookies: boolean;
 };
-
-// The cookies a signed-in browser holds. Cleared on logout, and jid also when a refresh fails, so a stale cookie
-// doesn't send the browser into a login loop.
-const SESSION_COOKIES = [
-  { name: "jid", httpOnly: true, sameSite: "strict" },
-  { name: "infisical-project-assume-privileges", httpOnly: true, sameSite: "strict" },
-  { name: "aod", httpOnly: false, sameSite: "lax" }
-] as const;
 
 // /api/v1/auth: refresh, check and end a user's session.
 export const registerAuthRouter = async (
@@ -49,9 +47,9 @@ export const registerAuthRouter = async (
         req.log.warn(err, "Logout token validation failed; proceeding to clear cookies");
       }
 
-      SESSION_COOKIES.forEach(({ name, httpOnly, sameSite }) => {
-        void res.cookie(name, "", { httpOnly, path: "/api", sameSite, secure: secureCookies, maxAge: 0 });
-      });
+      clearRefreshTokenCookie(res, secureCookies, { expire: true });
+      clearAssumedPrivilegesCookie(res, secureCookies);
+      clearAuthOriginDomainCookie(res, secureCookies);
 
       return { message: "Successfully logged out" };
     }
@@ -99,25 +97,15 @@ export const registerAuthRouter = async (
         verified = await sessionService.verifyRefreshToken(req.cookies.jid);
         ({ user } = await sessionService.assertRefreshTokenAccess(verified.decodedToken));
       } catch (err) {
-        void res.cookie("jid", "", {
-          httpOnly: true,
-          path: "/api",
-          sameSite: "strict",
-          secure: secureCookies,
-          maxAge: 0
-        });
+        // A stale refresh cookie would otherwise send the browser into a login loop.
+        clearRefreshTokenCookie(res, secureCookies, { expire: true });
         throw err;
       }
 
       const refreshed = await sessionService.refreshAccessToken({ ...verified, user });
 
       if (refreshed.refreshToken) {
-        void res.setCookie("jid", refreshed.refreshToken, {
-          httpOnly: true,
-          path: "/api",
-          sameSite: "strict",
-          secure: secureCookies
-        });
+        setRefreshTokenCookie(res, refreshed.refreshToken, secureCookies);
       }
 
       return refreshed;
