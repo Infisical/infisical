@@ -7,8 +7,43 @@ import { TIdentityService, TIdentityTransaction } from "../services/dependencies
 import { FakeAccessTokenService } from "./fake-access-token-service";
 import { InMemoryIdentityStore } from "./in-memory-identity-store";
 
-// Identities live in the in-memory store it is given; Token Auth tokens go through the fake access token service.
+const notFaked = (method: string) => async (): Promise<never> => {
+  throw new Error(`FakeIdentityService fakes only the cross-domain surface; test ${method} with IdentityService`);
+};
+
+// Identities live in the in-memory store it is given; Token Auth tokens go through the fake access token service. The
+// router-facing CRUD is not faked: no other domain calls it.
 export class FakeIdentityService implements TIdentityService {
+  readonly createOrgIdentityMembership = notFaked("createOrgIdentityMembership");
+
+  readonly updateOrgIdentityMembership = notFaked("updateOrgIdentityMembership");
+
+  readonly deleteOwnedOrgIdentity = notFaked("deleteOwnedOrgIdentity");
+
+  readonly getOrgIdentityMembership = notFaked("getOrgIdentityMembership");
+
+  readonly listOrgIdentityMemberships = notFaked("listOrgIdentityMemberships");
+
+  readonly searchOrgIdentityMemberships = notFaked("searchOrgIdentityMemberships");
+
+  readonly listIdentityProjectMemberships = notFaked("listIdentityProjectMemberships");
+
+  readonly getIdentityRootOrg = notFaked("getIdentityRootOrg");
+
+  readonly createOrgIdentity = notFaked("createOrgIdentity");
+
+  readonly updateOrgIdentity = notFaked("updateOrgIdentity");
+
+  readonly deleteOrgIdentity = notFaked("deleteOrgIdentity");
+
+  readonly getOrgIdentity = notFaked("getOrgIdentity");
+
+  readonly listOrgIdentities = notFaked("listOrgIdentities");
+
+  readonly searchIdentities = notFaked("searchIdentities");
+
+  readonly countIdentities = notFaked("countIdentities");
+
   // identityId -> the Token Auth policy attachTokenAuth gave it.
   readonly tokenAuths = new Map<string, unknown>();
 

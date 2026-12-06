@@ -534,6 +534,11 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectPermissionService,
     instanceConfigService: instanceConfigCore.instanceConfigService,
     licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    organizationsService,
+    alertLifecycleService: alerting.alertLifecycleService,
+    roleService: accessControl.roleService,
+    projectsService,
     eventEmitterService: events.eventEmitterService,
     config: {
       authSecret: deps.envConfig.AUTH_SECRET,
