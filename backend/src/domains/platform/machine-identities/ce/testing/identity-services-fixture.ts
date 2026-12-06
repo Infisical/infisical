@@ -143,6 +143,9 @@ export const buildIdentityServices = ({
     listScopedIdentityRefs: vi
       .fn<TIdentityListingStore["listScopedIdentityRefs"]>()
       .mockResolvedValue([]),
+    findOrgMemberIdentity: vi
+      .fn<TIdentityListingStore["findOrgMemberIdentity"]>()
+      .mockResolvedValue(null),
     findIdentityDetails: vi
       .fn<TIdentityListingStore["findIdentityDetails"]>()
       .mockResolvedValue(null),
@@ -224,6 +227,7 @@ export const buildIdentityServices = ({
     licenseService,
     usageMeteringService,
     organizationsService,
+    accessTokenService,
   });
 
   const projectIdentityService = new ProjectIdentityService({

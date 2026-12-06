@@ -1,4 +1,5 @@
 import { TDbClient } from "@app/db";
+import { IdentityAuthMethod } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -15,35 +16,44 @@ import {
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { AccessTokenSigner } from "./clients/access-token/signer";
-import { AccessTokenStore } from "./data-access/access-token-store";
+import { AwsStsClient } from "./clients/aws-sts/client";
+import { AuthMethodTrustedIps } from "./data-access/auth-method-trusted-ips";
+import { buildStores } from "./data-access/build-stores";
+import { ClientSecretUsageDebounceCache } from "./data-access/client-secret-usage-debounce-cache";
 import { IdentityListingStore } from "./data-access/identity-listing-store";
-import { IdentityStore } from "./data-access/identity-store";
 import { LastLoginDebounceCache } from "./data-access/last-login-debounce-cache";
 import { LockoutCache } from "./data-access/lockout-cache";
 import { RevocationCache } from "./data-access/revocation-cache";
-import { RevocationStore } from "./data-access/revocation-store";
 import { TokenUsesCache } from "./data-access/token-uses-cache";
 import { TrustedIpCache } from "./data-access/trusted-ip-cache";
 import { AccessTokenService } from "./services/access-tokens/service";
+import { AuthMethodAdminService } from "./services/auth-method-admin/service";
+import { AwsAuthService } from "./services/aws-auth/service";
 import {
   TAccessTokenService,
-  TAccessTokenStore,
+  TAuthMethodAdminService,
+  TAwsAuthService,
+  TIdentityLoginService,
   TIdentityService,
-  TIdentityStore,
   TLastLoginDebounceCache,
   TLockoutCache,
   TMachineIdentitiesDependents,
   TMachineIdentitiesStores,
   TProjectIdentityService,
   TRevocationCache,
-  TRevocationStore,
+  TTokenAuthService,
   TTokenUsesCache,
-  TTrustedIpCache
+  TTrustedIpCache,
+  TTrustedIpsReaders,
+  TUniversalAuthService
 } from "./services/dependencies";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
+import { IdentityLoginService } from "./services/identity-login/service";
 import { ProjectIdentityService } from "./services/project-identities/service";
+import { TokenAuthService } from "./services/token-auth/service";
+import { UniversalAuthService } from "./services/universal-auth/service";
 
 export * from "./models/access-token";
 export { AccessTokenClaims } from "./models/access-token-claims";
@@ -109,7 +119,20 @@ export type TMachineIdentitiesConfig = {
   maxMachineIdentityTokenAgeSeconds: number;
   // LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT: when tokens issued without an exp start counting their age.
   legacyAccessTokenExpirationEnforcedAt: Date;
+  // OTEL_TELEMETRY_COLLECTION_ENABLED: whether logins count on the auth attempt counter.
+  isTelemetryEnabled: boolean;
+  // SALT_ROUNDS: hashes Universal Auth client secrets.
+  saltRounds: number;
+  // SITE_URL: the identity links in credential expiry alerts.
+  siteUrl?: string;
 };
+
+// The migrated methods whose store reads their own trusted IPs. A method's reader is one line here.
+const trustedIpsReaders = (stores: Omit<TMachineIdentitiesStores, "locks">): TTrustedIpsReaders => ({
+  [IdentityAuthMethod.UNIVERSAL_AUTH]: stores.universalAuthStore,
+  [IdentityAuthMethod.TOKEN_AUTH]: stores.tokenAuthStore,
+  [IdentityAuthMethod.AWS_AUTH]: stores.awsAuthStore
+});
 
 export type TMachineIdentitiesDeps = {
   db: TDbClient;
@@ -140,11 +163,17 @@ export class MachineIdentitiesModule {
 
   readonly projectIdentityService: TProjectIdentityService;
 
-  private readonly identityStore: TIdentityStore;
+  readonly identityLoginService: TIdentityLoginService;
 
-  private readonly accessTokenStore: TAccessTokenStore;
+  readonly authMethodAdminService: TAuthMethodAdminService;
 
-  private readonly revocationStore: TRevocationStore;
+  readonly universalAuthService: TUniversalAuthService;
+
+  readonly tokenAuthService: TTokenAuthService;
+
+  readonly awsAuthService: TAwsAuthService;
+
+  private readonly stores: Omit<TMachineIdentitiesStores, "locks">;
 
   private readonly transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
 
@@ -162,13 +191,9 @@ export class MachineIdentitiesModule {
 
   constructor(private readonly deps: TMachineIdentitiesDeps) {
     const connection = poolStoreConnection(deps.db);
-    this.identityStore = new IdentityStore(connection);
-    this.accessTokenStore = new AccessTokenStore(connection);
-    this.revocationStore = new RevocationStore(connection);
+    this.stores = buildStores(connection);
     this.transactionRunner = new TransactionRunner<TMachineIdentitiesStores>(deps.db, (trx, locks) => ({
-      identityStore: new IdentityStore(singleStoreConnection(trx)),
-      accessTokenStore: new AccessTokenStore(singleStoreConnection(trx)),
-      revocationStore: new RevocationStore(singleStoreConnection(trx)),
+      ...buildStores(singleStoreConnection(trx)),
       locks
     }));
     this.revocationCache = new RevocationCache(deps.keyStore);
@@ -177,9 +202,9 @@ export class MachineIdentitiesModule {
     this.lockoutCache = new LockoutCache(deps.keyStore);
     this.lastLoginDebounceCache = new LastLoginDebounceCache(deps.keyStore);
     this.accessTokenService = new AccessTokenService(
-      this.accessTokenStore,
-      this.revocationStore,
-      this.identityStore,
+      this.stores.accessTokenStore,
+      this.stores.revocationStore,
+      new AuthMethodTrustedIps(trustedIpsReaders(this.stores), this.stores.identityStore),
       this.transactionRunner,
       this.revocationCache,
       this.tokenUsesCache,
@@ -204,7 +229,7 @@ export class MachineIdentitiesModule {
     });
     this.identityService = new IdentityService({
       transactionRunner: this.transactionRunner,
-      identityStore: this.identityStore,
+      identityStore: this.stores.identityStore,
       listingStore,
       lockoutCache: this.lockoutCache,
       lifecycle,
@@ -213,10 +238,11 @@ export class MachineIdentitiesModule {
       folderGrantPermissions: this.dependents.folderGrantPermissions,
       licenseService: deps.licenseService,
       usageMeteringService: deps.usageMeteringService,
-      organizationsService: deps.organizationsService
+      organizationsService: deps.organizationsService,
+      accessTokenService: this.accessTokenService
     });
     this.projectIdentityService = new ProjectIdentityService({
-      identityStore: this.identityStore,
+      identityStore: this.stores.identityStore,
       listingStore,
       lockoutCache: this.lockoutCache,
       lifecycle,
@@ -227,6 +253,51 @@ export class MachineIdentitiesModule {
       projectsService: deps.projectsService,
       roleService: deps.roleService,
       licenseService: deps.licenseService
+    });
+
+    this.identityLoginService = new IdentityLoginService({
+      identityStore: this.stores.identityStore,
+      organizationsService: deps.organizationsService,
+      membershipService: deps.membershipService,
+      lastLoginDebounceCache: this.lastLoginDebounceCache,
+      accessTokenService: this.accessTokenService,
+      config: { isTelemetryEnabled: deps.config.isTelemetryEnabled }
+    });
+    this.authMethodAdminService = new AuthMethodAdminService({
+      transactionRunner: this.transactionRunner,
+      listingStore,
+      orgPermissionService: deps.orgPermissionService,
+      projectPermissionService: deps.projectPermissionService,
+      folderGrantPermissions: this.dependents.folderGrantPermissions,
+      actorGrantsService: deps.actorGrantsService,
+      instanceConfigService: deps.instanceConfigService,
+      licenseService: deps.licenseService,
+      eventEmitterService: deps.eventEmitterService,
+      accessTokenService: this.accessTokenService
+    });
+    this.universalAuthService = new UniversalAuthService({
+      universalAuthStore: this.stores.universalAuthStore,
+      clientSecretStore: this.stores.clientSecretStore,
+      clientSecretUsageDebounceCache: new ClientSecretUsageDebounceCache(deps.keyStore),
+      lockoutCache: this.lockoutCache,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService,
+      accessTokenService: this.accessTokenService,
+      config: { saltRounds: deps.config.saltRounds }
+    });
+    this.tokenAuthService = new TokenAuthService({
+      tokenAuthStore: this.stores.tokenAuthStore,
+      accessTokenStore: this.stores.accessTokenStore,
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService,
+      accessTokenService: this.accessTokenService,
+      config: { maxMachineIdentityTokenAgeSeconds: deps.config.maxMachineIdentityTokenAgeSeconds }
+    });
+    this.awsAuthService = new AwsAuthService({
+      awsAuthStore: this.stores.awsAuthStore,
+      awsStsClient: new AwsStsClient(),
+      identityLoginService: this.identityLoginService,
+      authMethodAdminService: this.authMethodAdminService
     });
   }
 

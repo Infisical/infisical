@@ -1,0 +1,321 @@
+import { IdentityAuthMethod } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
+
+import { AccessToken } from "../../models/access-token";
+import { MissingTtlFallback, TrustedIpsSubject } from "../../models/access-token-policy";
+import { IdentityAuthMethodChange } from "../../models/identity-events";
+import { TokenAuth } from "../../models/token-auth";
+import {
+  TAccessTokenService,
+  TAccessTokenStore,
+  TAuthMethodAdminService,
+  TIdentityLoginService,
+  TIssuedAccessToken,
+  TManagedIdentity
+} from "../dependencies";
+import {
+  TTokenAuthService,
+  TTokenAuthSettingsInput,
+  TTokenAuthStore,
+  TTokenAuthTokenWithIdentity,
+  TTokenAuthWithOrg
+} from "./dependencies";
+
+export type TTokenAuthServiceDeps = {
+  tokenAuthStore: Pick<TTokenAuthStore, "findByIdentityId">;
+  accessTokenStore: Pick<TAccessTokenStore, "findForAuthMethod" | "listForAuthMethod">;
+  identityLoginService: Pick<TIdentityLoginService, "resolveScope" | "recordLogin">;
+  authMethodAdminService: TAuthMethodAdminService;
+  accessTokenService: Pick<TAccessTokenService, "within" | "revokeToken">;
+  config: { maxMachineIdentityTokenAgeSeconds: number };
+};
+
+const AUTH_METHOD = IdentityAuthMethod.TOKEN_AUTH;
+
+// Token Auth has no login: an admin creates the identity's tokens, and only these are persisted.
+export class TokenAuthService implements TTokenAuthService {
+  constructor(private readonly deps: TTokenAuthServiceDeps) {}
+
+  async attach({
+    actor,
+    identityId,
+    accessTokenTTL,
+    accessTokenMaxTTL,
+    accessTokenNumUsesLimit,
+    accessTokenTrustedIps
+  }: TTokenAuthSettingsInput & { actor: TActorContext; identityId: string }): Promise<TTokenAuthWithOrg> {
+    const { authMethodAdminService } = this.deps;
+    const managed = await authMethodAdminService.assertCanManage({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.EditAuth,
+      baseMessage: "Failed to add token auth to identity with more privileged role"
+    });
+    if (managed.authMethods.includes(AUTH_METHOD)) {
+      throw new RuleViolationError({ message: "Failed to add Token Auth to already configured identity" });
+    }
+
+    const policy = await authMethodAdminService.validatePolicy({
+      orgId: managed.orgId,
+      trustedIps: accessTokenTrustedIps,
+      trustedIpsSubject: TrustedIpsSubject.AccessToken,
+      policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit }
+    });
+    const tokenAuth = TokenAuth.create({ identityId, policy });
+
+    const stored = await authMethodAdminService.runChange(
+      this.change(managed, actor, IdentityAuthMethodChange.Added),
+      ({ stores }) => stores.tokenAuthStore.insert(tokenAuth)
+    );
+    return { ...stored.toJSON(), orgId: managed.orgId };
+  }
+
+  async update({
+    actor,
+    identityId,
+    accessTokenTTL,
+    accessTokenMaxTTL,
+    accessTokenNumUsesLimit,
+    accessTokenTrustedIps
+  }: Partial<TTokenAuthSettingsInput> & { actor: TActorContext; identityId: string }): Promise<TTokenAuthWithOrg> {
+    const { authMethodAdminService } = this.deps;
+    const managed = await authMethodAdminService.assertCanManage({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.EditAuth,
+      baseMessage: "Failed to update token auth of identity with more privileged role"
+    });
+    const tokenAuth = await this.findConfig(managed);
+    if (!tokenAuth) throw new RuleViolationError({ message: "The identity does not have token auth" });
+
+    const policy = await authMethodAdminService.validatePolicy({
+      orgId: managed.orgId,
+      trustedIps: accessTokenTrustedIps,
+      trustedIpsSubject: TrustedIpsSubject.AccessToken,
+      policy: { accessTokenTTL, accessTokenMaxTTL, accessTokenNumUsesLimit },
+      existing: { policy: tokenAuth.policy, missingTtlFallback: MissingTtlFallback.ExistingMaxTtl }
+    });
+    tokenAuth.update(policy);
+
+    const stored = await authMethodAdminService.runChange(
+      this.change(managed, actor, IdentityAuthMethodChange.Updated),
+      ({ stores }) => stores.tokenAuthStore.update(tokenAuth)
+    );
+    return { ...stored.toJSON(), orgId: managed.orgId };
+  }
+
+  async get({ actor, identityId }: { actor: TActorContext; identityId: string }): Promise<TTokenAuthWithOrg> {
+    const managed = await this.deps.authMethodAdminService.assertCanAccess({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.Read
+    });
+    const tokenAuth = await this.findConfig(managed);
+    if (!tokenAuth) throw new EntityNotFoundError({ message: "Token Auth configuration not found for identity" });
+    return { ...tokenAuth.toJSON(), orgId: managed.orgId };
+  }
+
+  async revoke({ actor, identityId }: { actor: TActorContext; identityId: string }): Promise<TTokenAuthWithOrg> {
+    const { authMethodAdminService } = this.deps;
+    const managed = await authMethodAdminService.assertCanManage({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.RevokeAuth,
+      baseMessage: "Failed to revoke token auth of identity with more privileged role"
+    });
+    if (!managed.authMethods.includes(AUTH_METHOD)) {
+      throw new RuleViolationError({ message: "The identity does not have Token Auth" });
+    }
+
+    const deleted = await authMethodAdminService.runChange(
+      this.change(managed, actor, IdentityAuthMethodChange.Removed),
+      async ({ stores }) => {
+        const row = await stores.tokenAuthStore.deleteByIdentityId(identityId);
+        if (!row) throw new RuleViolationError({ message: "The identity does not have Token Auth" });
+        return row;
+      }
+    );
+    return { ...deleted.toJSON(), orgId: managed.orgId };
+  }
+
+  async createToken({
+    actor,
+    identityId,
+    name,
+    organizationSlug
+  }: {
+    actor: TActorContext;
+    identityId: string;
+    name?: string;
+    organizationSlug?: string;
+  }) {
+    const { authMethodAdminService, identityLoginService } = this.deps;
+    const managed = await authMethodAdminService.assertCanManage({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.CreateToken,
+      baseMessage: "Failed to create token for identity with more privileged role"
+    });
+    const tokenAuth = await this.findConfig(managed);
+    if (!tokenAuth) throw new RuleViolationError({ message: "The identity does not have Token Auth" });
+
+    const { identity } = managed;
+    const scope = await identityLoginService.resolveScope({ identity, organizationSlug });
+    const { accessToken, identityAccessToken } = await authMethodAdminService.runChange<TIssuedAccessToken>(
+      {
+        ...this.change(managed, actor, IdentityAuthMethodChange.CredentialAdded),
+        credential: (issued) => ({ id: issued.identityAccessToken.id, name })
+      },
+      ({ tx }) =>
+        this.deps.accessTokenService.within(tx).issuePersisted({
+          identityId: identity.id,
+          identityName: identity.name,
+          authMethod: AUTH_METHOD,
+          ...scope,
+          policy: tokenAuth.policy,
+          name: name ?? null
+        })
+    );
+    await identityLoginService.recordLogin({ identity, authMethod: AUTH_METHOD });
+
+    return { accessToken, token: identityAccessToken.toJSON(), tokenAuth: tokenAuth.toJSON(), identity };
+  }
+
+  async listTokens({
+    actor,
+    identityId,
+    offset,
+    limit
+  }: {
+    actor: TActorContext;
+    identityId: string;
+    offset: number;
+    limit: number;
+  }) {
+    const managed = await this.deps.authMethodAdminService.assertCanAccess({
+      actor,
+      identityId,
+      action: OrgPermissionIdentityActions.Read,
+      guardInstanceAdmin: true
+    });
+    if (!managed.authMethods.includes(AUTH_METHOD)) {
+      throw new RuleViolationError({ message: "The identity does not have Token Auth" });
+    }
+    const tokens = await this.deps.accessTokenStore.listForAuthMethod({
+      identityId,
+      authMethod: AUTH_METHOD,
+      offset,
+      limit
+    });
+    return { tokens: tokens.map((token) => token.toJSON()), orgId: managed.orgId };
+  }
+
+  async getToken({ actor, tokenId }: { actor: TActorContext; tokenId: string }): Promise<TTokenAuthTokenWithIdentity> {
+    const token = await this.findToken(tokenId);
+    const managed = await this.deps.authMethodAdminService.assertCanAccess({
+      actor,
+      identityId: token.identityId,
+      action: OrgPermissionIdentityActions.Read
+    });
+    this.assertHasTokenAuth(managed);
+    return { token: token.toJSON(), identity: managed.identity, orgId: managed.orgId };
+  }
+
+  async updateToken({
+    actor,
+    tokenId,
+    name
+  }: {
+    actor: TActorContext;
+    tokenId: string;
+    name?: string;
+  }): Promise<TTokenAuthTokenWithIdentity> {
+    const { authMethodAdminService } = this.deps;
+    const token = await this.findToken(tokenId);
+    const managed = await authMethodAdminService.assertCanManage({
+      actor,
+      identityId: token.identityId,
+      action: OrgPermissionIdentityActions.CreateToken,
+      baseMessage: "Failed to update token for identity with more privileged role"
+    });
+    this.assertHasTokenAuth(managed);
+    if (name !== undefined) token.rename(name);
+
+    const stored = await authMethodAdminService.runChange(
+      {
+        ...this.change(managed, actor, IdentityAuthMethodChange.CredentialUpdated),
+        credential: { id: token.id, name: token.name }
+      },
+      ({ stores }) => this.writeToken(stores.accessTokenStore, token)
+    );
+    return { token: stored.toJSON(), identity: managed.identity, orgId: managed.orgId };
+  }
+
+  async revokeToken({
+    actor,
+    tokenId
+  }: {
+    actor: TActorContext;
+    tokenId: string;
+  }): Promise<TTokenAuthTokenWithIdentity> {
+    const { authMethodAdminService } = this.deps;
+    const token = await this.deps.accessTokenStore.findForAuthMethod({
+      tokenId,
+      authMethod: AUTH_METHOD,
+      activeOnly: true
+    });
+    if (!token) throw new EntityNotFoundError({ message: `Token with ID ${tokenId} not found or already revoked` });
+    const managed = await authMethodAdminService.assertCanAccess({
+      actor,
+      identityId: token.identityId,
+      action: OrgPermissionIdentityActions.Edit,
+      guardInstanceAdmin: true
+    });
+    const expiresAt = token.revocationMarkerExpiry({
+      ceilingSeconds: this.deps.config.maxMachineIdentityTokenAgeSeconds
+    });
+    token.revoke();
+
+    const stored = await authMethodAdminService.runChange(
+      {
+        ...this.change(managed, actor, IdentityAuthMethodChange.CredentialRevoked),
+        credential: { id: token.id, name: token.name }
+      },
+      ({ stores }) => this.writeToken(stores.accessTokenStore, token)
+    );
+    await this.deps.accessTokenService.revokeToken({ tokenId: token.id, identityId: token.identityId, expiresAt });
+    return { token: stored.toJSON(), identity: managed.identity, orgId: managed.orgId };
+  }
+
+  private async findConfig(managed: TManagedIdentity) {
+    if (!managed.authMethods.includes(AUTH_METHOD)) return null;
+    return this.deps.tokenAuthStore.findByIdentityId(managed.identity.id);
+  }
+
+  private async findToken(tokenId: string): Promise<AccessToken> {
+    const token = await this.deps.accessTokenStore.findForAuthMethod({ tokenId, authMethod: AUTH_METHOD });
+    if (!token) throw new EntityNotFoundError({ message: `Token with ID ${tokenId} not found` });
+    return token;
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  private async writeToken(accessTokenStore: Pick<TAccessTokenStore, "update">, token: AccessToken) {
+    const stored = await accessTokenStore.update(token);
+    if (!stored) throw new EntityNotFoundError({ message: `Token with ID ${token.id} not found` });
+    return stored;
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  private assertHasTokenAuth(managed: TManagedIdentity): void {
+    if (!managed.authMethods.includes(AUTH_METHOD)) {
+      throw new RuleViolationError({ message: "The identity does not have Token Auth" });
+    }
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  private change(managed: TManagedIdentity, actor: TActorContext, change: IdentityAuthMethodChange) {
+    return { identity: managed.identity, orgId: managed.orgId, authMethod: AUTH_METHOD, change, actor };
+  }
+}

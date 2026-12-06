@@ -23,6 +23,47 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
     return { token: AccessToken.restore({ ...row }), identityOrgId: identity.orgId, identityName: identity.name };
   }
 
+  async findForAuthMethod({
+    tokenId,
+    authMethod,
+    activeOnly
+  }: {
+    tokenId: string;
+    authMethod: IdentityAuthMethod;
+    activeOnly?: boolean;
+  }): Promise<AccessToken | null> {
+    const row = this.rows.get(tokenId);
+    if (!row || row.authMethod !== authMethod || (activeOnly && row.isAccessTokenRevoked)) return null;
+    return AccessToken.restore({ ...row });
+  }
+
+  async listForAuthMethod({
+    identityId,
+    authMethod,
+    offset,
+    limit
+  }: {
+    identityId: string;
+    authMethod: IdentityAuthMethod;
+    offset: number;
+    limit: number;
+  }): Promise<AccessToken[]> {
+    return [...this.rows.values()]
+      .filter((row) => row.identityId === identityId && row.authMethod === authMethod)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .slice(offset, offset + limit)
+      .map((row) => AccessToken.restore({ ...row }));
+  }
+
+  async update(token: AccessToken): Promise<AccessToken | null> {
+    const row = this.rows.get(token.id);
+    if (!row) return null;
+    const { name, isAccessTokenRevoked } = token.toJSON();
+    const updated = { ...row, name, isAccessTokenRevoked, updatedAt: new Date() };
+    this.rows.set(token.id, updated);
+    return AccessToken.restore({ ...updated });
+  }
+
   async deleteForAuthMethod({
     identityId,
     authMethod

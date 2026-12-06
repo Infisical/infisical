@@ -17,10 +17,19 @@ import {
 import { AccessToken } from "../models/access-token";
 import { AccessTokenClaims } from "../models/access-token-claims";
 import { AccessTokenPolicy, MissingTtlFallback, TrustedIpsSubject, TTrustedIp } from "../models/access-token-policy";
+import { TAuthMethodConfig } from "../models/auth-method-config";
 import { Identity, TIdentityRecord } from "../models/identity";
 import { IdentityAuthMethodChange } from "../models/identity-events";
 import { TLockoutState } from "../models/lockout-policy";
 import { RevocationDenyReason, RevocationMarker, TRevocationCheckedToken } from "../models/revocation-marker";
+import type { TAwsAuthStore } from "./aws-auth/dependencies";
+import type { TTokenAuthStore } from "./token-auth/dependencies";
+import type { TClientSecretStore, TUniversalAuthStore } from "./universal-auth/dependencies";
+
+// Each auth method keeps its own types next to its service; they are re-exported here so callers import from one place.
+export type * from "./aws-auth/dependencies";
+export type * from "./token-auth/dependencies";
+export type * from "./universal-auth/dependencies";
 
 export type TIdentityStore = {
   findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
@@ -45,6 +54,18 @@ export type TAccessTokenStore = {
   insert(token: AccessToken): Promise<void>;
   // With the identity's org and name, which a legacy token without full claims needs to renew or authenticate.
   findById(tokenId: string, options?: TReadOptions): Promise<TAccessTokenWithIdentity | null>;
+  // A persisted token of the method; null when there is none, or when activeOnly and it is revoked.
+  findForAuthMethod(
+    input: { tokenId: string; authMethod: IdentityAuthMethod; activeOnly?: boolean },
+    options?: TReadOptions
+  ): Promise<AccessToken | null>;
+  // The identity's persisted tokens of the method, most recently updated first.
+  listForAuthMethod(
+    input: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<AccessToken[]>;
+  // Writes the name and the revoked flag. The row as stored, null when it is gone.
+  update(token: AccessToken): Promise<AccessToken | null>;
   // The number of rows deleted.
   deleteForAuthMethod(input: { identityId: string; authMethod: IdentityAuthMethod }): Promise<number>;
   // One batch of rows that can no longer authenticate (revoked, out of uses, past their TTL at `now`), for the cleanup
@@ -65,10 +86,32 @@ export type TRevocationStore = {
   deleteExpiredBatch(limit: number): Promise<number>;
 };
 
+// One auth method's config table. Every method's store has these; a method adds its own lookups.
+export type TAuthMethodStore<TConfig extends TAuthMethodConfig> = {
+  findByIdentityId(identityId: string, options?: TReadOptions): Promise<TConfig | null>;
+  // insert and update return the row as stored, so a response carries the table's own timestamps.
+  insert(config: TConfig): Promise<TConfig>;
+  update(config: TConfig): Promise<TConfig>;
+  // The deleted row, null when the identity had none.
+  deleteByIdentityId(identityId: string): Promise<TConfig | null>;
+  // The trusted IPs of the identity's row, null when it has none. Always reads the primary: it authorizes a request
+  // and must see an allowlist an admin just narrowed.
+  findTrustedIps(identityId: string): Promise<TTrustedIp[] | null>;
+};
+
+// What token validation reads a migrated method's trusted IPs through; methods still in IdentityStore are left out.
+export type TTrustedIpsReaders = Partial<
+  Record<IdentityAuthMethod, Pick<TAuthMethodStore<TAuthMethodConfig>, "findTrustedIps">>
+>;
+
 export type TMachineIdentitiesStores = {
   identityStore: TIdentityStore;
   accessTokenStore: TAccessTokenStore;
   revocationStore: TRevocationStore;
+  universalAuthStore: TUniversalAuthStore;
+  clientSecretStore: TClientSecretStore;
+  tokenAuthStore: TTokenAuthStore;
+  awsAuthStore: TAwsAuthStore;
   locks: TStoreLocks;
 };
 
@@ -336,6 +379,9 @@ export type TVerifiedLogin = {
   cnf?: TCertificateConfirmation;
   // Universal Auth only: the client secret that matched, carried in the JWT and its revocation scope.
   clientSecretId?: string;
+  // Runs once the sub-organization is resolved, before the token is issued: Universal Auth counts the client secret's
+  // use here, so a login refused for its sub-organization does not spend one.
+  onAuthorized?: () => Promise<void>;
 };
 
 // The details of a login refusal (AuthenticationRefusedError). The login routers read them for the LOGIN_*_FAILED audit
@@ -350,8 +396,18 @@ export type TIdentityAuthRefusal = {
 export type TLoginOrg = {
   id: string;
   name: string;
+  slug: string;
   rootOrgId: string | null;
   parentOrgId: string | null;
+};
+
+// The org a token is scoped to, as its JWT carries it.
+export type TTokenScope = {
+  orgId: string;
+  rootOrgId: string;
+  parentOrgId: string;
+  // Set when the identity logs in to a sub-organization, or belongs to one.
+  subOrganizationId: string | null;
 };
 
 export type TLoginClient = {
@@ -367,11 +423,18 @@ export type TIdentityLoginService = {
     identityId: string;
     authMethod: IdentityAuthMethod;
     organizationSlug?: string;
+    // The noun of the frozen sub-org 404: Universal Auth's says "name", every other method's "slug".
+    subOrganizationNoun?: "name" | "slug";
     policy: AccessTokenPolicy;
     // The caller's address and user agent, for the auth attempt metrics.
     client: TLoginClient;
     verify: (context: { identity: Identity; org: TLoginOrg }) => Promise<TVerifiedLogin>;
   }): Promise<TIssuedAccessToken & { identity: Identity }>;
+  // The scope a token for the identity gets: the sub-organization organizationSlug names, which the identity must
+  // reach, else its own org. Token Auth's token create resolves its scope here too.
+  resolveScope(input: { identity: Identity; organizationSlug?: string }): Promise<TTokenScope>;
+  // Stamps the identity's last login, at most once per debounce window.
+  recordLogin(input: { identity: Identity; authMethod: IdentityAuthMethod }): Promise<void>;
 };
 
 export type TAuthMethodAction =
@@ -390,26 +453,46 @@ export type TManagedIdentity = {
   authMethods: IdentityAuthMethod[];
 };
 
+export type TAuthMethodCredential = { id: string; name?: string | null };
+
 export type TAuthMethodChange = {
   identity: Identity;
   orgId: string;
   authMethod: IdentityAuthMethod;
   change: IdentityAuthMethodChange;
-  credential?: { id: string; name?: string | null };
+  credential?: TAuthMethodCredential;
 };
 
 export type TAuthMethodAdminService = {
-  // Loads the identity in the actor's org (EntityNotFoundError "Failed to find identity with ID <id>"), checks a
-  // project identity is managed from its project, runs assertIdentityAuthAccessAllowed and the instance admin guard.
+  // Loads the identity through its membership in the actor's org (EntityNotFoundError "Failed to find identity with ID
+  // <id>"), refuses one the actor's org does not own (a parent org's), runs assertIdentityAuthAccessAllowed and then,
+  // unless guardInstanceAdmin is false, the instance admin guard (the actor's principal decides who is an instance
+  // admin).
   assertCanManage(input: {
     actor: TActorContext;
     identityId: string;
     action: TAuthMethodAction;
     // The privilege boundary's refusal message.
     baseMessage: string;
-    isActorSuperAdmin?: boolean;
+    guardInstanceAdmin?: boolean;
   }): Promise<TManagedIdentity>;
-  // The IP allowlisting plan check on the trusted IPs sent, then the TTL rules.
+  // The same lookup with the plain identity Read or Edit permission (the project's for a project identity) instead of
+  // the privilege boundary: reading a method's config and tokens, revoking one token, clearing lockouts. The instance
+  // admin guard runs only when guardInstanceAdmin is true.
+  assertCanAccess(input: {
+    actor: TActorContext;
+    identityId: string;
+    action: OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit;
+    guardInstanceAdmin?: boolean;
+  }): Promise<TManagedIdentity>;
+  // The IP allowlisting plan check and the format check, per IP in order, for a list that is not the policy's own
+  // (Universal Auth's client secret trusted IPs).
+  parseTrustedIps(input: {
+    orgId: string;
+    trustedIps: { ipAddress: string }[];
+    subject: TrustedIpsSubject;
+  }): Promise<TTrustedIp[]>;
+  // The TTL rules, then the IP allowlisting plan check on the trusted IPs sent.
   validatePolicy(input: {
     orgId: string;
     trustedIps?: { ipAddress: string }[];
@@ -418,9 +501,15 @@ export type TAuthMethodAdminService = {
     // Absent when attaching: the policy is checked on its own.
     existing?: { policy: AccessTokenPolicy; missingTtlFallback: MissingTtlFallback };
   }): Promise<AccessTokenPolicy>;
-  // Runs the method's write in a transaction and emits identity.authentication.auth-method-changed in it.
+  // Runs the method's write in a transaction and emits identity.authentication.auth-method-changed in it. Removing the
+  // method also deletes its persisted tokens in the transaction and runs afterRevoke after commit; adding or updating
+  // it drops its trusted IP cache after commit.
+  // credential may be read from what write returns, for a credential whose id the write generates.
   runChange<T>(
-    change: TAuthMethodChange & { actor: TActorContext },
+    change: Omit<TAuthMethodChange, "credential"> & {
+      actor: TActorContext;
+      credential?: TAuthMethodCredential | ((written: T) => TAuthMethodCredential);
+    },
     write: (ctx: { stores: TMachineIdentitiesStores; tx: TTransaction }) => Promise<T>
   ): Promise<T>;
   // After a method's row is gone: refuses the tokens it issued and drops its trusted IP cache.
@@ -563,6 +652,8 @@ export type TScopedIdentitySearch = {
 
 export type TPage = { limit?: number; offset?: number };
 
+export type TOrgMemberIdentity = { identity: TIdentityRecord; authMethods: IdentityAuthMethod[] };
+
 // Read-only listings that join tables other domains own (memberships, roles, projects, organizations, the auth method
 // tables); the domain AGENTS.md declares them. Every read goes to a replica unless options say otherwise.
 export type TIdentityListingStore = {
@@ -596,6 +687,11 @@ export type TIdentityListingStore = {
   ): Promise<{ organization?: number; project?: number }>;
   // Only what a per-identity permission check reads, for counting under conditional rules.
   listScopedIdentityRefs(input: TScopedIdentitySearch, options?: TReadOptions): Promise<TScopedIdentityRef[]>;
+  // An identity with an org membership in orgId, whichever org or project owns it, and the auth methods it has.
+  findOrgMemberIdentity(
+    input: { identityId: string; orgId: string },
+    options?: TReadOptions
+  ): Promise<TOrgMemberIdentity | null>;
   // projectId null reads an org-owned identity, a project id an identity that project owns.
   findIdentityDetails(
     input: { identityId: string; orgId: string; projectId: string | null },

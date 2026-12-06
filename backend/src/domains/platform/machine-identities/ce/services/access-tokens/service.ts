@@ -89,7 +89,7 @@ export class AccessTokenService implements TAccessTokenService {
   constructor(
     private readonly accessTokenStore: TAccessTokenStore,
     private readonly revocationStore: TRevocationStore,
-    private readonly identityStore: TIdentityStore,
+    private readonly identityStore: Pick<TIdentityStore, "findTrustedIpsByAuthMethod">,
     private readonly transactionRunner: TTransactionRunner<TMachineIdentitiesStores>,
     private readonly revocationCache: TRevocationCache,
     private readonly tokenUsesCache: TTokenUsesCache,

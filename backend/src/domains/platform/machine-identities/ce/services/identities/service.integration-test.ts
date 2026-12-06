@@ -3,9 +3,7 @@ import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction, TransactionRunner } from "@app/domains/lib/transactions";
 
-import { AccessTokenStore } from "../../data-access/access-token-store";
-import { IdentityStore } from "../../data-access/identity-store";
-import { RevocationStore } from "../../data-access/revocation-store";
+import { buildStores } from "../../data-access/build-stores";
 import { TMachineIdentitiesStores } from "../dependencies";
 import { IdentityService } from "./service";
 
@@ -16,9 +14,7 @@ describe("IdentityService.within(sealKnexTransaction(trx)).createIdentity", () =
   const identityService = () =>
     new IdentityService({
       transactionRunner: new TransactionRunner<TMachineIdentitiesStores>(h.db, (trx, locks) => ({
-        identityStore: new IdentityStore(singleStoreConnection(trx)),
-        accessTokenStore: new AccessTokenStore(singleStoreConnection(trx)),
-        revocationStore: new RevocationStore(singleStoreConnection(trx)),
+        ...buildStores(singleStoreConnection(trx)),
         locks
       }))
     } as never);

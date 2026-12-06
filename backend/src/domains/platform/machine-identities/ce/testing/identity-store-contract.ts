@@ -12,8 +12,8 @@ export type TIdentityStoreFixture = {
   identityStore: TIdentityStore;
   // An identity row needs an org to point at.
   newOrgId: () => Promise<string>;
-  // Gives the identity a Token Auth row with these trusted IPs.
-  attachTokenAuth: (identityId: string, trustedIps: TTrustedIp[]) => Promise<void>;
+  // Gives the identity a GCP Auth row with these trusted IPs: a method whose own store does not read them yet.
+  attachGcpAuth: (identityId: string, trustedIps: TTrustedIp[]) => Promise<void>;
 };
 
 export const inMemoryIdentityStoreFixture = async (): Promise<TIdentityStoreFixture> => {
@@ -21,8 +21,8 @@ export const inMemoryIdentityStoreFixture = async (): Promise<TIdentityStoreFixt
   return {
     identityStore,
     newOrgId: async () => randomUUID(),
-    attachTokenAuth: async (identityId, trustedIps) =>
-      identityStore.attachAuthMethod(identityId, IdentityAuthMethod.TOKEN_AUTH, trustedIps)
+    attachGcpAuth: async (identityId, trustedIps) =>
+      identityStore.attachAuthMethod(identityId, IdentityAuthMethod.GCP_AUTH, trustedIps)
   };
 };
 
@@ -93,16 +93,16 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
 
     test("should read the trusted IPs of the method's row and null for a method the identity lacks", async () => {
       // Setup
-      const { identityStore, newOrgId, attachTokenAuth } = await setup();
+      const { identityStore, newOrgId, attachGcpAuth } = await setup();
       const identity = Identity.create({ name: "ips", orgId: await newOrgId() });
       await identityStore.insert(identity);
       const trustedIps = [extractIPDetails("10.0.0.0/8"), extractIPDetails("192.168.1.1")];
-      await attachTokenAuth(identity.id, trustedIps);
+      await attachGcpAuth(identity.id, trustedIps);
 
       // Action
       const found = await Promise.all([
-        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.TOKEN_AUTH),
-        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.AWS_AUTH)
+        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.GCP_AUTH),
+        identityStore.findTrustedIpsByAuthMethod(identity.id, IdentityAuthMethod.KUBERNETES_AUTH)
       ]);
 
       // Assert

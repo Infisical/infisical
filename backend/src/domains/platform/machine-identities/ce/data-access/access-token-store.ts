@@ -59,6 +59,58 @@ export class AccessTokenStore implements TAccessTokenStore {
     }
   }
 
+  async findForAuthMethod(
+    { tokenId, authMethod, activeOnly }: { tokenId: string; authMethod: IdentityAuthMethod; activeOnly?: boolean },
+    options?: TReadOptions
+  ): Promise<AccessToken | null> {
+    if (!isUuidV4(tokenId)) return null;
+    try {
+      const query = this.connection.reader(options)(TableName.IdentityAccessToken).where({ id: tokenId, authMethod });
+      if (activeOnly) void query.where({ isAccessTokenRevoked: false });
+      const row = (await query.first()) as TIdentityAccessTokens | undefined;
+      return row ? toAccessToken(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindIdentityAccessTokenForAuthMethod" });
+    }
+  }
+
+  async listForAuthMethod(
+    {
+      identityId,
+      authMethod,
+      offset,
+      limit
+    }: { identityId: string; authMethod: IdentityAuthMethod; offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<AccessToken[]> {
+    if (!isUuidV4(identityId)) return [];
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.IdentityAccessToken)
+        .where({ identityId, authMethod })
+        .orderBy("updatedAt", "desc")
+        .offset(offset)
+        .limit(limit)) as TIdentityAccessTokens[];
+      return rows.map(toAccessToken);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListIdentityAccessTokensForAuthMethod" });
+    }
+  }
+
+  async update(token: AccessToken): Promise<AccessToken | null> {
+    const { id, name, isAccessTokenRevoked } = token.toJSON();
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.IdentityAccessToken)
+        .where({ id })
+        .update({ name, isAccessTokenRevoked })
+        .returning("*")) as TIdentityAccessTokens[];
+      return row ? toAccessToken(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateIdentityAccessToken" });
+    }
+  }
+
   async deleteForAuthMethod({
     identityId,
     authMethod

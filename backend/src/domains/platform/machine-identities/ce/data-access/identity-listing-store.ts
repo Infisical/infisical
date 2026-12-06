@@ -22,6 +22,7 @@ import {
   TIdentitySearchFilter,
   TIdentityWithMetadata,
   TOrgIdentityMembership,
+  TOrgMemberIdentity,
   TPage,
   TScopedIdentityMembership,
   TScopedIdentityRef,
@@ -659,6 +660,35 @@ export class IdentityListingStore implements TIdentityListingStore {
       return doc ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentityDetails" });
+    }
+  }
+
+  async findOrgMemberIdentity(
+    { identityId, orgId }: { identityId: string; orgId: string },
+    options?: TReadOptions
+  ): Promise<TOrgMemberIdentity | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Identity)
+        .join(TableName.Membership, `${TableName.Membership}.actorIdentityId`, `${TableName.Identity}.id`)
+        .where(`${TableName.Identity}.id`, identityId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .whereExists((qb) => {
+          void qb
+            .select(knex.raw("1"))
+            .from(TableName.MembershipRole)
+            .whereRaw(`"${TableName.MembershipRole}"."membershipId" = "${TableName.Membership}"."id"`);
+        })
+        .select(selectAllTableCols(TableName.Identity))
+        .first();
+      joinAuthMethods(knex, query, `${TableName.Identity}.id`);
+
+      const row = (await query) as (TIdentityRecord & TAuthMethodRow) | undefined;
+      if (!row) return null;
+      return { identity: IdentityListingStore.identityRecordOf(row), authMethods: authMethodsOf(row) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOrgMemberIdentity" });
     }
   }
 

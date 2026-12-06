@@ -11,8 +11,12 @@ describe("IdentityStore", () => {
   describeIdentityStoreContract("postgres", async () => ({
     identityStore: new IdentityStore(poolStoreConnection(h.db, () => h.db)),
     newOrgId: async () => (await h.factories.organization()).id,
-    attachTokenAuth: async (identityId, trustedIps) => {
-      await h.db(TableName.IdentityTokenAuth).insert({ identityId, accessTokenTrustedIps: JSON.stringify(trustedIps) });
+    attachGcpAuth: async (identityId, trustedIps) => {
+      await h.db(TableName.IdentityGcpAuth).insert({
+        identityId,
+        type: "iam",
+        accessTokenTrustedIps: JSON.stringify(trustedIps)
+      });
     }
   }));
 });
