@@ -41,6 +41,8 @@ export class FakeAccessTokenService implements TAccessTokenService {
 
   readonly revokedAuthMethods: { identityId: string; authMethod: IdentityAuthMethod }[] = [];
 
+  readonly pruneRuns: ("tokens" | "revocations")[] = [];
+
   readonly orgMembershipMarkers = new Set<string>();
 
   readonly bumpedVersions: string[] = [];
@@ -150,10 +152,12 @@ export class FakeAccessTokenService implements TAccessTokenService {
   }
 
   async pruneExpiredTokens(): Promise<number> {
+    this.pruneRuns.push("tokens");
     return 0;
   }
 
   async pruneExpiredRevocations(): Promise<number> {
+    this.pruneRuns.push("revocations");
     return 0;
   }
 

@@ -1,7 +1,7 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { setupIntegration, setupRedis } from "@app/domains/lib/testing/integration";
-import { sealKnexTransaction } from "@app/domains/lib/transactions/legacy-transaction";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { crypto } from "@app/lib/crypto";
@@ -179,8 +179,8 @@ describe("AccessTokenService on Postgres and Redis", () => {
     });
 
     // Assert
-    const { iat, exp } = crypto.jwt().verify(accessToken, AUTH_SECRET) as TIdentityAccessTokenJwtPayload;
-    expect((exp as number) - iat).toBe(MAX_AGE);
+    const { iat, exp } = crypto.jwt().verify(accessToken, AUTH_SECRET) as { iat: number; exp: number };
+    expect(exp - iat).toBe(MAX_AGE);
   });
 
   test("should refuse a revoked token over a warm verdict cache and accept a token issued after", async () => {
@@ -226,7 +226,7 @@ describe("AccessTokenService on Postgres and Redis", () => {
     await h
       .db(TableName.IdentityAccessToken)
       .where({ identityId: identity.id })
-      .update({ createdAt: new Date(Date.now() - 2 * 3600 * 1000) });
+      .update({ accessTokenLastRenewedAt: new Date(Date.now() - 2 * 3600 * 1000) });
     await h.db(TableName.IdentityAccessTokenRevocation).insert({
       id: identity.id,
       identityId: identity.id,

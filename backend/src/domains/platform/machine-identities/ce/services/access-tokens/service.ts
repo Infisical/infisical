@@ -54,6 +54,37 @@ const PRUNE_MAX_CONSECUTIVE_FAILURES = 3;
 const UNKNOWN_TOKEN_MESSAGE = "Cannot renew revoked or unknown access token";
 const USAGE_LIMIT_MESSAGE = "Failed to authorize: token usage limit reached";
 
+const pruneInBatches = async ({
+  deleteBatch,
+  pauseMs,
+  failureMessage
+}: {
+  deleteBatch: () => Promise<number>;
+  pauseMs: number;
+  failureMessage: string;
+}): Promise<{ deleted: number; gaveUp: boolean }> => {
+  let deleted = 0;
+  let consecutiveFailures = 0;
+  let lastBatch = 0;
+  do {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      lastBatch = await deleteBatch();
+      consecutiveFailures = 0;
+      deleted += lastBatch;
+    } catch (error) {
+      consecutiveFailures += 1;
+      lastBatch = 0;
+      logger.error(error, failureMessage);
+    }
+    // A pause between batches gives the database room to breathe.
+    // eslint-disable-next-line no-await-in-loop
+    await delay(pauseMs);
+  } while (lastBatch > 0 || (consecutiveFailures > 0 && consecutiveFailures < PRUNE_MAX_CONSECUTIVE_FAILURES));
+
+  return { deleted, gaveUp: consecutiveFailures >= PRUNE_MAX_CONSECUTIVE_FAILURES };
+};
+
 export class AccessTokenService implements TAccessTokenService {
   constructor(
     private readonly accessTokenStore: TAccessTokenStore,
@@ -270,7 +301,7 @@ export class AccessTokenService implements TAccessTokenService {
     logger.info(`frequent-resource-cleanup: remove expired access token started`);
     // One "now" for the whole run, or tokens expiring while it runs keep it looping.
     const now = new Date();
-    const { deleted, gaveUp } = await this.$pruneInBatches({
+    const { deleted, gaveUp } = await pruneInBatches({
       deleteBatch: () =>
         this.transactionRunner.run(({ stores }) =>
           stores.accessTokenStore.deleteExpiredBatch({ now, limit: TOKEN_PRUNE_BATCH_SIZE })
@@ -289,7 +320,7 @@ export class AccessTokenService implements TAccessTokenService {
 
   async pruneExpiredRevocations(): Promise<number> {
     logger.info(`resource-cleanup: remove expired identity access token revocations started`);
-    const { deleted, gaveUp } = await this.$pruneInBatches({
+    const { deleted, gaveUp } = await pruneInBatches({
       deleteBatch: () =>
         this.transactionRunner.run(({ stores }) =>
           stores.revocationStore.deleteExpiredBatch(REVOCATION_PRUNE_BATCH_SIZE)
@@ -462,36 +493,5 @@ export class AccessTokenService implements TAccessTokenService {
     if (denyReason) {
       throw new AuthenticationRefusedError({ message: RevocationMarker.denyMessage(denyReason, prefix) });
     }
-  }
-
-  private async $pruneInBatches({
-    deleteBatch,
-    pauseMs,
-    failureMessage
-  }: {
-    deleteBatch: () => Promise<number>;
-    pauseMs: number;
-    failureMessage: string;
-  }): Promise<{ deleted: number; gaveUp: boolean }> {
-    let deleted = 0;
-    let consecutiveFailures = 0;
-    let lastBatch = 0;
-    do {
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        lastBatch = await deleteBatch();
-        consecutiveFailures = 0;
-        deleted += lastBatch;
-      } catch (error) {
-        consecutiveFailures += 1;
-        lastBatch = 0;
-        logger.error(error, failureMessage);
-      }
-      // A pause between batches gives the database room to breathe.
-      // eslint-disable-next-line no-await-in-loop
-      await delay(pauseMs);
-    } while (lastBatch > 0 || (consecutiveFailures > 0 && consecutiveFailures < PRUNE_MAX_CONSECUTIVE_FAILURES));
-
-    return { deleted, gaveUp: consecutiveFailures >= PRUNE_MAX_CONSECUTIVE_FAILURES };
   }
 }

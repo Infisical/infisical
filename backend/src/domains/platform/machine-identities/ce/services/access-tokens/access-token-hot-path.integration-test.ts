@@ -53,21 +53,24 @@ const LEGACY_BASELINE: Record<string, TCounts> = {
 
 const total = (calls: Record<string, number>) => Object.values(calls).reduce((sum, count) => sum + count, 0);
 
-const countingKeyStore = (keyStore: TDomainKeyStore, calls: Record<string, number>): TDomainKeyStore =>
-  new Proxy(keyStore, {
+const countingKeyStore = (keyStore: TDomainKeyStore) => {
+  const calls = new Map<string, number>();
+  const counted = new Proxy(keyStore, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, receiver) as unknown;
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
         const name = String(property);
-        calls[name] = (calls[name] ?? 0) + 1;
+        calls.set(name, (calls.get(name) ?? 0) + 1);
         return (value as (...a: unknown[]) => unknown).apply(target, args);
       };
     }
   });
+  return { keyStore: counted, calls };
+};
 
-const measure = async <T>(db: Knex, calls: Record<string, number>, fn: () => Promise<T>): Promise<TCounts> => {
-  Object.keys(calls).forEach((key) => delete calls[key]);
+const measure = async <T>(db: Knex, calls: Map<string, number>, fn: () => Promise<T>): Promise<TCounts> => {
+  calls.clear();
   let queries = 0;
   const listener = () => {
     queries += 1;
@@ -75,7 +78,7 @@ const measure = async <T>(db: Knex, calls: Record<string, number>, fn: () => Pro
   db.on("query", listener);
   try {
     await fn();
-    return { queries, keyStore: { ...calls } };
+    return { queries, keyStore: Object.fromEntries(calls) };
   } finally {
     db.off("query", listener);
   }
@@ -117,8 +120,7 @@ describe("AccessTokenService.validate hot path", () => {
       )
     });
 
-    const calls: Record<string, number> = {};
-    const keyStore = countingKeyStore(await redis.newKeyStore(), calls);
+    const { keyStore, calls } = countingKeyStore(await redis.newKeyStore());
     const { membershipService } = accessControlServices(h.db);
     const organizations = buildOrganizationsModule(h.db);
     const machineIdentities = new MachineIdentitiesModule({
