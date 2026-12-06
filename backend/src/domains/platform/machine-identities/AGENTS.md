@@ -57,11 +57,12 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
 Narrow `within(tx)` types, DB only: no network, no KMS. See `../../AGENTS.md` ("Machine Identities joins legacy
 transactions").
 
-- `accessTokenService.within(tx)`: the identity-wide and org-membership revocation markers, which must commit with
-  the membership or identity write so a removed identity's token never works after commit, and `issuePersisted` for
-  Token Auth and the instance-admin bootstrap. `issuePersisted` also writes the uses counter to Redis before the
-  caller commits, as legacy does; that is the one cache call inside a joined transaction. The caller bumps the
-  revocation version after its commit (a legacy transaction has no `afterCommit`).
+- `accessTokenService.within(tx)`: the identity-wide, org-membership and auth-method revocation markers, which must
+  commit with the membership, identity or certificate write so a removed identity's token never works after commit,
+  and `issuePersisted` for Token Auth and the instance-admin bootstrap. `issuePersisted` writes no uses counter, so a
+  rolled-back token leaves nothing in Redis; the first use of a usage-limited token seeds its counter from the JWT.
+  The caller calls `accessTokenService.bumpRevocationVersion` after its commit (a legacy transaction has no
+  `afterCommit`).
 - `identityService.within(tx)`: `createIdentity` and `attachTokenAuth`, for the super-admin bootstrap and the project
   service's template identities.
 - EE `authTemplateLinks.within(tx).assertUnchangedForLink`: the template lock that keeps the template-then-auth-row
