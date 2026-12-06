@@ -121,7 +121,10 @@ export const buildIdentityServices = ({
     settings: { adminIdentityIds },
   });
   const accessTokenService = buildAccessTokenService(stores);
-  vi.spyOn(accessTokenService, "bumpRevocationVersion");
+  const bumpRevocationVersion = vi.spyOn(
+    accessTokenService,
+    "bumpRevocationVersion",
+  );
   const organizationsService = new FakeOrganizationsService();
   const lockoutCache = { listLockedAuthMethods: vi.fn().mockResolvedValue([]) };
   const listingStore = {
@@ -312,6 +315,7 @@ export const buildIdentityServices = ({
     organizationsService,
     listingStore,
     accessTokenService,
+    bumpRevocationVersion,
     assertAllowsRoleSlugs,
     retainAdminIn,
     seedIdentity,

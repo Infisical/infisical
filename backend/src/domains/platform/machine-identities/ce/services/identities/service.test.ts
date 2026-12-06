@@ -53,7 +53,7 @@ describe("IdentityService.deleteOwnedOrgIdentity", () => {
     expect(more).toHaveLength(0);
     expect(reaped).toMatchObject({ resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identity.id });
     expect(reaped.transaction).not.toBeNull();
-    expect(services.accessTokenService.bumpRevocationVersion).toHaveBeenCalledWith(identity.id);
+    expect(services.bumpRevocationVersion).toHaveBeenCalledWith(identity.id);
     expect(services.usageMeteringService.emitted).toEqual([
       [ORG_ID, Meter.Identities],
       [ORG_ID, Meter.SecretIdentities],
@@ -76,7 +76,7 @@ describe("IdentityService.deleteOwnedOrgIdentity", () => {
 
     expect(await services.identityStore.findById(identity.id)).not.toBeNull();
     expect(services.revocationsFor(identity.id)).toHaveLength(0);
-    expect(services.accessTokenService.bumpRevocationVersion).not.toHaveBeenCalled();
+    expect(services.bumpRevocationVersion).not.toHaveBeenCalled();
   });
 
   test("delete protection stops the delete before anything is reaped", async () => {

@@ -1,26 +1,30 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityAwsAuthsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   validateAccountIds,
   validateAccountIdsForUpdate,
   validatePrincipalArns,
   validatePrincipalArnsForUpdate
 } from "@app/lib/credential-checks/aws";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) => {
+import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const AUTH_METHOD = IdentityAuthMethod.AWS_AUTH;
+
+// Mounted at /api/v1/auth.
+export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { awsAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
     url: "/aws-auth/login",
@@ -51,77 +55,36 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
-        const { identityAwsAuth, accessToken, identityAccessToken, identity } =
-          await server.services.identityAwsAuth.login(req.body);
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityAwsAuth.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_AWS_AUTH,
-            metadata: {
-              identityId: identityAwsAuth.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityAwsAuthId: identityAwsAuth.id
-            }
-          }
+        const { awsAuth, accessToken, identityAccessToken, identity } = await awsAuthService.login({
+          ...req.body,
+          client: loginClientOf(req)
         });
 
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityAwsAuth.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityAwsAuth.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.AWS_AUTH
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_AWS_AUTH,
+            metadata: {
+              identityId: awsAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityAwsAuthId: awsAuth.id
             }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityAwsAuth.identityId}]`);
-          });
+          }
+        );
+        loginTelemetry.recordLogin({ identityId: identity.id, orgId: identity.orgId, authMethod: AUTH_METHOD });
 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAwsAuth.accessTokenTTL,
-          accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL
+          expiresIn: awsAuth.accessTokenTTL,
+          accessTokenMaxTTL: awsAuth.accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_AWS_AUTH_FAILED,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_AWS_AUTH_FAILED,
+          metadata: refused
+        }));
         throw error;
       }
     }
@@ -192,16 +155,13 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityAwsAuth = await server.services.identityAwsAuth.attachAwsAuth({
+      const identityAwsAuth = await awsAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAwsAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_AWS_AUTH,
           metadata: {
@@ -211,26 +171,16 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
             allowedAccountIds: identityAwsAuth.allowedAccountIds,
             accessTokenTTL: identityAwsAuth.accessTokenTTL,
             accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityAwsAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAwsAuth.orgId,
-          properties: {
-            identityId: identityAwsAuth.identityId,
-            orgId: identityAwsAuth.orgId,
-            authMethod: IdentityAuthMethod.AWS_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAwsAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityAwsAuth.orgId,
+        properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityAwsAuth };
     }
@@ -290,16 +240,13 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityAwsAuth = await server.services.identityAwsAuth.updateAwsAuth({
+      const identityAwsAuth = await awsAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAwsAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_AWS_AUTH,
           metadata: {
@@ -309,26 +256,16 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
             allowedAccountIds: identityAwsAuth.allowedAccountIds,
             accessTokenTTL: identityAwsAuth.accessTokenTTL,
             accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityAwsAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAwsAuth.orgId,
-          properties: {
-            identityId: identityAwsAuth.identityId,
-            orgId: identityAwsAuth.orgId,
-            authMethod: IdentityAuthMethod.AWS_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAwsAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityAwsAuth.orgId,
+        properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityAwsAuth };
     }
@@ -361,14 +298,12 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityAwsAuth = await server.services.identityAwsAuth.getAwsAuth({
+      const identityAwsAuth = await awsAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAwsAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_AWS_AUTH,
           metadata: {
@@ -407,15 +342,12 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityAwsAuth = await server.services.identityAwsAuth.revokeIdentityAwsAuth({
+      const identityAwsAuth = await awsAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAwsAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_AWS_AUTH,
           metadata: {
@@ -423,21 +355,11 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAwsAuth.orgId,
-          properties: {
-            identityId: identityAwsAuth.identityId,
-            orgId: identityAwsAuth.orgId,
-            authMethod: IdentityAuthMethod.AWS_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAwsAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityAwsAuth.orgId,
+        properties: { identityId: identityAwsAuth.identityId, orgId: identityAwsAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityAwsAuth };
     }

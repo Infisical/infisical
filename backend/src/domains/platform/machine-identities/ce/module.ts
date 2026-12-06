@@ -67,6 +67,7 @@ export {
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
 } from "./models/identity-events";
+export { registerAwsAuthRouter } from "./router/aws-auth-router";
 export { readClientCertificateHeader } from "./router/client-certificate-header";
 export {
   registerIdentityAccessTokenRouter,
@@ -76,7 +77,7 @@ export { registerIdentityRouter, registerIdentityV2Router } from "./router/ident
 export { registerOrgIdentityRouter } from "./router/org-identity-router";
 export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
 export { registerProjectIdentityRouter } from "./router/project-identity-router";
-export type { TMachineIdentitiesRouterDeps } from "./router/types";
+export type { TIdentityLoginTelemetry, TMachineIdentitiesRouterDeps } from "./router/types";
 export {
   AuthTemplateMethod,
   OrgIdentityOrderBy,
@@ -92,6 +93,7 @@ export type {
   TAuthMethodChange,
   TAuthTemplateLinks,
   TAuthTemplateLinksTransaction,
+  TAwsAuthService,
   TFolderGrantPermissions,
   TIdentityAuthClaims,
   TIdentityAuthRefusal,
@@ -108,6 +110,8 @@ export type {
   TLoginOrg,
   TMachineIdentitiesDependents,
   TManagedIdentity,
+  TTokenAuthService,
+  TUniversalAuthService,
   TValidatedAccessToken,
   TVerifiedLogin
 } from "./services/dependencies";
