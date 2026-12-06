@@ -538,6 +538,22 @@ describe("getSecretReferenceTree access to imported secrets", () => {
     ] as never
   });
 
+  // A reader limited to /consumer in dev, so the intermediate folder that holds the foreign grant is out of reach.
+  const devConsumerOnly = Permission.fromRules({
+    rules: [
+      {
+        action: ProjectPermissionSecretActions.DescribeSecret,
+        subject: ProjectPermissionSub.Secrets,
+        conditions: { environment: "dev", secretPath: "/consumer" }
+      },
+      {
+        action: ProjectPermissionSecretActions.ReadValue,
+        subject: ProjectPermissionSub.Secrets,
+        conditions: { environment: "dev", secretPath: "/consumer" }
+      }
+    ] as never
+  });
+
   const consumerImportsProd = {
     "project:dev:/consumer": "consumer",
     "project:prod:/source": "source"
@@ -635,5 +651,44 @@ describe("getSecretReferenceTree access to imported secrets", () => {
 
     expect(value).toBe(`postgres://\${DB_HOST}`);
     expect(JSON.stringify(tree)).not.toContain("approved-value");
+  });
+
+  const consumerImportsNestedForeign = {
+    folderIdByPath: {
+      "project:dev:/consumer": "consumer",
+      "project:dev:/middle": "middle",
+      "shared-project:prod:/shared": "source-shared"
+    },
+    secretsByFolder: {
+      consumer: { URL: `postgres://\${DB_HOST}` },
+      middle: {},
+      "source-shared": { DB_HOST: "restricted.internal" }
+    },
+    importsByFolder: {
+      consumer: [{ environment: "dev", path: "/middle" }],
+      middle: [{ environment: "prod", path: "/shared", projectId: "shared-project" }]
+    },
+    projects: [{ id: "shared-project", slug: "shared-project" }],
+    folderGrants: [{ id: "grant" }]
+  };
+
+  it("does not resolve a reference through a nested cross-project import the reader cannot reach", async () => {
+    const { getTree } = makeReferenceTreeService({ ...consumerImportsNestedForeign, permission: devConsumerOnly });
+
+    const { value, tree } = await getTree("URL");
+
+    // /middle holds the foreign grant, and the reader has no ReadValue there, so the source value stays masked.
+    expect(value).toBe(`postgres://\${DB_HOST}`);
+    expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "", children: [] }]);
+    expect(JSON.stringify(tree)).not.toContain("restricted.internal");
+  });
+
+  it("resolves a reference through a nested cross-project import the reader can reach", async () => {
+    const { getTree } = makeReferenceTreeService({ ...consumerImportsNestedForeign, permission: devReadOnly });
+
+    const { value, tree } = await getTree("URL");
+
+    expect(value).toBe("postgres://restricted.internal");
+    expect(traceChildren(tree)).toEqual([{ key: "DB_HOST", value: "restricted.internal", children: [] }]);
   });
 });
