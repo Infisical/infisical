@@ -301,6 +301,7 @@ const (
 	TriggerAdminCronJobParamsJobNameSignerPendingRevocationSync                   TriggerAdminCronJobParamsJobName = "signer-pending-revocation-sync"
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
+	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
 )
 
