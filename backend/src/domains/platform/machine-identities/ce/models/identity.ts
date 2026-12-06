@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
+import {
+  containsLogUnsafeCharacters,
+  LOG_UNSAFE_TEXT_MESSAGE,
+} from "@app/lib/validator/log-safe-text";
 
 export type TIdentityRecord = {
   id: string;
@@ -28,7 +31,7 @@ export class Identity {
     private deleteProtected: boolean,
     private readonly legacyAuthMethod: string | null,
     private readonly createdAtValue: Date,
-    private updatedAtValue: Date
+    private updatedAtValue: Date,
   ) {}
 
   static create(
@@ -36,12 +39,26 @@ export class Identity {
       name,
       orgId,
       projectId = null,
-      hasDeleteProtection = false
-    }: { name: string; orgId: string; projectId?: string | null; hasDeleteProtection?: boolean },
-    now: Date = new Date()
+      hasDeleteProtection = false,
+    }: {
+      name: string;
+      orgId: string;
+      projectId?: string | null;
+      hasDeleteProtection?: boolean;
+    },
+    now: Date = new Date(),
   ): Identity {
     Identity.assertNameIsLogSafe(name);
-    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, null, now, now);
+    return new Identity(
+      randomUUID(),
+      name,
+      orgId,
+      projectId,
+      hasDeleteProtection,
+      null,
+      now,
+      now,
+    );
   }
 
   static restore(record: TIdentityRecord): Identity {
@@ -53,7 +70,7 @@ export class Identity {
       record.hasDeleteProtection,
       record.authMethod ?? null,
       record.createdAt,
-      record.updatedAt
+      record.updatedAt,
     );
   }
 
@@ -96,12 +113,16 @@ export class Identity {
 
   // Org-level changes (update, delete) refuse a project-managed identity: its project manages it.
   assertNotProjectManaged(): void {
-    if (this.isProjectManaged()) throw new RuleViolationError({ message: "Identity is managed by project" });
+    if (this.isProjectManaged())
+      throw new RuleViolationError({
+        message: "Identity is managed by project",
+      });
   }
 
   // The v1 and v2 APIs word the refusal differently, and clients match on both.
   assertDeletable(refusal: string = DELETE_PROTECTED): void {
-    if (this.deleteProtected) throw new RuleViolationError({ message: refusal });
+    if (this.deleteProtected)
+      throw new RuleViolationError({ message: refusal });
   }
 
   // Only a new name is checked, so an identity named before the rule existed can keep its name.
@@ -128,6 +149,19 @@ export class Identity {
     this.updatedAtValue = now;
   }
 
+  // Applies a partial edit: an undefined field is left alone, so `hasDeleteProtection: false` turns protection off.
+  applyEdits(
+    {
+      name,
+      hasDeleteProtection,
+    }: { name?: string; hasDeleteProtection?: boolean },
+    now: Date = new Date(),
+  ): void {
+    if (name !== undefined) this.rename(name, now);
+    if (hasDeleteProtection === true) this.enableDeleteProtection(now);
+    if (hasDeleteProtection === false) this.disableDeleteProtection(now);
+  }
+
   toJSON(): TIdentityRecord {
     return {
       id: this.idValue,
@@ -137,11 +171,12 @@ export class Identity {
       hasDeleteProtection: this.deleteProtected,
       authMethod: this.legacyAuthMethod,
       createdAt: this.createdAtValue,
-      updatedAt: this.updatedAtValue
+      updatedAt: this.updatedAtValue,
     };
   }
 
   private static assertNameIsLogSafe(name: string): void {
-    if (containsLogUnsafeCharacters(name)) throw new RuleViolationError({ message: LOG_UNSAFE_TEXT_MESSAGE });
+    if (containsLogUnsafeCharacters(name))
+      throw new RuleViolationError({ message: LOG_UNSAFE_TEXT_MESSAGE });
   }
 }
