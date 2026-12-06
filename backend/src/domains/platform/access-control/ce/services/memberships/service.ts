@@ -126,6 +126,14 @@ export type TMembershipService = {
   setProjectFavorites(input: { orgId: string; userId: string; projectIds: string[] }): Promise<string[]>;
   // Stamps the sign-in method and time on the user's own org membership; nothing without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string }): Promise<void>;
+  // Stamps the auth method and time on the identity's own membership where it lives: its project when projectId is
+  // set, else its org (the identity's org, not a sub-org it logged in to). Nothing without one.
+  recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+  }): Promise<void>;
   // Accepts the user's own org membership once they sign in to the org: only an invited one when onlyIfInvited, else
   // whatever its status. Nothing without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
@@ -268,6 +276,15 @@ export class MembershipService implements TMembershipService {
 
   async recordUserLogin({ userId, orgId, authMethod }: { userId: string; orgId: string; authMethod: string }) {
     await this.membershipStore.recordUserLogin({ userId, orgId, authMethod, at: new Date() });
+  }
+
+  async recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+  }) {
+    await this.membershipStore.recordIdentityLogin({ ...input, at: new Date() });
   }
 
   async acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }) {

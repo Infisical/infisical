@@ -688,6 +688,33 @@ export class InMemoryMembershipStore implements TMembershipStore {
     );
   }
 
+  async recordIdentityLogin({
+    identityId,
+    orgId,
+    projectId,
+    authMethod,
+    at
+  }: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    [...this.grantStore.rows.memberships.values()]
+      .filter(
+        (row) =>
+          row.actorIdentityId === identityId &&
+          row.scopeOrgId === orgId &&
+          (projectId
+            ? row.scope === AccessScope.Project && row.scopeProjectId === projectId
+            : row.scope === AccessScope.Organization)
+      )
+      .forEach((row) =>
+        this.grantStore.rows.memberships.set(row.id, { ...row, lastLoginAuthMethod: authMethod, lastLoginTime: at })
+      );
+  }
+
   async acceptUserInvitation({
     userId,
     orgId,

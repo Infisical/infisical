@@ -658,6 +658,52 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipStore.recordIdentityLogin contract (${name})`, () => {
+    test("should stamp only the identity's own org membership when it is not project-managed", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, orgScope, projectScope, newIdentity } = await arrange();
+      const [identity, someoneElse] = [await newIdentity(orgId), await newIdentity(orgId)];
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: identity } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { identityId: identity } });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: someoneElse } });
+      const at = new Date();
+
+      // Action
+      await membershipStore.recordIdentityLogin({ identityId: identity, orgId, authMethod: "universal-auth", at });
+
+      // Assert
+      const [orgRow] = await membershipStore.findByActors(orgScope, [Actor.identity(identity)]);
+      const [projectRow] = await membershipStore.findByActors(projectScope, [Actor.identity(identity)]);
+      const [otherRow] = await membershipStore.findByActors(orgScope, [Actor.identity(someoneElse)]);
+      expect(orgRow.toJSON()).toMatchObject({ lastLoginAuthMethod: "universal-auth", lastLoginTime: at });
+      expect(projectRow.toJSON().lastLoginAuthMethod ?? null).toBeNull();
+      expect(otherRow.toJSON().lastLoginAuthMethod ?? null).toBeNull();
+    });
+
+    test("should stamp the project membership of a project-managed identity", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, orgScope, projectScope, newIdentity } = await arrange();
+      const identity = await newIdentity(orgId);
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: identity } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { identityId: identity } });
+
+      // Action
+      await membershipStore.recordIdentityLogin({
+        identityId: identity,
+        orgId,
+        projectId,
+        authMethod: "aws-auth",
+        at: new Date()
+      });
+
+      // Assert
+      const [projectRow] = await membershipStore.findByActors(projectScope, [Actor.identity(identity)]);
+      const [orgRow] = await membershipStore.findByActors(orgScope, [Actor.identity(identity)]);
+      expect(projectRow.toJSON().lastLoginAuthMethod).toBe("aws-auth");
+      expect(orgRow.toJSON().lastLoginAuthMethod ?? null).toBeNull();
+    });
+  });
+
   describe(`MembershipStore.acceptUserInvitation contract (${name})`, () => {
     test("should accept an invited membership and leave another status alone when only invited ones are asked for", async () => {
       // Setup
