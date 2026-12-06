@@ -31,6 +31,7 @@ import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module"
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
 import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
+import { MachineIdentitiesModule } from "./platform/machine-identities/ce/module";
 import { OauthServerModule } from "./platform/oauth-server/ce/module";
 import { OrgManagementModule } from "./platform/org-management/ce/module";
 import { OrgManagementEeModule } from "./platform/org-management/ee/module";
@@ -103,6 +104,8 @@ export type TDomainDeps = {
     | "PYLON_API_KEY"
     | "SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS"
     | "SECRETS_ACTIVATION_ORG_MAX_MEMBERS"
+    | "MAX_MACHINE_IDENTITY_TOKEN_AGE"
+    | "LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -520,6 +523,22 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainService: organizationsEe.emailDomainService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
+  const machineIdentities = new MachineIdentitiesModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    membershipService: accessControl.membershipService,
+    actorGrantsService: accessControl.actorGrantsService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    config: {
+      authSecret: deps.envConfig.AUTH_SECRET,
+      maxMachineIdentityTokenAgeSeconds: deps.envConfig.MAX_MACHINE_IDENTITY_TOKEN_AGE,
+      legacyAccessTokenExpirationEnforcedAt: deps.envConfig.LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT
+    }
+  });
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -532,6 +551,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     siteUrl: deps.envConfig.SITE_URL,
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
+  machineIdentities.register({ folderGrantPermissions: secrets.secretsPermissionService });
   const pam = new PamModule({
     projectsService,
     projectResourcePermissionService,
@@ -713,7 +733,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     kms,
     agentVault,
     resourceAuthEe,
-    gatewayEe
+    gatewayEe,
+    machineIdentities
   };
 };
 
