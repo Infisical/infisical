@@ -1,4 +1,6 @@
-import { TFolderGrantPermissions } from "../dependencies";
+import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
+
+import { TFolderGrantPermissions, TProjectMemberPolicy } from "../dependencies";
 import { MachineIdentitiesDependents } from "./machine-identities-dependents";
 
 const folderGrantPermissions = (getFolderGrantPermissions = vi.fn(async () => [])): TFolderGrantPermissions => ({
@@ -6,12 +8,20 @@ const folderGrantPermissions = (getFolderGrantPermissions = vi.fn(async () => []
   getFolderGrantPermissions
 });
 
+const projectMemberPolicy: TProjectMemberPolicy = {
+  assertAllowsRoleSlugs: vi.fn(),
+  retainAdminIn: vi.fn(() => undefined)
+};
+
 describe("MachineIdentitiesDependents.register", () => {
   test("should serve the registered folder grant permissions", async () => {
     // Setup
     const dependents = new MachineIdentitiesDependents();
     const getFolderGrantPermissions = vi.fn(async () => []);
-    dependents.register({ folderGrantPermissions: folderGrantPermissions(getFolderGrantPermissions) });
+    dependents.register({
+      folderGrantPermissions: folderGrantPermissions(getFolderGrantPermissions),
+      projectMemberPolicy
+    });
 
     // Action
     const found = await dependents.folderGrantPermissions.getFolderGrantPermissions({
@@ -26,13 +36,31 @@ describe("MachineIdentitiesDependents.register", () => {
     expect(() => dependents.assertRegistered()).not.toThrow();
   });
 
+  test("should serve the registered project member policy", () => {
+    // Setup
+    const dependents = new MachineIdentitiesDependents();
+    const retainAdmin = { role: "admin", refusal: "keep one" } as TRetainRole;
+    const retainAdminIn = vi.fn(() => retainAdmin);
+    dependents.register({
+      folderGrantPermissions: folderGrantPermissions(),
+      projectMemberPolicy: { assertAllowsRoleSlugs: vi.fn(), retainAdminIn }
+    });
+
+    // Action
+    const retained = dependents.projectMemberPolicy.retainAdminIn({ id: "p", type: "pam" });
+
+    // Assert
+    expect(retained).toBe(retainAdmin);
+    expect(retainAdminIn).toHaveBeenCalledWith({ id: "p", type: "pam" });
+  });
+
   test("should refuse a second registration", () => {
     // Setup
     const dependents = new MachineIdentitiesDependents();
-    dependents.register({ folderGrantPermissions: folderGrantPermissions() });
+    dependents.register({ folderGrantPermissions: folderGrantPermissions(), projectMemberPolicy });
 
     // Action
-    const act = () => dependents.register({ folderGrantPermissions: folderGrantPermissions() });
+    const act = () => dependents.register({ folderGrantPermissions: folderGrantPermissions(), projectMemberPolicy });
 
     // Assert
     expect(act).toThrow("Machine Identities' dependents were already registered");

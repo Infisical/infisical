@@ -37,7 +37,11 @@ import { OrgManagementModule } from "./platform/org-management/ce/module";
 import { OrgManagementEeModule } from "./platform/org-management/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
-import { ProjectManagementModule } from "./platform/project-management/ce/module";
+import {
+  ProjectManagementModule,
+  ProjectMemberRules,
+  ProjectProductPolicy
+} from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
@@ -549,7 +553,14 @@ export const createDomains = async (deps: TDomainDeps) => {
     siteUrl: deps.envConfig.SITE_URL,
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
-  machineIdentities.register({ folderGrantPermissions: secrets.secretsPermissionService });
+  machineIdentities.register({
+    folderGrantPermissions: secrets.secretsPermissionService,
+    projectMemberPolicy: {
+      assertAllowsRoleSlugs: (projectType, roles) =>
+        ProjectProductPolicy.forType(projectType).assertAllowsRoleSlugs(roles),
+      retainAdminIn: (project) => ProjectMemberRules.retainAdminIn(project)
+    }
+  });
   const pam = new PamModule({
     projectsService,
     projectResourcePermissionService,
