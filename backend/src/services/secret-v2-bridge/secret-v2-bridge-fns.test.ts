@@ -6,6 +6,7 @@ import { logger } from "@app/lib/logger";
 
 import {
   buildHierarchy,
+  createFetchFolderSecretsWithImports,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
   generatePaths
@@ -408,5 +409,373 @@ describe("fnSecretBulkDelete", () => {
       ],
       tx
     );
+  });
+});
+
+describe("createFetchFolderSecretsWithImports", () => {
+  const row = (key: string, folderId: string) => ({
+    id: `${folderId}:${key}`,
+    key,
+    folderId,
+    tags: [{ id: `tag-${key}`, slug: `slug-${key}`, name: key, color: "" }]
+  });
+
+  // Paths are keyed by environment and path, the way a folder resolves them one per project.
+  const setup = ({
+    secretsByFolder,
+    importsByFolder,
+    canReadImportedSecret,
+    delaysByFolder,
+    crossProject
+  }: {
+    secretsByFolder: Record<string, Record<string, string>>;
+    importsByFolder: Record<string, { environment: string; path: string; projectId?: string }[]>;
+    canReadImportedSecret?: (environment: string, secretPath: string, key: string, tags: string[]) => boolean;
+    delaysByFolder?: Record<string, number>;
+    crossProject?: {
+      allowCrossProjectSecretSharing: boolean;
+      grants: { sourceProjectId: string; sourceFolderId: string }[];
+    };
+  }) => {
+    const findByFolderId = vi.fn(async ({ folderId }: { folderId: string }) => {
+      if (delaysByFolder?.[folderId]) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, delaysByFolder[folderId]);
+        });
+      }
+      return Object.keys(secretsByFolder[folderId] ?? {}).map((key) => row(key, folderId));
+    });
+    const findByFolderIds = vi.fn(async (folderIds: string[]) =>
+      folderIds.flatMap((folderId) =>
+        (importsByFolder[folderId] ?? []).map((imported, index) => ({
+          id: `${folderId}:import:${index}`,
+          folderId,
+          importPath: imported.path,
+          importEnv: {
+            id: `${imported.environment}-env`,
+            slug: imported.environment,
+            name: imported.environment,
+            ...(imported.projectId ? { projectId: imported.projectId } : {})
+          },
+          isReplication: false,
+          isReserved: false
+        }))
+      )
+    );
+    const findBySecretPath = vi.fn(async (pId: string, environment: string, secretPath: string) => {
+      const prefix = pId === "project" ? "" : `${pId}:`;
+      const folderId = secretsByFolder[`${prefix}${environment}:${secretPath}`]
+        ? `${prefix}${environment}:${secretPath}`
+        : undefined;
+      return folderId ? { id: folderId } : undefined;
+    });
+    const findGrants = vi.fn(
+      async ({ sourceProjectId, sourceFolderId }: { sourceProjectId: string; sourceFolderId: string }) =>
+        (crossProject?.grants ?? [])
+          .filter((grant) => grant.sourceProjectId === sourceProjectId && grant.sourceFolderId === sourceFolderId)
+          .map((grant) => ({ id: `${grant.sourceProjectId}:${grant.sourceFolderId}` }))
+    );
+
+    const fetch = createFetchFolderSecretsWithImports({
+      projectId: "project",
+      secretDAL: { findByFolderId },
+      secretImportDAL: { findByFolderIds, findByIds: vi.fn().mockResolvedValue([]) },
+      folderDAL: { findBySecretPath },
+      canReadImportedSecret,
+      ...(crossProject
+        ? {
+            actorOrgId: "org-1",
+            orgDAL: {
+              findOrgById: vi.fn().mockResolvedValue({
+                allowCrossProjectSecretSharing: crossProject.allowCrossProjectSecretSharing
+              })
+            },
+            projectFolderGrantDAL: { find: findGrants },
+            kmsDataKeyService: {
+              createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+                decryptor: ({ cipherTextBlob }: { cipherTextBlob?: Buffer | null }) =>
+                  Buffer.from(String(cipherTextBlob ?? ""))
+              })
+            }
+          }
+        : {})
+    } as never);
+
+    return { fetch, canReadImportedSecret, findByFolderId, findByFolderIds, findBySecretPath, findGrants };
+  };
+
+  test("leaves out an imported secret the reader cannot read at its source", async () => {
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/source": { DB_HOST: "imported" }
+      },
+      importsByFolder: { "dev:/consumer": [{ environment: "prod", path: "/source" }] },
+      canReadImportedSecret: (environment) => environment === "dev"
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
+  });
+
+  test("checks every import at the environment and path its value lives in", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` !== "prod:/deep"
+    );
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/source": { MIDDLE: "middle" },
+        "prod:/deep": { DB_HOST: "deep" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/source" }],
+        "prod:/source": [{ environment: "prod", path: "/deep" }]
+      },
+      canReadImportedSecret
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    // MIDDLE is readable where it lives, DB_HOST is not, so only the readable one is merged in.
+    expect(secrets.map(({ key }) => key)).toEqual(["MIDDLE", "URL"]);
+    expect(canReadImportedSecret.mock.calls.map(([environment, secretPath]) => `${environment}:${secretPath}`)).toEqual(
+      ["prod:/source", "prod:/deep"]
+    );
+  });
+
+  test("leaves out unreadable secrets of an imported folder that has imports of its own", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` !== "prod:/middle"
+    );
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "prod:/middle": { MIDDLE_ONLY: "middle" },
+        "dev:/deep": { DEEP_ONLY: "deep" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/middle" }],
+        "prod:/middle": [{ environment: "dev", path: "/deep" }]
+      },
+      canReadImportedSecret
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    // /middle is denied, so its own secret stays out even though it has an import that the reader can follow.
+    expect(secrets.map(({ key }) => key).sort()).toEqual(["DEEP_ONLY", "URL"]);
+    expect(secrets.some(({ key }) => key === "MIDDLE_ONLY")).toBe(false);
+  });
+
+  test("keeps direct secrets ahead of imported ones whatever the reader can read", async () => {
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { REGION: "direct" },
+        "prod:/source": { REGION: "imported" }
+      },
+      importsByFolder: { "dev:/consumer": [{ environment: "prod", path: "/source" }] },
+      canReadImportedSecret: () => true
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key, id }) => ({ key, id }))).toEqual([{ key: "REGION", id: "dev:/consumer:REGION" }]);
+  });
+
+  test("a diamond import graph resolves the same way whichever sibling reaches the shared folder first", async () => {
+    const secretsByFolder = {
+      "dev:/consumer": { URL: `\${K}` },
+      "dev:/a": { K: "from-a" },
+      "dev:/b": {},
+      "dev:/c": { K: "from-c" }
+    };
+    const importsByFolder = {
+      "dev:/consumer": [
+        { environment: "dev", path: "/a" },
+        { environment: "dev", path: "/b" }
+      ],
+      "dev:/a": [{ environment: "dev", path: "/c" }],
+      "dev:/b": [{ environment: "dev", path: "/c" }]
+    };
+
+    // Slow down one branch at a time so the shared folder is reached in the opposite order.
+    const resolveK = async (slowBranch: "a" | "b") => {
+      const { fetch, findByFolderId } = setup({
+        secretsByFolder,
+        importsByFolder,
+        delaysByFolder: { [`dev:/${slowBranch}`]: 10 }
+      });
+      const secrets = await fetch({ folderId: "dev:/consumer" });
+      return { value: secrets.find(({ key }) => key === "K")?.id, findByFolderId };
+    };
+
+    const aFirst = await resolveK("b");
+    const bFirst = await resolveK("a");
+
+    // The shared folder is on two separate paths, but memoization loads it only once per traversal.
+    expect(aFirst.findByFolderId.mock.calls.filter(([{ folderId }]) => folderId === "dev:/c")).toHaveLength(1);
+    expect(bFirst.findByFolderId.mock.calls.filter(([{ folderId }]) => folderId === "dev:/c")).toHaveLength(1);
+    // The result does not depend on which sibling got there first.
+    expect(aFirst.value).toBe("dev:/c:K");
+    expect(bFirst.value).toBe(aFirst.value);
+  });
+
+  test("a chained diamond queries every folder once and merges deterministically", async () => {
+    const layers = 10;
+    const secretsByFolder: Record<string, Record<string, string>> = {
+      "dev:/root": { ROOT: "root" }
+    };
+    const importsByFolder: Record<string, { environment: string; path: string }[]> = {
+      "dev:/root": [
+        { environment: "dev", path: "/l0a" },
+        { environment: "dev", path: "/l0b" }
+      ]
+    };
+    for (let layer = 0; layer < layers; layer += 1) {
+      for (const side of ["a", "b"]) {
+        const folderId = `dev:/l${layer}${side}`;
+        secretsByFolder[folderId] = { [`KEY_${layer}${side}`]: `value-${layer}${side}` };
+        if (layer < layers - 1) {
+          importsByFolder[folderId] = [
+            { environment: "dev", path: `/l${layer + 1}a` },
+            { environment: "dev", path: `/l${layer + 1}b` }
+          ];
+        }
+      }
+    }
+
+    // 1024 distinct paths, but only 21 folders and 20 import edges.
+    const resolve = async (slowFolder: string) => {
+      const result = setup({
+        secretsByFolder,
+        importsByFolder,
+        canReadImportedSecret: () => true,
+        delaysByFolder: { [slowFolder]: 5 }
+      });
+      const secrets = await result.fetch({ folderId: "dev:/root" });
+      return { keys: secrets.map(({ key }) => key), findByFolderId: result.findByFolderId };
+    };
+
+    const first = await resolve("dev:/l3a");
+    const second = await resolve("dev:/l8b");
+
+    const visitedFolders = first.findByFolderId.mock.calls.map(([{ folderId }]) => folderId);
+    expect(visitedFolders).toHaveLength(1 + layers * 2);
+    expect(new Set(visitedFolders).size).toBe(visitedFolders.length);
+    expect(second.findByFolderId.mock.calls).toHaveLength(visitedFolders.length);
+    // Deepest folders are inserted first; the root's own secret is applied last.
+    expect(first.keys).toEqual(second.keys);
+    expect(first.keys.at(-1)).toBe("ROOT");
+    expect(first.keys).toHaveLength(1 + layers * 2);
+    expect(new Set(first.keys).size).toBe(first.keys.length);
+  });
+
+  test("throws the limit error instead of merging partial secrets when folder visits are exhausted", async () => {
+    // The traversal spends one visit on the consumer and one on each import, so this crosses the 5000-visit cap.
+    // Every child overrides SHARED, so an earlier value would silently win if the late imports were truncated.
+    const importCount = 5002;
+    const secretsByFolder: Record<string, Record<string, string>> = { "dev:/consumer": { SHARED: "local" } };
+    const importsByFolder: Record<string, { environment: string; path: string }[]> = { "dev:/consumer": [] };
+    for (let i = 0; i < importCount; i += 1) {
+      const path = `/child-${i}`;
+      secretsByFolder[`dev:${path}`] = { SHARED: `imported-${i}` };
+      importsByFolder["dev:/consumer"].push({ environment: "dev", path });
+    }
+
+    const { fetch } = setup({ secretsByFolder, importsByFolder, canReadImportedSecret: () => true });
+
+    let thrown: unknown;
+    try {
+      await fetch({ folderId: "dev:/consumer" });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(BadRequestError);
+    expect((thrown as BadRequestError).message).toBe("Import traversal exceeded the maximum of 5000 folder visits");
+  });
+
+  test("resolves a cross-project granted import without checking the source coordinates", async () => {
+    const canReadImportedSecret = vi.fn((environment: string) => environment === "dev");
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "source-project:prod:/shared": { SHARED: "granted" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/shared", projectId: "source-project" }]
+      },
+      canReadImportedSecret,
+      crossProject: {
+        allowCrossProjectSecretSharing: true,
+        grants: [{ sourceProjectId: "source-project", sourceFolderId: "source-project:prod:/shared" }]
+      }
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key).sort()).toEqual(["SHARED", "URL"]);
+    expect(canReadImportedSecret).not.toHaveBeenCalled();
+  });
+
+  test("leaves out a cross-project import when the target project has no folder grant", async () => {
+    const { fetch } = setup({
+      secretsByFolder: {
+        "dev:/consumer": { URL: "local" },
+        "source-project:prod:/shared": { SHARED: "granted" }
+      },
+      importsByFolder: {
+        "dev:/consumer": [{ environment: "prod", path: "/shared", projectId: "source-project" }]
+      },
+      canReadImportedSecret: () => true,
+      crossProject: { allowCrossProjectSecretSharing: true, grants: [] }
+    });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
+  });
+
+  const nestedCrossProjectFolders = {
+    secretsByFolder: {
+      "dev:/consumer": { URL: "local" },
+      "dev:/middle": {},
+      "source-project:prod:/shared": { SHARED: "granted" }
+    },
+    importsByFolder: {
+      "dev:/consumer": [{ environment: "dev", path: "/middle" }],
+      "dev:/middle": [{ environment: "prod", path: "/shared", projectId: "source-project" }]
+    },
+    crossProject: {
+      allowCrossProjectSecretSharing: true,
+      grants: [{ sourceProjectId: "source-project", sourceFolderId: "source-project:prod:/shared" }]
+    }
+  };
+
+  test("checks a nested cross-project import at the importing folder, not at the source coordinates", async () => {
+    const canReadImportedSecret = vi.fn(
+      (environment: string, secretPath: string) => `${environment}:${secretPath}` === "dev:/middle"
+    );
+    const { fetch } = setup({ ...nestedCrossProjectFolders, canReadImportedSecret });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key).sort()).toEqual(["SHARED", "URL"]);
+    // The foreign row is authorized at /middle, where the grant is held, not at prod:/shared in the source project.
+    expect(canReadImportedSecret).toHaveBeenCalledWith("dev", "/middle", "SHARED", ["slug-SHARED"]);
+    expect(canReadImportedSecret).not.toHaveBeenCalledWith("prod", "/shared", "SHARED", ["slug-SHARED"]);
+  });
+
+  test("leaves out a nested cross-project import when the reader cannot read the importing folder", async () => {
+    const canReadImportedSecret = vi.fn(() => false);
+    const { fetch } = setup({ ...nestedCrossProjectFolders, canReadImportedSecret });
+
+    const secrets = await fetch({ folderId: "dev:/consumer" });
+
+    expect(secrets.map(({ key }) => key)).toEqual(["URL"]);
+    expect(JSON.stringify(secrets)).not.toContain("granted");
+    expect(canReadImportedSecret).toHaveBeenCalledWith("dev", "/middle", "SHARED", ["slug-SHARED"]);
   });
 });

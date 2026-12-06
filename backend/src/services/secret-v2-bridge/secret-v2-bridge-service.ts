@@ -1543,10 +1543,29 @@ export const secretV2BridgeServiceFactory = ({
         );
       };
 
+      const canExpandValue = (
+        expandEnvironment: string,
+        expandSecretPath: string,
+        expandSecretKey: string,
+        expandSecretTags: string[]
+      ) =>
+        SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+          environment: expandEnvironment,
+          secretPath: expandSecretPath,
+          secretName: expandSecretKey,
+          secretTags: expandSecretTags
+        });
+
       const mainExpanderSecretDAL =
         secretImportReferencesBehavior === SecretImportReferencesBehavior.Relative
           ? {
-              findByFolderId: createFetchFolderSecretsWithImports({ projectId, secretDAL, secretImportDAL, folderDAL })
+              findByFolderId: createFetchFolderSecretsWithImports({
+                projectId,
+                secretDAL,
+                secretImportDAL,
+                folderDAL,
+                canReadImportedSecret: canExpandValue
+              })
             }
           : secretDAL;
 
@@ -1556,13 +1575,7 @@ export const secretV2BridgeServiceFactory = ({
         secretDAL: mainExpanderSecretDAL,
         decryptSecretValue: (value) =>
           value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : undefined,
-        canExpandValue: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
-          SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
-            environment: expandEnvironment,
-            secretPath: expandSecretPath,
-            secretName: expandSecretKey,
-            secretTags: expandSecretTags
-          }),
+        canExpandValue,
         userId:
           (personalOverridesBehavior === PersonalOverridesBehavior.Priority ||
             personalOverridesBehavior === PersonalOverridesBehavior.IncludeAll) &&
@@ -1646,7 +1659,11 @@ export const secretV2BridgeServiceFactory = ({
           }),
         userId: expandPersonalOverrides ? actor.principal.id : undefined,
         onSecretExpanded: collectReferencedSecrets,
-        abortSignal
+        abortSignal,
+        actorOrgId: actor.org.id,
+        orgDAL,
+        projectFolderGrantDAL,
+        kmsDataKeyService
       });
 
       const importedSecrets = await fnSecretsV2FromImports({
@@ -3269,18 +3286,43 @@ export const secretV2BridgeServiceFactory = ({
       ? secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue }).toString()
       : "";
 
+    // A local reference resolves against the folder the secret lives in together with the folders that
+    // folder imports, so the tree shows the imports a value reads from, not just its own folder. An imported
+    // secret is only merged in when the reader can read its source environment and path, so the tree cannot
+    // reveal a value the reader's role does not cover. Cross-project references keep the raw DAL: they read
+    // the source project's own folders, which this project's imports must not be merged into.
+    const canExpandValue = (
+      expandEnvironment: string,
+      expandSecretPath: string,
+      expandSecretName: string,
+      expandSecretTags: string[]
+    ) =>
+      SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+        environment: expandEnvironment,
+        secretPath: expandSecretPath,
+        secretName: expandSecretName,
+        secretTags: expandSecretTags
+      });
+
     const { getExpandedSecretStackTrace } = expandSecretReferencesFactory({
       projectId,
       folderDAL,
-      secretDAL,
+      secretDAL: {
+        findByFolderId: createFetchFolderSecretsWithImports({
+          projectId,
+          secretDAL,
+          secretImportDAL,
+          folderDAL,
+          canReadImportedSecret: canExpandValue,
+          actorOrgId: actor.org.id,
+          orgDAL,
+          projectFolderGrantDAL,
+          kmsDataKeyService
+        })
+      },
+      crossProjectSecretDAL: secretDAL,
       decryptSecretValue: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : undefined),
-      canExpandValue: (expandEnvironment, expandSecretPath, expandSecretName, expandSecretTags) =>
-        SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
-          environment: expandEnvironment,
-          secretPath: expandSecretPath,
-          secretName: expandSecretName,
-          secretTags: expandSecretTags
-        }),
+      canExpandValue,
       actorOrgId: actor.org.id,
       orgDAL,
       projectFolderGrantDAL,
