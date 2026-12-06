@@ -66,7 +66,7 @@ const arrange = async ({
     listAvailableIdentities: vi.fn(),
     listProjectIdentityMembers: vi.fn(),
     countProjectIdentityMembers: vi.fn(),
-    listLockedAuthMethods: vi.fn(async (_identityId: string): Promise<string[]> => []),
+    listLockedAuthMethods: vi.fn<(identityId: string) => Promise<string[]>>(async () => []),
     withLockedAuthMethods: async <T extends { identity: { id: string } }>(rows: T[]) =>
       Promise.all(
         rows.map(async (row) => ({
