@@ -449,6 +449,18 @@ describe("AccessTokenService.validate", () => {
     });
   });
 
+  test("should fall back to the root org for a legacy token of a sub-org with no parent", async () => {
+    // Setup
+    const { service, actorContextService } = await arrange({ tokenRow: legacyTokenRow() });
+    actorContextService.findActorOrg.mockResolvedValue({ id: ORG_ID, rootOrgId: "root-org-id", parentOrgId: ORG_ID });
+
+    // Action
+    const result = await service.validate({ token: verify(signLegacyToken()), ipAddress: "10.0.0.1" });
+
+    // Assert
+    expect(result).toMatchObject({ rootOrgId: "root-org-id", parentOrgId: "root-org-id" });
+  });
+
   test("should refuse a legacy token whose row is missing", async () => {
     // Setup
     const { service } = await arrange();

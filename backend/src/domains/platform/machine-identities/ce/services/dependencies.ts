@@ -231,7 +231,7 @@ export type TLinkedAuthTemplate = {
 
 export type TAuthTemplateLinksTransaction = {
   // Locks the template for share and refuses it when it was deleted (EntityNotFoundError "Auth template '<name>' was
-  // deleted while this request was in progress") or changed (ConflictError "Auth template '<name>' was modified while
+  // deleted while this request was in progress") or changed (StateConflictError "Auth template '<name>' was modified while
   // this request was in progress. Retry the request.") since it was resolved.
   assertUnchangedForLink(template: Pick<TLinkedAuthTemplate, "id" | "name" | "updatedAt">): Promise<void>;
 };

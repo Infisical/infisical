@@ -410,7 +410,8 @@ export class AccessTokenService implements TAccessTokenService {
       identityName: found.identityName,
       scopeOrgId,
       rootOrgId: org.rootOrgId,
-      parentOrgId: org.parentOrgId
+      // The actor org reads an unset parent as the org itself; legacy tokens fall back to the root org instead.
+      parentOrgId: org.parentOrgId === org.id ? org.rootOrgId : org.parentOrgId
     });
   }
 

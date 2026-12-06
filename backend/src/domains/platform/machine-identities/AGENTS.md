@@ -26,7 +26,8 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
 ## Frozen decisions
 
 - **Verification and issuance are split.** A method's service only verifies (finds its config, calls its client,
-  applies its model's allow rules) and returns `TVerifiedLogin`; `identityLoginService.login` loads the identity and
+  applies its model's allow rules) and returns `TVerifiedLogin`. The method loads its config row before calling
+  `login`, since the `AccessTokenPolicy` it passes comes from that row. `identityLoginService.login` loads the identity and
   org, runs `verify` inside the metered block, resolves the sub-org, records the last login (debounced by
   `LastLoginDebounceCache`) and issues. Universal Auth and LDAP wrap their own `verify` with `LockoutPolicy` and
   `lockoutCache.withLock` (UA: 300 ms, 3 retries; LDAP: 500 ms, 10 retries; both 300 ms delay, 100 ms jitter). Token
