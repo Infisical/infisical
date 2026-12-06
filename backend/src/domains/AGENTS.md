@@ -27,6 +27,8 @@ src/domains/
 │   ├── oauth-server/           # Infisical as an OAuth 2.0 provider; above User Accounts, no domain imports it
 │   ├── projects/
 │   ├── in-app-notifications/
+│   ├── resource-auth/          # login for gateways, relays, KMIP servers and Agent Vault proxies
+│   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
 │   ├── project-management/     # admin plane above products; no domain imports it
 │   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
@@ -42,7 +44,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
-[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md).
+[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
 `index.ts` and keeps its test doubles in its own `testing/`:
@@ -137,7 +139,8 @@ rule about it shows up.
   that through a register call `createDomains` makes before returning, and its `start()` refuses to run until it
   happened. A closed set known in `domains.ts` arrives in one total call, typed so a missing or misplaced piece does
   not compile (`LicenseModule.register`); an open set registers piece by piece and is sealed by `start()`
-  (`EventsModule.registerConsumer`). Both throw on a second or late registration.
+  (`EventsModule.registerConsumer`, `GatewayEeModule.registerUsageProvider`). Both throw on a second or late
+  registration.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
   gets its own method returning a handle that `routes/index.ts` stops on shutdown (`LicenseModule.startBackgroundSync`).
@@ -242,7 +245,7 @@ Calling another domain is a last resort. Before adding one:
 Domains don't share a transaction by default. A shared one keeps one domain's row locks held while another
 works, and with a pool of ~10 connections you get deadlocks Postgres can't see. A cross-domain use case is a
 sequence of short, repeatable calls; the exceptions are in "Sharing a transaction", "KMS Core joins
-transactions" and "Events joins transactions" below.
+transactions", "Events joins transactions" and "Resource Auth joins owner transactions" below.
 
 ```ts
 async createSecret(input: TCreateSecretInput) {
@@ -321,8 +324,8 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This is the one case where `tx` goes to another domain and a method of another domain
-  runs inside `run`.
+  the `tx` you were handed. This and Resource Auth's `within(tx)` (below) are the only cases where `tx` goes to another
+  domain and a method of another domain runs inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -330,6 +333,20 @@ whenever the pod dies in between.
 - Outside a transaction, call `eventEmitterService.emit(events)`.
 - Take `eventEmitterService: TEventEmitterService` in your module deps; `domains.ts` builds Events first. Define your events
   with `EventDefinition.define` in your own domain.
+
+### Resource Auth joins owner transactions
+
+A deployed component (gateway, relay, KMIP server, Agent Vault proxy) is created with its auth method and logs in with
+a single-use enrollment token, and both have to commit with the owner's own row: a gateway without a binding can never
+log in, and a token consumed without the owner's `tokenVersion` bump could be replayed.
+
+- `resourceAuthMethodService.within(tx)` returns `TResourceAuthTransaction`: `bind`, `consumeEnrollmentToken`,
+  `dropPendingTokens`. Each is an insert or delete on Resource Auth's tables (`dropPendingTokens` reads the binding
+  first), with no lock, no network call and no KMS call. Encrypt Kubernetes secrets (`encryptKubernetesSecrets`) and run the preflight before the transaction.
+- `setMethod`, the `verify*` logins and `mintEnrollmentToken` never join a transaction: they call the network or open
+  their own.
+- Token versions live on the owner's table and the owner bumps them; Resource Auth never reads or writes owner tables.
+  See `platform/resource-auth/AGENTS.md`.
 
 ### Actors
 

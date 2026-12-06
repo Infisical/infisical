@@ -1,7 +1,6 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import {
@@ -105,15 +104,15 @@ export const databricksConnectionService = (
   getAppConnection: TGetAppConnectionFunc,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">,
   kmsDataKeyService: TKmsDataKeyService,
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const listSecretScopes = async (connectionId: string, actor: TActorContext) => {
     const appConnection = await getAppConnection(AppConnection.Databricks, connectionId, actor);
 
     const secretScopes = await listDatabricksSecretScopes(appConnection, appConnectionDAL, kmsDataKeyService, {
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     });
 
     return secretScopes;

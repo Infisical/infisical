@@ -33,8 +33,8 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
   secretRotation,
   _appConnectionDAL,
   _kmsDataKeyService,
-  _gatewayV2Service,
-  _gatewayPoolService,
+  _gatewayConnectionService,
+  _gatewayRoutingService,
   _keyStore,
   instanceConfigService
 ) => {

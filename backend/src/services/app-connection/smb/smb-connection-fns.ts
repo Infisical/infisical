@@ -1,8 +1,9 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { verifyWindowsCredentials } from "@app/lib/smb-rpc";
 import { blockLocalAndPrivateIpAddresses, pickValidatedAddress, validateAndPinUrl } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -20,26 +21,26 @@ export const getSmbConnectionListItem = () => {
 
 export const executeSmbWithPotentialGateway = async <T>(
   config: TSmbConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   operation: (targetHost: string, targetPort: number, targetAddress?: string) => Promise<T>,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
-      message: "Pool-backed connections require gatewayPoolService at the call site"
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
     });
   }
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (gatewayId) {
     await blockLocalAndPrivateIpAddresses(`smb://${credentials.host}:${credentials.port}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: credentials.host,
       targetPort: credentials.port
@@ -49,7 +50,7 @@ export const executeSmbWithPotentialGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         return operation("localhost", proxyPort);
       },
@@ -68,19 +69,23 @@ export const executeSmbWithPotentialGateway = async <T>(
 
 export const validateSmbConnectionCredentials = async (
   config: TSmbConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await executeSmbWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, targetAddress) => {
-      await verifyWindowsCredentials(
-        targetHost,
-        targetPort,
-        config.credentials.username,
-        config.credentials.password,
-        config.credentials.domain,
-        targetAddress
-      );
-    });
+    await executeSmbWithPotentialGateway(
+      config,
+      gatewayConnectionService,
+      async (targetHost, targetPort, targetAddress) => {
+        await verifyWindowsCredentials(
+          targetHost,
+          targetPort,
+          config.credentials.username,
+          config.credentials.password,
+          config.credentials.domain,
+          targetAddress
+        );
+      }
+    );
 
     return config.credentials;
   } catch (error) {

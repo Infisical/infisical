@@ -18,9 +18,7 @@ vi.mock("@app/lib/logger", () => ({
   sanitizeUrlForLog: (url: string) => url
 }));
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
-vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({ withGatewayV2Proxy: vi.fn() }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 // A key schema of "INF_{{secretKey}}" owns every variable starting with "INF_"; without one, every variable
@@ -30,6 +28,7 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", () => ({
 }));
 
 /* eslint-disable import/first */
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { GatewayTransportError } from "@app/lib/errors";
 import { CoolifyResourceType } from "@app/services/app-connection/coolify/coolify-connection-enums";
 
@@ -38,8 +37,8 @@ import { CoolifySyncScope } from "./coolify-sync-enums";
 import { CoolifySyncFns } from "./coolify-sync-fns";
 /* eslint-enable import/first */
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() };
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn() };
+const gatewayConnectionService = new FakeGatewayConnectionService();
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn() };
 
 const API_URL = "https://app.coolify.io/api/v1";
 const APPLICATION_ENVS = `${API_URL}/applications/res-uuid/envs`;
@@ -98,13 +97,13 @@ const requestMethods = () => safeRequestMock.mock.calls.map(([config]) => config
 const deletedUrls = () => requestsWith("DELETE").map(({ url }) => url);
 
 const sync = (secretSync: any, payload: any) =>
-  CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.syncSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 const remove = (secretSync: any, payload: any) =>
-  CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.removeSecrets(secretSync, payload, gatewayConnectionService as any, gatewayRoutingService as any);
 
 const importSecrets = (secretSync: any) =>
-  CoolifySyncFns.getSecrets(secretSync, gatewayV2Service as any, gatewayPoolService as any);
+  CoolifySyncFns.getSecrets(secretSync, gatewayConnectionService as any, gatewayRoutingService as any);
 
 describe("CoolifySyncFns", () => {
   beforeEach(() => {

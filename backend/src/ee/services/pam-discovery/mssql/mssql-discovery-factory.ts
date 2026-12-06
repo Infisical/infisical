@@ -3,6 +3,7 @@ import knex from "knex";
 import pLimit from "p-limit";
 import RE2 from "re2";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -92,7 +93,9 @@ const describeDriverError = (err: unknown): string => {
 };
 
 const describeScanError = (err: unknown): string =>
-  err instanceof BadRequestError ? err.message : "Could not enumerate logins on this instance";
+  err instanceof BadRequestError || err instanceof RuleViolationError
+    ? err.message
+    : "Could not enumerate logins on this instance";
 
 const TRAILING_HYPHENS_REGEX = new RE2(/-+$/);
 
@@ -148,7 +151,7 @@ export const msSqlDiscoveryFactory: TPamDiscoveryFactory = ({
   gatewayId,
   configuration,
   credentialAccounts,
-  gatewayV2Service
+  gatewayConnectionService
 }) => {
   const accounts = credentialAccounts.map(toMsSqlAccount);
   const config = configuration as { hosts: string[] };
@@ -156,7 +159,7 @@ export const msSqlDiscoveryFactory: TPamDiscoveryFactory = ({
   const enumerateInstance = async (host: string, port: number, account: TMsSqlAccount) => {
     let failure: string | undefined;
     try {
-      return await executeWithGateway(host, port, gatewayId, gatewayV2Service, async (proxyPort) => {
+      return await executeWithGateway(host, port, gatewayId, gatewayConnectionService, async (proxyPort) => {
         let redirected = false;
         const connector = localOnlyMssqlConnector(proxyPort, () => {
           redirected = true;
@@ -211,7 +214,7 @@ export const msSqlDiscoveryFactory: TPamDiscoveryFactory = ({
         }
       });
     } catch (err) {
-      // withGatewayV2Proxy rethrows only a message, sometimes its own transport error, so the mapped one wins
+      // gatewayConnectionService.withProxy rethrows only a message, sometimes its own transport error, so the mapped one wins
       if (failure) throw new BadRequestError({ message: failure });
       logger.warn({ err }, `PAM SQL Server discovery could not reach instance [host=${host}] [port=${port}]`);
       throw new BadRequestError({ message: GATEWAY_FAILURE_MESSAGE });
@@ -310,7 +313,7 @@ export const msSqlDiscoveryFactory: TPamDiscoveryFactory = ({
     const open = await sweepReachableTargets(
       candidatePairs,
       gatewayId,
-      gatewayV2Service,
+      gatewayConnectionService,
       SWEEP_DIAL_TIMEOUT_MS,
       signal
     );

@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -40,7 +41,7 @@ import {
   duplicateCaNameError,
   externalCaNotSavedError
 } from "../certificate-authority-errors";
-import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName } from "../certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
@@ -182,16 +183,16 @@ export const DigiCertCertificateAuthorityFns = ({
   kmsKeyService,
   instanceConfigService,
   oidcIssuerService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TDigiCertCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
     appConnectionDAL,
     kmsDataKeyService,
     instanceConfigService,
     oidcIssuerService,
-    gatewayV2Service,
-    gatewayPoolService
+    gatewayConnectionService,
+    gatewayRoutingService
   };
 
   const $resolveDnsZones = async ({

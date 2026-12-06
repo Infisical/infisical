@@ -184,7 +184,7 @@ describe("groupExitPamSessionCleanupConsumerFactory", () => {
       pamAccountDAL: { find: vi.fn() },
       pamSessionDAL: { find: vi.fn(), update: vi.fn() },
       userDAL: { findById: vi.fn() },
-      gatewayV2Service: { getPAMConnectionDetails: vi.fn() },
+      gatewayConnectionService: { getPAMConnectionDetails: vi.fn(), withProxy: vi.fn() },
       eventBusService: { publish: vi.fn() }
     });
 

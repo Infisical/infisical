@@ -57,7 +57,7 @@ const build = (opts?: { projectRows?: TRow[]; resourceRows?: TRow[] }) => {
     },
     alertChannelRecipientDAL: { pruneOutOfScopeRecipients: vi.fn().mockResolvedValue(0) },
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn(), update: vi.fn() },
-    gatewayV2Service: { getPAMConnectionDetails: vi.fn() }
+    gatewayConnectionService: { getPAMConnectionDetails: vi.fn(), withProxy: vi.fn() }
   };
   const service = projectAccessRevokeServiceFactory(deps as never);
   return { service, deps: { ...deps, revokeProjectAccessInOrgs } };

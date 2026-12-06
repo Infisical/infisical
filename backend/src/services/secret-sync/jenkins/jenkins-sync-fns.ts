@@ -3,8 +3,7 @@ import { isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 import { escapeXml } from "@app/lib/xml";
 import {
@@ -79,10 +78,10 @@ const toSyncError = (error: unknown, message: string, secretKey?: string) => {
 // Resolved once so every request in a run goes through the same pool member
 const resolveGatewayConnection = async (
   connection: TJenkinsConnection,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<TJenkinsConnection> => {
   try {
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
@@ -163,8 +162,8 @@ export const JenkinsSyncFns = {
   async syncSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
     const {
@@ -182,8 +181,8 @@ export const JenkinsSyncFns = {
       });
     }
 
-    const connection = await resolveGatewayConnection(secretSync.connection, gatewayPoolService);
-    const deps = { gatewayV2Service };
+    const connection = await resolveGatewayConnection(secretSync.connection, gatewayRoutingService);
+    const deps = { gatewayConnectionService };
     const storePath = getJenkinsCredentialStorePath(destinationConfig);
 
     const credentials = await listJenkinsCredentials(connection, storePath, deps);
@@ -226,12 +225,12 @@ export const JenkinsSyncFns = {
   async removeSecrets(
     secretSync: TJenkinsSyncWithCredentials,
     payload: TSecretSyncPayload,
-    gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-    gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+    gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
+    gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
   ) {
     const secretMap = payload.flatten();
-    const connection = await resolveGatewayConnection(secretSync.connection, gatewayPoolService);
-    const deps = { gatewayV2Service };
+    const connection = await resolveGatewayConnection(secretSync.connection, gatewayRoutingService);
+    const deps = { gatewayConnectionService };
     const storePath = getJenkinsCredentialStorePath(secretSync.destinationConfig);
 
     const credentials = await listJenkinsCredentials(connection, storePath, deps);

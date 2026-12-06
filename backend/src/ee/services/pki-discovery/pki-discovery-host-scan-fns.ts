@@ -5,23 +5,24 @@ import pLimit from "p-limit";
 import { z } from "zod";
 
 import { DomainError } from "@app/domains/lib/errors";
+import {
+  GatewayFailureKind,
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TCertificateScanRequest,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { delay } from "@app/lib/delay";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { asNonSharedBuffer } from "@app/lib/fn";
-import { callCertificateScan, TCertificateScanRequest } from "@app/lib/gateway-v2/certificate-scan-rpc";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import {
   releaseAppConnectionConcurrency,
   tryAdmitAppConnectionConcurrency
@@ -93,9 +94,12 @@ export type THostScanDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "selectGatewayFromPool">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "selectGatewayFromPool">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
@@ -158,7 +162,7 @@ const selectScanGateway = async (
   deps: THostScanDeps
 ): Promise<TScanGateway> => {
   if (connection.gatewayPoolId) {
-    const selected = await deps.gatewayPoolService.selectGatewayFromPool({
+    const selected = await deps.gatewayRoutingService.selectGatewayFromPool({
       poolId: connection.gatewayPoolId,
       filter: (gateway) => hasCapability(gateway.capabilities, type.capability),
       unavailableMessage:
@@ -166,7 +170,7 @@ const selectScanGateway = async (
     });
     return { gatewayId: selected.id, gatewayName: selected.name, fingerprintGatewayKey: connection.gatewayPoolId };
   }
-  const gateway = await deps.gatewayV2DAL.findById(connection.gatewayId as string);
+  const gateway = await deps.gatewayReadService.findGatewayById({ gatewayId: connection.gatewayId as string });
   if (!gateway) {
     throw new BadRequestError({
       message: `The gateway of ${connectionKindOf(type.app)} connection '${connection.name}' no longer exists`
@@ -312,7 +316,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   },
   deps: THostScanDeps
 ): Promise<TResult> => {
-  const connectionDetails = await deps.gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await deps.gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId: host.gatewayId,
     targetHost: host.targetHost,
     targetPort: host.targetPort
@@ -323,7 +327,7 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
 
   let response: { ok: true; result: unknown } | TFailure;
   try {
-    response = await withGatewayV2Proxy(call, { protocol, longLived: true, ...connectionDetails });
+    response = await deps.gatewayConnectionService.withProxy(call, { protocol, longLived: true, ...connectionDetails });
   } catch (error) {
     if (error instanceof GatewayTransportError) throw error;
     logger.warn(
@@ -362,7 +366,8 @@ const runCertificateScan = (
     host,
     {
       protocol: GatewayProxyProtocol.Discovery,
-      call: (port) => callCertificateScan({ port, credentials: host.credentials, request }),
+      call: (port) =>
+        deps.gatewayConnectionService.agent.certificateScan({ port, credentials: host.credentials, request }),
       describeFailure: (failure) => describeCertificateScanFailure(failure, host.gatewayName),
       schema: CertificateScanResponseSchema,
       logLabel: "Certificate scan"

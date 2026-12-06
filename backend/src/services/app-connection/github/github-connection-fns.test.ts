@@ -24,14 +24,13 @@ vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
-vi.mock("@app/lib/gateway-v2/types", () => ({
-  GatewayProxyProtocol: { Tcp: "tcp", Http: "http" }
-}));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({ withGatewayV2Proxy: vi.fn() }));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 vi.mock("@app/services/app-connection/app-connection-fns", () => ({ getAppConnectionMethodName: vi.fn() }));
+
+// eslint-disable-next-line import/first
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 
 // eslint-disable-next-line import/first
 import { requestWithGitHubGateway } from "./github-connection-fns";
@@ -45,7 +44,7 @@ describe("requestWithGitHubGateway — non-gateway request handling", () => {
   });
 
   it("routes the non-gateway request through safeRequest (host-validated + IP-pinned + no redirects)", async () => {
-    await requestWithGitHubGateway({ gatewayId: null }, {} as any, {
+    await requestWithGitHubGateway({ gatewayId: null }, new FakeGatewayConnectionService(), {
       url: "https://api.github.com/user/repos",
       method: "GET"
     });
@@ -57,9 +56,9 @@ describe("requestWithGitHubGateway — non-gateway request handling", () => {
   });
 
   it("rejects a request with no URL instead of throwing a raw TypeError", async () => {
-    await expect(requestWithGitHubGateway({ gatewayId: null }, {} as any, { method: "GET" })).rejects.toThrow(
-      /missing a target URL/
-    );
+    await expect(
+      requestWithGitHubGateway({ gatewayId: null }, new FakeGatewayConnectionService(), { method: "GET" })
+    ).rejects.toThrow(/missing a target URL/);
 
     expect(safeRequestMock).not.toHaveBeenCalled();
   });

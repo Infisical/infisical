@@ -1,4 +1,4 @@
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
@@ -17,7 +17,7 @@ type TPamSessionExpirationServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
 };
 
 export type TPamSessionExpirationServiceFactory = ReturnType<typeof pamSessionExpirationServiceFactory>;
@@ -28,7 +28,7 @@ export const pamSessionExpirationServiceFactory = ({
   projectDAL,
   telemetryService,
   userDAL,
-  gatewayV2Service
+  gatewayConnectionService
 }: TPamSessionExpirationServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -56,7 +56,7 @@ export const pamSessionExpirationServiceFactory = ({
               actorType: sessionActor?.type,
               // Machine identity sessions carry no email
               actorEmail: updated.actorEmail || updated.actorName,
-              gatewayV2Service
+              gatewayConnectionService
             });
           }
 

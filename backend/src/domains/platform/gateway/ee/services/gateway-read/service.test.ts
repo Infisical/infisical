@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+
+import { EntityNotFoundError } from "@app/domains/lib/errors";
+
+import { Gateway } from "../../models/gateway";
+import { GatewayPool } from "../../models/gateway-pool";
+import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
+import { GatewayReadService } from "./service";
+
+const setup = () => {
+  const memory = buildInMemoryGatewayStores();
+  const gatewayReadService = new GatewayReadService(memory.gatewayStore, memory.gatewayPoolStore);
+  const addGateway = async (orgId: string, name = `gw-${randomUUID()}`) => {
+    const gateway = Gateway.create({ orgId, name });
+    await memory.gatewayStore.insert(gateway);
+    return gateway;
+  };
+  return { ...memory, gatewayReadService, addGateway };
+};
+
+describe("GatewayReadService.findGatewayById", () => {
+  test("should return the gateway's record", async () => {
+    // Setup
+    const { gatewayReadService, addGateway } = setup();
+    const gateway = await addGateway(randomUUID(), "edge");
+
+    // Action
+    const found = await gatewayReadService.findGatewayById({ gatewayId: gateway.id });
+
+    // Assert
+    expect(found).toEqual(gateway.toJSON());
+  });
+
+  test("should return null for another org's gateway when an org is given", async () => {
+    // Setup
+    const { gatewayReadService, addGateway } = setup();
+    const gateway = await addGateway(randomUUID());
+
+    // Action
+    const found = await gatewayReadService.findGatewayById({ gatewayId: gateway.id, orgId: randomUUID() });
+
+    // Assert
+    expect(found).toBeNull();
+  });
+});
+
+describe("GatewayReadService.getGatewayById", () => {
+  test("should return the gateway with its org's name", async () => {
+    // Setup
+    const { gatewayReadService, addGateway, gatewayStore } = setup();
+    const orgId = randomUUID();
+    gatewayStore.seedOrganization(orgId, "acme");
+    const gateway = await addGateway(orgId);
+
+    // Action
+    const found = await gatewayReadService.getGatewayById(gateway.id);
+
+    // Assert
+    expect(found).toEqual({ ...gateway.toJSON(), orgName: "acme" });
+  });
+
+  test("should refuse a missing gateway with the legacy message", async () => {
+    // Setup
+    const { gatewayReadService } = setup();
+    const gatewayId = randomUUID();
+
+    // Action
+    const result = gatewayReadService.getGatewayById(gatewayId);
+
+    // Assert
+    await expect(result).rejects.toThrow(new EntityNotFoundError({ message: `Gateway ${gatewayId} not found` }));
+  });
+});
+
+describe("GatewayReadService.listGatewaysByIds", () => {
+  test("should drop unknown ids and other orgs' gateways", async () => {
+    // Setup
+    const { gatewayReadService, addGateway } = setup();
+    const orgId = randomUUID();
+    const mine = await addGateway(orgId);
+    const theirs = await addGateway(randomUUID());
+
+    // Action
+    const listed = await gatewayReadService.listGatewaysByIds({
+      orgId,
+      gatewayIds: [mine.id, theirs.id, randomUUID()]
+    });
+
+    // Assert
+    expect(listed.map((gateway) => gateway.id)).toEqual([mine.id]);
+  });
+});
+
+describe("GatewayReadService.listGatewayNamesForAlert", () => {
+  test("should name only the org's gateways", async () => {
+    // Setup
+    const { gatewayReadService, addGateway } = setup();
+    const orgId = randomUUID();
+    const mine = await addGateway(orgId, "edge");
+    const theirs = await addGateway(randomUUID());
+
+    // Action
+    const names = await gatewayReadService.listGatewayNamesForAlert({ orgId, gatewayIds: [mine.id, theirs.id] });
+
+    // Assert
+    expect(names).toEqual([{ id: mine.id, name: "edge" }]);
+  });
+});
+
+describe("GatewayReadService.findPoolById", () => {
+  test("should return null for another org's pool when an org is given", async () => {
+    // Setup
+    const { gatewayReadService, gatewayPoolStore } = setup();
+    const pool = GatewayPool.create({ orgId: randomUUID(), name: "pool" });
+    await gatewayPoolStore.insert(pool);
+
+    // Action
+    const [found, scoped] = await Promise.all([
+      gatewayReadService.findPoolById({ poolId: pool.id }),
+      gatewayReadService.findPoolById({ poolId: pool.id, orgId: randomUUID() })
+    ]);
+
+    // Assert
+    expect(found).toEqual(pool.toJSON());
+    expect(scoped).toBeNull();
+  });
+});

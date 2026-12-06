@@ -1,9 +1,6 @@
 import RE2 from "re2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
   AdcsErrorCode,
   AdcsRpcAuthMethod,
@@ -11,10 +8,13 @@ import {
   AdcsRpcFailure,
   AdcsRpcRequestBody,
   AdcsTemplatesResult,
-  callAdcsEndpoint
-} from "@app/lib/gateway-v2/adcs-rpc";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+  GatewayProxyProtocol,
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
@@ -27,8 +27,12 @@ import {
 } from "./adcs-connection-types";
 
 export type TADCSGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const getADCSConnectionListItem = () => ({
@@ -150,24 +154,24 @@ export const executeAdcsGatewayOperation = async <T>(
   },
   deps: TADCSGatewayDeps
 ): Promise<T> => {
-  const { gatewayV2Service, gatewayPoolService } = deps;
+  const { gatewayConnectionService, gatewayReadService, gatewayRoutingService } = deps;
   const isKerberos = args.method === ADCSConnectionMethod.Kerberos;
 
-  if (args.gatewayPoolId && !gatewayPoolService) {
-    throw new BadRequestError({ message: "Pool-backed connections require gatewayPoolService at the call site" });
+  if (args.gatewayPoolId && !gatewayRoutingService) {
+    throw new BadRequestError({ message: "Pool-backed connections require gatewayRoutingService at the call site" });
   }
 
   let { gatewayId } = args;
-  if (args.gatewayPoolId && gatewayPoolService) {
+  if (args.gatewayPoolId && gatewayRoutingService) {
     try {
-      gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: args.gatewayId,
         gatewayPoolId: args.gatewayPoolId,
         ...(isKerberos ? ADCS_KERBEROS_GATEWAY_POOL_FILTER : {})
       });
     } catch (error) {
       // The pool reports a missing Kerberos-capable member through our unavailableMessage as a plain BadRequestError.
-      if (isKerberos && error instanceof BadRequestError) {
+      if (isKerberos && (error instanceof BadRequestError || error instanceof RuleViolationError)) {
         throw new AdcsSignInError({ message: error.message });
       }
       throw error;
@@ -181,13 +185,13 @@ export const executeAdcsGatewayOperation = async <T>(
   }
 
   if (isKerberos && args.gatewayId) {
-    const gateway = await gatewayV2Service.getGatewayById({ gatewayId });
+    const gateway = await gatewayReadService.getGatewayById(gatewayId);
     if (!hasAdcsKerberosCapability(gateway.capabilities)) {
       throw new AdcsSignInError({ message: getAdcsKerberosGatewayTooOldMessage(gateway.name) });
     }
   }
 
-  const connectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const connectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: args.credentials.host,
     targetPort: 0
@@ -196,9 +200,9 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     async (port) =>
-      callAdcsEndpoint<T>({
+      gatewayConnectionService.agent.adcs<T>({
         port,
         endpoint: args.endpoint,
         body: {
@@ -326,7 +330,11 @@ const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => 
 
 export const validateADCSConnectionCredentials = async (
   config: TADCSConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
 ) => {
   // An update body is parsed without knowing the connection's method, so keep only this method's fields.
   const parsed = ValidateADCSConnectionCredentialsSchema.safeParse({
@@ -352,7 +360,7 @@ export const validateADCSConnectionCredentials = async (
         ...auth,
         endpoint: "/v1/test"
       },
-      { gatewayV2Service }
+      { gatewayConnectionService, gatewayReadService }
     );
 
     return auth.credentials;

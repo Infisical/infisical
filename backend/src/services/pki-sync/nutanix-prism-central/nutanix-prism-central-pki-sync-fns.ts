@@ -2,8 +2,7 @@
 import * as x509 from "@peculiar/x509";
 import { AxiosError } from "axios";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
 import { NutanixPrismCentralConnectionMethod } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-enums";
 import {
@@ -28,8 +27,8 @@ type TNutanixPrismCentralPkiSyncFactoryDeps = {
     "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "updateSyncStatus" | "removeCertificates"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 const getNutanixCredentials = (pkiSync: TPkiSyncWithCredentials): TNutanixCredentials => {
@@ -95,12 +94,12 @@ const MAX_POLL_ATTEMPTS = 20;
 export const nutanixPrismCentralPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TNutanixPrismCentralPkiSyncFactoryDeps) => {
   const resolveGateway = async (pkiSync: TPkiSyncWithCredentials) => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -192,7 +191,7 @@ export const nutanixPrismCentralPkiSyncFactory = ({
           credentials,
           method: pkiSync.connection.method as NutanixPrismCentralConnectionMethod
         },
-        gatewayV2Service,
+        gatewayConnectionService,
         async (makeRequest) => {
           const clusterPath = encodeURIComponent(clusterId);
 

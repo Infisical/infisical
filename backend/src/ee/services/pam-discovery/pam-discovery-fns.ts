@@ -1,18 +1,19 @@
 import ldapjs from "@infisical/ldapjs";
 
+import {
+  GatewayFailureKind,
+  GatewayProxyProtocol,
+  SshExecCredentials,
+  TGatewayConnectionService,
+  WinRmRpcEndpoint
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { callPortSweep, callSshExec, SshExecCredentials } from "@app/lib/gateway-v2/ssh-rpc";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
-import { callWinRmEndpoint, WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { getTlsServerNameOptions } from "@app/lib/tls";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { verifyHostInputValidity } from "../dynamic-secret/dynamic-secret-fns";
-import { TGatewayV2ServiceFactory } from "../gateway-v2/gateway-v2-service";
 import { resolveDnsTcp } from "./active-directory/dns-over-dc";
 
-type TGatewayDep = Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
 
 export const DEFAULT_WINRM_PORT = 5985;
 
@@ -31,23 +32,29 @@ export const sshExecWithGateway = async (
   targetHost: string,
   targetPort: number,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep,
+  gatewayConnectionService: TGatewayDep,
   command: string,
   credentials: SshExecCredentials,
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<string> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: host,
     targetPort
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
-      const response = await callSshExec({ port: proxyPort, command, credentials, timeoutMs, signal });
+      const response = await gatewayConnectionService.agent.sshExec({
+        port: proxyPort,
+        command,
+        credentials,
+        timeoutMs,
+        signal
+      });
       if (!response.ok) throw new Error(response.errorMessage);
       return response.result.stdout;
     },
@@ -63,18 +70,18 @@ export const executeWithGateway = async <T>(
   targetHost: string,
   targetPort: number,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep,
+  gatewayConnectionService: TGatewayDep,
   operation: (proxyPort: number) => Promise<T>
 ): Promise<T> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: host,
     targetPort
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  return withGatewayV2Proxy((proxyPort) => operation(proxyPort), {
+  return gatewayConnectionService.withProxy((proxyPort) => operation(proxyPort), {
     protocol: GatewayProxyProtocol.Tcp,
     ...platform
   });
@@ -86,10 +93,10 @@ export const resolveHostsViaDcDns = async (
   hostnames: string[],
   dcAddress: string,
   gatewayId: string,
-  gatewayV2Service: TGatewayDep
+  gatewayConnectionService: TGatewayDep
 ): Promise<Map<string, string>> => {
   if (!hostnames.length) return new Map();
-  return executeWithGateway(dcAddress, 53, gatewayId, gatewayV2Service, async (proxyPort) => {
+  return executeWithGateway(dcAddress, 53, gatewayId, gatewayConnectionService, async (proxyPort) => {
     const resolved = new Map<string, string>();
     for (const hostname of hostnames) {
       try {
@@ -129,7 +136,7 @@ export const ldapBindCheckViaGateway = async (
     password: string;
   },
   gatewayId: string,
-  gatewayV2Service: TGatewayDep
+  gatewayConnectionService: TGatewayDep
 ): Promise<boolean> => {
   // An empty password is an LDAP unauthenticated bind, which AD accepts as anonymous success, so it would
   // falsely verify a nonexistent credential. Never let an empty password count as valid.
@@ -138,7 +145,7 @@ export const ldapBindCheckViaGateway = async (
     dcAddress,
     port,
     gatewayId,
-    gatewayV2Service,
+    gatewayConnectionService,
     (proxyPort) =>
       new Promise<boolean>((resolve, reject) => {
         const client = ldapjs.createClient({
@@ -194,7 +201,7 @@ export const winrmRpcWithGateway = async <T>({
   targetHost,
   targetPort,
   gatewayId,
-  gatewayV2Service,
+  gatewayConnectionService,
   endpoint,
   credentials,
   params
@@ -202,22 +209,22 @@ export const winrmRpcWithGateway = async <T>({
   targetHost: string;
   targetPort: number;
   gatewayId: string;
-  gatewayV2Service: TGatewayDep;
+  gatewayConnectionService: TGatewayDep;
   endpoint: WinRmRpcEndpoint;
   credentials: TWinRmGatewayCredentials;
   params?: Record<string, unknown>;
 }): Promise<T> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: host,
     targetPort
   });
   if (!platform) throw new BadRequestError({ message: "Unable to connect to gateway" });
 
-  const response = await withGatewayV2Proxy(
+  const response = await gatewayConnectionService.withProxy(
     (proxyPort) =>
-      callWinRmEndpoint<T>({
+      gatewayConnectionService.agent.winRm<T>({
         port: proxyPort,
         endpoint,
         body: {
@@ -252,14 +259,14 @@ export const winrmRpcWithGateway = async <T>({
 export const sweepReachableTargets = async (
   targets: { host: string; port: number }[],
   gatewayId: string,
-  gatewayV2Service: TGatewayDep,
+  gatewayConnectionService: TGatewayDep,
   dialTimeoutMs: number,
   signal?: AbortSignal
 ): Promise<Set<string>> => {
   if (!targets.length) return new Set();
 
   const [host] = await verifyHostInputValidity({ host: targets[0].host, isGateway: true, isDynamicSecret: false });
-  const platform = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost: host,
     targetPort: targets[0].port
@@ -268,9 +275,9 @@ export const sweepReachableTargets = async (
 
   const hostPorts = targets.map((t) => `${t.host}:${t.port}`);
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     (proxyPort) =>
-      callPortSweep({
+      gatewayConnectionService.agent.portSweep({
         port: proxyPort,
         targets: hostPorts,
         dialTimeoutMs,

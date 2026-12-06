@@ -11,6 +11,11 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
+import {
+  extractPrincipalArn,
+  extractPrincipalArnEntity,
+  parseSignedGetCallerIdentityRequest
+} from "@app/lib/credential-checks/aws";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -38,13 +43,7 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityAwsAuthDALFactory } from "./identity-aws-auth-dal";
-import {
-  AWS_TRUST_BINDING_REQUIRED_MESSAGE,
-  extractPrincipalArn,
-  extractPrincipalArnEntity,
-  hasAwsTrustBinding,
-  parseSignedGetCallerIdentityRequest
-} from "./identity-aws-auth-fns";
+import { AWS_TRUST_BINDING_REQUIRED_MESSAGE, hasAwsTrustBinding } from "./identity-aws-auth-fns";
 import {
   TAttachAwsAuthDTO,
   TGetAwsAuthDTO,

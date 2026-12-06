@@ -12,7 +12,7 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ isDevelopmentMode: true, ALLOW_INTERNAL_IP_CONNECTIONS: false })
 }));
 
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => undefined)
 }));
 

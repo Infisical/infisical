@@ -1,15 +1,16 @@
 import { z } from "zod";
 
 import {
+  GATEWAY_OFFLINE_EVENT,
+  GATEWAY_RESOURCE_TYPE,
+  GatewayOfflinePayloadSchema,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
+import {
   OrgPermissionGatewayActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import {
-  GATEWAY_OFFLINE_EVENT,
-  GATEWAY_RESOURCE_TYPE,
-  GatewayOfflinePayloadSchema
-} from "@app/ee/services/gateway-v2/gateway-v2-events";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 
@@ -23,7 +24,6 @@ import {
   TAlertPermissionInput,
   TFindEventTargetsInput
 } from "../alert-types";
-import { TGatewayAlertDALFactory } from "./gateway-alert-dal";
 
 export { GATEWAY_OFFLINE_EVENT, GATEWAY_RESOURCE_TYPE };
 
@@ -36,12 +36,12 @@ type TGatewayTarget = {
 };
 
 export type TGatewayAlertProviderDep = {
-  gatewayAlertDAL: TGatewayAlertDALFactory;
+  gatewayReadService: Pick<TGatewayReadService, "listGatewayNamesForAlert">;
   orgPermissionService: TOrgPermissionService;
 };
 
 export const gatewayAlertProviderFactory = ({
-  gatewayAlertDAL,
+  gatewayReadService,
   orgPermissionService
 }: TGatewayAlertProviderDep): IEventAlertProvider<TGatewayTarget> => {
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
@@ -58,7 +58,10 @@ export const gatewayAlertProviderFactory = ({
     }
 
     const lastSeenById = new Map(parsed.data.gateways.map((gateway) => [gateway.id, gateway.lastSeenAt]));
-    const gateways = await gatewayAlertDAL.findGatewaysByIds(input.targetIds, input.orgId);
+    const gateways = await gatewayReadService.listGatewayNamesForAlert({
+      orgId: input.orgId,
+      gatewayIds: input.targetIds
+    });
 
     return gateways.flatMap((gateway) => {
       const lastSeenAt = lastSeenById.get(gateway.id);

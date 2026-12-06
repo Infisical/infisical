@@ -76,7 +76,7 @@ const arrangeUserDeletion = () => {
     alertChannelRecipientDAL,
     usageMeteringService,
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn().mockResolvedValue([]) },
-    gatewayV2Service: {}
+    gatewayConnectionService: {}
   } as never);
   return { service, tx, userService, userDAL, deleteUsers, alertChannelRecipientDAL, usageMeteringService };
 };

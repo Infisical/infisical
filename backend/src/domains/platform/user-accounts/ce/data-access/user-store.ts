@@ -314,6 +314,19 @@ export class UserStore implements TUserStore {
     }
   }
 
+  async listServerAdminEmails(options?: TReadOptions): Promise<string[]> {
+    try {
+      const rows = (await this.connection
+        .reader(options)(TableName.Users)
+        .where("superAdmin", true)
+        .whereNotNull("email")
+        .select("email")) as { email: string }[];
+      return rows.map((row) => row.email).filter(Boolean);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List server admin emails" });
+    }
+  }
+
   async listByEmail(email: string, options?: TReadOptions): Promise<User[]> {
     try {
       const rows = (await this.connection.reader(options)(TableName.Users).where({ email })) as TUsers[];

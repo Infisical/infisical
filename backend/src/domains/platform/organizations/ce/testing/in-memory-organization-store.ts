@@ -224,7 +224,8 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       userTokenExpiration: org.row.userTokenExpiration || null,
       enforceMfa,
       allowedMfaMethods,
-      ssoMfaTrust
+      ssoMfaTrust,
+      requireGatewayPools: org.row.requireGatewayPools ?? false
     };
   }
 

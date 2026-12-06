@@ -1,11 +1,10 @@
 import { AxiosError } from "axios";
 import handlebars from "handlebars";
 
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { CHEF_SYNC_LIST_OPTION } from "@app/ee/services/secret-sync/chef";
 import { chefPreSaveTransformDestinationConfig, ChefSyncFns } from "@app/ee/services/secret-sync/chef/chef-sync-fns";
 import { OCI_VAULT_SYNC_LIST_OPTION, OCIVaultSyncFns } from "@app/ee/services/secret-sync/oci-vault";
@@ -252,8 +251,8 @@ type TSyncSecretDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
   instanceConfigService: TInstanceConfigService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   extendLockForWait?: TExtendSyncLockForWait;
 };
@@ -402,8 +401,8 @@ export const SecretSyncFns = {
       appConnectionDAL,
       gitHubAppDAL,
       instanceConfigService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       oidcIssuerService,
       keyStore,
       extendLockForWait
@@ -415,7 +414,7 @@ export const SecretSyncFns = {
       case SecretSync.AWSSecretsManager:
         return AwsSecretsManagerSyncFns.syncSecrets(secretSync, payload, instanceConfigService);
       case SecretSync.GitHub:
-        return GithubSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService, {
+        return GithubSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService, {
           gitHubAppDAL,
           kmsDataKeyService,
           instanceConfigService
@@ -431,8 +430,8 @@ export const SecretSyncFns = {
         return azureKeyVaultSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService,
+          gatewayConnectionService,
+          gatewayRoutingService,
           oidcIssuerService,
           instanceConfigService
         }).syncSecrets(secretSync, payload);
@@ -454,8 +453,8 @@ export const SecretSyncFns = {
         return databricksSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService
+          gatewayConnectionService,
+          gatewayRoutingService
         }).syncSecrets(secretSync, payload);
       case SecretSync.Humanitec:
         return HumanitecSyncFns.syncSecrets(secretSync, payload);
@@ -477,7 +476,7 @@ export const SecretSyncFns = {
       case SecretSync.Windmill:
         return WindmillSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.HCVault:
-        return HCVaultSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return HCVaultSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.TeamCity:
         return TeamCitySyncFns.syncSecrets(secretSync, payload);
       case SecretSync.OCIVault:
@@ -517,11 +516,11 @@ export const SecretSyncFns = {
       case SecretSync.Rundeck:
         return RundeckSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Portainer:
-        return PortainerSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return PortainerSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Jenkins:
-        return JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Coolify:
-        return CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return CoolifySyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Buildkite:
         return BuildkiteSyncFns.syncSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
@@ -535,7 +534,7 @@ export const SecretSyncFns = {
       case SecretSync.LaravelForge:
         return LaravelForgeSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Chef:
-        return ChefSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return ChefSyncFns.syncSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.OctopusDeploy:
         return OctopusDeploySyncFns.syncSecrets(secretSync, payload);
       case SecretSync.CircleCI:
@@ -580,8 +579,8 @@ export const SecretSyncFns = {
       kmsDataKeyService,
       appConnectionDAL,
       instanceConfigService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       oidcIssuerService
     }: TSyncSecretDeps
   ): Promise<TSecretMap> => {
@@ -611,8 +610,8 @@ export const SecretSyncFns = {
         secretMap = await azureKeyVaultSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService,
+          gatewayConnectionService,
+          gatewayRoutingService,
           oidcIssuerService,
           instanceConfigService
         }).getSecrets(secretSync);
@@ -637,8 +636,8 @@ export const SecretSyncFns = {
         return databricksSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService
+          gatewayConnectionService,
+          gatewayRoutingService
         }).getSecrets(secretSync);
       case SecretSync.Humanitec:
         secretMap = await HumanitecSyncFns.getSecrets(secretSync);
@@ -659,7 +658,7 @@ export const SecretSyncFns = {
         secretMap = await WindmillSyncFns.getSecrets(secretSync);
         break;
       case SecretSync.HCVault:
-        secretMap = await HCVaultSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
+        secretMap = await HCVaultSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService);
         break;
       case SecretSync.TeamCity:
         secretMap = await TeamCitySyncFns.getSecrets(secretSync);
@@ -720,13 +719,13 @@ export const SecretSyncFns = {
         secretMap = await RundeckSyncFns.getSecrets(secretSync);
         break;
       case SecretSync.Portainer:
-        secretMap = await PortainerSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
+        secretMap = await PortainerSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService);
         break;
       case SecretSync.Jenkins:
         secretMap = await JenkinsSyncFns.getSecrets(secretSync);
         break;
       case SecretSync.Coolify:
-        secretMap = await CoolifySyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
+        secretMap = await CoolifySyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService);
         break;
       case SecretSync.Buildkite:
         secretMap = await BuildkiteSyncFns.getSecrets(secretSync);
@@ -747,7 +746,7 @@ export const SecretSyncFns = {
         secretMap = await LaravelForgeSyncFns.getSecrets(secretSync);
         break;
       case SecretSync.Chef:
-        secretMap = await ChefSyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
+        secretMap = await ChefSyncFns.getSecrets(secretSync, gatewayConnectionService, gatewayRoutingService);
         break;
       case SecretSync.OctopusDeploy:
         secretMap = await OctopusDeploySyncFns.getSecrets(secretSync);
@@ -809,8 +808,8 @@ export const SecretSyncFns = {
       appConnectionDAL,
       gitHubAppDAL,
       instanceConfigService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       oidcIssuerService,
       extendLockForWait
     }: TSyncSecretDeps
@@ -821,7 +820,7 @@ export const SecretSyncFns = {
       case SecretSync.AWSSecretsManager:
         return AwsSecretsManagerSyncFns.removeSecrets(secretSync, payload, instanceConfigService);
       case SecretSync.GitHub:
-        return GithubSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService, {
+        return GithubSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService, {
           gitHubAppDAL,
           kmsDataKeyService,
           instanceConfigService
@@ -837,8 +836,8 @@ export const SecretSyncFns = {
         return azureKeyVaultSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService,
+          gatewayConnectionService,
+          gatewayRoutingService,
           oidcIssuerService,
           instanceConfigService
         }).removeSecrets(secretSync, payload);
@@ -860,8 +859,8 @@ export const SecretSyncFns = {
         return databricksSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          gatewayV2Service,
-          gatewayPoolService
+          gatewayConnectionService,
+          gatewayRoutingService
         }).removeSecrets(secretSync, payload);
       case SecretSync.Humanitec:
         return HumanitecSyncFns.removeSecrets(secretSync, payload);
@@ -877,7 +876,7 @@ export const SecretSyncFns = {
       case SecretSync.Windmill:
         return WindmillSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.HCVault:
-        return HCVaultSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return HCVaultSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.TeamCity:
         return TeamCitySyncFns.removeSecrets(secretSync, payload);
       case SecretSync.OCIVault:
@@ -923,11 +922,11 @@ export const SecretSyncFns = {
       case SecretSync.Rundeck:
         return RundeckSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Portainer:
-        return PortainerSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return PortainerSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Jenkins:
-        return JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Coolify:
-        return CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return CoolifySyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.Buildkite:
         return BuildkiteSyncFns.removeSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
@@ -941,7 +940,7 @@ export const SecretSyncFns = {
       case SecretSync.LaravelForge:
         return LaravelForgeSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Chef:
-        return ChefSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+        return ChefSyncFns.removeSecrets(secretSync, payload, gatewayConnectionService, gatewayRoutingService);
       case SecretSync.OctopusDeploy:
         return OctopusDeploySyncFns.removeSecrets(secretSync, payload);
       case SecretSync.CircleCI:

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { BadRequestError } from "@app/lib/errors";
 
 import { AppConnection } from "../app-connection-enums";
@@ -20,20 +21,17 @@ import {
 import { adcsConnectionService } from "./adcs-connection-service";
 import { TADCSConnection, TADCSConnectionConfig, TADCSKerberosCredentials } from "./adcs-connection-types";
 
-const state = vi.hoisted(() => ({
-  requests: [] as { path: string; payload: Record<string, unknown> }[],
-  response: { status: 200, text: JSON.stringify({ result: { ok: true } }) }
-}));
+let gateway = new FakeGatewayConnectionService();
 
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>) => callback(54321)
-}));
-vi.mock("@app/lib/gateway-v2/gateway-rpc", () => ({
-  postGatewayRpc: async ({ path, payload }: { path: string; payload: string }) => {
-    state.requests.push({ path, payload: JSON.parse(payload) as Record<string, unknown> });
-    return state.response;
-  }
-}));
+const respondOk = () =>
+  gateway.agent.responses.set("adcs", {
+    ok: true,
+    status: 200,
+    result: { ok: true }
+  });
+
+const sentBody = (index: number) =>
+  JSON.parse(JSON.stringify(gateway.agent.calls[index].args.body)) as Record<string, unknown>;
 
 const GATEWAY_ID = "3c90c3cc-0d44-4b50-8888-8dd25736052a";
 const POOL_GATEWAY_ID = "6a1f6d7e-2b8c-4f3a-9e1d-7c5b4a3d2e10";
@@ -48,7 +46,7 @@ const KERBEROS_CREDENTIALS: TADCSKerberosCredentials = {
 const NTLM_CREDENTIALS = { host: "ca01.corp.example.com", username: "CORP\\svc-pki", password: "s3cret-pass" };
 
 const buildDeps = ({ adcsKerberos }: { adcsKerberos?: boolean } = {}) => {
-  const getGatewayById = vi.fn(async ({ gatewayId }: { gatewayId: string }) => ({
+  const getGatewayById = vi.fn(async (gatewayId: string) => ({
     id: gatewayId,
     name: "gw-east",
     capabilities: adcsKerberos === undefined ? {} : { adcsKerberos }
@@ -57,22 +55,26 @@ const buildDeps = ({ adcsKerberos }: { adcsKerberos?: boolean } = {}) => {
     async () => POOL_GATEWAY_ID
   );
   const deps = {
-    gatewayV2Service: {
-      getGatewayById,
-      getPlatformConnectionDetailsByGatewayId: vi.fn(async () => ({ relayHost: "relay", gateway: {}, relay: {} }))
-    },
-    gatewayPoolService: { resolveEffectiveGatewayId }
+    gatewayReadService: { getGatewayById },
+    gatewayConnectionService: gateway,
+    gatewayRoutingService: { resolveEffectiveGatewayId }
   } as unknown as Required<TADCSGatewayDeps>;
   return { deps, getGatewayById, resolveEffectiveGatewayId };
 };
 
-const respondWithError = (error: Record<string, unknown>) => {
-  state.response = { status: 502, text: JSON.stringify({ error }) };
+const respondWithError = (error: { message: string; code?: string; details?: Record<string, unknown> }) => {
+  gateway.agent.responses.set("adcs", {
+    ok: false,
+    status: 502,
+    errorMessage: error.message,
+    errorCode: error.code,
+    errorDetails: error.details
+  });
 };
 
 beforeEach(() => {
-  state.requests = [];
-  state.response = { status: 200, text: JSON.stringify({ result: { ok: true } }) };
+  gateway = new FakeGatewayConnectionService();
+  respondOk();
 });
 
 describe("Kerberos gateway capability gate", () => {
@@ -91,7 +93,7 @@ describe("Kerberos gateway capability gate", () => {
 
     await expect(result).rejects.toBeInstanceOf(AdcsSignInError);
     await expect(result).rejects.toThrow("Gateway 'gw-east' is too old for Kerberos. Update it to the latest version.");
-    expect(state.requests).toHaveLength(0);
+    expect(gateway.agent.calls).toHaveLength(0);
   });
 
   test("runs on a single gateway that reports adcsKerberos", async () => {
@@ -107,7 +109,7 @@ describe("Kerberos gateway capability gate", () => {
       deps
     );
 
-    expect(state.requests).toHaveLength(1);
+    expect(gateway.agent.calls).toHaveLength(1);
   });
 
   test("does not check capabilities for NTLM", async () => {
@@ -124,7 +126,7 @@ describe("Kerberos gateway capability gate", () => {
     );
 
     expect(getGatewayById).not.toHaveBeenCalled();
-    expect(state.requests).toHaveLength(1);
+    expect(gateway.agent.calls).toHaveLength(1);
   });
 
   test("selects a pool member through the Kerberos filter and message", async () => {
@@ -213,14 +215,12 @@ describe("gateway request body", () => {
       deps
     );
 
-    expect(state.requests[0]).toEqual({
-      path: "/v1/templates",
-      payload: {
-        authMethod: "username-password",
-        username: "CORP\\svc-pki",
-        password: "s3cret-pass",
-        caName: "corp-CA01-CA"
-      }
+    expect(gateway.agent.calls[0].args.endpoint).toBe("/v1/templates");
+    expect(sentBody(0)).toEqual({
+      authMethod: "username-password",
+      username: "CORP\\svc-pki",
+      password: "s3cret-pass",
+      caName: "corp-CA01-CA"
     });
   });
 
@@ -243,7 +243,7 @@ describe("gateway request body", () => {
       deps
     );
 
-    expect(state.requests[0].payload).toEqual({
+    expect(sentBody(0)).toEqual({
       authMethod: "kerberos",
       username: "svc-pki",
       password: "s3cret-pass",
@@ -268,7 +268,7 @@ describe("gateway request body", () => {
       deps
     );
 
-    expect(Object.keys(state.requests[0].payload).sort()).toEqual(["authMethod", "password", "realm", "username"]);
+    expect(Object.keys(sentBody(0)).sort()).toEqual(["authMethod", "password", "realm", "username"]);
   });
 });
 
@@ -450,7 +450,11 @@ describe("validateADCSConnectionCredentials", () => {
       const { deps } = buildDeps({ adcsKerberos: true });
 
       await expect(
-        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+        validateADCSConnectionCredentials(
+          kerberosConfig({ username }),
+          deps.gatewayConnectionService,
+          deps.gatewayReadService
+        )
       ).resolves.toMatchObject({ username });
     }
   );
@@ -462,9 +466,13 @@ describe("validateADCSConnectionCredentials", () => {
       const { deps } = buildDeps({ adcsKerberos: true });
 
       await expect(
-        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+        validateADCSConnectionCredentials(
+          kerberosConfig({ username }),
+          deps.gatewayConnectionService,
+          deps.gatewayReadService
+        )
       ).rejects.toThrow("Enter the pre-Windows 2000 logon name without a domain, such as svc-pki.");
-      expect(state.requests).toHaveLength(0);
+      expect(gateway.agent.calls).toHaveLength(0);
     }
   );
 
@@ -472,11 +480,15 @@ describe("validateADCSConnectionCredentials", () => {
     const { deps } = buildDeps({ adcsKerberos: true });
 
     await expect(
-      validateADCSConnectionCredentials(kerberosConfig({ username: "svc@acme.com" }), deps.gatewayV2Service)
+      validateADCSConnectionCredentials(
+        kerberosConfig({ username: "svc@acme.com" }),
+        deps.gatewayConnectionService,
+        deps.gatewayReadService
+      )
     ).rejects.toThrow(
       "Username 'svc@acme.com' doesn't match Realm 'CORP.EXAMPLE.COM'. Use the pre-Windows 2000 logon name."
     );
-    expect(state.requests).toHaveLength(0);
+    expect(gateway.agent.calls).toHaveLength(0);
   });
 
   test("returns only the fields of the connection's method", async () => {
@@ -489,7 +501,8 @@ describe("validateADCSConnectionCredentials", () => {
         gatewayId: GATEWAY_ID,
         credentials: { ...NTLM_CREDENTIALS, realm: "CORP.EXAMPLE.COM", spn: "host/ca01" }
       } as TADCSConnectionConfig,
-      deps.gatewayV2Service
+      deps.gatewayConnectionService,
+      deps.gatewayReadService
     );
 
     expect(credentials).toEqual(NTLM_CREDENTIALS);
@@ -499,7 +512,9 @@ describe("validateADCSConnectionCredentials", () => {
     respondWithError({ message: "logon failed for password s3cret-pass" });
     const { deps } = buildDeps({ adcsKerberos: true });
 
-    await expect(validateADCSConnectionCredentials(kerberosConfig({}), deps.gatewayV2Service)).rejects.toThrow(
+    await expect(
+      validateADCSConnectionCredentials(kerberosConfig({}), deps.gatewayConnectionService, deps.gatewayReadService)
+    ).rejects.toThrow(
       "Unable to validate connection: ADCS gateway operation failed: logon failed for password ********************"
     );
   });
@@ -595,7 +610,12 @@ describe("gateway changed without revalidating", () => {
       gatewayPoolId: null,
       credentials: KERBEROS_CREDENTIALS
     } as unknown as TADCSConnection;
-    const service = adcsConnectionService(async () => connection, deps.gatewayV2Service, deps.gatewayPoolService);
+    const service = adcsConnectionService(
+      async () => connection,
+      deps.gatewayConnectionService,
+      deps.gatewayReadService,
+      deps.gatewayRoutingService
+    );
 
     await expect(
       service.listCertificateTemplates(
@@ -604,6 +624,6 @@ describe("gateway changed without revalidating", () => {
         {} as Parameters<typeof service.listCertificateTemplates>[2]
       )
     ).rejects.toThrow("Gateway 'gw-east' is too old for Kerberos. Update it to the latest version.");
-    expect(state.requests).toHaveLength(0);
+    expect(gateway.agent.calls).toHaveLength(0);
   });
 });

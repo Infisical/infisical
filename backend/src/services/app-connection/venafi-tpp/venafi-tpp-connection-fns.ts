@@ -3,15 +3,13 @@ import https from "https";
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { VenafiTppConnectionMethod } from "./venafi-tpp-connection-enums";
@@ -47,7 +45,7 @@ const normalizeTppUrl = (tppUrl: string): string => {
  */
 export const requestWithVenafiTppGateway = async <T>(
   appConnection: { gatewayId?: string | null },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   requestConfig: AxiosRequestConfig
 ): Promise<AxiosResponse<T>> => {
   const { gatewayId } = appConnection;
@@ -63,7 +61,7 @@ export const requestWithVenafiTppGateway = async <T>(
   // eslint-disable-next-line no-nested-ternary
   const targetPort = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
-  const gatewayConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+  const gatewayConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
     gatewayId,
     targetHost,
     targetPort
@@ -75,7 +73,7 @@ export const requestWithVenafiTppGateway = async <T>(
     });
   }
 
-  return withGatewayV2Proxy(
+  return gatewayConnectionService.withProxy(
     async (proxyPort) => {
       const isHttps = url.protocol === "https:";
       url.host = `localhost:${proxyPort}`;
@@ -118,14 +116,14 @@ export const requestWithVenafiTppGateway = async <T>(
  */
 export const authenticateVenafiTpp = async (
   { credentials, ...appConnection }: { gatewayId?: string | null; credentials: TVenafiTppCredentials },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<TVenafiTppOAuthResponse> => {
   const { tppUrl, clientId, username, password } = credentials;
   const baseUrl = normalizeTppUrl(tppUrl);
 
   logger.info("Venafi TPP: Authenticating via OAuth token endpoint");
 
-  const { data } = await requestWithVenafiTppGateway<TVenafiTppOAuthResponse>(appConnection, gatewayV2Service, {
+  const { data } = await requestWithVenafiTppGateway<TVenafiTppOAuthResponse>(appConnection, gatewayConnectionService, {
     method: "POST",
     url: `${baseUrl}/vedauth/authorize/oauth`,
     data: {
@@ -147,12 +145,12 @@ export const authenticateVenafiTpp = async (
 export const revokeVenafiTppToken = async (
   { credentials, ...appConnection }: { gatewayId?: string | null; credentials: { tppUrl: string } },
   accessToken: string,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): Promise<void> => {
   const baseUrl = normalizeTppUrl(credentials.tppUrl);
 
   try {
-    await requestWithVenafiTppGateway(appConnection, gatewayV2Service, {
+    await requestWithVenafiTppGateway(appConnection, gatewayConnectionService, {
       method: "GET",
       url: `${baseUrl}/vedauth/revoke/token`,
       headers: {
@@ -180,7 +178,7 @@ export const getVenafiTppConnectionListItem = () => {
 
 export const validateVenafiTppConnectionCredentials = async (
   config: TVenafiTppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const credentials = config.credentials as TVenafiTppCredentials;
   const { tppUrl } = credentials;
@@ -189,7 +187,10 @@ export const validateVenafiTppConnectionCredentials = async (
 
   let accessToken: string | undefined;
   try {
-    const authResponse = await authenticateVenafiTpp({ gatewayId: config.gatewayId, credentials }, gatewayV2Service);
+    const authResponse = await authenticateVenafiTpp(
+      { gatewayId: config.gatewayId, credentials },
+      gatewayConnectionService
+    );
     accessToken = authResponse.access_token;
 
     logger.info(
@@ -225,7 +226,7 @@ export const validateVenafiTppConnectionCredentials = async (
     });
   } finally {
     if (accessToken) {
-      await revokeVenafiTppToken({ gatewayId: config.gatewayId, credentials }, accessToken, gatewayV2Service);
+      await revokeVenafiTppToken({ gatewayId: config.gatewayId, credentials }, accessToken, gatewayConnectionService);
     }
   }
 

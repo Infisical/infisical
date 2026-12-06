@@ -1,14 +1,17 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type {
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TMfaFactorService, TMfaSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -110,9 +113,10 @@ type TPamSessionServiceFactoryDep = {
   pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
   userDAL: Pick<TUserDALFactory, "findById">;
   mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
   pamSessionExpirationService: Pick<TPamSessionExpirationServiceFactory, "scheduleSessionExpiration">;
@@ -149,9 +153,10 @@ export const pamSessionServiceFactory = ({
   pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   userDAL,
   pamSessionExpirationService,
   mfaSessionService,
@@ -244,7 +249,7 @@ export const pamSessionServiceFactory = ({
   ) => {
     const { filter } = outputMaskingGatewayOptions(account);
     if (!filter) return;
-    const gateway = await gatewayV2DAL.findById(gatewayId);
+    const gateway = await gatewayReadService.findGatewayById({ gatewayId });
     if (!gateway || !filter(gateway)) {
       throw new BadRequestError({
         message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's output masking`
@@ -274,7 +279,7 @@ export const pamSessionServiceFactory = ({
 
     // Before activating the session or claiming recording secrets, so a refused fetch leaves nothing behind.
     await assertGatewayEnforcesOutputMasking(gatewayId, account);
-    await assertGatewaySupportsRecording(gatewayV2DAL, gatewayId, account);
+    await assertGatewaySupportsRecording(gatewayReadService, gatewayId, account);
 
     const connectionDetails = await decrypt(session.projectId, account.encryptedConnectionDetails);
     const credentials = await decrypt(session.projectId, account.encryptedCredentials);
@@ -820,12 +825,12 @@ export const pamSessionServiceFactory = ({
 
     enforceRecordingConfig(account);
 
-    await gatewayPoolService.assertGatewayBindingInOrg({
+    await gatewayAttachService.assertGatewayBindingInOrg({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
       orgId: actor.org.id
     });
-    const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
       // Output masking never applies to AWS IAM, so its options would be empty there
@@ -845,10 +850,10 @@ export const pamSessionServiceFactory = ({
     }
 
     await assertGatewayEnforcesOutputMasking(effectiveGatewayId, account);
-    await assertGatewaySupportsRecording(gatewayV2DAL, effectiveGatewayId, account);
+    await assertGatewaySupportsRecording(gatewayReadService, effectiveGatewayId, account);
 
     if (awsIamThroughGateway) {
-      const gateway = await gatewayV2DAL.findById(effectiveGatewayId);
+      const gateway = await gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId });
       if (!gateway || !gatewayServesAwsIam(gateway)) {
         throw new BadRequestError({
           message: `Gateway '${gateway?.name ?? effectiveGatewayId}' must be updated to the latest version before it can serve AWS IAM sessions`
@@ -906,7 +911,7 @@ export const pamSessionServiceFactory = ({
     await pamSessionDAL.activateSession(session.id);
     await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
 
-    const certs = await gatewayV2Service.getPAMConnectionDetails({
+    const certs = await gatewayConnectionService.getPAMConnectionDetails({
       gatewayId: effectiveGatewayId,
       sessionId: session.id,
       accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
@@ -1021,7 +1026,7 @@ export const pamSessionServiceFactory = ({
         accountType: session.accountType,
         actorId: ctx.principal.id,
         actorEmail: user?.email ?? "",
-        gatewayV2Service
+        gatewayConnectionService
       });
     }
 
