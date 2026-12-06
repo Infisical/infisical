@@ -1,6 +1,9 @@
-import { createMongoAbility, MongoAbility } from "@casl/ability";
+import { randomUUID } from "node:crypto";
 
-import { AccessScope } from "@app/db/schemas";
+import { createMongoAbility, MongoAbility } from "@casl/ability";
+import { packRules } from "@casl/ability/extra";
+
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
@@ -18,6 +21,7 @@ import {
   projectAdminPermissions,
   projectMemberPermissions
 } from "@app/domains/platform/projects/ce/module";
+import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-projects";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { assertIdentityAuthAccessAllowed } from "./identity-auth-permission";
@@ -287,5 +291,124 @@ describe("assertIdentityAuthAccessAllowed", () => {
       refusals.map((result) => expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME }))
     );
     await Promise.all(allowances.map((result) => expect(result).resolves.toBeUndefined()));
+  });
+});
+
+// The cases above hand the boundary its grants. These resolve them through Access Control, so a grant that reaches the
+// target only through a group or an additional privilege has to survive the lookup to be compared at all.
+describe("assertIdentityAuthAccessAllowed with the target's grants resolved", () => {
+  const authEditor = createMongoAbility<MongoAbility>([
+    {
+      action: [
+        OrgPermissionIdentityActions.EditAuth,
+        OrgPermissionIdentityActions.RevokeAuth,
+        OrgPermissionIdentityActions.CreateToken
+      ],
+      subject: OrgPermissionSubjects.Identity
+    }
+  ]);
+
+  const arrange = () => {
+    const projects = buildProjects();
+    const orgId = randomUUID();
+    const projectId = projects.projectStore.add({ orgId }).id;
+    const actorPermission = async () =>
+      ActorPermission.of({ rules: authEditor.rules as never, usesNewPrivilegeSystem: false });
+    const deps = {
+      orgPermissionService: {
+        getOrgPermission: actorPermission,
+        getGrantPermissions: (input: Parameters<typeof projects.orgPermissionService.getGrantPermissions>[0]) =>
+          projects.orgPermissionService.getGrantPermissions(input)
+      },
+      projectPermissionService: projects.projectPermissionService,
+      folderGrantPermissions: {
+        getProjectPermissionWithFolderGrants: actorPermission,
+        getFolderGrantPermissions: async () => []
+      },
+      actorGrantsService: projects.actorGrantsService
+    } as unknown as Parameters<typeof assertIdentityAuthAccessAllowed>[0];
+    const actor = {
+      principal: { type: ActorType.IDENTITY, id: randomUUID() },
+      org: { id: orgId, shouldUseNewPrivilegeSystem: false }
+    } as unknown as TActorContext;
+    const check = (identityId: string, scopedProjectId?: string) =>
+      assertIdentityAuthAccessAllowed(deps, {
+        identityId,
+        identityName: "target",
+        orgId,
+        projectId: scopedProjectId,
+        action: OrgPermissionIdentityActions.EditAuth,
+        baseMessage: "Failed to add token auth to identity with more privileged role",
+        actor
+      });
+    return { ...projects, orgId, projectId, check };
+  };
+
+  test("should refuse a target that is admin only through a group, and allow the same target without it", async () => {
+    // Setup
+    const { seed, orgId, check } = arrange();
+    const [groupTarget, control] = [randomUUID(), randomUUID()];
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { identityId: groupTarget },
+      roles: [{ role: OrgMembershipRole.NoAccess }]
+    });
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { identityId: control },
+      roles: [{ role: OrgMembershipRole.NoAccess }]
+    });
+    const group = await seed.group({ orgId });
+    await seed.groupMember({ groupId: group.id, identityId: groupTarget });
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { groupId: group.id },
+      roles: [{ role: OrgMembershipRole.Admin }]
+    });
+
+    // Action
+    const refused = check(groupTarget);
+    const allowed = check(control);
+
+    // Assert
+    await expect(refused).rejects.toThrow("more privileged role");
+    await expect(refused).rejects.toHaveProperty("name", PERMISSION_BOUNDARY_ERROR_NAME);
+    await expect(allowed).resolves.toBeUndefined();
+  });
+
+  test("should refuse a project target whose extra reach is an additional privilege, and allow it without one", async () => {
+    // Setup
+    const { seed, orgId, projectId, check } = arrange();
+    const [privilegeTarget, control] = [randomUUID(), randomUUID()];
+    await Promise.all(
+      [privilegeTarget, control].map((identityId) =>
+        seed.membership({
+          scope: AccessScope.Project,
+          orgId,
+          projectId,
+          actor: { identityId },
+          roles: [{ role: ProjectMembershipRole.NoAccess }]
+        })
+      )
+    );
+    await seed.privilege({
+      actor: { identityId: privilegeTarget },
+      projectId,
+      permissions: packRules([
+        { action: ProjectPermissionIdentityActions.Delete, subject: ProjectPermissionSub.Identity }
+      ])
+    });
+
+    // Action
+    const refused = check(privilegeTarget, projectId);
+    const allowed = check(control, projectId);
+
+    // Assert
+    await expect(refused).rejects.toThrow("more privileged role");
+    await expect(refused).rejects.toHaveProperty("name", PERMISSION_BOUNDARY_ERROR_NAME);
+    await expect(allowed).resolves.toBeUndefined();
   });
 });

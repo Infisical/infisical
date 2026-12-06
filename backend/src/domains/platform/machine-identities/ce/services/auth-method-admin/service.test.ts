@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError } from "@app/domains/lib/errors";
+import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -17,7 +17,14 @@ import { IdentityAuthMethodChange } from "../../models/identity-events";
 import { tokenAuthFactory } from "../../testing/auth-method-factories";
 import { buildMachineIdentitiesStores } from "../../testing/build-machine-identities-stores";
 import { FakeAccessTokenService } from "../../testing/fake-access-token-service";
-import { buildActor, MANAGE_ALL, ORG_ID, PROJECT_ID } from "../../testing/identity-services-fixture";
+import {
+  buildActor,
+  MANAGE_ALL,
+  ORG_ID,
+  ORG_ROLE_RULES,
+  PROJECT_ID,
+  PROJECT_ROLE_RULES
+} from "../../testing/identity-services-fixture";
 import { TOrgMemberIdentity } from "../dependencies";
 import { AuthMethodAdminService } from "./service";
 
@@ -28,9 +35,10 @@ const INSTANCE_ADMIN_REFUSAL =
 
 const build = ({
   actorRules = MANAGE_ALL,
+  targetRules = [],
   adminIdentityIds = [],
   ipAllowlisting = false
-}: { actorRules?: TRules; adminIdentityIds?: string[]; ipAllowlisting?: boolean } = {}) => {
+}: { actorRules?: TRules; targetRules?: TRules[]; adminIdentityIds?: string[]; ipAllowlisting?: boolean } = {}) => {
   const stores = buildMachineIdentitiesStores();
   const accessTokenService = new FakeAccessTokenService();
   const eventEmitterService = new FakeEventEmitterService();
@@ -43,16 +51,17 @@ const build = ({
         usesNewPrivilegeSystem: actor.org.shouldUseNewPrivilegeSystem
       })
     );
+  const targetGrants = async () => targetRules.map((rules) => Permission.fromRules({ rules: rules as never }));
   const projectPermissionService = {
     getProjectPermission: vi.fn(actorPermission),
-    getGrantPermissions: vi.fn(async () => [])
+    getGrantPermissions: vi.fn(targetGrants)
   };
   const service = new AuthMethodAdminService({
     transactionRunner: stores.transactionRunner,
     listingStore: {
       findOrgMemberIdentity: async ({ identityId }: { identityId: string }) => members.get(identityId) ?? null
     },
-    orgPermissionService: { getOrgPermission: actorPermission, getGrantPermissions: async () => [] },
+    orgPermissionService: { getOrgPermission: actorPermission, getGrantPermissions: targetGrants },
     projectPermissionService,
     folderGrantPermissions: {
       getProjectPermissionWithFolderGrants: actorPermission,
@@ -78,6 +87,10 @@ const build = ({
 
   return { service, stores, accessTokenService, eventEmitterService, projectPermissionService, seed };
 };
+
+const AUTH_EDITOR: TRules = [
+  { subject: "identity", action: ["read", "create", "edit", "edit-auth", "revoke-auth", "create-token"] }
+];
 
 const policy = (accessTokenTTL: number, accessTokenMaxTTL: number) => ({ accessTokenTTL, accessTokenMaxTTL });
 
@@ -196,6 +209,77 @@ describe("AuthMethodAdminService.assertCanManage", () => {
     await expect(refused).rejects.toThrow(new PermissionDeniedError({ message: INSTANCE_ADMIN_REFUSAL }));
     await expect(unguarded).resolves.toMatchObject({ orgId: ORG_ID });
     await expect(bySuperAdmin).resolves.toMatchObject({ orgId: ORG_ID });
+  });
+  // Repointing auth or minting a credential lets the actor log in as the target, so on the legacy privilege system an
+  // actor holding only the auth actions must not reach an identity that out-ranks it.
+  test("should refuse an auth-only actor on the legacy privilege system when an org identity out-ranks it", async () => {
+    // Setup
+    const outranked = build({ actorRules: AUTH_EDITOR, targetRules: [ORG_ROLE_RULES.admin] });
+    const dominated = build({ actorRules: AUTH_EDITOR, targetRules: [] });
+    const target = await outranked.seed();
+    const control = await dominated.seed();
+    const input = {
+      actor: buildActor({ shouldUseNewPrivilegeSystem: false }),
+      action: OrgPermissionIdentityActions.EditAuth as const,
+      baseMessage: "Failed to add token auth to identity with more privileged role"
+    };
+
+    // Action
+    const refused = outranked.service.assertCanManage({ ...input, identityId: target.id });
+    const allowed = dominated.service.assertCanManage({ ...input, identityId: control.id });
+
+    // Assert
+    await expect(refused).rejects.toThrow("more privileged role");
+    await expect(refused).rejects.toHaveProperty("name", PERMISSION_BOUNDARY_ERROR_NAME);
+    await expect(allowed).resolves.toMatchObject({ orgId: ORG_ID });
+  });
+
+  test("should refuse an auth-only actor on the legacy privilege system when a project identity out-ranks it", async () => {
+    // Setup
+    const outranked = build({ actorRules: AUTH_EDITOR, targetRules: [PROJECT_ROLE_RULES.admin] });
+    const dominated = build({ actorRules: AUTH_EDITOR, targetRules: [] });
+    const target = await outranked.seed({ projectId: PROJECT_ID });
+    const control = await dominated.seed({ projectId: PROJECT_ID });
+    const input = {
+      actor: buildActor({ shouldUseNewPrivilegeSystem: false }),
+      action: OrgPermissionIdentityActions.CreateToken as const,
+      baseMessage: "Failed to create token for identity with more privileged role"
+    };
+
+    // Action
+    const refused = outranked.service.assertCanManage({ ...input, identityId: target.id });
+    const allowed = dominated.service.assertCanManage({ ...input, identityId: control.id });
+
+    // Assert
+    await expect(refused).rejects.toThrow("more privileged role");
+    await expect(refused).rejects.toHaveProperty("name", PERMISSION_BOUNDARY_ERROR_NAME);
+    await expect(allowed).resolves.toMatchObject({ orgId: ORG_ID });
+    expect(outranked.projectPermissionService.getGrantPermissions).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: PROJECT_ID })
+    );
+  });
+
+  test("should let an auth-only actor manage an out-ranking identity on the new privilege system", async () => {
+    // Setup
+    const org = build({ actorRules: AUTH_EDITOR, targetRules: [ORG_ROLE_RULES.admin] });
+    const project = build({ actorRules: AUTH_EDITOR, targetRules: [PROJECT_ROLE_RULES.admin] });
+    const orgTarget = await org.seed();
+    const projectTarget = await project.seed({ projectId: PROJECT_ID });
+    const input = {
+      actor: buildActor({ shouldUseNewPrivilegeSystem: true }),
+      action: OrgPermissionIdentityActions.RevokeAuth as const,
+      baseMessage: "Failed to revoke token auth of identity with more privileged role"
+    };
+
+    // Action
+    const results = [
+      org.service.assertCanManage({ ...input, identityId: orgTarget.id }),
+      project.service.assertCanManage({ ...input, identityId: projectTarget.id })
+    ];
+
+    // Assert
+    await expect(results[0]).resolves.toMatchObject({ orgId: ORG_ID });
+    await expect(results[1]).resolves.toMatchObject({ orgId: ORG_ID });
   });
 });
 

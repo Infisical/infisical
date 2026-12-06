@@ -253,6 +253,53 @@ func TestUniversalAuth_ClientSecret(t *testing.T) {
 	})
 }
 
+func TestUniversalAuth_ProjectClientSecret(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should let a project identity holding only the token actions create, list and revoke an admin identity's client secrets", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		proj.NewRole(t, "secret-manager", fixture.Permission{
+			Subject: "identity",
+			Action:  []string{"read", "create", "edit", "create-token", "get-token", "delete-token"},
+		})
+		actor := proj.NewMachineIdentity(t, fixture.WithRoles("secret-manager"))
+		target := proj.NewMachineIdentity(t, fixture.WithRoles("admin")).ID.String()
+		ctx := t.Context()
+
+		// Action
+		created, err := actor.API.CreateUniversalAuthClientSecretWithResponse(ctx, target, api.CreateUniversalAuthClientSecretJSONRequestBody{})
+		require.NoError(t, err)
+		listed, err := actor.API.ListUniversalAuthClientSecretsWithResponse(ctx, target)
+		require.NoError(t, err)
+		require.NotNilf(t, created.JSON200, "creating a client secret returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
+		secretID := created.JSON200.ClientSecretData.Id
+		revoked, err := actor.API.RevokeUniversalAuthClientSecretWithResponse(ctx, target, secretID)
+		require.NoError(t, err)
+
+		// Assert
+		requireStatus(t, http.StatusOK, listed.StatusCode(), listed.Body)
+		require.Contains(t, clientSecretIDs(listed), secretID)
+		requireStatus(t, http.StatusOK, revoked.StatusCode(), revoked.Body)
+		after, err := tn.Admin.API.ListUniversalAuthClientSecretsWithResponse(ctx, target)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, after.StatusCode(), after.Body)
+		require.NotContains(t, clientSecretIDs(after), secretID)
+	})
+}
+
+func clientSecretIDs(res *api.ListUniversalAuthClientSecretsResponse) []string {
+	ids := []string{}
+	for _, s := range res.JSON200.ClientSecretData {
+		ids = append(ids, s.Id)
+	}
+	return ids
+}
+
 func TestUniversalAuth_Lockout(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)

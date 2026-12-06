@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -98,6 +100,48 @@ func TestTokenAuth_Tokens(t *testing.T) {
 		requireStatus(t, http.StatusOK, listed.StatusCode(), listed.Body)
 		require.Empty(t, listed.JSON200.Tokens)
 	})
+}
+
+// authEditor holds every action that lets an actor log in as another identity, and nothing
+// else.
+var authEditor = fixture.Permission{
+	Subject: "identity",
+	Action:  []string{"read", "create", "edit", "edit-auth", "revoke-auth", "create-token"},
+}
+
+func TestTokenAuth_AuthActionsOnly(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	for _, role := range []string{"member", "admin"} {
+		t.Run("should let an identity holding only the auth actions attach, update, mint and revoke token auth on a "+role+" identity", func(t *testing.T) {
+			t.Parallel()
+			spec.Why(t, "on the new privilege system holding the action is the authorization, whatever the target's role")
+
+			// Setup
+			tn := h.NewTenant(t)
+			fixture.NewOrgRole(t, tn, "auth-editor", authEditor)
+			actor := tn.NewMachineIdentity(t, harness.OrgRole("auth-editor"))
+			targetID := createIdentity(t, tn, api.CreateMachineIdentityJSONRequestBody{Role: new(role)})
+			ctx, target := t.Context(), targetID.String()
+
+			// Action
+			attached, err := actor.API.AttachTokenAuthWithResponse(ctx, target, api.AttachTokenAuthJSONRequestBody{})
+			require.NoError(t, err)
+			updated, err := actor.API.UpdateTokenAuthWithResponse(ctx, target, api.UpdateTokenAuthJSONRequestBody{AccessTokenTTL: new(1800)})
+			require.NoError(t, err)
+			minted := createTokenAuthToken(t, actor.API, targetID, "delegated")
+			revoked, err := actor.API.DeleteTokenAuthWithResponse(ctx, target)
+			require.NoError(t, err)
+
+			// Assert
+			requireStatus(t, http.StatusOK, attached.StatusCode(), attached.Body)
+			requireStatus(t, http.StatusOK, updated.StatusCode(), updated.Body)
+			requireStatus(t, http.StatusOK, minted.StatusCode(), minted.Body)
+			requireStatus(t, http.StatusOK, revoked.StatusCode(), revoked.Body)
+			waitForStatus(t, http.StatusUnauthorized, func() (int, []byte) { return whoami(t, tn.Client(t, minted.JSON200.AccessToken)) })
+		})
+	}
 }
 
 // tokenAuthIdentity creates a member identity with only token auth attached.

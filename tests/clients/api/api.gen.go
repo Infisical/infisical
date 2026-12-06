@@ -40273,6 +40273,23 @@ type LoginWithTlsCertAuthJSONBody struct {
 // LoginWithTlsCertAuth200JSONResponseBodyTokenType defines parameters for LoginWithTlsCertAuth.
 type LoginWithTlsCertAuth200JSONResponseBodyTokenType string
 
+// UpdateTokenAuthJSONBody defines parameters for UpdateTokenAuth.
+type UpdateTokenAuthJSONBody struct {
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds.
+	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
+
+	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
+	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
+
+	// AccessTokenTTL The new lifetime for an access token in seconds.
+	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
+
+	// AccessTokenTrustedIps The new IPs or CIDR ranges that access tokens can be used from.
+	AccessTokenTrustedIps *[]struct {
+		IpAddress string `json:"ipAddress"`
+	} `json:"accessTokenTrustedIps,omitempty"`
+}
+
 // AttachTokenAuthJSONBody defines parameters for AttachTokenAuth.
 type AttachTokenAuthJSONBody struct {
 	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
@@ -65415,6 +65432,9 @@ type AttachTlsCertAuthJSONRequestBody AttachTlsCertAuthJSONBody
 
 // LoginWithTlsCertAuthJSONRequestBody defines body for LoginWithTlsCertAuth for application/json ContentType.
 type LoginWithTlsCertAuthJSONRequestBody LoginWithTlsCertAuthJSONBody
+
+// UpdateTokenAuthJSONRequestBody defines body for UpdateTokenAuth for application/json ContentType.
+type UpdateTokenAuthJSONRequestBody UpdateTokenAuthJSONBody
 
 // AttachTokenAuthJSONRequestBody defines body for AttachTokenAuth for application/json ContentType.
 type AttachTokenAuthJSONRequestBody AttachTokenAuthJSONBody
@@ -112744,6 +112764,64 @@ type RefreshAuthTokenResponse struct {
 func (c *ClientWithResponses) RefreshAuthTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RefreshAuthTokenResponse, error) {
 	req := c.newRequest(http.MethodPost, "/api/v1/auth/token")
 	res := new(RefreshAuthTokenResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteTokenAuthResponse is the answer to DeleteTokenAuth.
+type DeleteTokenAuthResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityTokenAuth struct {
+			AccessTokenMaxTTL       *float32           `json:"accessTokenMaxTTL,omitempty"`
+			AccessTokenNumUsesLimit *float32           `json:"accessTokenNumUsesLimit,omitempty"`
+			AccessTokenPeriod       *float32           `json:"accessTokenPeriod,omitempty"`
+			AccessTokenTTL          *float32           `json:"accessTokenTTL,omitempty"`
+			AccessTokenTrustedIps   interface{}        `json:"accessTokenTrustedIps,omitempty"`
+			CreatedAt               time.Time          `json:"createdAt"`
+			Id                      openapi_types.UUID `json:"id"`
+			IdentityId              openapi_types.UUID `json:"identityId"`
+			UpdatedAt               time.Time          `json:"updatedAt"`
+		} `json:"identityTokenAuth"`
+	}
+}
+
+// DeleteTokenAuthWithResponse calls DELETE /api/v1/auth/token-auth/identities/{identityId}.
+func (c *ClientWithResponses) DeleteTokenAuthWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteTokenAuthResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/auth/token-auth/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(DeleteTokenAuthResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateTokenAuthResponse is the answer to UpdateTokenAuth.
+type UpdateTokenAuthResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityTokenAuth struct {
+			AccessTokenMaxTTL       *float32           `json:"accessTokenMaxTTL,omitempty"`
+			AccessTokenNumUsesLimit *float32           `json:"accessTokenNumUsesLimit,omitempty"`
+			AccessTokenPeriod       *float32           `json:"accessTokenPeriod,omitempty"`
+			AccessTokenTTL          *float32           `json:"accessTokenTTL,omitempty"`
+			AccessTokenTrustedIps   interface{}        `json:"accessTokenTrustedIps,omitempty"`
+			CreatedAt               time.Time          `json:"createdAt"`
+			Id                      openapi_types.UUID `json:"id"`
+			IdentityId              openapi_types.UUID `json:"identityId"`
+			UpdatedAt               time.Time          `json:"updatedAt"`
+		} `json:"identityTokenAuth"`
+	}
+}
+
+// UpdateTokenAuthWithResponse calls PATCH /api/v1/auth/token-auth/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdateTokenAuthWithResponse(ctx context.Context, identityId string, body UpdateTokenAuthJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTokenAuthResponse, error) {
+	return c.UpdateTokenAuthWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateTokenAuthWithBodyWithResponse calls PATCH /api/v1/auth/token-auth/identities/{identityId}.
+func (c *ClientWithResponses) UpdateTokenAuthWithBodyWithResponse(ctx context.Context, identityId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTokenAuthResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/auth/token-auth/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdateTokenAuthResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

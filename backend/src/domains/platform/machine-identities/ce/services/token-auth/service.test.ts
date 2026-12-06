@@ -133,6 +133,7 @@ describe("TokenAuthService.update", () => {
       accessTokenTrustedIps: [{ ipAddress: "10.0.0.0", prefix: 8 }]
     });
     expect(admin.emitted[0].data).toMatchObject({ change: IdentityAuthMethodChange.Updated });
+    expect(admin.checks).toEqual([{ identityId: identity.id, action: OrgPermissionIdentityActions.EditAuth }]);
   });
 
   test("should refuse a TTL above the existing max TTL", async () => {
@@ -185,6 +186,7 @@ describe("TokenAuthService.revoke", () => {
     // Assert
     expect(await admin.stores.tokenAuthStore.findByIdentityId(identity.id)).toBeNull();
     expect(admin.emitted[0].data).toMatchObject({ change: IdentityAuthMethodChange.Removed });
+    expect(admin.checks).toEqual([{ identityId: identity.id, action: OrgPermissionIdentityActions.RevokeAuth }]);
   });
 });
 
@@ -285,6 +287,7 @@ describe("TokenAuthService.updateToken", () => {
       change: IdentityAuthMethodChange.CredentialUpdated,
       credentialName: "renamed"
     });
+    expect(admin.checks).toEqual([{ identityId: token.identityId, action: OrgPermissionIdentityActions.CreateToken }]);
   });
 });
 

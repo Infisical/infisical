@@ -498,6 +498,7 @@ describe("UniversalAuthService.revokeClientSecret", () => {
     ]);
     expect(admin.emitted[0].data).toMatchObject({ change: IdentityAuthMethodChange.CredentialRevoked });
     await expect(login(secret)).rejects.toMatchObject({ details: { reasonCode: "invalid_client_secret" } });
+    expect(admin.checks).toEqual([{ identityId: identity.id, action: OrgPermissionIdentityActions.DeleteToken }]);
   });
 });
 
