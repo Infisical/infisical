@@ -23,7 +23,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
@@ -46,7 +45,6 @@ import { TUserGroupMembershipDALFactory } from "./user-group-membership-dal";
 
 type TGroupServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "find" | "findOne" | "findById" | "findUserEncKeyByUserIdsBatch" | "transaction">;
-  identityDAL: Pick<TIdentityDALFactory, "findOne" | "find" | "transaction">;
   identityGroupMembershipDAL: Pick<
     TIdentityGroupMembershipDALFactory,
     "find" | "delete" | "insertMany" | "filterProjectsByIdentityMembership"
@@ -91,7 +89,6 @@ type TGroupServiceFactoryDep = {
 export type TGroupServiceFactory = ReturnType<typeof groupServiceFactory>;
 
 export const groupServiceFactory = ({
-  identityDAL,
   membershipDAL,
   identityGroupMembershipDAL,
   userDAL,
@@ -465,7 +462,7 @@ export const groupServiceFactory = ({
     }
 
     const { group } = groupMembership;
-    await identityDAL.transaction(async (tx) => {
+    await groupDAL.transaction(async (tx) => {
       const added = await groupMemberService.within(sealKnexTransaction(tx)).addMembers({
         group: { id: group.id, orgId: group.orgId, rootOrgId: actor.org.rootOrgId },
         members: [{ actor: Actor.identity(identityId), isPending: false }]
@@ -536,7 +533,7 @@ export const groupServiceFactory = ({
     }
 
     const { group } = groupMembership;
-    await identityDAL.transaction(async (tx) => {
+    await groupDAL.transaction(async (tx) => {
       const removed = await groupMemberService
         .within(sealKnexTransaction(tx))
         .removeMembers({ groupId: group.id, actors: [Actor.identity(identityId)] });

@@ -82,7 +82,7 @@ describe("CertificateRequestService", () => {
     cancelActiveJob: vi.fn().mockReturnValue(true)
   };
   const mockUserDAL = { findById: vi.fn() };
-  const mockIdentityDAL = { findById: vi.fn() };
+  const mockMachineIdentityService = { findById: vi.fn() };
   const mockCertificateProfileDAL = { findById: vi.fn() };
   const mockCertificateAuthorityDAL = { findById: vi.fn(), findByIdWithAssociatedCa: vi.fn() };
   const mockAuditLogService = { createCollapsedAuditLog: vi.fn(), createAuditLog: vi.fn() };
@@ -109,7 +109,7 @@ describe("CertificateRequestService", () => {
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() },
       queueService: mockQueueService as any,
       userDAL: mockUserDAL as any,
-      identityDAL: mockIdentityDAL as any,
+      machineIdentityService: mockMachineIdentityService as any,
       certificateProfileDAL: mockCertificateProfileDAL as any,
       certificateAuthorityDAL: mockCertificateAuthorityDAL as any,
       auditLogService: mockAuditLogService,

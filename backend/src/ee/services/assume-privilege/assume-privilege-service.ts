@@ -1,3 +1,4 @@
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionIdentityActions,
@@ -11,7 +12,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { ForbiddenRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { buildMemberActorContext } from "@app/services/membership/membership-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -21,14 +21,14 @@ type TAssumePrivilegeServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   actorContextService: TActorContextService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 export const assumePrivilegeServiceFactory = ({
   projectPermissionService,
   actorContextService,
   userDAL,
-  identityDAL
+  machineIdentityService
 }: TAssumePrivilegeServiceFactoryDep): TAssumePrivilegeServiceFactory => {
   const $getMemberEmail = async (userId: string) => {
     const user = await requestMemoize(requestMemoKeys.userFindById(userId), () => userDAL.findById(userId));
@@ -120,7 +120,7 @@ export const assumePrivilegeServiceFactory = ({
     }
 
     const requester = await buildMemberActorContext(
-      { actorContextService, userDAL, identityDAL },
+      { actorContextService, userDAL, machineIdentityService },
       { target: { type: ActorType.USER, id: decodedToken.requesterId }, orgId: actorOrgId }
     );
     const requesterPermission = await projectPermissionService.getProjectPermission({
@@ -145,7 +145,7 @@ export const assumePrivilegeServiceFactory = ({
     const actorName =
       decodedToken.actorType === ActorType.USER
         ? ((await userDAL.findById(decodedToken.actorId))?.username ?? "")
-        : ((await identityDAL.findById(decodedToken.actorId))?.name ?? "");
+        : ((await machineIdentityService.findById(decodedToken.actorId))?.name ?? "");
     return { ...decodedToken, actorName };
   };
 

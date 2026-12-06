@@ -4,9 +4,9 @@ import { ActorPermission, Permission } from "@app/domains/platform/access-contro
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 
-import { identityServiceFactory } from "./identity-service";
-import { TDeleteIdentityDTO } from "./identity-types";
+import { identityServiceFactory, TDeleteIdentityDTO } from "./identity-service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -36,19 +36,29 @@ const createService = ({
   projectId?: string | null;
   isMember?: boolean;
 }) => {
-  const identity = identityOrgId ? { id: IDENTITY_ID, name: "ci-bot", orgId: identityOrgId, projectId } : undefined;
+  const identity = identityOrgId
+    ? Identity.restore({
+        id: IDENTITY_ID,
+        name: "ci-bot",
+        orgId: identityOrgId,
+        projectId,
+        hasDeleteProtection: false,
+        authMethod: null,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      })
+    : null;
   const usageMeteringService = new FakeUsageMeteringService();
   const removeIdentityFromOrg = vi.fn().mockResolvedValue(undefined);
   const deleteOwnedOrgIdentity = vi.fn().mockResolvedValue({ id: IDENTITY_ID, orgId: ORG_ID });
 
   const service = identityServiceFactory({
-    identityDAL: { findById: vi.fn().mockResolvedValue(identity) } as never,
     membershipIdentityDAL: {
       getIdentityById: vi
         .fn()
         .mockResolvedValue(
           isMember && identity
-            ? { scopeOrgId: ORG_ID, roles: [{ role: "member" }], identity: { ...identity, hasDeleteProtection: false } }
+            ? { scopeOrgId: ORG_ID, roles: [{ role: "member" }], identity: identity.toJSON() }
             : undefined
         )
     } as never,
@@ -63,7 +73,7 @@ const createService = ({
     } as never,
     usageMeteringService,
     instanceConfigService: new FakeInstanceConfigService(),
-    machineIdentityService: { deleteOwnedOrgIdentity }
+    machineIdentityService: { deleteOwnedOrgIdentity, findById: vi.fn().mockResolvedValue(identity) }
   });
 
   return { service, removeIdentityFromOrg, deleteOwnedOrgIdentity, usageMeteringService };

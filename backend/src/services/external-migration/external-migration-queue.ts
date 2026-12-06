@@ -5,6 +5,7 @@ import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { EventType, SecretApprovalEvent, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
@@ -16,7 +17,6 @@ import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { buildMemberActorContext } from "../membership/membership-fns";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectEnvServiceFactory } from "../project-env/project-env-service";
@@ -69,7 +69,7 @@ export type TExternalMigrationQueueFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
   actorContextService: TActorContextService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 export type TExternalMigrationQueueFactory = ReturnType<typeof externalMigrationQueueFactory>;
@@ -98,7 +98,7 @@ export const externalMigrationQueueFactory = ({
   licenseService,
   actorContextService,
   userDAL,
-  identityDAL
+  machineIdentityService
 }: TExternalMigrationQueueFactoryDep) => {
   const startImport = async (dto: {
     orgId: string;
@@ -159,7 +159,7 @@ export const externalMigrationQueueFactory = ({
       const decryptedJson = JSON.parse(decrypted) as TImportInfisicalDataCreate;
 
       const projectActor = await buildMemberActorContext(
-        { actorContextService, userDAL, identityDAL },
+        { actorContextService, userDAL, machineIdentityService },
         {
           target: {
             type: decryptedJson.actor as ActorType.USER | ActorType.IDENTITY,

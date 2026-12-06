@@ -68,7 +68,6 @@ import type {
   CrlReason
 } from "@app/services/certificate/certificate-types";
 import type { ExternalMigrationImportStatus } from "@app/services/external-migration/external-migration-types";
-import type { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import type { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import type { OrgAccessRemovalCause } from "@app/services/org/org-membership-events";
 import type { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
@@ -141,7 +140,6 @@ describe("audit log catalog", () => {
   });
 
   test("should accept what each producer type it replaced carries", () => {
-    expectTypeOf<TIdentityTrustedIp>().toExtend<Catalog.TAuditLogTrustedIp>();
     expectTypeOf<TLdapAllowedField>().toExtend<Catalog.TAuditLogAllowedField>();
     expectTypeOf<TIdpMfaSignal>().toExtend<Catalog.TAuditLogIdpMfaSignal>();
     expectTypeOf<TRenewalAuditChange>().toExtend<Catalog.TAuditLogRenewalChange>();

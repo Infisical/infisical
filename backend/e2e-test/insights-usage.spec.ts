@@ -22,12 +22,13 @@ import {
   TUserGroupMembershipInsert,
   TUsersInsert
 } from "@app/db/schemas";
+import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { IdentityStore } from "@app/domains/platform/machine-identities/ce/data-access/identity-store";
 import { dynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { TOrgInsightsDTO } from "@app/ee/services/insights/insights-types";
-import { identityOrgDALFactory } from "@app/services/identity/identity-org-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 
 import {
@@ -115,7 +116,7 @@ const insightsService = insightsServiceFactory({
   secretsPermissionService,
   licenseService,
   orgDAL: orgDALFactory(testDb),
-  identityOrgMembershipDAL: identityOrgDALFactory(testDb),
+  machineIdentityService: new IdentityStore(singleStoreConnection(testDb)),
   dynamicSecretLeaseDAL: dynamicSecretLeaseDALFactory(testDb),
   insightsDAL: insightsDALFactory(testDb),
   keyStore: passThroughKeyStore
