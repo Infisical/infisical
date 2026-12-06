@@ -346,7 +346,6 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { identityServiceFactory } from "@app/services/identity/identity-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
@@ -999,7 +998,9 @@ export const registerRoutes = async (
     alertLifecycleService,
     accessTokenService,
     projectAccessRevokeService,
-    auditLogService
+    auditLogService,
+    orgPermissionService,
+    instanceConfigService
   });
 
   const oidcIssuerService = oidcIssuerServiceFactory({ kmsKeyService, keyStore, auditLogService });
@@ -2276,14 +2277,6 @@ export const registerRoutes = async (
     smtpService,
     orgDAL,
     licenseService
-  });
-
-  const identityService = identityServiceFactory({
-    orgPermissionService,
-    instanceConfigService,
-    usageMeteringService,
-    membershipIdentityService,
-    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const pitService = pitServiceFactory({
@@ -4299,7 +4292,6 @@ export const registerRoutes = async (
     integrationAuth: integrationAuthService,
     webhook: webhookService,
     serviceToken: serviceTokenService,
-    identityV1: identityService,
     secretAccessApprovalPolicy: secretAccessApprovalPolicyService,
     secretAccessApprovalRequest: secretAccessApprovalRequestService,
     secretChangePolicy: secretChangePolicyService,
