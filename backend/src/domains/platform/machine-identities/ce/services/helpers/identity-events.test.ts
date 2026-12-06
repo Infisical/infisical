@@ -1,0 +1,67 @@
+import { randomUUID } from "node:crypto";
+
+import { IdentityAuthMethod } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
+
+import {
+  buildIdentityAuthMethodChangedEvent,
+  IDENTITY_AUTH_METHOD_CHANGED_EVENT,
+  IdentityAuthMethodChange,
+  IdentityAuthMethodChangePayloadSchema
+} from "./identity-events";
+
+describe("buildIdentityAuthMethodChangedEvent", () => {
+  test("should build the legacy event envelope and payload", () => {
+    // Setup
+    const identityId = randomUUID();
+    const orgId = randomUUID();
+    const projectId = randomUUID();
+
+    // Action
+    const event = buildIdentityAuthMethodChangedEvent({
+      identity: { id: identityId, projectId },
+      orgId,
+      authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
+      change: IdentityAuthMethodChange.CredentialAdded,
+      actorType: ActorType.USER,
+      actorId: "user-1",
+      credential: { id: "secret-1", name: null }
+    });
+
+    // Assert
+    expect(event.type).toBe(IDENTITY_AUTH_METHOD_CHANGED_EVENT);
+    expect(event.type).toBe("identity.authentication.auth-method-changed");
+    expect(event.data).toMatchObject({
+      orgId,
+      projectId,
+      resourceType: "identity.authentication",
+      resourceId: identityId,
+      targetIds: [identityId],
+      authMethod: IdentityAuthMethod.UNIVERSAL_AUTH,
+      change: "credential-added",
+      actorType: ActorType.USER,
+      actorId: "user-1",
+      credentialId: "secret-1",
+      credentialName: undefined
+    });
+    expect(IdentityAuthMethodChangePayloadSchema.safeParse(event.data).success).toBe(true);
+  });
+
+  test("should leave the credential fields out when no credential changed", () => {
+    // Setup
+    const identityId = randomUUID();
+
+    // Action
+    const event = buildIdentityAuthMethodChangedEvent({
+      identity: { id: identityId },
+      orgId: randomUUID(),
+      authMethod: IdentityAuthMethod.AWS_AUTH,
+      change: IdentityAuthMethodChange.Removed,
+      actorType: ActorType.IDENTITY
+    });
+
+    // Assert
+    expect(Object.keys(event.data as object)).not.toContain("credentialId");
+    expect(Object.keys(event.data as object)).not.toContain("credentialName");
+  });
+});

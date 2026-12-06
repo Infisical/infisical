@@ -1,0 +1,109 @@
+import { randomUUID } from "node:crypto";
+
+import { LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
+
+import { Identity } from "./identity";
+
+const ESC = String.fromCharCode(0x1b);
+
+describe("Identity.create", () => {
+  test("should create an org identity with a fresh id and no delete protection by default", () => {
+    // Setup
+    const orgId = randomUUID();
+
+    // Action
+    const identity = Identity.create({ name: "ci-runner", orgId });
+
+    // Assert
+    expect(identity.toJSON()).toMatchObject({ name: "ci-runner", orgId, projectId: null, hasDeleteProtection: false });
+    expect(identity.isProjectManaged()).toBe(false);
+  });
+
+  test("should refuse a name with control or escape characters", () => {
+    // Setup
+    const name = `bad${ESC}[31mname`;
+
+    // Action
+    const create = () => Identity.create({ name, orgId: randomUUID() });
+
+    // Assert
+    expect(create).toThrow(LOG_UNSAFE_TEXT_MESSAGE);
+  });
+});
+
+describe("Identity.rename", () => {
+  test("should keep an existing unsafe name when it is sent back unchanged", () => {
+    // Setup
+    const name = `legacy${ESC}[0m`;
+    const identity = Identity.restore({
+      id: randomUUID(),
+      name,
+      orgId: randomUUID(),
+      projectId: null,
+      hasDeleteProtection: false,
+      authMethod: null,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+    // Action
+    identity.rename(name);
+
+    // Assert
+    expect(identity.name).toBe(name);
+  });
+
+  test("should refuse a new unsafe name and keep the old one", () => {
+    // Setup
+    const identity = Identity.create({ name: "ok", orgId: randomUUID() });
+
+    // Action
+    const rename = () => identity.rename(`x${ESC}[1m`);
+
+    // Assert
+    expect(rename).toThrow(LOG_UNSAFE_TEXT_MESSAGE);
+    expect(identity.name).toBe("ok");
+  });
+});
+
+describe("Identity.assertNotProjectManaged", () => {
+  test("should refuse an org-level change to a project-managed identity", () => {
+    // Setup
+    const identity = Identity.create({ name: "p", orgId: randomUUID(), projectId: randomUUID() });
+
+    // Action
+    const assert = () => identity.assertNotProjectManaged();
+
+    // Assert
+    expect(assert).toThrow("Identity is managed by project");
+  });
+});
+
+describe("Identity.assertDeletable", () => {
+  test("should refuse to delete a protected identity until protection is turned off", () => {
+    // Setup
+    const identity = Identity.create({ name: "p", orgId: randomUUID(), hasDeleteProtection: true });
+
+    // Action
+    const whileProtected = () => identity.assertDeletable();
+
+    // Assert
+    expect(whileProtected).toThrow("Identity has delete protection");
+    identity.setDeleteProtection(false);
+    expect(() => identity.assertDeletable()).not.toThrow();
+  });
+});
+
+describe("Identity.isOwnedBy", () => {
+  test("should tell its own org from a sub-org reaching it through a membership", () => {
+    // Setup
+    const orgId = randomUUID();
+    const identity = Identity.create({ name: "p", orgId });
+
+    // Action
+    const results = [identity.isOwnedBy(orgId), identity.isOwnedBy(randomUUID())];
+
+    // Assert
+    expect(results).toEqual([true, false]);
+  });
+});
