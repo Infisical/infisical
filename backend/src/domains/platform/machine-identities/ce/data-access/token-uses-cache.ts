@@ -30,6 +30,20 @@ export class TokenUsesCache implements TTokenUsesCache {
     await this.keyStore.setItemWithExpiry(usesRemainingKey(identityId, tokenId), ttlSeconds, usesRemaining);
   }
 
+  async seedRemainingIfMissing({
+    identityId,
+    tokenId,
+    usesRemaining,
+    ttlSeconds
+  }: {
+    identityId: string;
+    tokenId: string;
+    usesRemaining: number;
+    ttlSeconds: number;
+  }): Promise<void> {
+    await this.keyStore.setItemWithExpiryNX(usesRemainingKey(identityId, tokenId), ttlSeconds, usesRemaining);
+  }
+
   async decrement({ identityId, tokenId }: { identityId: string; tokenId: string }): Promise<number | null> {
     return this.keyStore.decrementIfExists(usesRemainingKey(identityId, tokenId));
   }

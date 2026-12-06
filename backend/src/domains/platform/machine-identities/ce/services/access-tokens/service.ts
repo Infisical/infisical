@@ -184,23 +184,22 @@ export class AccessTokenService implements TAccessTokenService {
       if (remaining === null) {
         // The JWT was verified before the counter was read; one that expired in between gets no fresh budget.
         claims.assertNotExpired();
-        await this.tokenUsesCache.setRemaining({
+        await this.tokenUsesCache.seedRemainingIfMissing({
           ...usesSelector,
-          usesRemaining: claims.numUsesLimit - 1,
+          usesRemaining: claims.numUsesLimit,
           ttlSeconds: claims.reseededUsesCounterTtl({
             legacyEnforcedAt: this.config.legacyAccessTokenExpirationEnforcedAt,
             ceilingSeconds: this.config.maxMachineIdentityTokenAgeSeconds
           })
         });
-      } else {
-        const left = await this.tokenUsesCache.decrement(usesSelector);
-        if (left === null) {
-          throw new AuthenticationRefusedError({
-            message: "Failed to authorize: token usage could not be recorded, please retry the request"
-          });
-        }
-        if (left < 0) throw new AuthenticationRefusedError({ message: USAGE_LIMIT_MESSAGE });
       }
+      const left = await this.tokenUsesCache.decrement(usesSelector);
+      if (left === null) {
+        throw new AuthenticationRefusedError({
+          message: "Failed to authorize: token usage could not be recorded, please retry the request"
+        });
+      }
+      if (left < 0) throw new AuthenticationRefusedError({ message: USAGE_LIMIT_MESSAGE });
     }
 
     if (ipAddress) {

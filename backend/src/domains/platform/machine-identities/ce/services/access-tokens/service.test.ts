@@ -310,7 +310,22 @@ describe("AccessTokenService.validate", () => {
     // Assert
     expect(await keyStore.getItem(USES_KEY)).toBe("2");
     expect(await keyStore.ttl(USES_KEY)).toBe(MAX_AGE + MARKER_SKEW_SECONDS);
-    expect(decrement).not.toHaveBeenCalled();
+    expect(decrement).toHaveBeenCalledTimes(1);
+  });
+
+  test("should take one use per request when concurrent first uses reseed a lost counter", async () => {
+    // Setup
+    const { service, keyStore } = await arrange();
+    const token = createTokenClaims({ numUsesLimit: 2 });
+
+    // Action
+    const results = await Promise.allSettled(
+      [1, 2, 3].map(() => service.validate({ token, ipAddress: "10.0.0.1" }))
+    );
+
+    // Assert
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
+    expect(await keyStore.getItem(USES_KEY)).toBe("-1");
   });
 
   test("should reseed a lost counter to outlive every renewed JWT, not just the one presented", async () => {
