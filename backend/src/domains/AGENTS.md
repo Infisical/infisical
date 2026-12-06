@@ -361,8 +361,8 @@ project service) join through `sealKnexTransaction`.
 
 - `accessTokenService.within(tx)` returns `TAccessTokenTransaction`: the identity-wide, org-membership and auth-method
   revocation markers (an upsert or delete each) and `issuePersisted`, which inserts a Token Auth token row and writes
-  nothing to Redis (a usage-limited token's first use seeds its counter). Call `accessTokenService.bumpRevocationVersion`
-  after your commit.
+  nothing to Redis (a usage-limited token's first use seeds its counter, and concurrent first uses can each pass).
+  Call `accessTokenService.bumpRevocationVersion` after your commit.
 - `identityService.within(tx)` returns `TIdentityTransaction`: `createIdentity` and `attachTokenAuth`.
 - Neither calls the network or KMS. See `platform/machine-identities/AGENTS.md`.
 
