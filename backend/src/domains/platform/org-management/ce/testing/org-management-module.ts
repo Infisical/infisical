@@ -5,6 +5,8 @@ import { accessControlServices } from "@app/domains/platform/access-control/ce/t
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FakeAccessTokenService } from "@app/domains/platform/machine-identities/ce/testing/fake-access-token-service";
+import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { FakeEmailDomainOwnership } from "@app/domains/platform/user-accounts/ce/testing/fake-email-domain-ownership";
 import { buildUserAccountsModule } from "@app/domains/platform/user-accounts/ce/testing/user-accounts-module";
@@ -49,7 +51,9 @@ export const buildOrgManagementModule = (
       authSecret: "org-management-integration-secret",
       signupTokenLifetime: "15m",
       ...invitations
-    }
+    },
+    identityService: new FakeIdentityService(),
+    accessTokenService: new FakeAccessTokenService()
   });
   return { orgManagement, accounts };
 };
