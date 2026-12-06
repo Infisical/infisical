@@ -146,6 +146,12 @@ import {
   TDaytonaSyncListItem,
   TDaytonaSyncWithCredentials
 } from "./daytona/daytona-sync-types";
+import {
+  TDenoDeploySync,
+  TDenoDeploySyncInput,
+  TDenoDeploySyncListItem,
+  TDenoDeploySyncWithCredentials
+} from "./deno-deploy/deno-deploy-sync-types";
 import { TDevinSync, TDevinSyncInput, TDevinSyncListItem, TDevinSyncWithCredentials } from "./devin/devin-sync-types";
 import {
   TDigitalOceanAppPlatformSyncInput,
@@ -330,6 +336,7 @@ export type TSecretSync =
   | TCloud66Sync
   | TSpaceliftSync
   | TDaytonaSync
+  | TDenoDeploySync
   | TKeeperSync
   | TJenkinsSync
   | TCoolifySync
@@ -388,6 +395,7 @@ export type TSecretSyncWithCredentials =
   | TCloud66SyncWithCredentials
   | TSpaceliftSyncWithCredentials
   | TDaytonaSyncWithCredentials
+  | TDenoDeploySyncWithCredentials
   | TKeeperSyncWithCredentials
   | TJenkinsSyncWithCredentials
   | TCoolifySyncWithCredentials
@@ -446,6 +454,7 @@ export type TSecretSyncInput =
   | TCloud66SyncInput
   | TSpaceliftSyncInput
   | TDaytonaSyncInput
+  | TDenoDeploySyncInput
   | TKeeperSyncInput
   | TJenkinsSyncInput
   | TCoolifySyncInput
@@ -504,6 +513,7 @@ export type TSecretSyncListItem =
   | TCloud66SyncListItem
   | TSpaceliftSyncListItem
   | TDaytonaSyncListItem
+  | TDenoDeploySyncListItem
   | TKeeperSyncListItem
   | TJenkinsSyncListItem
   | TCoolifySyncListItem
