@@ -1,6 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
@@ -18,7 +18,7 @@ import { buildMachineIdentitiesStores } from "./build-machine-identities-stores"
 import { FakeAccessTokenService } from "./fake-access-token-service";
 
 // Manages identities a test seeded with seedManaged; any other is not found. validatePolicy applies the real model
-// rules; IP allowlisting is allowed unless a test turns it off. runChange runs the write on in-memory stores and keeps
+// rules; IP allowlisting is allowed unless a test turns it off, and every action unless a test refuses it. runChange runs the write on in-memory stores and keeps
 // the event it would emit.
 export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
   private readonly managed = new Map<string, TManagedIdentity>();
@@ -33,6 +33,11 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
   readonly revoked: { identityId: string; authMethod: IdentityAuthMethod }[] = [];
 
   isIpAllowlistingAllowed = true;
+
+  // Actions the actor lacks: their checks refuse with a PermissionDeniedError, as assertCanManage does.
+  readonly refusedActions = new Set<
+    TAuthMethodAction | OrgPermissionIdentityActions.Read | OrgPermissionIdentityActions.Edit
+  >();
 
   constructor(
     readonly stores = buildMachineIdentitiesStores(),
@@ -151,6 +156,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     const managed = this.managed.get(identityId);
     if (!managed) throw new EntityNotFoundError({ message: `Failed to find identity with ID ${identityId}` });
     this.checks.push({ identityId, action });
+    if (this.refusedActions.has(action)) throw new PermissionDeniedError({ message: "You are not allowed to do this" });
     return managed;
   }
 }

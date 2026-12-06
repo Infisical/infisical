@@ -500,6 +500,31 @@ describe("UniversalAuthService.revokeClientSecret", () => {
     await expect(login(secret)).rejects.toMatchObject({ details: { reasonCode: "invalid_client_secret" } });
     expect(admin.checks).toEqual([{ identityId: identity.id, action: OrgPermissionIdentityActions.DeleteToken }]);
   });
+
+  test("should leave the secret working when the actor may not delete the identity's tokens", async () => {
+    // Setup
+    const { service, admin, identity, seedSecret, login } = await build({ attached: true });
+    const { clientSecret, secret } = await seedSecret();
+    admin.refusedActions.add(OrgPermissionIdentityActions.DeleteToken);
+
+    // Action
+    const result = service.revokeClientSecret({
+      actor: buildActor(),
+      identityId: identity.id,
+      clientSecretId: clientSecret.id
+    });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "PermissionDeniedError" });
+    const stored = await admin.stores.clientSecretStore.findById({
+      id: clientSecret.id,
+      universalAuthId: clientSecret.identityUAId
+    });
+    expect(stored?.isRevoked).toBe(false);
+    expect(admin.accessTokenService.revokedClientSecrets).toEqual([]);
+    expect(admin.emitted).toEqual([]);
+    await expect(login(secret)).resolves.toBeDefined();
+  });
 });
 
 describe("UniversalAuthService.clearLockouts", () => {

@@ -739,8 +739,6 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     });
   }
 
-  // A template's gateway or pool can be deleted after it was written, which clears its columns and would leave a config
-  // that attaches cleanly and then fails every login.
   // The connection settings a linked template supplies, refused when the template can no longer reach a cluster.
   private async $readLinkedTemplate(actor: TActorContext, orgId: string, templateId: string) {
     const template = await this.$resolveTemplate(actor, orgId, templateId);
@@ -765,6 +763,8 @@ export class KubernetesAuthService implements TKubernetesAuthService {
     return linked;
   }
 
+  // A template's gateway or pool can be deleted after it was written, which clears its columns and would leave a config
+  // that attaches cleanly and then fails every login.
   private async $validateTemplateSourcedConnection(templateName: string, fields: TKubernetesConnectionFields) {
     const issues = validateKubernetesConnectionFields(fields);
     if (issues.length > 0) {
