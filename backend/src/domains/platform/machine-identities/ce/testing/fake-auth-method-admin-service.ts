@@ -11,7 +11,7 @@ import {
   TMachineIdentitiesStores,
   TManagedIdentity
 } from "../services/dependencies";
-import { buildIdentityAuthMethodChangedEvent } from "../services/helpers/identity-events";
+import { buildIdentityAuthMethodChangedEvent } from "../services/helpers/identity-auth-method-event";
 import { buildMachineIdentitiesStores } from "./build-machine-identities-stores";
 import { FakeAccessTokenService } from "./fake-access-token-service";
 

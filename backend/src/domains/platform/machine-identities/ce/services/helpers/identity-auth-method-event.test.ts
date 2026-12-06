@@ -4,11 +4,11 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import {
-  buildIdentityAuthMethodChangedEvent,
   IDENTITY_AUTH_METHOD_CHANGED_EVENT,
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
-} from "./identity-events";
+} from "../../models/identity-events";
+import { buildIdentityAuthMethodChangedEvent } from "./identity-auth-method-event";
 
 describe("buildIdentityAuthMethodChangedEvent", () => {
   test("should build the legacy event envelope and payload", () => {
