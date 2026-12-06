@@ -4,7 +4,7 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
-import { ActorGrants, Permission } from "@app/domains/platform/access-control/ce/module";
+import { ActorGrants, Permission, TRetainRole } from "@app/domains/platform/access-control/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import {
@@ -150,8 +150,18 @@ export type TFolderGrantPermissions = {
   }): Promise<Permission<ProjectPermissionSet>[]>;
 };
 
+// What a project's product lets its members hold, which Project Management decides. It is built after this domain, so
+// createDomains hands it in through MachineIdentitiesModule.register.
+export type TProjectMemberPolicy = {
+  // RuleViolationError "<Product> only supports Admin and Member roles." for a product that allows only those.
+  assertAllowsRoleSlugs(projectType: string | null | undefined, roles: { role: string }[]): void;
+  // The admin role the project must keep a holder of, or undefined when its product has no such rule.
+  retainAdminIn(project: { id: string; type?: string | null }): TRetainRole | undefined;
+};
+
 export type TMachineIdentitiesDependents = {
   folderGrantPermissions: TFolderGrantPermissions;
+  projectMemberPolicy: TProjectMemberPolicy;
 };
 
 export type TIdentityLdapServer = {
