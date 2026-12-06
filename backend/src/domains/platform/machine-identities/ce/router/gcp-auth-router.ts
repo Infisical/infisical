@@ -9,6 +9,7 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TGcpAuthWithOrg } from "../services/gcp-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -20,6 +21,18 @@ import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audi
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.GCP_AUTH;
+
+const configMetadata = (identityGcpAuth: TGcpAuthWithOrg) => ({
+  identityId: identityGcpAuth.identityId,
+  type: identityGcpAuth.type,
+  allowedServiceAccounts: identityGcpAuth.allowedServiceAccounts,
+  allowedProjects: identityGcpAuth.allowedProjects,
+  allowedZones: identityGcpAuth.allowedZones,
+  accessTokenTTL: identityGcpAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityGcpAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -151,17 +164,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_GCP_AUTH,
-          metadata: {
-            identityId: identityGcpAuth.identityId,
-            type: identityGcpAuth.type,
-            allowedServiceAccounts: identityGcpAuth.allowedServiceAccounts,
-            allowedProjects: identityGcpAuth.allowedProjects,
-            allowedZones: identityGcpAuth.allowedZones,
-            accessTokenTTL: identityGcpAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityGcpAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityGcpAuth)
         }
       });
       telemetry.record(req, {
@@ -235,17 +238,7 @@ export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_GCP_AUTH,
-          metadata: {
-            identityId: identityGcpAuth.identityId,
-            type: identityGcpAuth.type,
-            allowedServiceAccounts: identityGcpAuth.allowedServiceAccounts,
-            allowedProjects: identityGcpAuth.allowedProjects,
-            allowedZones: identityGcpAuth.allowedZones,
-            accessTokenTTL: identityGcpAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityGcpAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityGcpAuth)
         }
       });
       telemetry.record(req, {

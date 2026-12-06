@@ -9,6 +9,7 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TAzureAuthWithOrg } from "../services/azure-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -20,6 +21,16 @@ import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audi
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.AZURE_AUTH;
+
+const configMetadata = (identityAzureAuth: TAzureAuthWithOrg) => ({
+  identityId: identityAzureAuth.identityId,
+  tenantId: identityAzureAuth.tenantId,
+  resource: identityAzureAuth.resource,
+  accessTokenTTL: identityAzureAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityAzureAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityAzureAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityAzureAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -155,15 +166,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_AZURE_AUTH,
-          metadata: {
-            identityId: identityAzureAuth.identityId,
-            tenantId: identityAzureAuth.tenantId,
-            resource: identityAzureAuth.resource,
-            accessTokenTTL: identityAzureAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAzureAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAzureAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAzureAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAzureAuth)
         }
       });
       telemetry.record(req, {
@@ -247,15 +250,7 @@ export const registerAzureAuthRouter = async (server: FastifyZodProvider, deps: 
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_AZURE_AUTH,
-          metadata: {
-            identityId: identityAzureAuth.identityId,
-            tenantId: identityAzureAuth.tenantId,
-            resource: identityAzureAuth.resource,
-            accessTokenTTL: identityAzureAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAzureAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAzureAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAzureAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAzureAuth)
         }
       });
       telemetry.record(req, {

@@ -9,12 +9,8 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { identityMetadataInputSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
-
-const metadataSchema = z.object({
-  key: z.string().trim().min(1, "Metadata key cannot be empty"),
-  value: z.string().trim().min(1, "Metadata value cannot be empty")
-});
 
 const sanitizedIdentitySchema = IdentitiesSchema.pick({
   id: true,
@@ -61,7 +57,7 @@ export const registerProjectIdentityRouter = async (
       body: z.object({
         name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: z.array(metadataSchema).optional().describe(IDENTITIES.CREATE.metadata),
+        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.CREATE.metadata),
         roles: z
           .array(
             z.union([
@@ -144,7 +140,7 @@ export const registerProjectIdentityRouter = async (
       body: z.object({
         name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: z.array(metadataSchema).optional().describe(IDENTITIES.UPDATE.metadata)
+        metadata: z.array(identityMetadataInputSchema).optional().describe(IDENTITIES.UPDATE.metadata)
       }),
       response: {
         200: z.object({

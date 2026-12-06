@@ -9,6 +9,7 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TOciAuthWithOrg } from "../services/oci-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -20,6 +21,16 @@ import { allowedUsernamesSchema, tenancyOcidSchema } from "./helpers/oci-auth-sc
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.OCI_AUTH;
+
+const configMetadata = (identityOciAuth: TOciAuthWithOrg) => ({
+  identityId: identityOciAuth.identityId,
+  tenancyOcid: identityOciAuth.tenancyOcid,
+  allowedUsernames: identityOciAuth.allowedUsernames || null,
+  accessTokenTTL: identityOciAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityOciAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -166,15 +177,7 @@ export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_OCI_AUTH,
-          metadata: {
-            identityId: identityOciAuth.identityId,
-            tenancyOcid: identityOciAuth.tenancyOcid,
-            allowedUsernames: identityOciAuth.allowedUsernames || null,
-            accessTokenTTL: identityOciAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityOciAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityOciAuth)
         }
       });
       telemetry.record(req, {
@@ -251,15 +254,7 @@ export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_OCI_AUTH,
-          metadata: {
-            identityId: identityOciAuth.identityId,
-            tenancyOcid: identityOciAuth.tenancyOcid,
-            allowedUsernames: identityOciAuth.allowedUsernames || null,
-            accessTokenTTL: identityOciAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityOciAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityOciAuth)
         }
       });
       telemetry.record(req, {

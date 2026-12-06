@@ -519,17 +519,7 @@ export class IdentityService implements TIdentityService {
     });
 
     const identity = await this.requireOrgOwnedIdentity(actor, identityId);
-    await this.deps.lifecycle.assertMayModify(actor, identityId);
-    if (name !== undefined) identity.assertCanBeRenamedTo(name);
-
-    // Compared against undefined: `hasDeleteProtection: false` is a real change here.
-    const changed = name !== undefined || hasDeleteProtection !== undefined;
-    identity.applyEdits({ name, hasDeleteProtection });
-    const saved = await this.deps.lifecycle.update({
-      identity,
-      changed,
-      metadata
-    });
+    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
 

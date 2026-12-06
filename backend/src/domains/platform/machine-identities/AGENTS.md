@@ -100,7 +100,10 @@ Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). 
   services from `TMachineIdentitiesRouterDeps`. Login records the audit and failure audit through
   `identityLoginAudit` (`router/helpers/identity-login-audit.ts`) on a system context with the identity as actor (a
   failed audit is logged, never fails the login) and telemetry through `loginTelemetry.recordLogin`. Keep the legacy
-  `server.identityLoginRateLimit` preHandler only where the legacy route had one (UA and LDAP have none).
+  `server.identityLoginRateLimit` preHandler only where the legacy route had one (UA and LDAP have none). Build the
+  login 200 body from `accessTokenResponseSchema()` and check the TTL pair with `isTtlWithinMaxTtl` (attach) and
+  `isOptionalTtlWithinMaxTtl` (update) from `router/helpers/`, and give the attach and update audits one file-local
+  `configMetadata(config)`, so the frozen schemas and messages have one copy.
 - Wiring, one line each: `buildStores` (`ce/data-access/build-stores.ts`), `TMachineIdentitiesStores`,
   `trustedIpsReaders` and the service in `module.ts`, the in-memory store in
   `ce/testing/build-machine-identities-stores.ts`, the service in `TMachineIdentitiesRouterDeps` and

@@ -9,6 +9,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TTokenAuthWithOrg } from "../services/token-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -16,6 +17,14 @@ import {
   TTL_EXCEEDS_MAX_TTL_MESSAGE
 } from "./helpers/access-token-ttl-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
+
+const configMetadata = (identityTokenAuth: TTokenAuthWithOrg) => ({
+  identityId: identityTokenAuth.identityId,
+  accessTokenTTL: identityTokenAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityTokenAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerTokenAuthRouter = async (
@@ -90,13 +99,7 @@ export const registerTokenAuthRouter = async (
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_TOKEN_AUTH,
-          metadata: {
-            identityId: identityTokenAuth.identityId,
-            accessTokenTTL: identityTokenAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityTokenAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityTokenAuth)
         }
       });
 
@@ -178,13 +181,7 @@ export const registerTokenAuthRouter = async (
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_TOKEN_AUTH,
-          metadata: {
-            identityId: identityTokenAuth.identityId,
-            accessTokenTTL: identityTokenAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityTokenAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityTokenAuth)
         }
       });
 

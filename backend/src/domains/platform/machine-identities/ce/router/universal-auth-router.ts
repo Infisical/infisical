@@ -10,6 +10,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { MAX_CLIENT_SECRET_TTL_SECONDS } from "../models/client-secret";
+import { TUniversalAuthWithOrg } from "../services/universal-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -30,6 +31,19 @@ const sanitizedClientSecretSchema = IdentityUaClientSecretsSchema.pick({
   clientSecretTTL: true,
   identityUAId: true,
   isClientSecretRevoked: true
+});
+
+const configMetadata = (identityUniversalAuth: TUniversalAuthWithOrg) => ({
+  identityId: identityUniversalAuth.identityId,
+  accessTokenTTL: identityUniversalAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityUniversalAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityUniversalAuth.accessTokenNumUsesLimit,
+  lockoutEnabled: identityUniversalAuth.lockoutEnabled,
+  lockoutThreshold: identityUniversalAuth.lockoutThreshold,
+  lockoutDurationSeconds: identityUniversalAuth.lockoutDurationSeconds,
+  lockoutCounterResetSeconds: identityUniversalAuth.lockoutCounterResetSeconds
 });
 
 // Mounted at /api/v1/auth.
@@ -192,18 +206,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_UNIVERSAL_AUTH,
-          metadata: {
-            identityId: identityUniversalAuth.identityId,
-            accessTokenTTL: identityUniversalAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityUniversalAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityUniversalAuth.accessTokenNumUsesLimit,
-            lockoutEnabled: identityUniversalAuth.lockoutEnabled,
-            lockoutThreshold: identityUniversalAuth.lockoutThreshold,
-            lockoutDurationSeconds: identityUniversalAuth.lockoutDurationSeconds,
-            lockoutCounterResetSeconds: identityUniversalAuth.lockoutCounterResetSeconds
-          }
+          metadata: configMetadata(identityUniversalAuth)
         }
       });
 
@@ -318,18 +321,7 @@ export const registerUniversalAuthRouter = async (server: FastifyZodProvider, de
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_UNIVERSAL_AUTH,
-          metadata: {
-            identityId: identityUniversalAuth.identityId,
-            accessTokenTTL: identityUniversalAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityUniversalAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityUniversalAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            clientSecretTrustedIps: identityUniversalAuth.clientSecretTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityUniversalAuth.accessTokenNumUsesLimit,
-            lockoutEnabled: identityUniversalAuth.lockoutEnabled,
-            lockoutThreshold: identityUniversalAuth.lockoutThreshold,
-            lockoutDurationSeconds: identityUniversalAuth.lockoutDurationSeconds,
-            lockoutCounterResetSeconds: identityUniversalAuth.lockoutCounterResetSeconds
-          }
+          metadata: configMetadata(identityUniversalAuth)
         }
       });
 

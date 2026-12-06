@@ -78,6 +78,28 @@ export class IdentityLifecycle {
     });
   }
 
+  // The v2 edit: renames, sets delete protection and replaces the metadata. Compared against undefined, so
+  // `hasDeleteProtection: false` is a real change.
+  async edit({
+    actor,
+    identity,
+    name,
+    hasDeleteProtection,
+    metadata
+  }: {
+    actor: TActorContext;
+    identity: Identity;
+    name?: string;
+    hasDeleteProtection?: boolean;
+    metadata?: TIdentityMetadataInput;
+  }): Promise<{ identity: Identity; metadata: TIdentityMetadata[] }> {
+    await this.assertMayModify(actor, identity.id);
+    if (name !== undefined) identity.assertCanBeRenamedTo(name);
+    const changed = name !== undefined || hasDeleteProtection !== undefined;
+    identity.applyEdits({ name, hasDeleteProtection });
+    return this.update({ identity, changed, metadata });
+  }
+
   // Saves the name and delete protection when `changed` says they moved, then replaces the metadata when given. The
   // caller's extra writes (a role change) run in the same transaction. Returns the saved identity and the new metadata.
   async update({

@@ -121,6 +121,19 @@ const selectMetadata = (knex: Knex) => [
   knex.ref("value").withSchema(TableName.IdentityMetadata).as("metadataValue")
 ];
 
+const selectProjectMembershipRole = (knex: Knex) => [
+  knex.ref("role").withSchema(TableName.MembershipRole),
+  knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
+  knex.ref("customRoleId").withSchema(TableName.MembershipRole),
+  knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
+  knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
+  knex.ref("temporaryMode").withSchema(TableName.MembershipRole),
+  knex.ref("isTemporary").withSchema(TableName.MembershipRole),
+  knex.ref("temporaryRange").withSchema(TableName.MembershipRole),
+  knex.ref("temporaryAccessStartTime").withSchema(TableName.MembershipRole),
+  knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole)
+];
+
 const selectCustomRole = (knex: Knex) => [
   knex.ref("id").as("crId").withSchema(TableName.Role),
   knex.ref("name").as("crName").withSchema(TableName.Role),
@@ -866,16 +879,7 @@ export class IdentityListingStore implements TIdentityListingStore {
           knex.ref("updatedAt").withSchema(TableName.Membership),
           knex.ref("name").as("identityName").withSchema(TableName.Identity),
           knex.ref("hasDeleteProtection").withSchema(TableName.Identity),
-          knex.ref("role").withSchema(TableName.MembershipRole),
-          knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
-          knex.ref("customRoleId").withSchema(TableName.MembershipRole),
-          knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
-          knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
-          knex.ref("temporaryMode").withSchema(TableName.MembershipRole),
-          knex.ref("isTemporary").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryRange").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryAccessStartTime").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole),
+          ...selectProjectMembershipRole(knex),
           knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
           knex.ref("name").as("projectName").withSchema(TableName.Project),
           knex.ref("type").as("projectType").withSchema(TableName.Project)
@@ -1252,16 +1256,7 @@ export class IdentityListingStore implements TIdentityListingStore {
           knex.ref("projectId").as("identityProjectId").withSchema(TableName.Identity),
           knex.ref("lastLoginAuthMethod").withSchema(TableName.Membership),
           knex.ref("lastLoginTime").withSchema(TableName.Membership),
-          knex.ref("role").withSchema(TableName.MembershipRole),
-          knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
-          knex.ref("customRoleId").withSchema(TableName.MembershipRole),
-          knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
-          knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
-          knex.ref("temporaryMode").withSchema(TableName.MembershipRole),
-          knex.ref("isTemporary").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryRange").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryAccessStartTime").withSchema(TableName.MembershipRole),
-          knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole),
+          ...selectProjectMembershipRole(knex),
           knex.ref("name").as("projectName").withSchema(TableName.Project)
         );
       joinAuthMethods(knex, query, `${TableName.Identity}.id`);

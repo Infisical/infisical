@@ -10,6 +10,7 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TAliCloudAuthWithOrg } from "../services/alicloud-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -21,6 +22,15 @@ import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audi
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.ALICLOUD_AUTH;
+
+const configMetadata = (identityAliCloudAuth: TAliCloudAuthWithOrg) => ({
+  identityId: identityAliCloudAuth.identityId,
+  allowedArns: identityAliCloudAuth.allowedArns,
+  accessTokenTTL: identityAliCloudAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityAliCloudAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -191,14 +201,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_ALICLOUD_AUTH,
-          metadata: {
-            identityId: identityAliCloudAuth.identityId,
-            allowedArns: identityAliCloudAuth.allowedArns,
-            accessTokenTTL: identityAliCloudAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAliCloudAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAliCloudAuth)
         }
       });
       telemetry.record(req, {
@@ -284,14 +287,7 @@ export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, dep
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_ALICLOUD_AUTH,
-          metadata: {
-            identityId: identityAliCloudAuth.identityId,
-            allowedArns: identityAliCloudAuth.allowedArns,
-            accessTokenTTL: identityAliCloudAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAliCloudAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAliCloudAuth)
         }
       });
       telemetry.record(req, {

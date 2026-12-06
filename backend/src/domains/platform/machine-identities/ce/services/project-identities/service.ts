@@ -131,17 +131,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
     });
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId);
-    await this.deps.lifecycle.assertMayModify(actor, identityId);
-    if (name !== undefined) identity.assertCanBeRenamedTo(name);
-
-    // Compared against undefined: `hasDeleteProtection: false` is a real change.
-    const changed = name !== undefined || hasDeleteProtection !== undefined;
-    identity.applyEdits({ name, hasDeleteProtection });
-    const saved = await this.deps.lifecycle.update({
-      identity,
-      changed,
-      metadata
-    });
+    const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
 

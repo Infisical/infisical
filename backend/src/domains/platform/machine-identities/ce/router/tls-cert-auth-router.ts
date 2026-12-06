@@ -12,6 +12,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { isValidAllowedSubjectAltNameEntry, parseAllowedSubjectAltNames } from "../models/tls-client-certificate";
+import { TTlsCertAuthWithOrg } from "../services/tls-cert-auth/dependencies";
 import { readClientCertificateHeader } from "./client-certificate-header";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
@@ -82,6 +83,18 @@ const validateCaCertificate = (caCert: string) => {
     return false;
   }
 };
+
+const configMetadata = (identityTlsCertAuth: TTlsCertAuthWithOrg) => ({
+  identityId: identityTlsCertAuth.identityId,
+  allowedCommonNames: identityTlsCertAuth.allowedCommonNames,
+  allowedSubjectAltNames: toTlsCertAuthResponse(identityTlsCertAuth).allowedSubjectAltNames,
+  verifyClientCertificateChain: identityTlsCertAuth.verifyClientCertificateChain,
+  bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
+  accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityTlsCertAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerTlsCertAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -242,17 +255,7 @@ export const registerTlsCertAuthRouter = async (server: FastifyZodProvider, deps
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_TLS_CERT_AUTH,
-          metadata: {
-            identityId: identityTlsCertAuth.identityId,
-            allowedCommonNames: identityTlsCertAuth.allowedCommonNames,
-            allowedSubjectAltNames: tlsCertAuthResponse.allowedSubjectAltNames,
-            verifyClientCertificateChain: identityTlsCertAuth.verifyClientCertificateChain,
-            bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
-            accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityTlsCertAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityTlsCertAuth)
         }
       });
       telemetry.record(req, {
@@ -361,17 +364,7 @@ export const registerTlsCertAuthRouter = async (server: FastifyZodProvider, deps
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_TLS_CERT_AUTH,
-          metadata: {
-            identityId: identityTlsCertAuth.identityId,
-            allowedCommonNames: identityTlsCertAuth.allowedCommonNames,
-            allowedSubjectAltNames: tlsCertAuthResponse.allowedSubjectAltNames,
-            verifyClientCertificateChain: identityTlsCertAuth.verifyClientCertificateChain,
-            bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
-            accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityTlsCertAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityTlsCertAuth)
         }
       });
       telemetry.record(req, {

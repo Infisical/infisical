@@ -1,8 +1,6 @@
-import { getValueByDot } from "@app/lib/template/dot-access";
-
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { doesClaimValueMatchPolicy, splitCommaSeparatedPolicyValues } from "./policy-values";
+import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
 
 // Frozen: the values the identity_jwt_auths.configurationType column holds.
 export enum JwtConfigurationType {
@@ -127,26 +125,20 @@ export class JwtAuth {
       }
     }
 
-    for (const [claimKey, claimValue] of Object.entries(boundClaims ?? {})) {
-      const value = getValueByDot(tokenData, claimKey) as string | boolean | number | undefined;
-      if (!value) {
-        return {
-          forbidden: false,
-          message: `Access denied: token has no ${claimKey} field`,
-          reasonCode: "missing_claim"
-        };
-      }
-      // A claim may hold one value or several.
-      const isAllowed = splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-        doesClaimValueMatchPolicy(value, claimEntry)
-      );
-      if (!isAllowed) {
-        return {
-          forbidden: false,
-          message: `Access denied: claim mismatch for field ${claimKey}`,
-          reasonCode: "claim_mismatch"
-        };
-      }
+    const claimFailure = findBoundClaimFailure(tokenData, boundClaims);
+    if (claimFailure?.failure === "missing") {
+      return {
+        forbidden: false,
+        message: `Access denied: token has no ${claimFailure.claimKey} field`,
+        reasonCode: "missing_claim"
+      };
+    }
+    if (claimFailure) {
+      return {
+        forbidden: false,
+        message: `Access denied: claim mismatch for field ${claimFailure.claimKey}`,
+        reasonCode: "claim_mismatch"
+      };
     }
 
     return null;

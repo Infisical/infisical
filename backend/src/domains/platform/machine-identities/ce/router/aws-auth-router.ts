@@ -15,6 +15,7 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TAwsAuthWithOrg } from "../services/aws-auth/dependencies";
 import { accessTokenResponseSchema } from "./helpers/access-token-response-schema";
 import {
   isOptionalTtlWithinMaxTtl,
@@ -25,6 +26,17 @@ import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audi
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const AUTH_METHOD = IdentityAuthMethod.AWS_AUTH;
+
+const configMetadata = (identityAwsAuth: TAwsAuthWithOrg) => ({
+  identityId: identityAwsAuth.identityId,
+  stsEndpoint: identityAwsAuth.stsEndpoint,
+  allowedPrincipalArns: identityAwsAuth.allowedPrincipalArns,
+  allowedAccountIds: identityAwsAuth.allowedAccountIds,
+  accessTokenTTL: identityAwsAuth.accessTokenTTL,
+  accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL,
+  accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
+  accessTokenNumUsesLimit: identityAwsAuth.accessTokenNumUsesLimit
+});
 
 // Mounted at /api/v1/auth.
 export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
@@ -162,16 +174,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_AWS_AUTH,
-          metadata: {
-            identityId: identityAwsAuth.identityId,
-            stsEndpoint: identityAwsAuth.stsEndpoint,
-            allowedPrincipalArns: identityAwsAuth.allowedPrincipalArns,
-            allowedAccountIds: identityAwsAuth.allowedAccountIds,
-            accessTokenTTL: identityAwsAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAwsAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAwsAuth)
         }
       });
       telemetry.record(req, {
@@ -244,16 +247,7 @@ export const registerAwsAuthRouter = async (server: FastifyZodProvider, deps: TM
       await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_AWS_AUTH,
-          metadata: {
-            identityId: identityAwsAuth.identityId,
-            stsEndpoint: identityAwsAuth.stsEndpoint,
-            allowedPrincipalArns: identityAwsAuth.allowedPrincipalArns,
-            allowedAccountIds: identityAwsAuth.allowedAccountIds,
-            accessTokenTTL: identityAwsAuth.accessTokenTTL,
-            accessTokenMaxTTL: identityAwsAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAwsAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
-            accessTokenNumUsesLimit: identityAwsAuth.accessTokenNumUsesLimit
-          }
+          metadata: configMetadata(identityAwsAuth)
         }
       });
       telemetry.record(req, {
