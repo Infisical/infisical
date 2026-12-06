@@ -1,11 +1,8 @@
-import { useEffect } from "react";
-import { Button } from "@infisical/cipher/ui/button";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Navigate, useLocation, useParams, useSearch } from "@tanstack/react-router";
+import { Navigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { LEGACY_PKI_DEPRECATION_DATE } from "@app/const/legacyPkiDeprecation";
-import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 
 import { v4Path } from "../../links";
 
@@ -50,30 +47,16 @@ const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
   );
 };
 
-const LegacyPkiNotice = ({ resource }: { resource: string }) => {
-  const { pathname } = useLocation();
-  const classicHref = toV3Href(pathname);
-  useEffect(() => {
-    keepInClassic(classicHref);
-  }, [classicHref]);
-  return (
-    <>
-      <PageTitle title={resource} />
-      <EmptyState
-        icon="archive"
-        title={`${resource} are only in the classic app`}
-        description={`They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
-        actions={
-          <Button asChild>
-            <a href={classicHref} data-open-classic>
-              Open in classic
-            </a>
-          </Button>
-        }
-      />
-    </>
-  );
-};
+const LegacyPkiNotice = ({ resource }: { resource: string }) => (
+  <>
+    <PageTitle title={resource} />
+    <EmptyState
+      icon="archive"
+      title={`${resource} are only in the classic app`}
+      description={`They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
+    />
+  </>
+);
 
 export const LegacyCertificateTemplatesNotice = () => (
   <LegacyPkiNotice resource="Certificate templates" />
