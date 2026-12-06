@@ -218,7 +218,12 @@ export class SignInService implements TSignInService {
     if (!userEnc || !userEnc.isAccepted) throw new Error("Failed to find user");
     if (!userEnc.salt || !userEnc.verifier) throw new RuleViolationError({ message: "Salt or verifier not found" });
 
-    if (!loginPolicy.allows(LoginMethod.EMAIL) && !providerAuthToken && !(await this.isOrgAdmin(userEnc.userId))) {
+    // Lockout prevention: an org admin keeps a sign-in method the instance turned off.
+    if (
+      !loginPolicy.allows(LoginMethod.EMAIL) &&
+      !providerAuthToken &&
+      !(await this.organizationsService.isAdminOfAnyOrg(userEnc.userId))
+    ) {
       throw new RuleViolationError({ message: "Login with email is disabled by administrator." });
     }
 
@@ -265,7 +270,8 @@ export class SignInService implements TSignInService {
       }
 
       const loginPolicy = await this.instanceConfigService.getLoginPolicy();
-      if (!loginPolicy.allows(LoginMethod.EMAIL) && !(await this.isOrgAdmin(user.id))) throw invalidCredentials();
+      if (!loginPolicy.allows(LoginMethod.EMAIL) && !(await this.organizationsService.isAdminOfAnyOrg(user.id)))
+        throw invalidCredentials();
 
       await this.captchaService.verifyLoginCaptcha(user.consecutiveFailedPasswordAttempts, captchaToken);
 
@@ -773,12 +779,6 @@ export class SignInService implements TSignInService {
     }
 
     return { result: ProviderAuthResult.SESSION, tokens, callbackPort, audits };
-  }
-
-  // Lockout prevention: an org admin keeps a sign-in method the instance turned off.
-  private async isOrgAdmin(userId: string) {
-    const organizations = await this.organizationsService.listUserOrganizations(userId);
-    return organizations.some((organization) => organization.userRole === OrgMembershipRole.Admin);
   }
 
   private async sendMfaCode(userId: string, email: string) {

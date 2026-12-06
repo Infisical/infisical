@@ -4,7 +4,7 @@ import { z } from "zod";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { mfaRateLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 
 import { MfaPolicy } from "../models/mfa-policy";
 import { TMfaFactorService } from "../services/mfa-factors/service";
@@ -58,12 +58,7 @@ export const registerSignInMfaRouter = async (
       isRecoveryCode
     });
 
-    void res.setCookie("jid", token.refresh, {
-      httpOnly: true,
-      path: "/api",
-      sameSite: "strict",
-      secure: secureCookies
-    });
+    setRefreshTokenCookie(res, token.refresh, secureCookies);
 
     addAuthOriginDomainCookie(res);
 

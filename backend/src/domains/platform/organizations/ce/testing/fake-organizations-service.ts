@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import { OrganizationsSchema } from "@app/db/schemas";
+import { OrganizationsSchema, OrgMembershipRole } from "@app/db/schemas";
 
 import {
   TOrganizationSettings,
@@ -156,6 +156,11 @@ export class FakeOrganizationsService implements TOrganizationsService {
   };
 
   listUserOrganizations: TOrganizationsService["listUserOrganizations"] = async () => [];
+
+  isAdminOfAnyOrg: TOrganizationsService["isAdminOfAnyOrg"] = async (userId) =>
+    (await this.listUserOrganizations(userId)).some(
+      (organization) => organization.userRole === OrgMembershipRole.Admin
+    );
 
   listUserOrganizationsWithSubOrgs: TOrganizationsService["listUserOrganizationsWithSubOrgs"] = async (userId) =>
     this.userOrgTrees.get(userId) ?? [];

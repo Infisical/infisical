@@ -13,7 +13,7 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -548,12 +548,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
         });
       }
 
-      void res.setCookie("jid", tokens.refreshToken, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: cfg.HTTPS_ENABLED
-      });
+      setRefreshTokenCookie(res, tokens.refreshToken, cfg.HTTPS_ENABLED);
 
       addAuthOriginDomainCookie(res);
 

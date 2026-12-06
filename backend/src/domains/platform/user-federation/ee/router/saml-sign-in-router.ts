@@ -24,7 +24,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
@@ -407,12 +407,7 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
       await recordSignInAudits(deps, passportResult.audits);
 
       if (passportResult.result === ProviderAuthResult.SESSION) {
-        void res.setCookie("jid", passportResult.tokens.refresh, {
-          httpOnly: true,
-          path: "/api",
-          sameSite: "strict",
-          secure: appCfg.HTTPS_ENABLED
-        });
+        setRefreshTokenCookie(res, passportResult.tokens.refresh, appCfg.HTTPS_ENABLED);
         addAuthOriginDomainCookie(res);
         const sessionUrl = new URL("/login/select-organization", appCfg.SITE_URL);
         if (cbPort) sessionUrl.searchParams.set("callback_port", String(cbPort));

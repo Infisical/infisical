@@ -25,7 +25,7 @@ import {
   PKCS12_PASSWORD_POLICY
 } from "@app/lib/validator/password-policy";
 import { invalidateCacheLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
@@ -956,12 +956,7 @@ export const registerAdminRouter = async (
         );
       }
 
-      void res.setCookie("jid", token.refresh, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
-      });
+      setRefreshTokenCookie(res, token.refresh, appCfg.HTTPS_ENABLED);
 
       addAuthOriginDomainCookie(res);
 
