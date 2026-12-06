@@ -672,6 +672,31 @@ describe("createFetchFolderSecretsWithImports", () => {
     expect(new Set(first.keys).size).toBe(first.keys.length);
   });
 
+  test("throws the limit error instead of merging partial secrets when folder visits are exhausted", async () => {
+    // The traversal spends one visit on the consumer and one on each import, so this crosses the 5000-visit cap.
+    // Every child overrides SHARED, so an earlier value would silently win if the late imports were truncated.
+    const importCount = 5002;
+    const secretsByFolder: Record<string, Record<string, string>> = { "dev:/consumer": { SHARED: "local" } };
+    const importsByFolder: Record<string, { environment: string; path: string }[]> = { "dev:/consumer": [] };
+    for (let i = 0; i < importCount; i += 1) {
+      const path = `/child-${i}`;
+      secretsByFolder[`dev:${path}`] = { SHARED: `imported-${i}` };
+      importsByFolder["dev:/consumer"].push({ environment: "dev", path });
+    }
+
+    const { fetch } = setup({ secretsByFolder, importsByFolder, canReadImportedSecret: () => true });
+
+    let thrown: unknown;
+    try {
+      await fetch({ folderId: "dev:/consumer" });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(BadRequestError);
+    expect((thrown as BadRequestError).message).toBe("Import traversal exceeded the maximum of 5000 folder visits");
+  });
+
   test("resolves a cross-project granted import without checking the source coordinates", async () => {
     const canReadImportedSecret = vi.fn((environment: string) => environment === "dev");
     const { fetch } = setup({

@@ -1672,8 +1672,15 @@ export const createFetchFolderSecretsWithImports = ({
     consumeVisit: () => boolean
   ): Promise<FetchResult> => {
     // Check the branch first, before any cache or database access, so a cached subtree never resurrects a cycle.
-    if (ancestorFolderIds.has(folderId) || depth > MAX_IMPORT_TRAVERSAL_DEPTH || !consumeVisit()) {
+    if (ancestorFolderIds.has(folderId) || depth > MAX_IMPORT_TRAVERSAL_DEPTH) {
       return { secrets: [], cycleFree: false };
+    }
+    // The visit cap is not a cycle: silently truncating here would drop later, higher-priority imports and let
+    // an earlier value win as if the read had succeeded. Fail the request instead of returning partial secrets.
+    if (!consumeVisit()) {
+      throw new BadRequestError({
+        message: `Import traversal exceeded the maximum of ${MAX_IMPORT_FOLDER_VISITS} folder visits`
+      });
     }
 
     const key = getSubtreeKey(folderId, folderProjectId, userIdArg, importedFrom);
