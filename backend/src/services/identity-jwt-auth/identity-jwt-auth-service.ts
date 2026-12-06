@@ -283,7 +283,7 @@ export const identityJwtAuthServiceFactory = ({
 
         if (
           !splitCommaSeparatedPolicyValues(identityJwtAuth.boundAudiences).some((policyValue) =>
-            doesAudValueMatchJwtPolicy(tokenData.aud as string | string[], policyValue)
+            doesAudValueMatchJwtPolicy(tokenData.aud, policyValue)
           )
         ) {
           throw new UnauthorizedError({
