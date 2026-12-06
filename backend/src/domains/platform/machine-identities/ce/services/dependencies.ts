@@ -297,6 +297,15 @@ export type TVerifiedLogin = {
   clientSecretId?: string;
 };
 
+// The details of a login refusal (AuthenticationRefusedError). The login routers read them for the LOGIN_*_FAILED audit
+// log; reasonCode values are frozen (THROW-SITES.md lists them).
+export type TIdentityAuthRefusal = {
+  reasonCode: string;
+  identityId?: string;
+  orgId?: string | null;
+  identityName?: string;
+};
+
 export type TLoginOrg = {
   id: string;
   name: string;

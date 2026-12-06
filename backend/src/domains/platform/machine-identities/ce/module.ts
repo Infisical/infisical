@@ -55,6 +55,7 @@ export type {
   TAuthTemplateLinksTransaction,
   TFolderGrantPermissions,
   TIdentityAuthClaims,
+  TIdentityAuthRefusal,
   TIdentityLdapClient,
   TIdentityLdapServer,
   TIdentityLdapTlsOptions,
