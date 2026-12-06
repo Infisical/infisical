@@ -1,3 +1,4 @@
+import { AliCloudAuth } from "../models/alicloud-auth";
 import { AzureAuth } from "../models/azure-auth";
 import { GcpAuth } from "../models/gcp-auth";
 import { TAuthMethodModelFactory } from "./auth-method-store-contract";
@@ -26,4 +27,14 @@ export const azureAuthFactory: TAuthMethodModelFactory<AzureAuth> = {
     }),
   change: (azureAuth, policy) =>
     azureAuth.update({ tenantId: "tenant-2", allowedServicePrincipalIds: "principal-1, principal-2" }, policy)
+};
+
+export const aliCloudAuthFactory: TAuthMethodModelFactory<AliCloudAuth> = {
+  create: (identityId, policy) =>
+    AliCloudAuth.create({ identityId, policy, allowedArns: "acs:ram::1234567890123456:role/app" }),
+  change: (aliCloudAuth, policy) =>
+    aliCloudAuth.update(
+      { allowedArns: "acs:ram::1234567890123456:role/app, acs:ram::1234567890123456:user/ci" },
+      policy
+    )
 };

@@ -2,21 +2,25 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { IdentityAlicloudAuthsSchema, IdentityAuthMethod } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ALICLOUD_AUTH, ApiDocsTags } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { validateArns } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-validators";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvider) => {
+import { allowedArnsSchema } from "./helpers/alicloud-arns-schema";
+import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const AUTH_METHOD = IdentityAuthMethod.ALICLOUD_AUTH;
+
+// Mounted at /api/v1/auth.
+export const registerAliCloudAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { aliCloudAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
     url: "/alicloud-auth/login",
@@ -82,77 +86,36 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
-        const { identityAliCloudAuth, accessToken, identityAccessToken, identity } =
-          await server.services.identityAliCloudAuth.login(req.body);
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityAliCloudAuth.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_ALICLOUD_AUTH,
-            metadata: {
-              identityId: identityAliCloudAuth.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityAliCloudAuthId: identityAliCloudAuth.id
-            }
-          }
+        const { aliCloudAuth, accessToken, identityAccessToken, identity } = await aliCloudAuthService.login({
+          ...req.body,
+          client: loginClientOf(req)
         });
 
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityAliCloudAuth.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityAliCloudAuth.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.ALICLOUD_AUTH
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_ALICLOUD_AUTH,
+            metadata: {
+              identityId: aliCloudAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityAliCloudAuthId: aliCloudAuth.id
             }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityAliCloudAuth.identityId}]`);
-          });
+          }
+        );
+        loginTelemetry.recordLogin({ identityId: identity.id, orgId: identity.orgId, authMethod: AUTH_METHOD });
 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAliCloudAuth.accessTokenTTL,
-          accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL
+          expiresIn: aliCloudAuth.accessTokenTTL,
+          accessTokenMaxTTL: aliCloudAuth.accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_ALICLOUD_AUTH_FAILED,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_ALICLOUD_AUTH_FAILED,
+          metadata: refused
+        }));
         throw error;
       }
     }
@@ -180,7 +143,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }),
       body: z
         .object({
-          allowedArns: validateArns.describe(ALICLOUD_AUTH.ATTACH.allowedArns),
+          allowedArns: allowedArnsSchema.describe(ALICLOUD_AUTH.ATTACH.allowedArns),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -221,16 +184,13 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }
     },
     handler: async (req) => {
-      const identityAliCloudAuth = await server.services.identityAliCloudAuth.attachAliCloudAuth({
+      const identityAliCloudAuth = await aliCloudAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAliCloudAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_ALICLOUD_AUTH,
           metadata: {
@@ -238,26 +198,20 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
             allowedArns: identityAliCloudAuth.allowedArns,
             accessTokenTTL: identityAliCloudAuth.accessTokenTTL,
             accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityAliCloudAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAliCloudAuth.orgId,
-          properties: {
-            identityId: identityAliCloudAuth.identityId,
-            orgId: identityAliCloudAuth.orgId,
-            authMethod: IdentityAuthMethod.ALICLOUD_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAliCloudAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityAliCloudAuth.orgId,
+        properties: {
+          identityId: identityAliCloudAuth.identityId,
+          orgId: identityAliCloudAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityAliCloudAuth };
     }
@@ -285,7 +239,7 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }),
       body: z
         .object({
-          allowedArns: validateArns.describe(ALICLOUD_AUTH.UPDATE.allowedArns),
+          allowedArns: allowedArnsSchema.describe(ALICLOUD_AUTH.UPDATE.allowedArns),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -326,17 +280,13 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }
     },
     handler: async (req) => {
-      const identityAliCloudAuth = await server.services.identityAliCloudAuth.updateAliCloudAuth({
+      const identityAliCloudAuth = await aliCloudAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        allowedArns: req.body.allowedArns,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAliCloudAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_ALICLOUD_AUTH,
           metadata: {
@@ -344,26 +294,20 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
             allowedArns: identityAliCloudAuth.allowedArns,
             accessTokenTTL: identityAliCloudAuth.accessTokenTTL,
             accessTokenMaxTTL: identityAliCloudAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityAliCloudAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAliCloudAuth.orgId,
-          properties: {
-            identityId: identityAliCloudAuth.identityId,
-            orgId: identityAliCloudAuth.orgId,
-            authMethod: IdentityAuthMethod.ALICLOUD_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAliCloudAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityAliCloudAuth.orgId,
+        properties: {
+          identityId: identityAliCloudAuth.identityId,
+          orgId: identityAliCloudAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityAliCloudAuth };
     }
@@ -396,14 +340,12 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }
     },
     handler: async (req) => {
-      const identityAliCloudAuth = await server.services.identityAliCloudAuth.getAliCloudAuth({
+      const identityAliCloudAuth = await aliCloudAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAliCloudAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_ALICLOUD_AUTH,
           metadata: {
@@ -442,15 +384,12 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
       }
     },
     handler: async (req) => {
-      const identityAliCloudAuth = await server.services.identityAliCloudAuth.revokeIdentityAliCloudAuth({
+      const identityAliCloudAuth = await aliCloudAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityAliCloudAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_ALICLOUD_AUTH,
           metadata: {
@@ -458,21 +397,15 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityAliCloudAuth.orgId,
-          properties: {
-            identityId: identityAliCloudAuth.identityId,
-            orgId: identityAliCloudAuth.orgId,
-            authMethod: IdentityAuthMethod.ALICLOUD_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityAliCloudAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityAliCloudAuth.orgId,
+        properties: {
+          identityId: identityAliCloudAuth.identityId,
+          orgId: identityAliCloudAuth.orgId,
+          authMethod: AUTH_METHOD
+        }
+      });
 
       return { identityAliCloudAuth };
     }
