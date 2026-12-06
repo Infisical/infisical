@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-export const validateGcpAuthField = z
+// A comma separated allow list, stored with its entries trimmed and joined by ", ". Empty means unset.
+export const commaSeparatedListSchema = z
   .string()
   .trim()
   .default("")
   .transform((data) => {
     if (data === "") return "";
-    // Trim each ID and join with ', ' to ensure formatting
     return data
       .split(",")
       .map((id) => id.trim())
