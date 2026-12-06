@@ -29,6 +29,28 @@ const identityMembershipRoleSchema = z.object({
   temporaryAccessEndTime: z.date().nullable().optional()
 });
 
+const rolesBodySchema = (
+  docs: Record<"role" | "isTemporary" | "temporaryMode" | "temporaryRange" | "temporaryAccessStartTime", string>
+) =>
+  z.array(
+    z.union([
+      z.object({
+        role: z.string().describe(docs.role),
+        isTemporary: z.literal(false).default(false).describe(docs.isTemporary)
+      }),
+      z.object({
+        role: z.string().describe(docs.role),
+        isTemporary: z.literal(true).describe(docs.isTemporary),
+        temporaryMode: z.nativeEnum(TemporaryPermissionMode).describe(docs.temporaryMode),
+        temporaryRange: z
+          .string()
+          .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
+          .describe(docs.temporaryRange),
+        temporaryAccessStartTime: z.string().datetime().describe(docs.temporaryAccessStartTime)
+      })
+    ])
+  );
+
 // Mounted at /api/v1/projects/:projectId/memberships. Removal (DELETE) stays in the legacy router, which runs its
 // cleanup across domains; so do the permission audit and folder access routes.
 export const registerProjectIdentityMembershipRouter = async (
@@ -59,33 +81,14 @@ export const registerProjectIdentityMembershipRouter = async (
       body: z.object({
         // @depreciated
         role: z.string().trim().optional().default(ProjectMembershipRole.NoAccess),
-        roles: z
-          .array(
-            z.union([
-              z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(false)
-                  .default(false)
-                  .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role)
-              }),
-              z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z.literal(true).describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                temporaryMode: z
-                  .nativeEnum(TemporaryPermissionMode)
-                  .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                temporaryRange: z
-                  .string()
-                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
-                  .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                temporaryAccessStartTime: z
-                  .string()
-                  .datetime()
-                  .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role)
-              })
-            ])
-          )
+        // Every field has carried the role description since this route was added.
+        roles: rolesBodySchema({
+          role: PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role,
+          isTemporary: PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role,
+          temporaryMode: PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role,
+          temporaryRange: PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role,
+          temporaryAccessStartTime: PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role
+        })
           .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.description)
           .optional()
       }),
@@ -145,33 +148,7 @@ export const registerProjectIdentityMembershipRouter = async (
         identityId: z.string().trim().describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.identityId)
       }),
       body: z.object({
-        roles: z
-          .array(
-            z.union([
-              z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(false)
-                  .default(false)
-                  .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
-              }),
-              z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z.literal(true).describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
-                temporaryMode: z
-                  .nativeEnum(TemporaryPermissionMode)
-                  .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryMode),
-                temporaryRange: z
-                  .string()
-                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
-                  .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryRange),
-                temporaryAccessStartTime: z
-                  .string()
-                  .datetime()
-                  .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryAccessStartTime)
-              })
-            ])
-          )
+        roles: rolesBodySchema(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles)
           .min(1)
           .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.description)
       }),
