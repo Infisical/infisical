@@ -161,7 +161,7 @@ import it directly.
   - `LdapClient` (`testConnection`, `searchGroups`, `isValidFilter`, `buildTlsOptions`, `pinTarget`). Every connection goes to an
     address `pinTarget` checked, since ldapjs resolves the host again when it connects. User search and bind is not
     here: `passport-ldapauth` does it from the options `pinTarget` returns (`LdapAuth` in the integration test shows
-    the shape). The machine-identity LDAP login (`services/identity-ldap-auth`) gets the same client as a register
+    the shape). The machine-identity LDAP login (`machine-identities/ce/services/ldap-auth`) gets the same client as a register
     argument of `registerIdentityLdapAuthRouter`, and `isValidLdapFilter` through `domains.ts`; its raw `{ ca }` TLS
     options go to `pinTarget` without `buildTlsOptions`, so no new certificate error appears on that path.
   - `OidcClient` (`discoverIssuer`, `secureIssuer`, `createClient`): every request openid-client makes is checked

@@ -152,7 +152,8 @@ permission from what Access Control returns.
   inactive checks. `recordIdentityLogin` stamps the same two columns on an identity's own membership where it lives
   (its project when project-managed, else its org); Machine Identities' login calls it, debounced on its side.
 - **Invitation reads and writes** for Org Management's invitation service: `getMembersByActors` (the actors' own rows in a
-  scope), `findUsersWithActiveOrgAccess`, `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
+  scope), `findUsersWithActiveOrgAccess` (and `findIdentitiesWithActiveOrgAccess`, the same rule for identities, used by
+  Project Management's identity add), `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
   `lastInvitedAt`). Invitations never write `memberships` any other way; the add itself goes through Organizations'
   `addUserMember`.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
@@ -160,9 +161,6 @@ permission from what Access Control returns.
   - User Accounts and federation: SCIM user update and replace and group delete
     (`ee/services/scim/scim-user-change-service.ts`; its user delete uses `deleteOrgMembershipsFn`) and
     `auth-signup-service.completeAccount` (accepts the invitations).
-  - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
-    metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
-    `project-service.createProject` adds from a template.
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
     project bootstraps and resolvers. Also, under their product: PAM `ee/services/pam-folder/pam-folder-service`
     (folder admin grants, folder delete) and `ee/services/pam-account/pam-account-service` (account delete); Agent

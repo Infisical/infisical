@@ -34,7 +34,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   membership. `projectAccessNotifierFactory` (`services/org-admin/project-access-notifier.ts`) implements it at the
   top level: the in-app notification goes through the In-app Notifications domain, the email through legacy SMTP.
 - **Project user, identity and group memberships:** decided by `projectMembershipService` and written through Access
-  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
+  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity` (removal only), `membership-group`,
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
   `authorizeRemoval` (`authorizeRemovals` for several members in one request), and apply the result with `within(tx)`. The service resolves the actor's permission itself
@@ -47,6 +47,15 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   Product role rules (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on
   `ProjectMemberRules`; a removal nobody authorizes (a member leaving) passes `ProjectMemberRules.retainAdminIn(project)`
   to `removeMembers` itself.
+- **Identity project memberships (`identityProjectMembershipService`, ce):** add, update roles, get, list and
+  available identities under `/api/v1/projects/:projectId/memberships` (`ce/router/project-identity-membership-router.ts`,
+  mounted before the legacy router that keeps DELETE, the permissions audit and folder access), plus the deprecated v1
+  and v2 project identity routes and Cert Manager's identities router, which take the service at mount. A
+  project-managed identity can't join another project, and an org identity needs active org access (Access Control's
+  `findIdentitiesWithActiveOrgAccess`) before the privilege boundary. After an add it meters `SecretIdentities` and
+  `PamIdentities` and bumps Secrets' folder access roster version through `FolderAccessRosterCache`
+  (`ce/data-access/folder-access-roster-cache.ts`), whose `KeyStorePrefixes.ProjectFolderAccessRosterVersion` key and
+  TTL are frozen: pods of the previous release read it. `ProjectIdentityOrderBy` lives here.
 - **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
