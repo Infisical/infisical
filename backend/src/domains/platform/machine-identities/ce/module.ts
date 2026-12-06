@@ -77,6 +77,7 @@ export { registerIdentityRouter, registerIdentityV2Router } from "./router/ident
 export { registerOrgIdentityRouter } from "./router/org-identity-router";
 export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
 export { registerProjectIdentityRouter } from "./router/project-identity-router";
+export { registerTokenAuthRouter } from "./router/token-auth-router";
 export type { TIdentityLoginTelemetry, TMachineIdentitiesRouterDeps } from "./router/types";
 export {
   AuthTemplateMethod,
