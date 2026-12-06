@@ -107,7 +107,7 @@ describe("matchesCertificateNameSchema (managed-certificate detection for cleanu
 describe("getPkiSyncProviderCapabilities: canRunPostSyncCommand", () => {
   // The service rejects a command on this, and the UI reads it from the API to decide whether the
   // Post-Sync Command step exists, so a destination added without it goes wrong in both places.
-  const SHELL_DESTINATIONS = [PkiSync.LinuxServer, PkiSync.WindowsServer];
+  const SHELL_DESTINATIONS = [PkiSync.LinuxServer, PkiSync.WindowsServer, PkiSync.WindowsCertificateStore];
 
   test.each(SHELL_DESTINATIONS)("%s can run one", (destination) => {
     expect(getPkiSyncProviderCapabilities(destination).canRunPostSyncCommand).toBe(true);

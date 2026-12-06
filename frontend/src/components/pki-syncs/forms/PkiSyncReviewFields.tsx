@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { FilterIcon } from "lucide-react";
+import { twMerge } from "tailwind-merge";
 
 import { buildPkiSyncFilterSummary } from "@app/components/pki-syncs/PkiSyncFilterBadges";
 import {
@@ -20,30 +21,45 @@ import {
   isPaloAltoNetworksPkiSync,
   KEY_VALUE_SYNC_OPTION_FIELDS,
   PKI_SYNC_MAP,
-  VALUE_SYNC_OPTION_FIELDS
+  VALUE_SYNC_OPTION_FIELDS,
+  WINDOWS_CERTIFICATE_STORE_LABELS
 } from "@app/helpers/pkiSyncs";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
 import {
+  PkiSync,
   PkiSyncExportFormat,
   usePkiSyncOption,
   usePkiSyncPreviewCertificates
 } from "@app/hooks/api/pkiSyncs";
 import {
   TPaloAltoNetworksSslTlsProfilePkiSync,
-  TPkiSyncFilters
+  TPkiSyncFilters,
+  TWindowsIisBinding
 } from "@app/hooks/api/pkiSyncs/types";
 
 import { buildOrderNameMap, getPkiSyncCertificateCap, hasAnyFilter } from "./pki-sync-filter-fns";
 import { PkiSyncMatchedCertificatesTable } from "./PkiSyncMatchedCertificatesTable";
 import { TPkiSyncForm } from "./schemas/pki-sync-schema";
+import {
+  isEmptyIisBindingRow,
+  isEmptyPrivateKeyAccessRow
+} from "./schemas/windows-certificate-store-pki-sync-destination-schema";
 
 const MATCHED_PAGE_SIZE = 20;
 
-const ReviewFieldLabel = ({ label, children }: { label: string; children?: ReactNode }) => (
-  <div className="row-span-2 grid min-w-0 grid-rows-subgrid pb-2">
+const ReviewFieldLabel = ({
+  label,
+  children,
+  className
+}: {
+  label: string;
+  children?: ReactNode;
+  className?: string;
+}) => (
+  <div className={twMerge("row-span-2 grid min-w-0 grid-rows-subgrid pb-2", className)}>
     <p className="mb-1 text-xs font-medium text-muted">{label}</p>
     {children ? (
-      <div className="text-sm break-words text-foreground">{children}</div>
+      <div className="text-sm wrap-anywhere text-foreground">{children}</div>
     ) : (
       <div className="text-sm text-muted/50 italic">None</div>
     )}
@@ -110,12 +126,22 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
   } = watch();
 
   const destinationName = PKI_SYNC_MAP[destination].name;
+  const iisBindings = (
+    ((syncOptions as { iisBindings?: unknown[] } | undefined)?.iisBindings ??
+      []) as TWindowsIisBinding[]
+  ).filter((binding) => !isEmptyIisBindingRow(binding));
+  const windowsSyncOptions = syncOptions as
+    | { allowPrivateKeyExport?: boolean; privateKeyAccess?: { identity?: string }[] }
+    | undefined;
+  const privateKeyAccounts = (windowsSyncOptions?.privateKeyAccess ?? []).filter(
+    (row) => !isEmptyPrivateKeyAccessRow(row)
+  );
 
   const { syncOption } = usePkiSyncOption(destination);
   const acceptsOnlyCertificateOrders =
     getPkiSyncCertificateCap({
       destinationMaxCertificates: syncOption?.maxCertificates,
-      syncOptions: syncOptions as Record<string, unknown> | undefined,
+      syncOptions: { ...(syncOptions as Record<string, unknown> | undefined), iisBindings },
       destinationConfig: destinationConfig as Record<string, unknown> | undefined
     }) !== undefined;
 
@@ -227,6 +253,23 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
             destinationConfig.sslEnabled && (
               <ReviewFieldLabel label="WinRM Transport">HTTPS</ReviewFieldLabel>
             )}
+          {destinationConfig && "store" in destinationConfig && (
+            <ReviewFieldLabel label="Certificate Store">
+              {WINDOWS_CERTIFICATE_STORE_LABELS[destinationConfig.store as string]}
+            </ReviewFieldLabel>
+          )}
+          {destination === PkiSync.WindowsCertificateStore && (
+            <ReviewFieldLabel label="IIS Bindings" className="col-span-full">
+              {iisBindings.map((b) => (
+                <div key={`${b.siteName}-${b.ipAddress}-${b.port}-${b.hostname}`}>
+                  {b.siteName} {b.ipAddress}:{b.port}
+                  {b.hostname ? `:${b.hostname}` : ""}
+                  {b.sni ? ", SNI" : ""}
+                </div>
+              ))}
+              {!iisBindings.length && "None, store only"}
+            </ReviewFieldLabel>
+          )}
           {isPaloAltoNetworksPkiSync(destination) && destinationConfig && (
             <PaloAltoNetworksReviewFields
               destinationConfig={destinationConfig as TPaloAltoNetworksReviewConfig}
@@ -244,6 +287,24 @@ export const PkiSyncReviewFields = ({ applicationId }: Props = {}) => {
               {isAutoSyncEnabled ? "Enabled" : "Disabled"}
             </Badge>
           </ReviewFieldLabel>
+          {destination === PkiSync.WindowsCertificateStore && (
+            <>
+              <ReviewFieldLabel label="Private Key Export">
+                {windowsSyncOptions?.allowPrivateKeyExport ? "Allowed" : "Not allowed"}
+              </ReviewFieldLabel>
+              {privateKeyAccounts.length > 0 && (
+                <ReviewFieldLabel label="Private Key Access">
+                  <div className="flex flex-wrap gap-1">
+                    {privateKeyAccounts.map((account) => (
+                      <Badge key={account.identity} variant="neutral" isTruncatable>
+                        <span>{account.identity}</span>
+                      </Badge>
+                    ))}
+                  </div>
+                </ReviewFieldLabel>
+              )}
+            </>
+          )}
           {BOOLEAN_SYNC_OPTION_FIELDS.map(({ key, label }) => {
             const optionValue = (syncOptions as Record<string, unknown> | undefined)?.[key];
             if (typeof optionValue !== "boolean" || inapplicableOptionKeys.has(key)) return null;

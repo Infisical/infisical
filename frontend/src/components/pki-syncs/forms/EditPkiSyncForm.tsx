@@ -30,7 +30,8 @@ import {
   getCertificateDisplayName,
   isPaloAltoNetworksPkiSync,
   PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE,
-  PKI_SYNC_MAP
+  PKI_SYNC_MAP,
+  WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP
 } from "@app/helpers/pkiSyncs";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { usePaloAltoNetworksConnectionListTemplates } from "@app/hooks/api/appConnections/palo-alto-networks";
@@ -56,6 +57,7 @@ import { PkiSyncDestinationFields } from "./PkiSyncDestinationFields";
 import { PkiSyncDetailsFields } from "./PkiSyncDetailsFields";
 import { PkiSyncFieldMappingsFields } from "./PkiSyncFieldMappingsFields";
 import { PkiSyncHealthCheckCommandFields } from "./PkiSyncHealthCheckCommandFields";
+import { IIS_BINDINGS_STEP_HELP, PkiSyncIisBindingsFields } from "./PkiSyncIisBindingsFields";
 import { PkiSyncOptionsFields } from "./PkiSyncOptionsFields";
 import { PkiSyncPostSyncCommandFields } from "./PkiSyncPostSyncCommandFields";
 import { PkiSyncTargetHostField } from "./PkiSyncTargetHostField";
@@ -68,6 +70,7 @@ import {
   TUpdatePkiSyncForm,
   UpdatePkiSyncFormSchema
 } from "./schemas/pki-sync-schema";
+import { StepTitle } from "./StepTitle";
 
 type Props = {
   onComplete: (pkiSync: TPkiSync) => void;
@@ -81,6 +84,7 @@ export type TPkiSyncEditStepKey =
   | "destination"
   | "targetHost"
   | "options"
+  | "iisBindings"
   | "mappings"
   | "hostCommands"
   | "certificates"
@@ -94,6 +98,7 @@ type FormStep = {
   subtitle: string;
   rightLabel: string;
   rightDescription: string;
+  isOptional?: boolean;
 };
 
 const getFormSteps = (
@@ -134,9 +139,24 @@ const getFormSteps = (
       subtitle: "Control how certificates are written and whether they sync automatically.",
       rightLabel: "SYNC OPTIONS",
       rightDescription:
-        "Control how certificates are synced, such as whether stale certificates are removed and whether the root CA is included. Auto-Sync pushes changes automatically as they occur."
+        destination === PkiSync.WindowsCertificateStore
+          ? WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP
+          : "Control how certificates are synced, such as whether stale certificates are removed and whether the root CA is included. Auto-Sync pushes changes automatically as they occur."
     }
   ];
+
+  if (destination === PkiSync.WindowsCertificateStore) {
+    steps.push({
+      key: "iisBindings",
+      name: "IIS Bindings",
+      description: "IIS sites to update",
+      title: "IIS Bindings",
+      subtitle: IIS_BINDINGS_STEP_HELP.subtitle,
+      rightLabel: "IIS BINDINGS",
+      rightDescription: IIS_BINDINGS_STEP_HELP.rightDescription,
+      isOptional: true
+    });
+  }
 
   if (destination === PkiSync.Chef || destination === PkiSync.AwsSecretsManager) {
     steps.push({
@@ -160,7 +180,8 @@ const getFormSteps = (
       subtitle: "Optionally check the host before the sync, and act on it afterward.",
       rightLabel: "COMMANDS",
       rightDescription:
-        "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a file. If either command fails, the sync is marked failed."
+        "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a certificate. If either command fails, the sync is marked failed.",
+      isOptional: true
     });
   }
 
@@ -391,6 +412,8 @@ export const EditPkiSyncForm = ({
             />
           </>
         );
+      case "iisBindings":
+        return <PkiSyncIisBindingsFields />;
       case "mappings":
         return <PkiSyncFieldMappingsFields destination={pkiSync.destination} />;
       case "hostCommands":
@@ -441,7 +464,8 @@ export const EditPkiSyncForm = ({
                   <StepperStep
                     key={step.key}
                     index={i}
-                    title={step.name}
+                    title={<StepTitle name={step.name} isOptional={step.isOptional} />}
+                    titleText={step.isOptional ? `${step.name} (optional)` : step.name}
                     description={step.description}
                   />
                 ))}
@@ -451,7 +475,9 @@ export const EditPkiSyncForm = ({
 
           <div className="flex min-w-0 flex-1 flex-col gap-y-2 overflow-y-auto px-8 py-6">
             <div className="mb-6">
-              <h2 className="text-lg font-normal text-foreground">{currentStep.title}</h2>
+              <h2 className="text-lg font-normal text-foreground">
+                <StepTitle name={currentStep.title} isOptional={currentStep.isOptional} />
+              </h2>
               <p className="mt-1 text-sm text-muted">{currentStep.subtitle}</p>
             </div>
             {renderStep()}

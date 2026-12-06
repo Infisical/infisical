@@ -111,6 +111,13 @@ export const PKI_SYNC_MAP: Record<
     category: "Infrastructure",
     description: "Push certificate files to a Windows server over WinRM."
   },
+  [PkiSync.WindowsCertificateStore]: {
+    name: "Windows Server IIS",
+    image: "Windows.png",
+    category: "Infrastructure",
+    description:
+      "Bind certificates to IIS sites, or import them into the Windows certificate store for other services."
+  },
   [PkiSync.NutanixPrismCentral]: {
     name: "Nutanix Prism Central",
     image: "Nutanix.png",
@@ -162,12 +169,14 @@ export const PKI_SYNC_CONNECTION_MAP: Record<PkiSync, AppConnection> = {
   [PkiSync.Imperva]: AppConnection.Imperva,
   [PkiSync.LinuxServer]: AppConnection.SSH,
   [PkiSync.WindowsServer]: AppConnection.WinRM,
+  [PkiSync.WindowsCertificateStore]: AppConnection.WinRM,
   [PkiSync.NutanixPrismCentral]: AppConnection.NutanixPrismCentral
 };
 
 const PKI_SYNC_ADDITIONAL_CONNECTION_MAP: Partial<Record<PkiSync, AppConnection[]>> = {
   [PkiSync.LinuxServer]: [AppConnection.LDAP],
-  [PkiSync.WindowsServer]: [AppConnection.LDAP]
+  [PkiSync.WindowsServer]: [AppConnection.LDAP],
+  [PkiSync.WindowsCertificateStore]: [AppConnection.LDAP]
 };
 
 export const getPkiSyncConnectionApps = (destination: PkiSync): AppConnection[] => [
@@ -212,15 +221,24 @@ export const CERTIFICATE_NAME_SCHEMA_UNSUPPORTED_DESTINATIONS: PkiSync[] = [
   PkiSync.Imperva
 ];
 
+export const WINDOWS_CERTIFICATE_STORE_LABELS: Record<string, string> = {
+  My: "Personal (LocalMachine\\My)",
+  WebHosting: "Web Hosting (LocalMachine\\WebHosting)"
+};
+
 export const INCLUDE_ROOT_CA_UNSUPPORTED_DESTINATIONS: PkiSync[] = [
   PkiSync.CloudflareCustomCertificate,
   PkiSync.NutanixPrismCentral,
   PkiSync.PaloAltoNetworks,
-  PkiSync.PaloAltoNetworksSslTlsProfile
+  PkiSync.PaloAltoNetworksSslTlsProfile,
+  PkiSync.WindowsCertificateStore
 ];
 
 export const PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE =
   "Palo Alto Networks needs each certificate's private key. Certificates without one, such as those issued from a CSR generated outside Infisical, are skipped.";
+
+export const WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP =
+  "Choose whether removed certificates are deleted from the server, whether the private key can be exported and who can read it, how certificates are named in the store, and whether changes sync automatically.";
 
 export const isPaloAltoNetworksPkiSync = (destination?: PkiSync) =>
   destination === PkiSync.PaloAltoNetworks || destination === PkiSync.PaloAltoNetworksSslTlsProfile;
@@ -276,6 +294,16 @@ export const getUnusedExportOptionKeys = (exportFormat?: PkiSyncExportFormat): S
     ...(exportFormat === PkiSyncExportFormat.Jks ? [] : ["includeTruststore"])
   ]);
 };
+
+// Decided by the connection, so a new destination that reaches its host over WinRM gets the WinRM port
+// hint and SSL fields without being listed here.
+export const isWinRMPkiSync = (destination: PkiSync) =>
+  PKI_SYNC_CONNECTION_MAP[destination] === AppConnection.WinRM;
+
+// A Windows Server IIS sync writes no files, so the variables that name files or a keystore
+// password have no value (the backend rejects them).
+export const getHostCommandVariables = (destination: PkiSync): HostCommandVariable[] | undefined =>
+  destination === PkiSync.WindowsCertificateStore ? [HostCommandVariable.CommonName] : undefined;
 
 export const POST_SYNC_COMMAND_VARIABLE_DESCRIPTIONS: Record<HostCommandVariable, string> = {
   [HostCommandVariable.CertificatePath]: "Full path of the certificate file delivered this run",

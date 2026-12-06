@@ -32,13 +32,15 @@ import {
   PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE,
   PKI_SYNC_MAP,
   PRESERVE_ARN_DESTINATIONS,
-  PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS
+  PRESERVE_ITEM_ON_RENEWAL_DESTINATIONS,
+  WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP
 } from "@app/helpers/pkiSyncs";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { usePaloAltoNetworksConnectionListTemplates } from "@app/hooks/api/appConnections/palo-alto-networks";
 import {
   PkiSync,
   PkiSyncExportFormat,
+  WindowsCertificateStoreName,
   TPkiSync,
   useCanSetHealthCheckCommand,
   useCanSetPostSyncCommand,
@@ -51,6 +53,7 @@ import { PkiSyncDestinationFields } from "./PkiSyncDestinationFields";
 import { PkiSyncDetailsFields } from "./PkiSyncDetailsFields";
 import { PkiSyncFieldMappingsFields } from "./PkiSyncFieldMappingsFields";
 import { PkiSyncHealthCheckCommandFields } from "./PkiSyncHealthCheckCommandFields";
+import { IIS_BINDINGS_STEP_HELP, PkiSyncIisBindingsFields } from "./PkiSyncIisBindingsFields";
 import { PkiSyncOptionsFields } from "./PkiSyncOptionsFields";
 import { PkiSyncPostSyncCommandFields } from "./PkiSyncPostSyncCommandFields";
 import { PkiSyncReviewFields } from "./PkiSyncReviewFields";
@@ -66,6 +69,7 @@ import {
   removeUnusedKeystoreOptions,
   TPkiSyncForm
 } from "./schemas/pki-sync-schema";
+import { StepTitle } from "./StepTitle";
 
 type Props = {
   onComplete: (pkiSync: TPkiSync) => void;
@@ -107,12 +111,18 @@ const STEP_META: Record<
     rightDescription:
       "Map each certificate component (certificate, private key, and chain) to the field names used at the destination."
   },
+  iisBindings: {
+    short: "IIS sites to update",
+    subtitle: IIS_BINDINGS_STEP_HELP.subtitle,
+    rightLabel: "IIS BINDINGS",
+    rightDescription: IIS_BINDINGS_STEP_HELP.rightDescription
+  },
   hostCommands: {
     short: "Commands on the host",
     subtitle: "Check the host before the sync, and run a command after it.",
     rightLabel: "COMMANDS",
     rightDescription:
-      "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a file. If either command fails, the sync is marked failed."
+      "The health check runs first. If the host is not ready, the sync stops and no certificate is delivered.\n\nThe post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It only runs when the sync delivers a certificate. If either command fails, the sync is marked failed."
   },
   details: {
     short: "Name and description",
@@ -137,12 +147,19 @@ const STEP_META: Record<
   }
 };
 
+type TFormTab = {
+  name: string;
+  key: string;
+  fields: FieldPath<TPkiSyncForm>[];
+  isOptional?: boolean;
+};
+
 const getFormTabs = (
   destination: PkiSync,
   canRunHostCommands: boolean,
   needsTargetHost: boolean
-): { name: string; key: string; fields: FieldPath<TPkiSyncForm>[] }[] => {
-  const baseTabs = [
+): TFormTab[] => {
+  const baseTabs: TFormTab[] = [
     {
       name: "Destination",
       key: "destination",
@@ -163,6 +180,15 @@ const getFormTabs = (
     key: "options",
     fields: ["syncOptions", "credentials"] as FieldPath<TPkiSyncForm>[]
   });
+
+  if (destination === PkiSync.WindowsCertificateStore) {
+    baseTabs.push({
+      name: "IIS Bindings",
+      key: "iisBindings",
+      fields: ["syncOptions"] as FieldPath<TPkiSyncForm>[],
+      isOptional: true
+    });
+  }
 
   if (destination === PkiSync.Chef || destination === PkiSync.AwsSecretsManager) {
     baseTabs.push({
@@ -192,7 +218,8 @@ const getFormTabs = (
       fields: [
         "syncOptions.healthCheckCommand",
         "syncOptions.postSyncCommand"
-      ] as FieldPath<TPkiSyncForm>[]
+      ] as FieldPath<TPkiSyncForm>[],
+      isOptional: true
     });
   }
 
@@ -224,6 +251,9 @@ export const CreatePkiSyncForm = ({
       destination,
       isAutoSyncEnabled: false,
       filters: null,
+      ...(destination === PkiSync.WindowsCertificateStore && {
+        destinationConfig: { store: WindowsCertificateStoreName.My }
+      }),
       syncOptions: {
         canImportCertificates: false,
         canRemoveCertificates: false,
@@ -238,6 +268,9 @@ export const CreatePkiSyncForm = ({
               ? PkiSyncExportFormat.Pkcs12
               : PkiSyncExportFormat.Pem,
           includePrivateKey: true
+        }),
+        ...(destination === PkiSync.WindowsCertificateStore && {
+          allowPrivateKeyExport: false
         }),
         ...(destination === PkiSync.KempLoadMaster && {
           caCertificateNameSchema: KEMP_DEFAULT_CA_NAME_SCHEMA
@@ -378,11 +411,16 @@ export const CreatePkiSyncForm = ({
 
   const currentKey = FORM_TABS[selectedTabIndex].key;
   const currentName = FORM_TABS[selectedTabIndex].name;
+  const isCurrentOptional = FORM_TABS[selectedTabIndex].isOptional;
   const currentDetail = STEP_META[currentKey];
-  const rightDescription =
-    currentKey === "certificates" && isPaloAltoNetworksPkiSync(destination)
-      ? `${currentDetail.rightDescription}\n\n${PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE}`
-      : currentDetail.rightDescription;
+  const getRightDescription = () => {
+    if (currentKey === "certificates" && isPaloAltoNetworksPkiSync(destination))
+      return `${currentDetail.rightDescription}\n\n${PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE}`;
+    if (currentKey === "options" && destination === PkiSync.WindowsCertificateStore)
+      return WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP;
+    return currentDetail.rightDescription;
+  };
+  const rightDescription = getRightDescription();
 
   return (
     <form
@@ -405,7 +443,8 @@ export const CreatePkiSyncForm = ({
                   <StepperStep
                     key={tab.key}
                     index={index}
-                    title={tab.name}
+                    title={<StepTitle name={tab.name} isOptional={tab.isOptional} />}
+                    titleText={tab.isOptional ? `${tab.name} (optional)` : tab.name}
                     description={STEP_META[tab.key].short}
                   />
                 ))}
@@ -415,7 +454,9 @@ export const CreatePkiSyncForm = ({
 
           <div className="flex min-w-0 flex-1 flex-col gap-y-2 overflow-y-auto px-8 py-6">
             <div className="mb-6">
-              <h2 className="text-lg font-normal text-foreground">{currentName}</h2>
+              <h2 className="text-lg font-normal text-foreground">
+                <StepTitle name={currentName} isOptional={isCurrentOptional} />
+              </h2>
               <p className="mt-1 text-sm text-muted">{currentDetail.subtitle}</p>
             </div>
             {currentKey === "destination" && <PkiSyncDestinationFields />}
@@ -450,6 +491,7 @@ export const CreatePkiSyncForm = ({
                 />
               </>
             )}
+            {currentKey === "iisBindings" && <PkiSyncIisBindingsFields />}
             {currentKey === "mappings" && <PkiSyncFieldMappingsFields destination={destination} />}
             {currentKey === "hostCommands" && (
               <div className="flex flex-col gap-8">
