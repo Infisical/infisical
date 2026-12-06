@@ -371,9 +371,6 @@ import { identitySpiffeAuthDALFactory } from "@app/services/identity-spiffe-auth
 import { identitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
 import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
 import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
-import { identityUaClientSecretDALFactory } from "@app/services/identity-ua/identity-ua-client-secret-dal";
-import { identityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
-import { identityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
 import { identityCredentialAlertDALFactory } from "@app/services/identity/identity-credential-alert-dal";
 import { identityCredentialAlertProviderFactory } from "@app/services/identity/identity-credential-alert-provider";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
@@ -668,9 +665,7 @@ export const registerRoutes = async (
   const identityProjectDAL = identityProjectDALFactory(db);
   const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
 
-  const identityUaDAL = identityUaDALFactory(db);
   const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
-  const identityUaClientSecretDAL = identityUaClientSecretDALFactory(db);
   const identityAliCloudAuthDAL = identityAliCloudAuthDALFactory(db);
   const identityTlsCertAuthDAL = identityTlsCertAuthDALFactory(db);
   const identityGcpAuthDAL = identityGcpAuthDALFactory(db);
@@ -1810,7 +1805,7 @@ export const registerRoutes = async (
     licenseService,
     projectDAL,
     appConnectionCredentialRotationService,
-    identityUaDAL,
+    universalAuthService: domains.machineIdentities.universalAuthService,
     gitHubAppDAL,
     externalCertificateAuthorityDAL,
     keyStore,
@@ -2381,23 +2376,6 @@ export const registerRoutes = async (
     auditLogService,
     gatewayReadService,
     gatewayAttachService
-  });
-
-  const identityUaService = identityUaServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityUaClientSecretDAL,
-    identityUaDAL,
-    licenseService,
-    keyStore,
-    orgDAL,
-    membershipIdentityDAL,
-    accessTokenService
   });
 
   const identityKubernetesAuthService = identityKubernetesAuthServiceFactory({
@@ -3601,7 +3579,7 @@ export const registerRoutes = async (
     accessTokenService,
     secretSharingDAL,
     secretVersionV2DAL: secretVersionV2BridgeDAL,
-    identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
+    universalAuthService: domains.machineIdentities.universalAuthService,
     serviceTokenService,
     invitationService: domains.orgManagement.invitationService,
     inAppNotificationService,
@@ -4599,7 +4577,6 @@ export const registerRoutes = async (
     serviceToken: serviceTokenService,
     identityV1: identityService,
     identityAuthTemplate: identityAuthTemplateService,
-    identityUa: identityUaService,
     identityKubernetesAuth: identityKubernetesAuthService,
     identityGcpAuth: identityGcpAuthService,
     identityAliCloudAuth: identityAliCloudAuthService,

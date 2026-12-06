@@ -5,7 +5,8 @@ import {
   registerIdentityRouter as registerDomainIdentityRouter,
   registerOrgIdentityRouter,
   registerProjectIdentityRouter,
-  registerTokenAuthRouter
+  registerTokenAuthRouter,
+  registerUniversalAuthRouter
 } from "@app/domains/platform/machine-identities/ce/module";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
@@ -93,7 +94,6 @@ import { registerIdentityProjectMembershipRouter } from "./identity-project-memb
 import { registerIdentityRouter } from "./identity-router";
 import { registerIdentitySpiffeAuthRouter } from "./identity-spiffe-auth-router";
 import { registerIdentityTlsCertAuthRouter } from "./identity-tls-cert-auth-router";
-import { registerIdentityUaRouter } from "./identity-universal-auth-router";
 import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
@@ -144,7 +144,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
         secureCookies: getConfig().HTTPS_ENABLED
       });
       await authRouter.register(registerTokenAuthRouter, machineIdentitiesRouterDeps);
-      await authRouter.register(registerIdentityUaRouter);
+      await authRouter.register(registerUniversalAuthRouter, machineIdentitiesRouterDeps);
       await authRouter.register(registerIdentityKubernetesRouter);
       await authRouter.register(registerIdentityGcpAuthRouter);
       await authRouter.register(registerIdentityAccessTokenRouter, {
