@@ -1,21 +1,25 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityGcpAuthsSchema } from "@app/db/schemas";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
+import { EventType, TAuditLogTrustedIp } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, GCP_AUTH } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { validateGcpAuthField } from "@app/services/identity-gcp-auth/identity-gcp-auth-validators";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
-import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) => {
+import { commaSeparatedListSchema } from "./helpers/comma-separated-list-schema";
+import { identityLoginAudit, loginClientOf } from "./helpers/identity-login-audit";
+import { TMachineIdentitiesRouterDeps } from "./types";
+
+const AUTH_METHOD = IdentityAuthMethod.GCP_AUTH;
+
+// Mounted at /api/v1/auth.
+export const registerGcpAuthRouter = async (server: FastifyZodProvider, deps: TMachineIdentitiesRouterDeps) => {
+  const { gcpAuthService, auditLogRecorderService, telemetry, loginTelemetry } = deps;
+  const loginAudit = identityLoginAudit(deps);
+
   server.route({
     method: "POST",
     url: "/gcp-auth/login",
@@ -44,77 +48,36 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
     preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
-        const { identityGcpAuth, accessToken, identityAccessToken, identity } =
-          await server.services.identityGcpAuth.login(req.body);
-
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          actor: {
-            type: ActorType.IDENTITY,
-            metadata: {
-              identityId: identityGcpAuth.identityId,
-              name: identity.name
-            }
-          },
-          orgId: identity.orgId,
-          event: {
-            type: EventType.LOGIN_IDENTITY_GCP_AUTH,
-            metadata: {
-              identityId: identityGcpAuth.identityId,
-              identityAccessTokenId: identityAccessToken.id,
-              identityGcpAuthId: identityGcpAuth.id
-            }
-          }
+        const { gcpAuth, accessToken, identityAccessToken, identity } = await gcpAuthService.login({
+          ...req.body,
+          client: loginClientOf(req)
         });
 
-        void server.services.telemetry
-          .sendPostHogEvents({
-            event: PostHogEventTypes.MachineIdentityLogin,
-            distinctId: `identity-${identityGcpAuth.identityId}`,
-            organizationId: identity.orgId,
-            properties: {
-              identityId: identityGcpAuth.identityId,
-              orgId: identity.orgId,
-              authMethod: IdentityAuthMethod.GCP_AUTH
+        await loginAudit.succeeded(
+          req,
+          { identityId: identity.id, name: identity.name, orgId: identity.orgId },
+          {
+            type: EventType.LOGIN_IDENTITY_GCP_AUTH,
+            metadata: {
+              identityId: gcpAuth.identityId,
+              identityAccessTokenId: identityAccessToken.id,
+              identityGcpAuthId: gcpAuth.id
             }
-          })
-          .catch((error) => {
-            logger.error(error, `Failed to send telemetry event [identityId=${identityGcpAuth.identityId}]`);
-          });
+          }
+        );
+        loginTelemetry.recordLogin({ identityId: identity.id, orgId: identity.orgId, authMethod: AUTH_METHOD });
 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityGcpAuth.accessTokenTTL,
-          accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL
+          expiresIn: gcpAuth.accessTokenTTL,
+          accessTokenMaxTTL: gcpAuth.accessTokenMaxTTL
         };
       } catch (error) {
-        if (
-          error instanceof UnauthorizedError &&
-          error.detail?.orgId &&
-          error.detail?.identityId &&
-          error.detail?.identityName
-        ) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
-            actor: {
-              type: ActorType.IDENTITY,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                name: error.detail.identityName as string
-              }
-            },
-            orgId: error.detail.orgId as string,
-            event: {
-              type: EventType.LOGIN_IDENTITY_GCP_AUTH_FAILED,
-              metadata: {
-                identityId: error.detail.identityId as string,
-                reasonCode: error.detail.reasonCode as string,
-                message: error.message
-              }
-            }
-          });
-        }
+        await loginAudit.refused(req, error, (refused) => ({
+          type: EventType.LOGIN_IDENTITY_GCP_AUTH_FAILED,
+          metadata: refused
+        }));
         throw error;
       }
     }
@@ -143,9 +106,9 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       body: z
         .object({
           type: z.enum(["iam", "gce"]),
-          allowedServiceAccounts: validateGcpAuthField.describe(GCP_AUTH.ATTACH.allowedServiceAccounts),
-          allowedProjects: validateGcpAuthField.describe(GCP_AUTH.ATTACH.allowedProjects),
-          allowedZones: validateGcpAuthField.describe(GCP_AUTH.ATTACH.allowedZones),
+          allowedServiceAccounts: commaSeparatedListSchema.describe(GCP_AUTH.ATTACH.allowedServiceAccounts),
+          allowedProjects: commaSeparatedListSchema.describe(GCP_AUTH.ATTACH.allowedProjects),
+          allowedZones: commaSeparatedListSchema.describe(GCP_AUTH.ATTACH.allowedZones),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -181,16 +144,13 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityGcpAuth = await server.services.identityGcpAuth.attachGcpAuth({
+      const identityGcpAuth = await gcpAuthService.attach({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityGcpAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.ADD_IDENTITY_GCP_AUTH,
           metadata: {
@@ -201,26 +161,16 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
             allowedZones: identityGcpAuth.allowedZones,
             accessTokenTTL: identityGcpAuth.accessTokenTTL,
             accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityGcpAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityGcpAuth.orgId,
-          properties: {
-            identityId: identityGcpAuth.identityId,
-            orgId: identityGcpAuth.orgId,
-            authMethod: IdentityAuthMethod.GCP_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityGcpAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
+        organizationId: identityGcpAuth.orgId,
+        properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityGcpAuth };
     }
@@ -249,9 +199,9 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       body: z
         .object({
           type: z.enum(["iam", "gce"]).optional(),
-          allowedServiceAccounts: validateGcpAuthField.optional().describe(GCP_AUTH.UPDATE.allowedServiceAccounts),
-          allowedProjects: validateGcpAuthField.optional().describe(GCP_AUTH.UPDATE.allowedProjects),
-          allowedZones: validateGcpAuthField.optional().describe(GCP_AUTH.UPDATE.allowedZones),
+          allowedServiceAccounts: commaSeparatedListSchema.optional().describe(GCP_AUTH.UPDATE.allowedServiceAccounts),
+          allowedProjects: commaSeparatedListSchema.optional().describe(GCP_AUTH.UPDATE.allowedProjects),
+          allowedZones: commaSeparatedListSchema.optional().describe(GCP_AUTH.UPDATE.allowedZones),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -281,16 +231,13 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityGcpAuth = await server.services.identityGcpAuth.updateGcpAuth({
+      const identityGcpAuth = await gcpAuthService.update({
         actor: req.actor,
         ...req.body,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityGcpAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.UPDATE_IDENTITY_GCP_AUTH,
           metadata: {
@@ -301,26 +248,16 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
             allowedZones: identityGcpAuth.allowedZones,
             accessTokenTTL: identityGcpAuth.accessTokenTTL,
             accessTokenMaxTTL: identityGcpAuth.accessTokenMaxTTL,
-            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
+            accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TAuditLogTrustedIp[],
             accessTokenNumUsesLimit: identityGcpAuth.accessTokenNumUsesLimit
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityGcpAuth.orgId,
-          properties: {
-            identityId: identityGcpAuth.identityId,
-            orgId: identityGcpAuth.orgId,
-            authMethod: IdentityAuthMethod.GCP_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityGcpAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
+        organizationId: identityGcpAuth.orgId,
+        properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityGcpAuth };
     }
@@ -353,14 +290,12 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityGcpAuth = await server.services.identityGcpAuth.getGcpAuth({
+      const identityGcpAuth = await gcpAuthService.get({
         identityId: req.params.identityId,
         actor: req.actor
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityGcpAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.GET_IDENTITY_GCP_AUTH,
           metadata: {
@@ -400,15 +335,12 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
       }
     },
     handler: async (req) => {
-      const identityGcpAuth = await server.services.identityGcpAuth.revokeIdentityGcpAuth({
+      const identityGcpAuth = await gcpAuthService.revoke({
         actor: req.actor,
-        identityId: req.params.identityId,
-        isActorSuperAdmin: isSuperAdmin(req.auth)
+        identityId: req.params.identityId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: identityGcpAuth.orgId,
+      await auditLogRecorderService.record(req.actor, {
         event: {
           type: EventType.REVOKE_IDENTITY_GCP_AUTH,
           metadata: {
@@ -416,21 +348,11 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
           }
         }
       });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: identityGcpAuth.orgId,
-          properties: {
-            identityId: identityGcpAuth.identityId,
-            orgId: identityGcpAuth.orgId,
-            authMethod: IdentityAuthMethod.GCP_AUTH
-          }
-        })
-        .catch((error) => {
-          logger.error(error, `Failed to send telemetry event [identityId=${identityGcpAuth.identityId}]`);
-        });
+      telemetry.record(req, {
+        event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
+        organizationId: identityGcpAuth.orgId,
+        properties: { identityId: identityGcpAuth.identityId, orgId: identityGcpAuth.orgId, authMethod: AUTH_METHOD }
+      });
 
       return { identityGcpAuth };
     }
