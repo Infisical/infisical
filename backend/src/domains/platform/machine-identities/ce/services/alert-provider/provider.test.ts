@@ -137,7 +137,7 @@ const build = (opts?: {
     },
     membershipService: { hasDirectMembershipInProject: async () => opts?.inProject ?? true },
     projectsService: {
-      findProject: async () => (opts?.projectType ? ({ type: opts.projectType } as never) : null)
+      findIncludingDeleted: async () => (opts?.projectType ? ({ type: opts.projectType } as never) : null)
     },
     userService: { findUser: async () => (opts?.user ? (opts.user as never) : null) },
     orgPermissionService: { getOrgPermission: async () => permission() as never },

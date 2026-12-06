@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { IdentityAuthMethod, ProjectType } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -258,7 +259,7 @@ export type TIdentityCredentialAlertProviderDeps = {
   credentialAlertStore: TCredentialAlertStore;
   listingStore: Pick<TIdentityListingStore, "findOrgMemberIdentity">;
   membershipService: Pick<TMembershipService, "hasDirectMembershipInProject">;
-  projectsService: Pick<TProjectsService, "findProject">;
+  projectsService: Pick<TProjectsService, "findIncludingDeleted">;
   userService: Pick<TUserService, "findUser">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
@@ -292,7 +293,7 @@ export class IdentityCredentialAlertProvider
   async buildViewUrl(alert: TAlertContext): Promise<string> {
     const { siteUrl } = this.deps.config;
     if (alert.projectId) {
-      const project = await this.deps.projectsService.findProject(alert.projectId);
+      const project = await this.deps.projectsService.findIncludingDeleted(alert.projectId);
       if (project) {
         const base = projectBaseUrl(siteUrl, alert.orgId, project.type, alert.projectId);
         return alert.resourceId
@@ -510,7 +511,7 @@ export class IdentityCredentialAlertProvider
     if (!actorId) return typeLabel;
 
     if (actorType === ActorType.USER) {
-      const user = await this.deps.userService.findUser(actorId);
+      const user = await this.deps.userService.findUser(actorId, { readFrom: ReadFrom.Primary });
       return user ? `${user.email ?? user.username} (user)` : typeLabel;
     }
     if (actorType === ActorType.IDENTITY) {

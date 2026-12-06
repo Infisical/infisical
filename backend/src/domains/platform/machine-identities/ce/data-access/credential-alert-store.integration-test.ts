@@ -10,7 +10,8 @@ import { CredentialAlertStore } from "./credential-alert-store";
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const DAY_SECONDS = 24 * 60 * 60;
-const INT_MAX = 2_147_483_647;
+// Past what interval arithmetic can hold, so an unclamped expiry would abort the whole scan.
+const OUT_OF_RANGE_TTL = Number.MAX_SAFE_INTEGER;
 
 describe("CredentialAlertStore", () => {
   const h = setupIntegration();
@@ -176,7 +177,7 @@ describe("CredentialAlertStore", () => {
       await seedClientSecret(orgOwned.id, { revoked: true });
       await seedClientSecret(orgOwned.id, { ttl: 0 });
       await seedClientSecret(orgOwned.id, { ttl: 60 * DAY_SECONDS });
-      await seedClientSecret(orgOwned.id, { ttl: INT_MAX });
+      await seedClientSecret(orgOwned.id, { ttl: OUT_OF_RANGE_TTL });
 
       // Action
       const found = await store().findExpiringClientSecrets(scan(root.id, { identityId: orgOwned.id }));
@@ -196,7 +197,7 @@ describe("CredentialAlertStore", () => {
       await seedToken(orgOwned.id, { authMethod: IdentityAuthMethod.UNIVERSAL_AUTH });
       await seedToken(orgOwned.id, { revoked: true });
       await seedToken(orgOwned.id, { ttl: 0 });
-      await seedToken(orgOwned.id, { ttl: INT_MAX });
+      await seedToken(orgOwned.id, { ttl: OUT_OF_RANGE_TTL });
       await seedToken(projectOwned.id);
 
       // Action
