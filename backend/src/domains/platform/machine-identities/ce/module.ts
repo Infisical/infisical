@@ -153,6 +153,7 @@ export type {
   TIdentityMembershipRole,
   TIdentityMembershipScope,
   TIdentityMembershipView,
+  TWithLockedAuthMethods,
   TProjectIdentityMember,
   TProjectIdentityMemberFilter,
   TAccessTokenTransaction,

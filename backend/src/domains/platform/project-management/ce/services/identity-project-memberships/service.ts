@@ -9,7 +9,8 @@ import {
   TIdentityMembershipDetails,
   TIdentityMembershipView,
   TIdentityService,
-  TProjectIdentityMember
+  TProjectIdentityMember,
+  TWithLockedAuthMethods
 } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionIdentityActions,
@@ -34,10 +35,6 @@ export enum ProjectIdentityOrderBy {
   Name = "name"
 }
 
-type TWithLockouts<T extends { identity: object }> = T & {
-  identity: T["identity"] & { activeLockoutAuthMethods: string[] };
-};
-
 type TProjectIdentityInput = { actor: TActorContext; projectId: string; identityId: string };
 
 export type TIdentityProjectMembershipService = {
@@ -54,8 +51,8 @@ export type TIdentityProjectMembershipService = {
     offset?: number;
     identityName?: string;
     roles?: string[];
-  }): Promise<{ docs: TWithLockouts<TIdentityMembershipView>[]; totalCount: number }>;
-  getMembership(input: TProjectIdentityInput): Promise<TWithLockouts<TIdentityMembershipDetails>>;
+  }): Promise<{ docs: TWithLockedAuthMethods<TIdentityMembershipView>[]; totalCount: number }>;
+  getMembership(input: TProjectIdentityInput): Promise<TWithLockedAuthMethods<TIdentityMembershipDetails>>;
   // Gated on org identity read: it lists org identities.
   listAvailableIdentities(input: { actor: TActorContext; projectId: string }): Promise<TAvailableIdentity[]>;
   // The deprecated /identity-memberships routes. Plain project permission, without folder grants.
@@ -90,7 +87,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       | "listAvailableIdentities"
       | "listProjectIdentityMembers"
       | "countProjectIdentityMembers"
-      | "listLockedAuthMethods"
+      | "withLockedAuthMethods"
     >,
     private readonly projectsService: Pick<TProjectsService, "findProject">,
     private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
@@ -184,7 +181,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     offset?: number;
     identityName?: string;
     roles?: string[];
-  }): Promise<{ docs: TWithLockouts<TIdentityMembershipView>[]; totalCount: number }> {
+  }): Promise<{ docs: TWithLockedAuthMethods<TIdentityMembershipView>[]; totalCount: number }> {
     const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
@@ -202,14 +199,14 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
         fields: { identityId: doc.identity.id }
       })
     );
-    return { docs: await Promise.all(visible.map((doc) => this.withLockouts(doc))), totalCount };
+    return { docs: await this.identityService.withLockedAuthMethods(visible), totalCount };
   }
 
   async getMembership({
     actor,
     projectId,
     identityId
-  }: TProjectIdentityInput): Promise<TWithLockouts<TIdentityMembershipDetails>> {
+  }: TProjectIdentityInput): Promise<TWithLockedAuthMethods<TIdentityMembershipDetails>> {
     const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert({
       action: ProjectPermissionIdentityActions.Read,
@@ -222,7 +219,8 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       identityId
     });
     if (!membership) throw new EntityNotFoundError({ message: "Identity membership not found" });
-    return this.withLockouts(membership);
+    const [withLockouts] = await this.identityService.withLockedAuthMethods([membership]);
+    return withLockouts;
   }
 
   async listAvailableIdentities({
@@ -354,15 +352,5 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     const identity = await this.identityService.findById(identityId);
     if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });
     return identity;
-  }
-
-  private async withLockouts<T extends { identity: { id: string } }>(doc: T): Promise<TWithLockouts<T>> {
-    return {
-      ...doc,
-      identity: {
-        ...doc.identity,
-        activeLockoutAuthMethods: await this.identityService.listLockedAuthMethods(doc.identity.id)
-      }
-    };
   }
 }
