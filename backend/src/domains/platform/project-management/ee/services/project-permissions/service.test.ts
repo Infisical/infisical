@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
+import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -35,7 +37,19 @@ const setup = () => {
     firstName: "Ada",
     lastName: "Lovelace"
   });
-  lookupStore.addIdentity(ASSUMED_IDENTITY_ID, { name: "deployer" });
+  const identityService = new FakeIdentityService();
+  void identityService.identityStore.insert(
+    Identity.restore({
+      id: ASSUMED_IDENTITY_ID,
+      name: "deployer",
+      orgId: "org-1",
+      projectId: null,
+      hasDeleteProtection: false,
+      authMethod: null,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    })
+  );
   const permission = Object.assign(
     ActorPermission.of<ProjectPermissionSet>({ rules: [folderGrantRule as never], usesNewPrivilegeSystem: true }),
     { memberships: [] }
@@ -45,7 +59,7 @@ const setup = () => {
   secretsPermissionService.getProjectPermissionWithFolderGrants = getProjectPermissionWithFolderGrants;
   return {
     getProjectPermissionWithFolderGrants,
-    service: new ProjectPermissionsService(secretsPermissionService, lookupStore)
+    service: new ProjectPermissionsService(secretsPermissionService, lookupStore, identityService)
   };
 };
 

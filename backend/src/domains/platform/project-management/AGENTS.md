@@ -80,7 +80,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,
-  `groups` and `identities` to resolve the members a template names.
+  `groups` and `identities` to resolve the members a template names and join their names into its member listing, so
+  it keeps its own existence check on `identities` rather than a second round trip to Machine Identities.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. The grant check reads the actor's and the target's
@@ -89,8 +90,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
-  `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them; project
-  lookups go through Projects Core's `projectsService`.
+  `users` as a declared exception until User Accounts exposes them; identity names come from Machine Identities'
+  `identityService.findById`, and project lookups go through Projects Core's `projectsService`.
 - **Per-product rules come from `ProjectProductPolicy` (`ce/models/project-product-policies.ts`):** one instance per
   `ProjectType` in `ProjectProductPolicy.byType` (compile-checked, so a new type must declare its rules), read through
   `ProjectProductPolicy.forType(type)`. It holds what sets a product's projects
