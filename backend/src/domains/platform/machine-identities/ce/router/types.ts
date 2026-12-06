@@ -11,6 +11,10 @@ import type {
   TGcpAuthService,
   TIdentityService,
   TOciAuthService,
+  TJwtAuthService,
+  TKubernetesAuthService,
+  TOidcAuthService,
+  TSpiffeAuthService,
   TProjectIdentityService,
   TTokenAuthService,
   TUniversalAuthService
@@ -32,6 +36,10 @@ export type TMachineIdentitiesRouterDeps = {
   azureAuthService: TAzureAuthService;
   aliCloudAuthService: TAliCloudAuthService;
   ociAuthService: TOciAuthService;
+  jwtAuthService: TJwtAuthService;
+  kubernetesAuthService: TKubernetesAuthService;
+  oidcAuthService: TOidcAuthService;
+  spiffeAuthService: TSpiffeAuthService;
   auditLogRecorderService: TAuditLogRecorderService;
   // Login routes have no request actor: their audits are recorded on a system context for the identity's org.
   actorContextService: Pick<TActorContextService<TActorContext>, "system">;

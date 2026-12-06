@@ -26,6 +26,10 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
 - **The identity credential alert** (`ce/services/alert-provider/provider.ts`, expiring UA client secrets and Token
   Auth tokens, and auth method changes) is `MachineIdentitiesModule.alertProvider`, registered in `createDomains`. Its
   scans read through `CredentialAlertStore`; users, projects and project memberships come from their owners' services.
+- **The Kubernetes Auth gateway usage provider** (`ce/services/gateway-usage-provider/provider.ts`,
+  `GatewayUsageKind.KubernetesAuths`) is `MachineIdentitiesModule.gatewayUsageProvider`, registered in `createDomains`
+  with `gatewayEe.registerUsageProvider`, so Gateway's delete guard and "connected resources" views see the configs
+  that send through a gateway or pool. Never add it back to `buildGatewayUsageProviders`, or the kind registers twice.
 
 ## Frozen decisions
 
@@ -57,7 +61,9 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   `TProjectMemberPolicy` (Project Management's product role rules and the admin a project must keep), both handed in
   once through `machineIdentities.register` because those domains are built later or may not be imported here;
   `start()` refuses to run without them. Also `TIdentityLdapClient` (User Federation's LDAP client) and
-  `TAuthTemplateLinks` (the EE auth-template module).
+  `TAuthTemplateLinks` (the EE auth-template module), whose template reads `server/routes` hands in through
+  `machineIdentities.registerAuthTemplateResolver` (`machine-identities-auth-template-links.ts`). Until it is
+  registered, every `templateId` is refused with the auth template plan message.
 - **Identity CRUD is two services over one write path.** `IdentityService` (`ce/services/identities/`) serves the v1
   `/identities` and v2 `/organization/identities` APIs; `ProjectIdentityService` (`ce/services/project-identities/`)
   serves identities a project owns. Both create, update and delete through `IdentityLifecycle`, so the two scopes keep
