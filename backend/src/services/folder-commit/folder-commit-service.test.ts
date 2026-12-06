@@ -390,6 +390,50 @@ describe("folderCommitServiceFactory", () => {
       expect(result).toEqual(commitData);
     });
 
+    it("should read an identity actor's name on the caller's transaction", async () => {
+      // Setup
+      const tx = { isTransaction: true } as unknown as Knex;
+      const findIdentityOnTx = vi.fn().mockResolvedValue({ id: "identity-id", name: "testidentity" });
+      mockMachineIdentityService.within.mockReturnValue({ findById: findIdentityOnTx });
+      mockFolderDAL.findById.mockResolvedValue({ id: "folder-id", envId: "env-id" });
+      mockFolderCommitDAL.create.mockResolvedValue({ id: "commit-id", folderId: "folder-id" });
+      mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
+      mockFolderCommitDAL.findLatestCommit.mockResolvedValue({ id: "latest-commit-id" });
+      mockFolderDAL.findByParentId.mockResolvedValue([]);
+      mockSecretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId.mockResolvedValue([]);
+      mockFolderVersionDAL.find.mockResolvedValue({
+        "folder-version-1": {
+          id: "folder-version-1",
+          folderId: "sub-folder-id",
+          envId: "env-id",
+          name: "F",
+          version: 1
+        }
+      });
+
+      // Action
+      await folderCommitService.createCommit(
+        {
+          actor: { type: ActorType.IDENTITY, metadata: { id: "identity-id" } },
+          message: "Test commit",
+          folderId: "folder-id",
+          changes: [{ type: CommitType.ADD, folderVersionId: "folder-version-1" }],
+          omitIgnoreFilter: true
+        },
+        tx
+      );
+
+      // Assert
+      expect(mockMachineIdentityService.within).toHaveBeenCalledWith({ sealed: tx });
+      expect(findIdentityOnTx).toHaveBeenCalledWith("identity-id");
+      expect(mockMachineIdentityService.findById).not.toHaveBeenCalled();
+      expect(mockFolderCommitDAL.create).toHaveBeenCalledWith(
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        expect.objectContaining({ actorMetadata: expect.objectContaining({ name: "testidentity" }) }),
+        tx
+      );
+    });
+
     it.each([
       {
         name: "a folder update",

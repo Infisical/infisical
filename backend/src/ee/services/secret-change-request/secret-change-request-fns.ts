@@ -207,7 +207,9 @@ export const secretChangeRequestFnsFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identities = tx ? machineIdentityService.within(sealKnexTransaction(tx)) : machineIdentityService;
+      const identities = tx?.isTransaction
+        ? machineIdentityService.within(sealKnexTransaction(tx))
+        : machineIdentityService;
       const identity = await identities.findById(actorId);
       if (!identity) throw new NotFoundError({ message: `Requesting machine identity with ID '${actorId}' not found` });
       return {
