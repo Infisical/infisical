@@ -13,11 +13,10 @@ import {
 } from "@simplewebauthn/server";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 
 import { TokenType } from "../../models/one-time-token";
-import { TMfaChallengeCache, TMfaStores, TUserStore, TWebAuthnCredentialStore } from "../dependencies";
+import { TMfaChallengeCache, TUserStore, TWebAuthnCredentialStore } from "../dependencies";
 import { TMfaFactorService } from "../mfa-factors/service";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
 
@@ -79,7 +78,6 @@ export class PasskeyService implements TPasskeyService {
   constructor(
     private readonly userStore: TUserStore,
     private readonly webAuthnCredentialStore: TWebAuthnCredentialStore,
-    private readonly transactionRunner: TTransactionRunner<TMfaStores>,
     private readonly challengeCache: TMfaChallengeCache,
     private readonly oneTimeTokenService: TOneTimeTokenService,
     private readonly mfaFactorService: TMfaFactorService,
@@ -264,18 +262,11 @@ export class PasskeyService implements TPasskeyService {
     if (!credential) throw new EntityNotFoundError({ message: "Credential not found" });
     credential.assertOwnedBy(userId);
 
-    const isLastPasskey = (await this.webAuthnCredentialStore.listByUser(userId)).length === 1;
-    const replacement = isLastPasskey
-      ? await this.mfaFactorService.resolveMethodAfterRemoval(userId, MfaMethod.WEBAUTHN)
-      : null;
-    const user = replacement ? await this.userStore.findById(userId) : null;
-
-    await this.transactionRunner.run(async ({ stores }) => {
-      await stores.webAuthnCredentialStore.delete(credential);
-      if (replacement && user) {
-        user.selectMfaMethod(replacement);
-        await stores.userStore.saveSelectedMfaMethod(user);
-      }
+    await this.mfaFactorService.removeFactor({
+      userId,
+      method: MfaMethod.WEBAUTHN,
+      reselect: (await this.webAuthnCredentialStore.listByUser(userId)).length === 1,
+      deleteFactor: (stores) => stores.webAuthnCredentialStore.delete(credential)
     });
     return { success: true };
   }

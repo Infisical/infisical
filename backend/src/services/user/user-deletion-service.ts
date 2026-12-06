@@ -1,11 +1,10 @@
 import { AccessScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { AccountDeletion, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
@@ -17,6 +16,7 @@ import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TUserDALFactory } from "./user-dal";
+import { deleteUsersInTransaction, emitUserDeletionMeters } from "./user-deletion-fns";
 
 type TUserDeletionServiceFactoryDep = {
   userService: Pick<TUserService, "authorizeSelfDeletion" | "within">;
@@ -98,37 +98,17 @@ export const userDeletionServiceFactory = ({
       const lastAdminOrgsNow = await membershipUserDAL.findOrgsWhereUserIsLastAdmin(userId, tx);
       if (lastAdminOrgsNow.length) throw AccountDeletion.becameLastAdmin(lastAdminOrgsNow);
 
-      sendPamCancellations = await terminatePamSessionsForUsers({
-        orgIds: memberOrgIds,
-        userIds: [userId],
-        pamSessionDAL,
-        gatewayV2Service,
-        eventBusService,
-        tx
-      });
-
-      const [deletedUser] = await userService.within(sealKnexTransaction(tx)).deleteUsers([userId]);
-
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        {
-          principalType: AlertPrincipalType.USER,
-          principalIds: [userId]
-        },
-        tx
+      const deletion = await deleteUsersInTransaction(
+        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { userIds: [userId], orgIds: memberOrgIds, tx }
       );
-
-      return deletedUser?.toJSON();
+      sendPamCancellations = deletion.sendPamCancellations;
+      return deletion.deletedUsers[0]?.toJSON();
     });
 
     sendPamCancellations();
 
-    // Deleting the user cascades its org, project, and group memberships, so every identity meter changes.
-    memberOrgIds.forEach((orgId) => {
-      usageMeteringService.emit(orgId, Meter.Identities);
-      usageMeteringService.emit(orgId, Meter.UserIdentities);
-      usageMeteringService.emit(orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(orgId, Meter.PamIdentities);
-    });
+    emitUserDeletionMeters(usageMeteringService, memberOrgIds);
 
     try {
       if (user?.email) {

@@ -52,6 +52,14 @@ export type TMfaFactorService = {
   // enabled and nothing else would be usable.
   resolveMethodAfterRemoval(userId: string, removedMethod: MfaMethod): Promise<MfaMethod | null>;
   assertFactorRemovable(userId: string, method: MfaMethod): Promise<void>;
+  // Runs `deleteFactor` and, when the removed method was the selected one, selects its replacement, in one transaction.
+  // `reselect: false` skips the replacement (another factor of the same method is left).
+  removeFactor(input: {
+    userId: string;
+    method: MfaMethod;
+    reselect: boolean;
+    deleteFactor: (stores: TMfaStores) => Promise<void>;
+  }): Promise<void>;
   getTotpConfig(userId: string): Promise<{ isVerified: boolean }>;
   registerTotp(userId: string): Promise<{ otpUrl: string }>;
   verifyTotpConfig(input: { userId: string; totp: string }): Promise<{ success: boolean }>;
@@ -209,6 +217,28 @@ export class MfaFactorService implements TMfaFactorService {
     await this.resolveMethodAfterRemoval(userId, method);
   }
 
+  async removeFactor({
+    userId,
+    method,
+    reselect,
+    deleteFactor
+  }: {
+    userId: string;
+    method: MfaMethod;
+    reselect: boolean;
+    deleteFactor: (stores: TMfaStores) => Promise<void>;
+  }): Promise<void> {
+    const replacement = reselect ? await this.resolveMethodAfterRemoval(userId, method) : null;
+    const user = replacement ? await this.userStore.findById(userId) : null;
+    await this.transactionRunner.run(async ({ stores }) => {
+      await deleteFactor(stores);
+      if (replacement && user) {
+        user.selectMfaMethod(replacement);
+        await stores.userStore.saveSelectedMfaMethod(user);
+      }
+    });
+  }
+
   async getTotpConfig(userId: string): Promise<{ isVerified: boolean }> {
     const factor = await this.totpFactorStore.findByUser(userId);
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
@@ -263,14 +293,11 @@ export class MfaFactorService implements TMfaFactorService {
     const factor = await this.totpFactorStore.findByUser(userId);
     if (!factor) throw new EntityNotFoundError({ message: "TOTP configuration not found" });
 
-    const replacement = await this.resolveMethodAfterRemoval(userId, MfaMethod.TOTP);
-    const user = replacement ? await this.userStore.findById(userId) : null;
-    await this.transactionRunner.run(async ({ stores }) => {
-      await stores.totpFactorStore.delete(factor);
-      if (replacement && user) {
-        user.selectMfaMethod(replacement);
-        await stores.userStore.saveSelectedMfaMethod(user);
-      }
+    await this.removeFactor({
+      userId,
+      method: MfaMethod.TOTP,
+      reselect: true,
+      deleteFactor: (stores) => stores.totpFactorStore.delete(factor)
     });
   }
 

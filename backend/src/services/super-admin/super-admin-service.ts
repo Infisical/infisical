@@ -28,7 +28,6 @@ import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-ty
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
@@ -45,7 +44,6 @@ import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
-import { AlertPrincipalType } from "../alert/alert-types";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
@@ -57,6 +55,7 @@ import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { TOrgServiceFactory } from "../org/org-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { TUserDALFactory } from "../user/user-dal";
+import { deleteUsersInTransaction, emitUserDeletionMeters } from "../user/user-deletion-fns";
 import { TInvalidateCacheQueueFactory } from "./invalidate-cache-queue";
 import { assertInstanceSetupToken } from "./super-admin-fns";
 import {
@@ -407,17 +406,11 @@ export const superAdminServiceFactory = ({
     };
   };
 
-  // Deleting a user cascades its org, project, and group memberships, so every identity meter changes
-  // in each org the user belonged to. Memberships must be captured before the delete wipes them.
-  const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) => {
-    const orgIds = [...new Set(orgMemberships.map((m) => m.scopeOrgId).filter((id): id is string => Boolean(id)))];
-    orgIds.forEach((orgId) => {
-      usageMeteringService.emit(orgId, Meter.Identities);
-      usageMeteringService.emit(orgId, Meter.UserIdentities);
-      usageMeteringService.emit(orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(orgId, Meter.PamIdentities);
-    });
-  };
+  // Memberships must be captured before the delete wipes them.
+  const emitUserDeletionMeterEvents = (orgMemberships: { scopeOrgId?: string | null }[]) =>
+    emitUserDeletionMeters(usageMeteringService, [
+      ...new Set(orgMemberships.map((m) => m.scopeOrgId).filter((id): id is string => Boolean(id)))
+    ]);
 
   const deleteUser = async (userId: string) => {
     await userService.authorizeAdminDeletion({ userId });
@@ -430,22 +423,12 @@ export const superAdminServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const user = await userDAL.transaction(async (tx) => {
-      sendPamCancellations = await terminatePamSessionsForUsers({
-        orgIds: orgMemberships.map((m) => m.scopeOrgId),
-        userIds: [userId],
-        pamSessionDAL,
-        gatewayV2Service,
-        eventBusService,
-        tx
-      });
-
-      const [deletedUser] = await userService.within(sealKnexTransaction(tx)).deleteUsers([userId]);
-      // principalId carries no FK, so the user row going away leaves recipient rows behind.
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: [userId] },
-        tx
+      const deletion = await deleteUsersInTransaction(
+        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
-      return deletedUser?.toJSON();
+      sendPamCancellations = deletion.sendPamCancellations;
+      return deletion.deletedUsers[0]?.toJSON();
     });
 
     sendPamCancellations();
@@ -465,21 +448,12 @@ export const superAdminServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const users = await userDAL.transaction(async (tx) => {
-      sendPamCancellations = await terminatePamSessionsForUsers({
-        orgIds: orgMemberships.map((m) => m.scopeOrgId),
-        userIds,
-        pamSessionDAL,
-        gatewayV2Service,
-        eventBusService,
-        tx
-      });
-
-      const deletedUsers = await userService.within(sealKnexTransaction(tx)).deleteUsers(userIds);
-      await alertChannelRecipientDAL.deleteByPrincipals(
-        { principalType: AlertPrincipalType.USER, principalIds: userIds },
-        tx
+      const deletion = await deleteUsersInTransaction(
+        { userService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
-      return deletedUsers.map((deletedUser) => deletedUser.toJSON());
+      sendPamCancellations = deletion.sendPamCancellations;
+      return deletion.deletedUsers.map((deletedUser) => deletedUser.toJSON());
     });
 
     sendPamCancellations();
