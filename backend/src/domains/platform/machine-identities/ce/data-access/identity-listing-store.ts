@@ -9,6 +9,7 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { buildKnexFilterForSearchResource } from "@app/lib/search-resource/db";
 import { OrderByDirection } from "@app/lib/types";
+import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { TIdentityRecord } from "../models/identity";
 import {
@@ -667,6 +668,7 @@ export class IdentityListingStore implements TIdentityListingStore {
     { identityId, orgId }: { identityId: string; orgId: string },
     options?: TReadOptions
   ): Promise<TOrgMemberIdentity | null> {
+    if (!isUuidV4(identityId)) return null;
     try {
       const knex = this.connection.reader(options);
       const query = knex(TableName.Identity)
