@@ -6,6 +6,10 @@ import jwt, { type JwtPayload } from "jsonwebtoken";
 import { TServiceTokens, TUsers } from "@app/db/schemas";
 import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
+import {
+  readClientCertificateHeader,
+  type TAccessTokenService
+} from "@app/domains/platform/machine-identities/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
@@ -24,7 +28,6 @@ import {
   TKmipServerAccessTokenJwtPayload,
   TRelayAccessTokenJwtPayload
 } from "@app/services/auth/auth-type";
-import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
 import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
 
 import { invalidSignatureMessage } from "./invalid-signature-message";
@@ -249,6 +252,7 @@ export const injectIdentity = fp(
       shouldForwardWritesToPrimaryInstance?: boolean;
       sessionService: TSessionService;
       scimService: Pick<TScimService, "checkToken">;
+      accessTokenService: Pick<TAccessTokenService, "validate">;
     }
   ) => {
     server.decorateRequest("auth");
@@ -420,11 +424,11 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.IDENTITY_ACCESS_TOKEN: {
-          const identity = await server.services.identityAccessToken.fnValidateIdentityAccessTokenFast(
+          const identity = await opt.accessTokenService.validate({
             token,
-            req.realIp,
-            readClientCertificateHeader(req.headers)
-          );
+            ipAddress: req.realIp,
+            clientCertificate: readClientCertificateHeader(req.headers)
+          });
           const isInstanceAdmin = await server.services.instanceConfigService.isInstanceAdminIdentity(
             identity.identityId
           );

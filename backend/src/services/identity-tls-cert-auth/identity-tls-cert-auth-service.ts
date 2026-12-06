@@ -1,9 +1,15 @@
 import { requestContext } from "@fastify/request-context";
 
 import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  AccessTokenClaims,
+  AccessTokenPolicy,
+  TAccessTokenService
+} from "@app/domains/platform/machine-identities/ce/module";
 import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -30,9 +36,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { computeCertificateThumbprint } from "../identity-access-token/identity-access-token-fns";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
-import { CERTIFICATE_THUMBPRINT_CLAIM } from "../identity-access-token/identity-access-token-types";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -177,12 +180,9 @@ type TIdentityTlsCertAuthServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   kmsDataKeyService: TKmsDataKeyService;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    | "issueIdentityAccessToken"
-    | "revokeTokensForIdentityAuthMethod"
-    | "invalidateTrustedIpsCache"
-    | "bumpIdentityRevocationVersion"
+  accessTokenService: Pick<
+    TAccessTokenService,
+    "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps" | "bumpRevocationVersion" | "within"
   >;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
@@ -201,7 +201,7 @@ export const identityTlsCertAuthServiceFactory = ({
   actorGrantsService,
   kmsDataKeyService,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityTlsCertAuthServiceFactoryDep): TIdentityTlsCertAuthServiceFactory => {
   const identityAuthPermissionDeps = {
@@ -426,7 +426,7 @@ export const identityTlsCertAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityTlsCertAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.TLS_CERT_AUTH,
@@ -434,14 +434,16 @@ export const identityTlsCertAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityTlsCertAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityTlsCertAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityTlsCertAuth.accessTokenNumUsesLimit),
-        // TLS Cert auth schema has no accessTokenPeriod column.
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIp[],
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityTlsCertAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityTlsCertAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityTlsCertAuth.accessTokenNumUsesLimit),
+          // TLS Cert auth schema has no accessTokenPeriod column.
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIp[]
+        }),
         cnf: identityTlsCertAuth.bindAccessTokenToCertificate
-          ? { [CERTIFICATE_THUMBPRINT_CLAIM]: computeCertificateThumbprint(clientCertificateX509.raw) }
+          ? AccessTokenClaims.certificateConfirmation(clientCertificateX509.raw)
           : undefined
       });
 
@@ -598,7 +600,7 @@ export const identityTlsCertAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TLS_CERT_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TLS_CERT_AUTH });
     return { ...identityTlsCertAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -720,19 +722,18 @@ export const identityTlsCertAuthServiceFactory = ({
       );
       // Tokens issued before binding was enabled carry no certificate claim, so they must not outlive the change.
       if (isEnablingBinding) {
-        await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+        await accessTokenService.within(sealKnexTransaction(tx)).insertAuthMethodRevocation({
           identityId,
-          authMethod: IdentityAuthMethod.TLS_CERT_AUTH,
-          tx
+          authMethod: IdentityAuthMethod.TLS_CERT_AUTH
         });
       }
       return doc;
     });
 
     if (isEnablingBinding) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TLS_CERT_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TLS_CERT_AUTH });
     return { ...updatedTlsCertAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -844,11 +845,11 @@ export const identityTlsCertAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.TLS_CERT_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TLS_CERT_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TLS_CERT_AUTH });
 
     return revokedIdentityTlsCertAuth;
   };

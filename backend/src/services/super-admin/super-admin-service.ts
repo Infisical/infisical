@@ -18,6 +18,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import {
@@ -46,7 +47,6 @@ import { assertPasswordNotBreached } from "@app/lib/validator/breached-password"
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -74,7 +74,7 @@ import {
 type TSuperAdminServiceFactoryDep = {
   identityDAL: TIdentityDALFactory;
   identityTokenAuthDAL: TIdentityTokenAuthDALFactory;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "issueIdentityAccessToken">;
+  accessTokenService: Pick<TAccessTokenService, "within">;
   orgDAL: TOrgDALFactory;
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
@@ -123,7 +123,7 @@ export const superAdminServiceFactory = ({
   kmsRootKeyService,
   licenseService,
   usageMeteringService,
-  identityAccessTokenService,
+  accessTokenService,
   identityTokenAuthDAL,
   microsoftTeamsIntegrationService,
   invalidateCacheQueue,
@@ -366,7 +366,7 @@ export const superAdminServiceFactory = ({
       // Issue through the standard path so the JWT carries an exp claim; a
       // hand-rolled no-exp token is rejected as over max age since the legacy
       // token cutoff (LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT).
-      const { accessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken } = await accessTokenService.within(sealKnexTransaction(tx)).issuePersisted({
         identityId: newIdentity.id,
         identityName: newIdentity.name,
         authMethod: IdentityAuthMethod.TOKEN_AUTH,
@@ -374,12 +374,14 @@ export const superAdminServiceFactory = ({
         rootOrgId: newOrganization.id,
         parentOrgId: newOrganization.id,
         subOrganizationId: newOrganization.id,
-        accessTokenTTL: Number(tokenAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(tokenAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(tokenAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: tokenAuth.accessTokenTrustedIps as TIp[],
-        persistToPg: { tx, name: "Instance Admin Token" }
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(tokenAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(tokenAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(tokenAuth.accessTokenNumUsesLimit),
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: tokenAuth.accessTokenTrustedIps as TIp[]
+        }),
+        name: "Instance Admin Token"
       });
 
       await instanceConfig.completeSetup({ closeSignUp: !appCfg.isCloud, adminIdentityId: newIdentity.id });

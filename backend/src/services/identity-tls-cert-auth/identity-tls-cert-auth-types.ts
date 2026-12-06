@@ -1,4 +1,5 @@
-import { TIdentities, TIdentityAccessTokens, TIdentityTlsCertAuths } from "@app/db/schemas";
+import { TIdentities, TIdentityTlsCertAuths } from "@app/db/schemas";
+import { AccessToken } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorInput } from "@app/lib/types";
 
 export type TLoginTlsCertAuthDTO = {
@@ -48,7 +49,7 @@ export type TIdentityTlsCertAuthServiceFactory = {
   login: (dto: TLoginTlsCertAuthDTO) => Promise<{
     identityTlsCertAuth: TIdentityTlsCertAuths;
     accessToken: string;
-    identityAccessToken: TIdentityAccessTokens;
+    identityAccessToken: AccessToken;
     identity: TIdentities;
   }>;
   attachTlsCertAuth: (dto: TAttachTlsCertAuthDTO) => Promise<TIdentityTlsCertAuths>;

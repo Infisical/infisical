@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { IdentityAuthMethod, IdentityTlsCertAuthsSchema } from "@app/db/schemas";
+import { readClientCertificateHeader } from "@app/domains/platform/machine-identities/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, TLS_CERT_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
@@ -11,7 +12,6 @@ import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/ra
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
 import {
   isValidAllowedSubjectAltNameEntry,
   parseAllowedSubjectAltNames

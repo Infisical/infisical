@@ -1,10 +1,17 @@
 import { AccessScope, IdentityAuthMethod, TableName } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  AccessToken,
+  AccessTokenPolicy,
+  TAccessTokenService
+} from "@app/domains/platform/machine-identities/ce/module";
 import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -16,8 +23,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { computeTokenAuthRevokeMarkerExpiry } from "../identity-access-token/identity-access-token-fns";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { recordIdentityLastLogin, shouldRecordIdentityLastLogin } from "../membership-identity/membership-identity-fns";
@@ -47,12 +52,9 @@ type TIdentityTokenAuthServiceFactoryDep = {
     TIdentityAccessTokenDALFactory,
     "create" | "find" | "update" | "findById" | "findOne" | "updateById" | "delete"
   >;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    | "issueIdentityAccessToken"
-    | "revokeTokensForIdentityAuthMethod"
-    | "markPerTokenRevocation"
-    | "invalidateTrustedIpsCache"
+  accessTokenService: Pick<
+    TAccessTokenService,
+    "within" | "revokeAllForAuthMethod" | "revokeToken" | "invalidateTrustedIps"
   >;
   licenseService: TLicenseService;
   instanceConfigService: TInstanceConfigService;
@@ -67,7 +69,7 @@ export const identityTokenAuthServiceFactory = ({
   membershipIdentityDAL,
   keyStore,
   identityAccessTokenDAL,
-  identityAccessTokenService,
+  accessTokenService,
   orgPermissionService,
   projectPermissionService,
   secretsPermissionService,
@@ -169,7 +171,7 @@ export const identityTokenAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TOKEN_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TOKEN_AUTH });
     return { ...identityTokenAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -267,7 +269,7 @@ export const identityTokenAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TOKEN_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TOKEN_AUTH });
     return {
       ...updatedTokenAuth,
       orgId: identityMembershipOrg.scopeOrgId
@@ -369,11 +371,11 @@ export const identityTokenAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.TOKEN_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.TOKEN_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.TOKEN_AUTH });
 
     return revokedIdentityTokenAuth;
   };
@@ -469,7 +471,7 @@ export const identityTokenAuthServiceFactory = ({
         await recordIdentityLastLogin(membershipIdentityDAL, identity, IdentityAuthMethod.TOKEN_AUTH, tx);
       }
 
-      const issued = await identityAccessTokenService.issueIdentityAccessToken({
+      const issued = await accessTokenService.within(sealKnexTransaction(tx)).issuePersisted({
         identityId: identity.id,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.TOKEN_AUTH,
@@ -477,13 +479,15 @@ export const identityTokenAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityTokenAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityTokenAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityTokenAuth.accessTokenNumUsesLimit),
-        // Token Auth schema has no accessTokenPeriod column.
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TIp[],
-        persistToPg: { tx, name }
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityTokenAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityTokenAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityTokenAuth.accessTokenNumUsesLimit),
+          // Token Auth schema has no accessTokenPeriod column.
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: identityTokenAuth.accessTokenTrustedIps as TIp[]
+        }),
+        name: name ?? null
       });
       await emitIdentityAuthMethodChanged(
         eventEmitter,
@@ -754,13 +758,16 @@ export const identityTokenAuthServiceFactory = ({
     });
 
     // No JWT here, so the helper anchors on now plus the row's issuance cap.
-    const expiresAt = computeTokenAuthRevokeMarkerExpiry({
-      accessTokenTTL: identityAccessToken.accessTokenTTL,
-      accessTokenMaxTTL: identityAccessToken.accessTokenMaxTTL,
-      accessTokenPeriod: identityAccessToken.accessTokenPeriod,
-      createdAtMs: identityAccessToken.createdAt.getTime()
-    });
-    await identityAccessTokenService.markPerTokenRevocation({
+    const expiresAt = AccessToken.restore({
+      ...identityAccessToken,
+      authMethod: identityAccessToken.authMethod as IdentityAuthMethod,
+      subOrganizationId: identityAccessToken.subOrganizationId ?? null,
+      name: identityAccessToken.name ?? null,
+      accessTokenLastUsedAt: identityAccessToken.accessTokenLastUsedAt ?? null,
+      accessTokenLastRenewedAt: identityAccessToken.accessTokenLastRenewedAt ?? null,
+      identityUAClientSecretId: identityAccessToken.identityUAClientSecretId ?? null
+    }).revocationMarkerExpiry({ ceilingSeconds: getConfig().MAX_MACHINE_IDENTITY_TOKEN_AGE });
+    await accessTokenService.revokeToken({
       tokenId: identityAccessToken.id,
       identityId: identityAccessToken.identityId,
       expiresAt

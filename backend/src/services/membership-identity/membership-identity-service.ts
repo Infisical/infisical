@@ -5,6 +5,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -18,7 +19,6 @@ import { invalidateFolderAccessCache } from "@app/services/folder-permission/fol
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 import { getIdentityActiveLockoutAuthMethods } from "@app/services/identity/identity-fns";
 
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";
@@ -58,10 +58,7 @@ type TMembershipIdentityServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore" | "incrementSeededWithExpiry">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "insertOrgMembershipRevocationMarker" | "removeOrgMembershipRevocationMarkers" | "bumpIdentityRevocationVersion"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
@@ -82,7 +79,7 @@ export const membershipIdentityServiceFactory = ({
   projectDAL,
   keyStore,
   alertLifecycleService,
-  identityAccessTokenService,
+  accessTokenService,
   projectAccessRevokeService,
   auditLogService
 }: TMembershipIdentityServiceFactoryDep) => {
@@ -131,10 +128,9 @@ export const membershipIdentityServiceFactory = ({
       await orgMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
       // Re-adding an identity that was previously removed must lift the org-scoped
       // token revocation, atomically with the membership insert.
-      await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
+      await accessTokenService.within(sealKnexTransaction(tx)).removeOrgMembershipRevocations({
         identityId,
-        orgId: addition.orgId,
-        tx
+        orgId: addition.orgId
       });
       return membershipIdentityDAL.findOne(
         { scope: AccessScope.Organization, scopeOrgId: addition.orgId, actorIdentityId: identityId },
@@ -143,7 +139,7 @@ export const membershipIdentityServiceFactory = ({
     });
 
     // Post-commit, so cached membership denies re-check against the restored state.
-    await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+    await accessTokenService.bumpRevocationVersion(identityId);
     return { membership };
   };
 
@@ -165,16 +161,20 @@ export const membershipIdentityServiceFactory = ({
       shouldRestoreOrgTokens = dto.data.isActive === true && wasActive === false;
 
       if (shouldRevokeOrgTokens) {
-        await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId: change.orgId, tx });
+        await accessTokenService
+          .within(sealKnexTransaction(tx))
+          .insertOrgMembershipRevocation({ identityId, orgId: change.orgId });
       }
       if (shouldRestoreOrgTokens) {
-        await identityAccessTokenService.removeOrgMembershipRevocationMarkers({ identityId, orgId: change.orgId, tx });
+        await accessTokenService
+          .within(sealKnexTransaction(tx))
+          .removeOrgMembershipRevocations({ identityId, orgId: change.orgId });
       }
       return membership;
     });
 
     if (shouldRevokeOrgTokens || shouldRestoreOrgTokens) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
     return { membership: membershipDoc };
   };
@@ -278,7 +278,7 @@ export const membershipIdentityServiceFactory = ({
     });
 
     // Durable deny atomic with the org-membership removal.
-    await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId, tx });
+    await accessTokenService.within(sealKnexTransaction(tx)).insertOrgMembershipRevocation({ identityId, orgId });
     await alertLifecycleService
       .within(sealKnexTransaction(tx))
       .deleteAlertsForResource({ orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId });
@@ -288,7 +288,7 @@ export const membershipIdentityServiceFactory = ({
 
   const removeIdentityFromOrg = async ({ identityId, orgId }: { identityId: string; orgId: string }) => {
     const revoked = await membershipIdentityDAL.transaction((tx) => $removeIdentityFromOrg({ identityId, orgId }, tx));
-    await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+    await accessTokenService.bumpRevocationVersion(identityId);
     await auditRevokedProjectAccess({ auditLogService, revoked, reason: OrgAccessRemovalCause.RemovedFromOrg });
   };
 
@@ -384,7 +384,7 @@ export const membershipIdentityServiceFactory = ({
     // it commits, so we return the pending bump for the caller to run post-commit.
     const needsRevocationBump = scopeData.scope === AccessScope.Organization;
     if (needsRevocationBump && !externalTx) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.selector.identityId });
+      await accessTokenService.bumpRevocationVersion(dto.selector.identityId);
       await auditRevokedProjectAccess({ auditLogService, revoked, reason: OrgAccessRemovalCause.RemovedFromOrg });
     }
 

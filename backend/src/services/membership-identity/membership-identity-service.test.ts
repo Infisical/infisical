@@ -46,9 +46,9 @@ const createService = ({
   projectType,
   tx = txWith()
 }: { existingMembership?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
-  const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
-  const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
-  const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
+  const bumpRevocationVersion = vi.fn().mockResolvedValue(undefined);
+  const insertOrgMembershipRevocation = vi.fn().mockResolvedValue(undefined);
+  const removeOrgMembershipRevocations = vi.fn().mockResolvedValue(undefined);
   const alertLifecycleService = new FakeAlertLifecycleService();
   const alertTransaction = vi.spyOn(alertLifecycleService, "within");
   const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
@@ -174,10 +174,9 @@ const createService = ({
       incrementSeededWithExpiry: vi.fn().mockResolvedValue(1)
     } as never,
     alertLifecycleService,
-    identityAccessTokenService: {
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers,
-      bumpIdentityRevocationVersion
+    accessTokenService: {
+      within: () => ({ insertOrgMembershipRevocation, removeOrgMembershipRevocations }),
+      bumpRevocationVersion
     } as never,
     projectAccessRevokeService: { revokeActorsInOrgs },
     auditLogService: { createAuditLog }
@@ -186,9 +185,9 @@ const createService = ({
   return {
     service,
     membershipIdentityDAL,
-    bumpIdentityRevocationVersion,
-    insertOrgMembershipRevocationMarker,
-    removeOrgMembershipRevocationMarkers,
+    bumpRevocationVersion,
+    insertOrgMembershipRevocation,
+    removeOrgMembershipRevocations,
     alertLifecycleService,
     alertTransaction,
     lockActorsForOrgAccess,
@@ -203,29 +202,27 @@ describe("deleteMembership org revocation bump ordering", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("bumps the revocation version after committing its own transaction", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, insertOrgMembershipRevocationMarker } =
-      createService();
+    const { service, membershipIdentityDAL, bumpRevocationVersion, insertOrgMembershipRevocation } = createService();
 
     const result = await service.deleteMembership(buildDto());
 
     expect(membershipIdentityDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
+    expect(insertOrgMembershipRevocation).toHaveBeenCalledTimes(1);
     // The marker is written inside the service-owned transaction, the bump runs after it.
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
     expect(result).not.toHaveProperty("revocationBumpPending");
   });
 
   test("defers the bump to the caller when an external transaction is supplied", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, insertOrgMembershipRevocationMarker } =
-      createService();
+    const { service, membershipIdentityDAL, bumpRevocationVersion, insertOrgMembershipRevocation } = createService();
 
     const result = await service.deleteMembership(buildDto(), txWith());
 
     // The caller owns the tx, so we cannot know when it commits: never bump inline.
     expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+    expect(insertOrgMembershipRevocation).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).not.toHaveBeenCalled();
     expect(result).toMatchObject({ revocationBumpPending: { identityId: IDENTITY_ID } });
   });
 });
@@ -400,13 +397,13 @@ describe("removeIdentityFromOrg", () => {
       service,
       membershipIdentityDAL,
       revokeActorsInOrgs,
-      bumpIdentityRevocationVersion,
+      bumpRevocationVersion,
       createAuditLog,
       membershipWrites
     } = createService({ tx });
     membershipIdentityDAL.transaction.mockImplementationOnce(async (cb: (tx: Knex) => Promise<unknown>) => {
       const result = await cb(tx);
-      expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+      expect(bumpRevocationVersion).not.toHaveBeenCalled();
       expect(createAuditLog).not.toHaveBeenCalled();
       return result;
     });
@@ -415,7 +412,7 @@ describe("removeIdentityFromOrg", () => {
 
     expect(revokeActorsInOrgs).toHaveBeenCalledWith({ orgIds: [SUB_ORG_ID], identityIds: [IDENTITY_ID] }, tx);
     expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+    expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
     expect(createAuditLog.mock.calls[0][0]).toMatchObject({
       event: { metadata: { identityId: IDENTITY_ID, projectIds: ["project-1"] } }
     });
@@ -439,20 +436,20 @@ describe("createMembership org revocation restore", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removes org-scoped markers in the transaction and bumps after commit on re-add", async () => {
-    const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, removeOrgMembershipRevocationMarkers } =
-      createService({ existingMembership: null });
+    const { service, membershipIdentityDAL, bumpRevocationVersion, removeOrgMembershipRevocations } = createService({
+      existingMembership: null
+    });
 
     await service.createMembership(buildCreateDto());
 
     expect(membershipIdentityDAL.transaction).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledWith({
+    expect(removeOrgMembershipRevocations).toHaveBeenCalledTimes(1);
+    expect(removeOrgMembershipRevocations).toHaveBeenCalledWith({
       identityId: IDENTITY_ID,
-      orgId: SUB_ORG_ID,
-      tx: expect.anything() as Knex
+      orgId: SUB_ORG_ID
     });
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).toHaveBeenCalledWith(IDENTITY_ID);
   });
 });
 
@@ -460,53 +457,40 @@ describe("updateMembership org revocation restore", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("reactivating an inactive membership removes markers and bumps, never inserts one", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: false } });
+    const { service, bumpRevocationVersion, insertOrgMembershipRevocation, removeOrgMembershipRevocations } =
+      createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: false } });
 
     await service.updateMembership(buildUpdateDto(true));
 
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledWith({
+    expect(insertOrgMembershipRevocation).not.toHaveBeenCalled();
+    expect(removeOrgMembershipRevocations).toHaveBeenCalledTimes(1);
+    expect(removeOrgMembershipRevocations).toHaveBeenCalledWith({
       identityId: IDENTITY_ID,
-      orgId: SUB_ORG_ID,
-      tx: expect.anything() as Knex
+      orgId: SUB_ORG_ID
     });
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
   });
 
   test("deactivating an active membership inserts a marker and bumps, never removes markers", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
+    const { service, bumpRevocationVersion, insertOrgMembershipRevocation, removeOrgMembershipRevocations } =
+      createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
 
     await service.updateMembership(buildUpdateDto(false));
 
-    expect(insertOrgMembershipRevocationMarker).toHaveBeenCalledTimes(1);
-    expect(removeOrgMembershipRevocationMarkers).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(insertOrgMembershipRevocation).toHaveBeenCalledTimes(1);
+    expect(removeOrgMembershipRevocations).not.toHaveBeenCalled();
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
   });
 
   test("an already-active membership updated without an isActive change touches nothing", async () => {
-    const {
-      service,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
-    } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
+    const { service, bumpRevocationVersion, insertOrgMembershipRevocation, removeOrgMembershipRevocations } =
+      createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
 
     await service.updateMembership(buildUpdateDto(undefined));
 
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(removeOrgMembershipRevocationMarkers).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
+    expect(insertOrgMembershipRevocation).not.toHaveBeenCalled();
+    expect(removeOrgMembershipRevocations).not.toHaveBeenCalled();
+    expect(bumpRevocationVersion).not.toHaveBeenCalled();
   });
 
   test("decides revoke/restore from the row-locked in-transaction read, not the stale pre-read", async () => {
@@ -516,9 +500,9 @@ describe("updateMembership org revocation restore", () => {
     const {
       service,
       orgMembershipWrites,
-      bumpIdentityRevocationVersion,
-      insertOrgMembershipRevocationMarker,
-      removeOrgMembershipRevocationMarkers
+      bumpRevocationVersion,
+      insertOrgMembershipRevocation,
+      removeOrgMembershipRevocations
     } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
     orgMembershipWrites.applyChange.mockResolvedValue({
       wasActive: false,
@@ -527,8 +511,8 @@ describe("updateMembership org revocation restore", () => {
 
     await service.updateMembership(buildUpdateDto(true));
 
-    expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
-    expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
-    expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+    expect(removeOrgMembershipRevocations).toHaveBeenCalledTimes(1);
+    expect(insertOrgMembershipRevocation).not.toHaveBeenCalled();
+    expect(bumpRevocationVersion).toHaveBeenCalledTimes(1);
   });
 });

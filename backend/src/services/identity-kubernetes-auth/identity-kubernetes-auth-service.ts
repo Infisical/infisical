@@ -20,6 +20,7 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionGatewayActions,
   OrgPermissionGatewayPoolActions,
@@ -69,7 +70,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -116,10 +116,7 @@ type TIdentityKubernetesAuthServiceFactoryDep = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "pickHealthyGateway" | "runWithPoolFailover">;
   gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps">;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
 
@@ -157,7 +154,7 @@ export const identityKubernetesAuthServiceFactory = ({
   gatewayRoutingService,
   gatewayAttachService,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityKubernetesAuthServiceFactoryDep) => {
   const identityAuthPermissionDeps = {
@@ -734,7 +731,7 @@ export const identityKubernetesAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityKubernetesAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.KUBERNETES_AUTH,
@@ -742,11 +739,13 @@ export const identityKubernetesAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityKubernetesAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityKubernetesAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityKubernetesAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: Number(identityKubernetesAuth.accessTokenPeriod) || 0,
-        accessTokenTrustedIps: identityKubernetesAuth.accessTokenTrustedIps as TIp[],
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityKubernetesAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityKubernetesAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityKubernetesAuth.accessTokenNumUsesLimit),
+          accessTokenPeriod: Number(identityKubernetesAuth.accessTokenPeriod) || 0,
+          accessTokenTrustedIps: identityKubernetesAuth.accessTokenTrustedIps as TIp[]
+        }),
         identityAuth: {
           kubernetes: {
             namespace: targetNamespace,
@@ -1121,7 +1120,7 @@ export const identityKubernetesAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.KUBERNETES_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.KUBERNETES_AUTH });
     return {
       ...identityKubernetesAuth,
       caCert: caCert ?? "",
@@ -1582,7 +1581,7 @@ export const identityKubernetesAuthServiceFactory = ({
         }).toString()
       : "";
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.KUBERNETES_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.KUBERNETES_AUTH });
     return {
       ...updatedKubernetesAuth,
       orgId: identityMembershipOrg.scopeOrgId,
@@ -1709,11 +1708,11 @@ export const identityKubernetesAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.KUBERNETES_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.KUBERNETES_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.KUBERNETES_AUTH });
 
     return revokedIdentityKubernetesAuth;
   };

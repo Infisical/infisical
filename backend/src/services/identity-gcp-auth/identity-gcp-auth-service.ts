@@ -3,6 +3,7 @@ import { requestContext } from "@fastify/request-context";
 import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -28,7 +29,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -54,10 +54,7 @@ type TIdentityGcpAuthServiceFactoryDep = {
   licenseService: TLicenseService;
   instanceConfigService: TInstanceConfigService;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps">;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
 
@@ -76,7 +73,7 @@ export const identityGcpAuthServiceFactory = ({
   licenseService,
   instanceConfigService,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityGcpAuthServiceFactoryDep) => {
   const identityAuthPermissionDeps = {
@@ -253,7 +250,7 @@ export const identityGcpAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityGcpAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.GCP_AUTH,
@@ -261,11 +258,13 @@ export const identityGcpAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityGcpAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityGcpAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityGcpAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: Number(identityGcpAuth.accessTokenPeriod) || 0,
-        accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TIp[]
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityGcpAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityGcpAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityGcpAuth.accessTokenNumUsesLimit),
+          accessTokenPeriod: Number(identityGcpAuth.accessTokenPeriod) || 0,
+          accessTokenTrustedIps: identityGcpAuth.accessTokenTrustedIps as TIp[]
+        })
       });
 
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
@@ -410,7 +409,7 @@ export const identityGcpAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.GCP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.GCP_AUTH });
     return { ...identityGcpAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -524,7 +523,7 @@ export const identityGcpAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.GCP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.GCP_AUTH });
     return {
       ...updatedGcpAuth,
       orgId: identityMembershipOrg.scopeOrgId
@@ -624,11 +623,11 @@ export const identityGcpAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.GCP_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.GCP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.GCP_AUTH });
 
     return revokedIdentityGcpAuth;
   };

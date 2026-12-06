@@ -130,7 +130,6 @@ import { TFolderPermissionServiceFactory } from "@app/services/folder-permission
 import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
 import { TIdentityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
 import { TIdentityAwsAuthServiceFactory } from "@app/services/identity-aws-auth/identity-aws-auth-service";
 import { TIdentityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
@@ -352,7 +351,6 @@ declare module "fastify" {
     serviceToken: TServiceTokenServiceFactory;
     identityV1: TIdentityServiceFactory;
     identityV2: TScopedIdentityV2ServiceFactory;
-    identityAccessToken: TIdentityAccessTokenServiceFactory;
     identityProject: TIdentityProjectServiceFactory;
     identityTokenAuth: TIdentityTokenAuthServiceFactory;
     identityUa: TIdentityUaServiceFactory;

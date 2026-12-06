@@ -349,8 +349,6 @@ import { groupProjectServiceFactory } from "@app/services/group-project/group-pr
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
-import { identityAccessTokenRevocationDALFactory } from "@app/services/identity-access-token/identity-access-token-revocation-dal";
-import { identityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
 import { identityAliCloudAuthDALFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-dal";
 import { identityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
 import { identityAwsAuthDALFactory } from "@app/services/identity-aws-auth/identity-aws-auth-dal";
@@ -674,7 +672,6 @@ export const registerRoutes = async (
   const identityMembershipV2DAL = identityMembershipV2DALFactory(db);
   const identityMetadataDAL = identityMetadataDALFactory(db);
   const identityAccessTokenDAL = identityAccessTokenDALFactory(db);
-  const identityAccessTokenRevocationDAL = identityAccessTokenRevocationDALFactory(db);
   const identityOrgMembershipDAL = identityOrgDALFactory(db);
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
   const identityProjectDAL = identityProjectDALFactory(db);
@@ -832,13 +829,7 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  const identityAccessTokenService = identityAccessTokenServiceFactory({
-    identityAccessTokenDAL,
-    identityAccessTokenRevocationDAL,
-    identityDAL,
-    orgDAL,
-    keyStore
-  });
+  const { accessTokenService } = domains.machineIdentities;
 
   const membershipGroupService = membershipGroupServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
@@ -856,7 +847,7 @@ export const registerRoutes = async (
     additionalPrivilegeDAL,
     identityGroupMembershipDAL,
     userGroupMembershipDAL,
-    identityAccessTokenService,
+    accessTokenService,
     eventEmitter,
     pamPermissionService,
     pamAccountDAL,
@@ -1082,7 +1073,7 @@ export const registerRoutes = async (
     projectDAL,
     keyStore,
     alertLifecycleService,
-    identityAccessTokenService,
+    accessTokenService,
     projectAccessRevokeService,
     auditLogService
   });
@@ -1120,7 +1111,7 @@ export const registerRoutes = async (
     usageMeteringService,
     membershipGroupDAL,
     pamPermissionService,
-    identityAccessTokenService,
+    accessTokenService,
     alertRecipientService,
     eventEmitter,
     membershipGroupService,
@@ -1324,7 +1315,7 @@ export const registerRoutes = async (
     emailDomainDAL,
     emailDomainService: domains.organizationsEe.emailDomainService,
     identityTokenAuthDAL,
-    identityAccessTokenService,
+    accessTokenService,
     signInService,
     instanceConfigService,
     orgService,
@@ -2384,7 +2375,7 @@ export const registerRoutes = async (
     membershipIdentityService,
     membershipRoleDAL,
     alertLifecycleService,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityV2Service = identityV2ServiceFactory({
@@ -2399,7 +2390,7 @@ export const registerRoutes = async (
     usageMeteringService,
     identityDAL: identityV2DAL,
     identityMembershipV2DAL,
-    identityAccessTokenService,
+    accessTokenService,
     keyStore,
     projectDAL,
     roleDAL,
@@ -2442,7 +2433,7 @@ export const registerRoutes = async (
     orgDAL,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityUaService = identityUaServiceFactory({
@@ -2459,7 +2450,7 @@ export const registerRoutes = async (
     keyStore,
     orgDAL,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityKubernetesAuthService = identityKubernetesAuthServiceFactory({
@@ -2478,7 +2469,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService,
+    accessTokenService,
     gatewayConnectionService,
     gatewayReadService,
     gatewayRoutingService,
@@ -2498,7 +2489,7 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityAliCloudAuthService = identityAliCloudAuthServiceFactory({
@@ -2515,7 +2506,7 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityTlsCertAuthService = identityTlsCertAuthServiceFactory({
@@ -2533,7 +2524,7 @@ export const registerRoutes = async (
     keyStore,
     membershipIdentityDAL,
     orgDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityAwsAuthService = identityAwsAuthServiceFactory({
@@ -2550,7 +2541,7 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityAzureAuthService = identityAzureAuthServiceFactory({
@@ -2567,7 +2558,7 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityOciAuthService = identityOciAuthServiceFactory({
@@ -2584,7 +2575,7 @@ export const registerRoutes = async (
     licenseService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const pitService = pitServiceFactory({
@@ -2618,7 +2609,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityJwtAuthService = identityJwtAuthServiceFactory({
@@ -2636,7 +2627,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identitySpiffeAuthService = identitySpiffeAuthServiceFactory({
@@ -2654,7 +2645,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const identityLdapAuthService = identityLdapAuthServiceFactory({
@@ -2674,7 +2665,7 @@ export const registerRoutes = async (
     identityAuthTemplateDAL,
     keyStore,
     membershipIdentityDAL,
-    identityAccessTokenService
+    accessTokenService
   });
 
   const convertorService = convertorServiceFactory({
@@ -3676,8 +3667,7 @@ export const registerRoutes = async (
     cronJob,
     secretVersionDAL,
     secretFolderVersionDAL: folderVersionDAL,
-    identityAccessTokenDAL,
-    identityAccessTokenRevocationDAL,
+    accessTokenService,
     secretSharingDAL,
     secretVersionV2DAL: secretVersionV2BridgeDAL,
     identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
@@ -4679,7 +4669,6 @@ export const registerRoutes = async (
     identityV1: identityService,
     identityV2: identityV2Service,
     identityAuthTemplate: identityAuthTemplateService,
-    identityAccessToken: identityAccessTokenService,
     identityTokenAuth: identityTokenAuthService,
     identityUa: identityUaService,
     identityKubernetesAuth: identityKubernetesAuthService,
@@ -4870,7 +4859,8 @@ export const registerRoutes = async (
   await server.register(injectIdentity, {
     shouldForwardWritesToPrimaryInstance,
     sessionService,
-    scimService: domains.userFederationEe.scimService
+    scimService: domains.userFederationEe.scimService,
+    accessTokenService
   });
   await server.register(injectAssumePrivilege);
   await server.register(injectActorContext);

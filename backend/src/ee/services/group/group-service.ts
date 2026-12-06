@@ -5,6 +5,7 @@ import { Actor, Membership, TGroupMemberService } from "@app/domains/platform/ac
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
@@ -22,7 +23,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
@@ -76,7 +76,7 @@ type TGroupServiceFactoryDep = {
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "bumpIdentityRevocationVersion">;
+  accessTokenService: Pick<TAccessTokenService, "bumpRevocationVersion">;
   alertRecipientService: Pick<TAlertRecipientService, "within">;
   eventEmitter: TEventEmitter;
   membershipGroupService: Pick<TMembershipGroupServiceFactory, "detachGroupFromOrg" | "bumpIdentityRevocationVersions">;
@@ -103,7 +103,7 @@ export const groupServiceFactory = ({
   usageMeteringService,
   membershipGroupDAL,
   pamPermissionService,
-  identityAccessTokenService,
+  accessTokenService,
   alertRecipientService,
   eventEmitter,
   membershipGroupService,
@@ -482,7 +482,7 @@ export const groupServiceFactory = ({
     // membership denies must re-check. Skipped when the group grants no org the
     // identity lacks directly.
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
     return { identity: { id: identityId }, group: groupMembership.group };
@@ -551,7 +551,7 @@ export const groupServiceFactory = ({
     // Losing a group can remove the identity's effective org access. Skipped when
     // the group granted no org the identity lacks directly
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
     return { identity: { id: identityId }, group: groupMembership.group };

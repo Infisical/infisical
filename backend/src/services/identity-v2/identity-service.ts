@@ -16,6 +16,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionIdentityActions,
@@ -42,7 +43,6 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "@app/services/super-admin/super-admin-fns";
 
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { getIdentityActiveLockoutAuthMethods } from "../identity/identity-fns";
 import { TIdentityMetadataDALFactory } from "../identity/identity-metadata-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -76,10 +76,7 @@ type TScopedIdentityV2ServiceFactoryDep = {
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   identityMetadataDAL: TIdentityMetadataDALFactory;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "insertIdentityWideRevocationMarker" | "bumpIdentityRevocationVersion"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   projectDAL: Pick<TProjectDALFactory, "findActorAccessibleProjectIds" | "findOrgProjectIds" | "findById">;
   roleDAL: Pick<TRoleDALFactory, "find">;
@@ -100,7 +97,7 @@ export const identityV2ServiceFactory = ({
   membershipIdentityDAL,
   membershipRoleDAL,
   identityMetadataDAL,
-  identityAccessTokenService,
+  accessTokenService,
   keyStore,
   projectDAL,
   roleDAL,
@@ -408,7 +405,7 @@ export const identityV2ServiceFactory = ({
           });
         }
       }
-      await identityAccessTokenService.insertIdentityWideRevocationMarker({ identityId: dto.selector.identityId, tx });
+      await accessTokenService.within(sealKnexTransaction(tx)).insertIdentityRevocation(dto.selector.identityId);
 
       await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource({
         resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
@@ -416,7 +413,7 @@ export const identityV2ServiceFactory = ({
       });
       return identityDAL.deleteById(dto.selector.identityId, tx);
     });
-    await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.selector.identityId });
+    await accessTokenService.bumpRevocationVersion(dto.selector.identityId);
 
     await usageMeteringService.syncSeats(scopeData.orgId);
 
