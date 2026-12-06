@@ -3,6 +3,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { TUserGroupMembershipChange } from "../dependencies";
 import { GithubOrgSyncService } from "./service";
 import { githubOrgSyncChangesOf } from "./sync-changes";
 
@@ -29,17 +30,23 @@ const githubClient = {
 };
 
 const ORG_ID = "org-1";
-const TX = { sentinel: "tx" };
 const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const createService = () => {
   const addUsers = vi.fn().mockResolvedValue([]);
   const removeUsers = vi.fn().mockResolvedValue([]);
   const userGroupMemberships = {
-    within: vi.fn(() => ({ addUsers, removeUsers })),
+    addUsers,
+    removeUsers,
+    // Each change goes through addUsers or removeUsers, so a test reads every change from those two.
+    applyUserGroupChanges: vi.fn(async (changes: TUserGroupMembershipChange[]) => {
+      for (const { action, ...change } of changes) {
+        // eslint-disable-next-line no-await-in-loop
+        await (action === "add" ? addUsers(change) : removeUsers(change));
+      }
+    }),
     resolveRootOrgId: vi.fn().mockResolvedValue(ORG_ID)
   };
-  const transactionRunner = { run: vi.fn(async (cb: (scope: { tx: unknown }) => Promise<unknown>) => cb({ tx: TX })) };
   const groupManagementService = {
     listOrgGroups: vi.fn(),
     createGroup: vi.fn(async ({ name, slug, orgId }: { name: string; slug: string; orgId: string }) => ({
@@ -72,7 +79,6 @@ const createService = () => {
     licenseService,
     { createCipherPairWithDataKey: vi.fn().mockResolvedValue({ decryptor: () => Buffer.from("token") }) } as never,
     githubClient,
-    transactionRunner as never,
     groupManagementService as never,
     groupService as never,
     groupMemberService as never,
@@ -142,6 +148,7 @@ describe("GitHub org sync membership changes", () => {
     });
 
     expect(userGroupMemberships.resolveRootOrgId).toHaveBeenCalledWith(ORG_ID);
+    expect(userGroupMemberships.applyUserGroupChanges).toHaveBeenCalledTimes(3);
     expect(removeUsers.mock.calls).toEqual([
       [
         {

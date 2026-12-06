@@ -1,7 +1,6 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -22,7 +21,7 @@ import {
   TLdapGroup,
   TLdapGroupMapStore,
   TLdapTlsOptions,
-  TUserFederationEeStores,
+  TUserGroupMembershipChange,
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
@@ -95,7 +94,6 @@ export class LdapSignInService implements TLdapSignInService {
   constructor(
     private readonly ldapConfigStore: TLdapConfigStore,
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
@@ -319,29 +317,20 @@ export class LdapSignInService implements TLdapSignInService {
     );
     const currentGroupIds = new Set(groupsCurrentlyPartOf.map((group) => group.id));
 
-    await this.transactionRunner.run(async ({ tx }) => {
-      const memberships = this.userGroupMemberships.within(tx);
-      for (const group of groupsToBePartOf) {
-        if (!currentGroupIds.has(group.id)) {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.addUsers({
-            group: toUserGroupRef(group, rootOrgId),
-            userIds: [userId],
-            strict: true
-          });
-        }
-      }
-
-      for (const group of groupsCurrentlyPartOf) {
-        if (!groupIdsToBePartOf.has(group.id)) {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.removeUsers({
-            group: toUserGroupRef(group, rootOrgId),
-            userIds: [userId],
-            strict: true
-          });
-        }
-      }
+    const changeFor = (
+      action: TUserGroupMembershipChange["action"],
+      group: { id: string; orgId: string; slug: string }
+    ): TUserGroupMembershipChange => ({
+      action,
+      group: toUserGroupRef(group, rootOrgId),
+      userIds: [userId],
+      strict: true
     });
+    await this.userGroupMemberships.applyUserGroupChanges([
+      ...groupsToBePartOf.filter((group) => !currentGroupIds.has(group.id)).map((group) => changeFor("add", group)),
+      ...groupsCurrentlyPartOf
+        .filter((group) => !groupIdsToBePartOf.has(group.id))
+        .map((group) => changeFor("remove", group))
+    ]);
   }
 }

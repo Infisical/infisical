@@ -40,15 +40,15 @@ import it directly.
   - ee sign-in, each beside its config service and sharing its prefix: `SamlSignInService` (`/sso/saml2/...`,
     `/sso/redirect/saml2/...`), `OidcSignInService` (`/sso/oidc/login`, `/callback`, `/login/error`,
     `/manage-group-memberships`), `LdapSignInService` (`/sso/ldap/login` and deprecated `/ldap/login`).
-  - SAML, OIDC and LDAP turn enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's
-    transaction when the model's `reconfigure` says the active config's connection changed, and on deleting an active
-    config. SAML and OIDC are guarded by Sso Edit already; LDAP's own permission is on the Ldap subject, so
+  - SAML, OIDC and LDAP save and delete configs through `SsoConfigWrites` (`ee/services/helpers/sso-config-writes.ts`),
+    which turns enforcement and SCIM off through `orgSsoSettingsService.within(tx)` in the config write's transaction
+    when the model's `reconfigure` says the active config's connection changed, and on deleting an active config. SAML and OIDC are guarded by Sso Edit already; LDAP's own permission is on the Ldap subject, so
     `LdapService.assertSsoEditAllowed` also asks for Sso Edit when the org enforces SSO.
   - The checks the config services share (org lookup with the Google SSO flag, a verified email domain, one active
     method) are `SsoConfigGuards`. The Google SSO flag and the active methods are read from the primary because they
     guard a write; the org row itself (only its existence and name) comes from Organizations' replica read.
-  - GitHub team sync changes members only through User Accounts EE's `userGroupMemberships.within(tx)`
-    (`addUsers` / `removeUsers`, non-strict), one transaction per change set, and creates groups through Access
+  - GitHub team sync changes members only through User Accounts EE's `userGroupMemberships` (`addUsers` /
+    `removeUsers`, or `applyUserGroupChanges` for several groups, non-strict), one transaction per change set, and creates groups through Access
     Control's `createGroup` (each in its own transaction). The reads the changes come from (the user's groups, the
     org's groups, members, verified GitHub links) read the primary. The changes that committed before a failure ride
     on the error (`githubOrgSyncChangesOf`), so the router and the sign-in hook audit them before answering.
@@ -59,8 +59,9 @@ import it directly.
   `findExternalAccount`, `resolveExternalAccount` and the org membership (both through
   `resolveAndAdmitExternalAccount`), group sync, `signInWithExternalAccount`. The asserted address and
   an existing user's stored one must be on a domain the org verified (`assertEmailDomainOwned`); the IdP is
-  authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in its own transactions,
-  after any group is created. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
+  authoritative only when the org also enforces SSO. Group sync skips a stale alias and runs in transactions
+  `userGroupMemberships` opens (SAML and LDAP all changes in one `applyUserGroupChanges`, OIDC one `addUsers` or
+  `removeUsers` per group), after any group is created. A failed sign-in's audits travel on the error (`withSignInAudits`); the router records
   them with `recordSignInAudits(deps, signInAuditsOf(error))`. Sign-up telemetry is the router's
   `TSsoSignUpTelemetry`, sent from the service's `newUser` after a sign-in succeeds; services never send it.
   `SocialSignInService` applies the login method and sign-up policies, the GitHub default org, and the `orgSlug` the

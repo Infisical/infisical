@@ -132,10 +132,11 @@ export const buildScim = () => {
     if (users.some((user) => !user)) throw new EntityNotFoundError({ message: "Members not found" });
     return users.map((user) => user!.id);
   };
-  const userGroupMemberships: TUserGroupMemberships = {
-    resolveRootOrgId: async (orgId) => organizationsService.resolveRootOrgId(orgId),
+  // SCIM changes groups only on its own transaction, through within().
+  const userGroupMemberships: TUserGroupMemberships = Object.assign(unused<TUserGroupMemberships>(), {
+    resolveRootOrgId: async (orgId: string) => organizationsService.resolveRootOrgId(orgId),
     within: () => ({
-      addUsers: async (change) => {
+      addUsers: async (change: TUserGroupChange) => {
         groupChanges.push({ kind: "add", change });
         const added = findUsers(change.userIds).filter(
           (userId) =>
@@ -146,7 +147,7 @@ export const buildScim = () => {
         );
         return added.map((id) => ({ id }));
       },
-      removeUsers: async (change) => {
+      removeUsers: async (change: TUserGroupChange) => {
         groupChanges.push({ kind: "remove", change });
         const ids = new Set(findUsers(change.userIds));
         const removed = directory.state.groupUsers.filter(
@@ -156,7 +157,7 @@ export const buildScim = () => {
         return removed.map((row) => ({ id: row.userId }));
       }
     })
-  };
+  });
 
   const toMembership = (row: TScimDirectoryMembership) =>
     Membership.restore({

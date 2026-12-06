@@ -2,7 +2,6 @@ import { OrganizationActionScope, TSamlConfigs } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -12,12 +11,12 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
-import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/service";
 import { SamlConfig } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
-import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics, TUserFederationEeStores } from "../dependencies";
+import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
+import { SsoConfigWrites } from "../helpers/sso-config-writes";
 
 export type TSamlConfigInput = {
   authProvider: SamlProviders;
@@ -82,11 +81,10 @@ const assertGroupSyncInPlan = (enableGroupSync: boolean | undefined, hasGroups: 
 export class SamlService implements TSamlService {
   constructor(
     private readonly samlConfigStore: TSamlConfigStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
+    private readonly configWrites: SsoConfigWrites,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly orgSsoSettingsService: TOrgSsoSettingsService,
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     // SITE_URL: the identity provider posts assertions back to it.
@@ -240,11 +238,9 @@ export class SamlService implements TSamlService {
     );
     assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
 
-    const { saved, ssoEnforcementDisabled } = await this.transactionRunner.run(async ({ stores, tx }) => ({
-      saved: await stores.samlConfigStore.saveConfiguration(config),
-      ssoEnforcementDisabled:
-        enforcementMustBeDisabled && (await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId))
-    }));
+    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
+      stores.samlConfigStore.saveConfiguration(config)
+    );
     if (!saved) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Saml, action: SsoConfigChange.Update, orgId });
@@ -264,13 +260,9 @@ export class SamlService implements TSamlService {
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
 
-    // Enforcement and SCIM need an active SSO config. An inactive one may sit beside another method's active
-    // config, whose enforcement must stay.
-    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
-      const removed = await stores.samlConfigStore.delete(config.id);
-      if (config.isActive) await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId);
-      return removed;
-    });
+    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
+      stores.samlConfigStore.delete(config.id)
+    );
     if (!deleted) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Saml, action: SsoConfigChange.Delete, orgId });

@@ -29,7 +29,6 @@ const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const ROOT_ORG_ID = "0b7e5c52-7c1d-4f43-8a0e-5d9f3a6b1c22";
 const SITE_URL = "https://app.example.com";
 const PRIMARY = { readFrom: ReadFrom.Primary };
-const TX = { sentinel: "tx" };
 
 const UNOWNED_DOMAIN_MESSAGE =
   "The email you attempted to login in with is not a part of the accepted domains of the selected organization. Please consult with your organization admin for further assistance.";
@@ -49,13 +48,6 @@ const arrange = ({
   const memberships = new FakeUserGroupMemberships();
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
-  const transactions: unknown[] = [];
-  const transactionRunner = {
-    run: async (callback: (scope: { tx: unknown }) => unknown) => {
-      transactions.push(TX);
-      return callback({ tx: TX });
-    }
-  };
   const orgPermissionService = { getOrgPermission: vi.fn().mockResolvedValue(undefined) };
   const oidcClient = {
     discoverIssuer: vi.fn(
@@ -68,7 +60,6 @@ const arrange = ({
 
   const service = new OidcSignInService(
     oidcConfigStore,
-    transactionRunner as never,
     accounts,
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
@@ -117,7 +108,6 @@ const arrange = ({
     usageMetering,
     oidcClient,
     orgPermissionService,
-    transactions,
     seedConfig
   };
 };
@@ -487,7 +477,7 @@ describe("OidcSignInService.signIn", () => {
 
     test("should compute the changes from the IdP groups, reading from the primary and changing strictly", async () => {
       // Setup
-      const { service, accounts, memberships, groupManagementService, groupService, transactions } = arrange();
+      const { service, accounts, memberships, groupManagementService, groupService } = arrange();
       groupManagementService.listOrgGroups.mockResolvedValue([
         orgGroup("g-eng", "Engineering"),
         orgGroup("g-ops", "ops"),
@@ -506,7 +496,7 @@ describe("OidcSignInService.signIn", () => {
       expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
       expect(memberships.added).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[0],
           change: {
             group: { id: "g-eng", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "engineering" },
             userIds: ["user-7"],
@@ -516,7 +506,7 @@ describe("OidcSignInService.signIn", () => {
       ]);
       expect(memberships.removed).toEqual([
         {
-          tx: TX,
+          tx: memberships.transactions[1],
           change: {
             group: { id: "g-ops", orgId: ORG_ID, rootOrgId: ORG_ID, slug: "ops" },
             userIds: ["user-7"],
@@ -524,7 +514,7 @@ describe("OidcSignInService.signIn", () => {
           }
         }
       ]);
-      expect(transactions).toHaveLength(2);
+      expect(memberships.transactions).toHaveLength(2);
       expect(session.audits).toEqual([
         {
           orgId: ORG_ID,

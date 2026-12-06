@@ -3,7 +3,6 @@ import RE2 from "re2";
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -25,7 +24,7 @@ import { SamlConfig } from "../../models/saml-config";
 import {
   TSamlAssertionReplayCache,
   TSamlConfigStore,
-  TUserFederationEeStores,
+  TUserGroupMembershipChange,
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
@@ -114,7 +113,6 @@ const parseSamlGroups = (groupsValue: string): string[] => {
 export class SamlSignInService implements TSamlSignInService {
   constructor(
     private readonly samlConfigStore: TSamlConfigStore,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
@@ -341,30 +339,14 @@ export class SamlSignInService implements TSamlSignInService {
       }
     }
 
-    await this.transactionRunner.run(async ({ tx }) => {
-      const memberships = this.userGroupMemberships.within(tx);
-      for (const groupName of groupsToAdd) {
+    const changesFor = (action: TUserGroupMembershipChange["action"], groupNames: string[]) =>
+      groupNames.flatMap((groupName): TUserGroupMembershipChange[] => {
         const group = orgGroupsByName.get(groupName);
-        if (group) {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.addUsers({
-            group: toUserGroupRef(group, rootOrgId),
-            userIds: [userId],
-            strict: false
-          });
-        }
-      }
-      for (const groupName of groupsToRemove) {
-        const group = orgGroupsByName.get(groupName);
-        if (group) {
-          // eslint-disable-next-line no-await-in-loop
-          await memberships.removeUsers({
-            group: toUserGroupRef(group, rootOrgId),
-            userIds: [userId],
-            strict: false
-          });
-        }
-      }
-    });
+        return group ? [{ action, group: toUserGroupRef(group, rootOrgId), userIds: [userId], strict: false }] : [];
+      });
+    await this.userGroupMemberships.applyUserGroupChanges([
+      ...changesFor("add", groupsToAdd),
+      ...changesFor("remove", groupsToRemove)
+    ]);
   }
 }

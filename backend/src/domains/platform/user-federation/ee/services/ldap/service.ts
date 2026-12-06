@@ -2,7 +2,6 @@ import { OrganizationActionScope, TLdapConfigs, TLdapGroupMaps } from "@app/db/s
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -15,7 +14,6 @@ import {
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { SsoProvider } from "@app/lib/types";
 
-import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/service";
 import { LdapConfig } from "../../models/ldap-config";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
@@ -25,12 +23,12 @@ import {
   TLdapGroupMapStore,
   TLdapGroupMapWithGroup,
   TLdapServer,
-  TSsoConfigMetrics,
-  TUserFederationEeStores
+  TSsoConfigMetrics
 } from "../dependencies";
 import { decryptLdapServer } from "../helpers/ldap-server";
 import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
+import { SsoConfigWrites } from "../helpers/sso-config-writes";
 
 export type TLdapConfigInput = {
   isActive: boolean;
@@ -133,8 +131,7 @@ export class LdapService implements TLdapService {
     private readonly guards: SsoConfigGuards,
     private readonly metrics: TSsoConfigMetrics,
     private readonly ldapClient: Pick<TLdapClient, "assertUrlAllowed" | "testConnection" | "searchGroups">,
-    private readonly transactionRunner: TTransactionRunner<TUserFederationEeStores>,
-    private readonly orgSsoSettingsService: TOrgSsoSettingsService,
+    private readonly configWrites: SsoConfigWrites,
     private readonly groupService: Pick<TGroupService, "findGroupsByIds">
   ) {}
 
@@ -282,11 +279,9 @@ export class LdapService implements TLdapService {
     // Bound before the write, so a slow directory never holds a pooled connection open in a transaction.
     if (!(await this.ldapClient.testConnection(server))) throw new RuleViolationError({ message: CONNECTION_FAILED });
     // Enforcement requires a working sign-in; leaving it on after the connection changed could lock members out.
-    const { saved, ssoEnforcementDisabled } = await this.transactionRunner.run(async ({ stores, tx }) => ({
-      saved: await stores.ldapConfigStore.saveConfiguration(config),
-      ssoEnforcementDisabled:
-        enforcementMustBeDisabled && (await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId))
-    }));
+    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
+      stores.ldapConfigStore.saveConfiguration(config)
+    );
     if (!saved) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Update, orgId });
@@ -302,13 +297,9 @@ export class LdapService implements TLdapService {
     const org = await this.guards.findOrg(orgId);
     if (config.isActive && org?.isSsoEnforced) await this.assertSsoEditAllowed(actor);
 
-    // Enforcement needs an active SSO config. An inactive one may sit beside another method's active config, whose
-    // enforcement must stay.
-    const deleted = await this.transactionRunner.run(async ({ stores, tx }) => {
-      const removed = await stores.ldapConfigStore.delete(config.id);
-      if (config.isActive) await this.orgSsoSettingsService.within(tx).disableEnforcement(orgId);
-      return removed;
-    });
+    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
+      stores.ldapConfigStore.delete(config.id)
+    );
     if (!deleted) throw configNotFound(orgId);
 
     this.metrics.recordConfigChange({ provider: SsoProvider.Ldap, action: SsoConfigChange.Delete, orgId });

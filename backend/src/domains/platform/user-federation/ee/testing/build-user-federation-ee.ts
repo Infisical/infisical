@@ -25,6 +25,7 @@ import {
 } from "../services/dependencies";
 import { GithubOrgSyncService } from "../services/github-org-sync/service";
 import { SsoConfigGuards } from "../services/helpers/sso-config-guards";
+import { SsoConfigWrites } from "../services/helpers/sso-config-writes";
 import { LdapService } from "../services/ldap/service";
 import { OidcService } from "../services/oidc/service";
 import { SamlService } from "../services/saml/service";
@@ -139,6 +140,7 @@ export const buildUserFederationEe = () => {
     verifiedEmailDomains,
     ssoMethodService
   );
+  const configWrites = new SsoConfigWrites(transactionRunner, federation.orgSsoSettingsService);
   // What listOrgGroups answers; a test adds a group of another org to stand for one a sub-org links from its root.
   const orgGroups: { id: string; orgId: string; slug: string; name: string }[] = [];
   const groupManagementService = Object.assign(unused<TGroupManagementService>(), {
@@ -251,22 +253,20 @@ export const buildUserFederationEe = () => {
     subjectTokens,
     samlService: new SamlService(
       samlConfigStore,
-      transactionRunner,
+      configWrites,
       orgPermissionService,
       licenseService,
       kmsCore.kmsDataKeyService,
-      federation.orgSsoSettingsService,
       guards,
       recorder,
       SITE_URL
     ),
     oidcService: new OidcService(
       oidcConfigStore,
-      transactionRunner,
+      configWrites,
       orgPermissionService,
       licenseService,
       kmsCore.kmsDataKeyService,
-      federation.orgSsoSettingsService,
       guards,
       recorder,
       urlPolicy,
@@ -283,8 +283,7 @@ export const buildUserFederationEe = () => {
       guards,
       recorder,
       ldapClient,
-      transactionRunner,
-      federation.orgSsoSettingsService,
+      configWrites,
       groupService
     ),
     scimService: new ScimService(
@@ -306,7 +305,6 @@ export const buildUserFederationEe = () => {
       licenseService,
       kmsCore.kmsDataKeyService,
       Object.assign(unused<TGithubClient>(), github),
-      transactionRunner,
       groupManagementService,
       unused(),
       unused(),
