@@ -782,6 +782,7 @@ export const OverviewPage = () => {
     project: sync.projectId,
     environment: sync.environment?.slug ?? "",
     path: sync.folder?.path ?? "/",
+    includeAllSubFolders: sync.includeAllSubFolders,
     status: sync.syncStatus,
     autoSync: sync.isAutoSyncEnabled,
     lastSyncedAt: sync.lastSyncedAt ? new Date(sync.lastSyncedAt).toISOString() : undefined,

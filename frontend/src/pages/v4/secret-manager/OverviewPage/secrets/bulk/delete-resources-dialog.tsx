@@ -8,8 +8,8 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { List, ListRow } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
-import { Eyebrow, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
@@ -18,10 +18,8 @@ import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 
 import { ResourceKindIcon } from "../../../resource-kind-icon";
 import { environments as projectEnvironments, type Resource } from "../../secrets-model";
-import { environmentLabel } from "../flows/shared";
+import { childPath, environmentLabel } from "../flows/shared";
 import type { LocalSecretSync } from "../secret-sync/sync-model";
-
-import styles from "./bulk-dialogs.module.css";
 
 type Target = Extract<Resource, { kind: "secret" | "folder" }>;
 
@@ -43,11 +41,29 @@ const titleFor = (targets: Target[]) => {
   return `Delete ${names.length} ${kinds.has("folder") ? "folders" : "secrets"}?`;
 };
 
-const syncEffect = (sync: UsedBySecretSyncs, local?: LocalSecretSync) => {
-  const destination = SECRET_SYNC_MAP[sync.destination as SecretSync]?.name ?? sync.destination;
-  if (local?.syncOptions?.disableSecretDeletion) return `${destination} keeps its copy`;
-  if (local && !local.autoSync) return `Removed from ${destination} on the next sync`;
-  return `Removed from ${destination}`;
+const syncEffect = (destination: string, sync?: LocalSecretSync) => {
+  const name = SECRET_SYNC_MAP[destination as SecretSync]?.name ?? destination;
+  if (sync?.syncOptions?.disableSecretDeletion) return `${name} keeps its copy`;
+  if (sync && !sync.autoSync) return `Removed from ${name} on the next sync`;
+  return `Removed from ${name}`;
+};
+
+const folderPathOf = (folder: Target) => childPath(folder.path, folder.name);
+const isWithin = (path: string, root: string) =>
+  root === "/" || path === root || path.startsWith(`${root}/`);
+
+const syncCovers = (sync: LocalSecretSync, target: Target) => {
+  if (sync.environment !== target.environment) return false;
+  if (target.kind === "secret")
+    return (
+      sync.path === target.path ||
+      Boolean(sync.includeAllSubFolders && isWithin(target.path, sync.path))
+    );
+  const folderPath = folderPathOf(target);
+  return (
+    isWithin(sync.path, folderPath) ||
+    Boolean(sync.includeAllSubFolders && isWithin(folderPath, sync.path))
+  );
 };
 
 const findAffected = (
@@ -57,56 +73,85 @@ const findAffected = (
   syncs: LocalSecretSync[]
 ): Affected[] => {
   const secrets = targets.filter((target) => target.kind === "secret");
-  const environments = new Set(secrets.map((secret) => secret.environment));
+  const secretEnvironments = new Set(secrets.map((secret) => secret.environment));
   const deleted = (environment: string, name: string) =>
     secrets.some((secret) => secret.environment === environment && secret.name === name);
   const location = (environment: string, path: string) =>
     `${environmentLabel(environment)} ${path}`;
 
-  const affected: Affected[] = [];
+  const imports = new Map<string, Affected>();
+  const references = new Map<string, Affected & { keys: Set<string> }>();
   importedByEnvs
-    .filter(({ environment }) => environments.has(environment))
+    .filter(({ environment }) => secretEnvironments.has(environment))
     .forEach(({ importedBy }) =>
       importedBy.forEach((entry) => {
         const project = entry.project ? `${entry.project.name}: ` : "";
+        const scope = `${entry.project?.id ?? ""}:${entry.environment.slug}`;
         entry.folders.forEach((folder) => {
+          const where = `${project}${entry.environment.name} ${folder.name}`;
           if (folder.isImported)
-            affected.push({
-              id: `import:${entry.project?.id ?? ""}:${entry.environment.slug}:${folder.name}`,
+            imports.set(`import:${scope}:${folder.name}`, {
+              id: `import:${scope}:${folder.name}`,
               kind: "import",
-              name: `${project}${entry.environment.name} ${folder.name}`,
+              name: where,
               location: "Secret import",
               effect: "Stops importing these secrets"
             });
           folder.secrets
             ?.filter((secret) => deleted(secret.referencedSecretEnv, secret.referencedSecretKey))
-            .forEach((secret) =>
-              affected.push({
-                id: `reference:${entry.project?.id ?? ""}:${entry.environment.slug}:${folder.name}:${secret.secretId}`,
-                kind: "reference",
-                name: secret.secretId,
-                location: `${project}${entry.environment.name} ${folder.name}`,
-                effect: `${secret.referencedSecretKey} reference breaks`
-              })
-            );
+            .forEach((secret) => {
+              const id = `reference:${scope}:${folder.name}:${secret.secretId}`;
+              const existing = references.get(id);
+              if (existing) existing.keys.add(secret.referencedSecretKey);
+              else
+                references.set(id, {
+                  id,
+                  kind: "reference",
+                  name: secret.secretId,
+                  location: where,
+                  effect: "",
+                  keys: new Set([secret.referencedSecretKey])
+                });
+            });
         });
       })
     );
-  usedBySecretSyncs
-    .filter((sync) => environments.has(sync.environment))
+
+  const affectedSyncs = new Map<string, Affected>();
+  syncs
+    .filter((sync) => targets.some((target) => syncCovers(sync, target)))
     .forEach((sync) =>
-      affected.push({
+      affectedSyncs.set(sync.id, {
+        id: `sync:${sync.id}`,
+        kind: "sync",
+        name: sync.name,
+        location: location(sync.environment, sync.path),
+        effect: syncEffect(sync.destination, sync)
+      })
+    );
+  usedBySecretSyncs
+    .filter((sync) => secretEnvironments.has(sync.environment) && !affectedSyncs.has(sync.id))
+    .forEach((sync) =>
+      affectedSyncs.set(sync.id, {
         id: `sync:${sync.id}`,
         kind: "sync",
         name: sync.name,
         location: location(sync.environment, sync.path),
         effect: syncEffect(
-          sync,
+          sync.destination,
           syncs.find((local) => local.id === sync.id)
         )
       })
     );
-  return affected;
+
+  return [
+    ...imports.values(),
+    ...[...references.values()].map(({ keys, ...reference }) => ({
+      ...reference,
+      effect: `${listFormat.format([...keys])} ${keys.size === 1 ? "reference breaks" : "references break"}`
+    })),
+    ...affectedSyncs.values()
+  ];
 };
 
 function AffectedIcon({ kind }: { kind: Affected["kind"] }) {
@@ -146,7 +191,7 @@ export function DeleteResourcesDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className={affected.length ? styles.deleteDialog : undefined}>
+      <DialogContent size={affected.length ? "lg" : "sm"}>
         <DialogHeader>
           <DialogTitle>{targets ? titleFor(targets) : ""}</DialogTitle>
           <DialogDescription>
@@ -156,29 +201,24 @@ export function DeleteResourcesDialog({
           </DialogDescription>
         </DialogHeader>
         {affected.length > 0 && (
-          <div className={styles.stackTight}>
-            <Eyebrow>Affected resources</Eyebrow>
-            <ul className={styles.affectedList}>
-              {affected.map((item) => (
-                <li key={item.id} className={styles.affectedItem}>
-                  <span className={styles.affectedIcon}>
-                    <AffectedIcon kind={item.kind} />
-                  </span>
-                  <span className={styles.affectedName}>
-                    <Tooltip content={item.name}>
-                      <MiddleTruncate title={false} tabIndex={0}>
-                        {item.name}
-                      </MiddleTruncate>
-                    </Tooltip>
-                    <SmallText muted truncate>
-                      {item.location}
-                    </SmallText>
-                  </span>
-                  <SmallText className={styles.affectedEffect}>{item.effect}</SmallText>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <List label="Affected resources" title="Affected resources" size="sm">
+            {affected.map((item) => (
+              <ListRow
+                key={item.id}
+                value={item.id}
+                label={item.name}
+                media={<AffectedIcon kind={item.kind} />}
+                title={
+                  <Tooltip content={item.name}>
+                    <MiddleTruncate title={false} tabIndex={0}>
+                      {item.name}
+                    </MiddleTruncate>
+                  </Tooltip>
+                }
+                description={`${item.effect} · ${item.location}`}
+              />
+            ))}
+          </List>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
