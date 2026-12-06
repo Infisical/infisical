@@ -326,7 +326,13 @@ const store = createFixtureStore<TCertificate[]>([
     226,
     505,
     codeSigning,
-    CertKeyAlgorithm.ECDSA_P384
+    CertKeyAlgorithm.ECDSA_P384,
+    {
+      customExtensions: [
+        { oid: "1.3.6.1.4.1.311.20.2", critical: false, value: "CodeSigning" },
+        { oid: "1.2.3.4.5", critical: true, value: "ok" }
+      ]
+    }
   ),
   certificate(
     "93f1d7a4-6b2e-4c58-a0d9-5e8c2b7a1f36",

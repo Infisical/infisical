@@ -508,10 +508,12 @@ export const AlertWizard = ({
 export const AlertDetailsSheet = ({
   alert,
   members,
+  scope,
   onClose
 }: {
   alert?: TAlert;
   members: TMemberEmails;
+  scope?: TCertificateAlertScope;
   onClose: () => void;
 }) => (
   <Sheet open={Boolean(alert)} onOpenChange={(next) => !next && onClose()}>
@@ -521,7 +523,12 @@ export const AlertDetailsSheet = ({
       </SheetHeader>
       <SheetBody>
         {alert && (
-          <AlertReview values={toAlertForm(alert, members)} members={members} linkFilters />
+          <AlertReview
+            values={toAlertForm(alert, members)}
+            members={members}
+            scope={scope}
+            linkFilters
+          />
         )}
       </SheetBody>
       <SheetFooter>

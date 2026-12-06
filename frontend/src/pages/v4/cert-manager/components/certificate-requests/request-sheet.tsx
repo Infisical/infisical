@@ -13,10 +13,15 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { buildManagedRequest } from "@app/helpers/buildManagedRequest";
 import {
   type CertSubjectAlternativeNameType,
-  CertSubjectAttributeType
+  CertSubjectAttributeType,
+  isRequestReference
 } from "@app/helpers/certificateConstants";
 import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePolicyGuidance";
-import { EXTERNAL_CA_TEMPLATE_HINT, isExternalTemplateCa } from "@app/helpers/certificateUtils";
+import {
+  EXTERNAL_CA_TEMPLATE_HINT,
+  getProfileReferenceSans,
+  isExternalTemplateCa
+} from "@app/helpers/certificateUtils";
 import type { SubjectAltName } from "@app/helpers/certificateUtils";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
@@ -56,7 +61,8 @@ import {
   type RequestErrors,
   type SanRow,
   type SubjectRow,
-  usePolicyGuidance
+  usePolicyGuidance,
+  withCommonNameSans
 } from "./request-model";
 
 type Method = "managed" | "csr";
@@ -112,6 +118,7 @@ type Draft = {
   ttl: string;
   subjectAttributes: SubjectRow[];
   subjectAltNames: SanRow[];
+  dismissedCommonNameSanTypes: CertSubjectAlternativeNameType[];
   basicConstraints: { isCA: boolean; pathLength?: number | null };
   signatureAlgorithm: string;
   keyAlgorithm: string;
@@ -128,6 +135,7 @@ const emptyDraft = (profileId = ""): Draft => ({
   ttl: "30d",
   subjectAttributes: [],
   subjectAltNames: [],
+  dismissedCommonNameSanTypes: [],
   basicConstraints: { isCA: false },
   signatureAlgorithm: "",
   keyAlgorithm: "",
@@ -206,10 +214,17 @@ const seedFromProfile = ({
   let subject: { type: CertSubjectAttributeType; value: string }[] = [];
   if (defaultSubject.length) subject = defaultSubject;
   else if (firstType) subject = [{ type: firstType, value: "" }];
-  const sans = (defaults?.subjectAltNames ?? []).filter((san): san is SubjectAltName =>
-    allowedSanTypes.has(san.type as CertSubjectAlternativeNameType)
+  const sans = (defaults?.subjectAltNames ?? []).filter(
+    (san): san is SubjectAltName =>
+      allowedSanTypes.has(san.type as CertSubjectAlternativeNameType) &&
+      !isRequestReference(san.value)
   );
-  const seeded = withRequiredRows(buildPolicyRules(policy), subject, sans);
+  const seeded = withRequiredRows(
+    buildPolicyRules(policy),
+    subject,
+    sans,
+    getProfileReferenceSans(defaults)
+  );
 
   const usages = (base?: string[], required?: string[]) =>
     Object.fromEntries([...(base ?? []), ...(required ?? [])].map((usage) => [usage, true]));
@@ -229,6 +244,7 @@ const seedFromProfile = ({
     ttl,
     subjectAttributes: keyed(seeded.subjectAttributes),
     subjectAltNames: keyed(seeded.subjectAltNames),
+    dismissedCommonNameSanTypes: [],
     basicConstraints: {
       isCA: constraints.templateRequiresCA || Boolean(defaults?.basicConstraints?.isCA),
       pathLength: defaults?.basicConstraints?.pathLength ?? null
@@ -314,11 +330,17 @@ export const RequestCertificateSheet = ({
     externalType === CaType.DIGICERT ? profile?.certificateAuthority?.productNameId : undefined;
   const declarations = profile?.defaults?.customExtensions ?? [];
   const isManaged = draft.method === "managed";
+  const sanRows = withCommonNameSans({
+    rows: draft.subjectAltNames,
+    subjectAttributes: draft.subjectAttributes,
+    defaults: profile?.defaults,
+    dismissedTypes: draft.dismissedCommonNameSanTypes
+  });
 
   const guidance = usePolicyGuidance({
     policy,
     subjectAttributes: draft.subjectAttributes,
-    subjectAltNames: draft.subjectAltNames,
+    subjectAltNames: sanRows,
     ttl: draft.ttl,
     customExtensions: draft.customExtensions,
     customExtensionDeclarations: declarations,
@@ -437,7 +459,7 @@ export const RequestCertificateSheet = ({
             profileId: draft.profileId,
             ttl: draft.ttl,
             subjectAttributes: draft.subjectAttributes,
-            subjectAltNames: draft.subjectAltNames,
+            subjectAltNames: sanRows,
             basicConstraints: {
               isCA: draft.basicConstraints.isCA,
               pathLength: draft.basicConstraints.pathLength
@@ -583,8 +605,20 @@ export const RequestCertificateSheet = ({
         )}
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
-            rows={draft.subjectAltNames}
-            onChange={(subjectAltNames) => patch({ subjectAltNames }, ["subjectAltNames"])}
+            rows={sanRows}
+            onChange={(rows) =>
+              patch({ subjectAltNames: rows.filter((row) => !row.isFromCommonName) }, [
+                "subjectAltNames"
+              ])
+            }
+            onDismissCommonNameSan={(types) =>
+              patch(
+                {
+                  dismissedCommonNameSanTypes: [...draft.dismissedCommonNameSanTypes, ...types]
+                },
+                ["subjectAltNames"]
+              )
+            }
             allowedTypes={constraints.allowedSanTypes}
             rowErrors={rowErrors}
             guidance={guidance.sans}
