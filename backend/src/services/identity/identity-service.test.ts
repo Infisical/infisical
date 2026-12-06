@@ -53,15 +53,6 @@ const createService = ({
   const deleteOwnedOrgIdentity = vi.fn().mockResolvedValue({ id: IDENTITY_ID, orgId: ORG_ID });
 
   const service = identityServiceFactory({
-    membershipIdentityDAL: {
-      getIdentityById: vi
-        .fn()
-        .mockResolvedValue(
-          isMember && identity
-            ? { scopeOrgId: ORG_ID, roles: [{ role: "member" }], identity: identity.toJSON() }
-            : undefined
-        )
-    } as never,
     membershipIdentityService: { removeIdentityFromOrg },
     orgPermissionService: {
       getOrgPermission: vi
@@ -73,7 +64,15 @@ const createService = ({
     } as never,
     usageMeteringService,
     instanceConfigService: new FakeInstanceConfigService(),
-    machineIdentityService: { deleteOwnedOrgIdentity, findById: vi.fn().mockResolvedValue(identity) }
+    machineIdentityService: {
+      deleteOwnedOrgIdentity,
+      findById: vi.fn().mockResolvedValue(identity),
+      findIdentityMembership: vi
+        .fn()
+        .mockResolvedValue(
+          isMember && identity ? { scopeOrgId: ORG_ID, roles: [{ role: "member" }], identity: identity.toJSON() } : null
+        )
+    } as never
   });
 
   return { service, removeIdentityFromOrg, deleteOwnedOrgIdentity, usageMeteringService };

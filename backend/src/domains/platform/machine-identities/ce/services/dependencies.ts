@@ -26,6 +26,7 @@ import type { TAliCloudAuthStore } from "./alicloud-auth/dependencies";
 import type { TAwsAuthStore } from "./aws-auth/dependencies";
 import type { TAzureAuthStore } from "./azure-auth/dependencies";
 import type { TGcpAuthStore } from "./gcp-auth/dependencies";
+import type { TIdentityMembershipListingStore, TIdentityMembershipReads } from "./identity-memberships/dependencies";
 import type { TJwtAuthStore } from "./jwt-auth/dependencies";
 import type { TKubernetesAuthStore } from "./kubernetes-auth/dependencies";
 import type { TLdapAuthStore } from "./ldap-auth/dependencies";
@@ -42,6 +43,7 @@ export type * from "./alicloud-auth/dependencies";
 export type * from "./aws-auth/dependencies";
 export type * from "./azure-auth/dependencies";
 export type * from "./gcp-auth/dependencies";
+export type * from "./identity-memberships/dependencies";
 export type * from "./oci-auth/dependencies";
 export type * from "./auth-template-links/dependencies";
 export type * from "./jwt-auth/dependencies";
@@ -717,7 +719,7 @@ export type TOrgMemberIdentity = { identity: TIdentityRecord; authMethods: Ident
 
 // Read-only listings that join tables other domains own (memberships, roles, projects, organizations, the auth method
 // tables); the domain AGENTS.md declares them. Every read goes to a replica unless options say otherwise.
-export type TIdentityListingStore = {
+export type TIdentityListingStore = TIdentityMembershipListingStore & {
   listOrgIdentityMemberships(
     input: TPage & {
       orgId: string;
@@ -896,7 +898,8 @@ export type TOrgIdentityService = {
 
 // The cross-domain surface, plus the router-facing CRUD for org-owned identities.
 export type TIdentityService = TOrgIdentityMembershipService &
-  TOrgIdentityService & {
+  TOrgIdentityService &
+  TIdentityMembershipReads & {
     findById(identityId: string, options?: TReadOptions): Promise<Identity | null>;
     findByIds(identityIds: string[], options?: TReadOptions): Promise<Identity[]>;
     searchByName(input: TIdentityNameSearch): Promise<{ identities: Identity[]; total: number }>;

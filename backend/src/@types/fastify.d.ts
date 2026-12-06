@@ -130,7 +130,6 @@ import { TFolderPermissionServiceFactory } from "@app/services/folder-permission
 import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { TIdentityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
 import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
@@ -332,7 +331,6 @@ declare module "fastify" {
     webhook: TWebhookServiceFactory;
     serviceToken: TServiceTokenServiceFactory;
     identityV1: TIdentityServiceFactory;
-    identityProject: TIdentityProjectServiceFactory;
     secretAccessApprovalPolicy: TSecretAccessApprovalPolicyServiceFactory;
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;
     secretChangePolicy: TSecretChangePolicyServiceFactory;

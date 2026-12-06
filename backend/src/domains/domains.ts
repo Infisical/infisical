@@ -611,7 +611,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     organizationsService,
     secretsEnvironmentService: secrets.secretsEnvironmentService,
-    secretsPermissionService: secrets.secretsPermissionService
+    secretsPermissionService: secrets.secretsPermissionService,
+    keyStore: deps.keyStore,
+    identityService: machineIdentities.identityService,
+    usageMeteringService: license.usageMeteringService
   });
   const projectManagementEe = new ProjectManagementEeModule({
     db: deps.db,
@@ -653,7 +656,9 @@ export const createDomains = async (deps: TDomainDeps) => {
       isSmtpConfigured: deps.envConfig.isSmtpConfigured,
       authSecret: deps.envConfig.AUTH_SECRET,
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
-    }
+    },
+    identityService: machineIdentities.identityService,
+    accessTokenService: machineIdentities.accessTokenService
   });
   const orgManagementEe = new OrgManagementEeModule({
     orgPermissionService: organizations.orgPermissionService,

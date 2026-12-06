@@ -148,6 +148,13 @@ export {
 export type {
   TProjectIdentityService,
   TAccessTokenService,
+  TAvailableIdentity,
+  TIdentityMembershipDetails,
+  TIdentityMembershipRole,
+  TIdentityMembershipScope,
+  TIdentityMembershipView,
+  TProjectIdentityMember,
+  TProjectIdentityMemberFilter,
   TAccessTokenTransaction,
   TAliCloudAuthService,
   TAuthMethodAction,
