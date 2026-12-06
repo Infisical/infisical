@@ -76,7 +76,7 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
     } as never,
     membershipDAL: membershipDAL as never,
-    identityAccessTokenService: { bumpIdentityRevocationVersion: vi.fn() } as never,
+    accessTokenService: { bumpRevocationVersion: vi.fn() } as never,
     projectKeyDAL: { find: vi.fn().mockResolvedValue([]), delete: vi.fn() } as never,
     additionalPrivilegeDAL: { delete: vi.fn() } as never,
     alertRecipientService: new FakeAlertRecipientService(),

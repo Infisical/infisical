@@ -97,9 +97,9 @@ const createService = ({
       findEffectiveOrgMembership: vi.fn().mockResolvedValue({ id: "membership-1", scopeOrgId: ORG_ID })
     } as never,
     alertLifecycleService,
-    identityAccessTokenService: {
-      insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
-      bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
+    accessTokenService: {
+      within: () => ({ insertIdentityRevocation: vi.fn().mockResolvedValue(undefined) }),
+      bumpRevocationVersion: vi.fn().mockResolvedValue(undefined)
     } as never
   });
 

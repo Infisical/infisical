@@ -95,9 +95,9 @@ const createService = ({
     } as never,
     membershipRoleDAL: {} as never,
     identityMetadataDAL: { delete: vi.fn(), insertMany: vi.fn() } as never,
-    identityAccessTokenService: {
-      insertIdentityWideRevocationMarker: vi.fn().mockResolvedValue(undefined),
-      bumpIdentityRevocationVersion: vi.fn().mockResolvedValue(undefined)
+    accessTokenService: {
+      within: () => ({ insertIdentityRevocation: vi.fn().mockResolvedValue(undefined) }),
+      bumpRevocationVersion: vi.fn().mockResolvedValue(undefined)
     } as never,
     keyStore: { sortedSetRangeByScore: vi.fn().mockResolvedValue([]) } as never,
     projectDAL: {

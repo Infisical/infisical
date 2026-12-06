@@ -52,7 +52,7 @@ const makeService = (awsAuth: Partial<TAwsAuthRow> = {}, authMethods: string[] =
     ...data
   }));
   const create = vi.fn();
-  const issueIdentityAccessToken = vi.fn().mockResolvedValue({
+  const issue = vi.fn().mockResolvedValue({
     accessToken: ACCESS_TOKEN,
     identityAccessToken: { id: "access-token-id" }
   });
@@ -98,14 +98,14 @@ const makeService = (awsAuth: Partial<TAwsAuthRow> = {}, authMethods: string[] =
     actorGrantsService: {} as never,
     licenseService: new FakeLicenseService().setPlan(ORG_ID, { ipAllowlisting: true }),
     instanceConfigService: new FakeInstanceConfigService(),
-    identityAccessTokenService: {
-      issueIdentityAccessToken,
-      invalidateTrustedIpsCache: vi.fn().mockResolvedValue(undefined)
+    accessTokenService: {
+      issue,
+      invalidateTrustedIps: vi.fn().mockResolvedValue(undefined)
     } as never,
     eventEmitter: { emit: vi.fn() } as never
   });
 
-  return { service, updateById, create, issueIdentityAccessToken };
+  return { service, updateById, create, issue };
 };
 
 beforeEach(() => {
@@ -120,7 +120,7 @@ describe("awsAuthService.login without a trust binding", () => {
   };
 
   const login = (awsAuth: Partial<TAwsAuthRow>) => {
-    const { service, issueIdentityAccessToken } = makeService(awsAuth);
+    const { service, issue } = makeService(awsAuth);
     request.mockResolvedValue({
       data: { GetCallerIdentityResponse: { GetCallerIdentityResult: stsCaller } }
     });
@@ -134,7 +134,7 @@ describe("awsAuthService.login without a trust binding", () => {
         iamRequestBody: Buffer.from("Action=GetCallerIdentity&Version=2011-06-15").toString("base64"),
         iamRequestHeaders: Buffer.from(JSON.stringify(headers)).toString("base64")
       } as never),
-      issueIdentityAccessToken
+      issue
     };
   };
 

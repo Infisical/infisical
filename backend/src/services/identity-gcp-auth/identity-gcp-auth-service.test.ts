@@ -57,7 +57,7 @@ type TGcpAuthRow = {
 };
 
 const makeService = (gcpAuth: Partial<TGcpAuthRow> = {}, authMethods: string[] = []) => {
-  const issueIdentityAccessToken = vi.fn().mockResolvedValue({
+  const issue = vi.fn().mockResolvedValue({
     accessToken: ACCESS_TOKEN,
     identityAccessToken: { id: "access-token-id" }
   });
@@ -99,18 +99,18 @@ const makeService = (gcpAuth: Partial<TGcpAuthRow> = {}, authMethods: string[] =
     actorGrantsService: {} as never,
     licenseService: new FakeLicenseService(),
     instanceConfigService: new FakeInstanceConfigService(),
-    identityAccessTokenService: { issueIdentityAccessToken } as never,
+    accessTokenService: { issue } as never,
     eventEmitter: { emit: vi.fn() } as never
   });
 
-  return { service, issueIdentityAccessToken };
+  return { service, issue };
 };
 
 const login = (gcpAuth: Partial<TGcpAuthRow>, details: TGcpIdentityDetails) => {
-  const { service, issueIdentityAccessToken } = makeService(gcpAuth);
+  const { service, issue } = makeService(gcpAuth);
   validateIdTokenIdentity.mockResolvedValue(details);
   validateIamIdentity.mockResolvedValue(details);
-  return { result: service.login({ identityId: IDENTITY_ID, jwt: "gcp-jwt" }), issueIdentityAccessToken };
+  return { result: service.login({ identityId: IDENTITY_ID, jwt: "gcp-jwt" }), issue };
 };
 
 beforeEach(() => {
@@ -124,7 +124,7 @@ beforeEach(() => {
 // allow lists from silently becoming a service-account-only check.
 describe("gcpAuthService.login GCE Compute Engine detail requirement", () => {
   test("rejects a token with no Compute Engine details when projects are restricted", async () => {
-    const { result, issueIdentityAccessToken } = login(
+    const { result, issue } = login(
       { type: "gce", allowedProjects: "my-project" },
       { email: SERVICE_ACCOUNT, computeEngineDetails: undefined }
     );
@@ -133,7 +133,7 @@ describe("gcpAuthService.login GCE Compute Engine detail requirement", () => {
     await expect(result).rejects.toMatchObject({
       detail: { reasonCode: "compute_engine_details_missing", identityId: IDENTITY_ID, orgId: ORG_ID }
     });
-    expect(issueIdentityAccessToken).not.toHaveBeenCalled();
+    expect(issue).not.toHaveBeenCalled();
   });
 
   test("rejects a token with no Compute Engine details when zones are restricted", async () => {

@@ -110,10 +110,10 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
       findOne: vi.fn(),
       findEffectiveOrgMembership: vi.fn()
     },
-    identityAccessTokenService: {
-      issueIdentityAccessToken: vi.fn(),
-      revokeTokensForIdentityAuthMethod: vi.fn(),
-      invalidateTrustedIpsCache: vi.fn()
+    accessTokenService: {
+      issue: vi.fn(),
+      revokeAllForAuthMethod: vi.fn(),
+      invalidateTrustedIps: vi.fn()
     },
     eventEmitter: { emit: vi.fn() }
   } as unknown as Parameters<typeof identityLdapAuthServiceFactory>[0]);

@@ -11,6 +11,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
@@ -26,7 +27,6 @@ import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/v
 import { TIdentityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
 import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/identity/identity-auth-method-events";
 
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipIdentityServiceFactory } from "../membership-identity/membership-identity-service";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -62,10 +62,7 @@ type TIdentityServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "insertIdentityWideRevocationMarker" | "bumpIdentityRevocationVersion"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">;
 };
 
 export type TIdentityServiceFactory = ReturnType<typeof identityServiceFactory>;
@@ -86,7 +83,7 @@ export const identityServiceFactory = ({
   membershipIdentityService,
   membershipRoleDAL,
   alertLifecycleService,
-  identityAccessTokenService
+  accessTokenService
 }: TIdentityServiceFactoryDep) => {
   const createIdentity = async ({ name, role, hasDeleteProtection, actor, orgId, metadata }: TCreateIdentityDTO) => {
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
@@ -358,7 +355,7 @@ export const identityServiceFactory = ({
         throw new BadRequestError({ message: "Identity has delete protection" });
 
       const deletedIdentity = await identityDAL.transaction(async (tx) => {
-        await identityAccessTokenService.insertIdentityWideRevocationMarker({ identityId: id, tx });
+        await accessTokenService.within(sealKnexTransaction(tx)).insertIdentityRevocation(id);
 
         await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource({
           resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE,
@@ -366,7 +363,7 @@ export const identityServiceFactory = ({
         });
         return identityDAL.deleteById(id, tx);
       });
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: id });
+      await accessTokenService.bumpRevocationVersion(id);
       await usageMeteringService.syncSeats(identityOrgMembership.scopeOrgId);
       usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.Identities);
       usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.SecretIdentities);

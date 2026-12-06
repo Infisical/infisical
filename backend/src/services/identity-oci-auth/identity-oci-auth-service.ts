@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -31,7 +32,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -58,10 +58,7 @@ type TIdentityOciAuthServiceFactoryDep = {
   licenseService: TLicenseService;
   instanceConfigService: TInstanceConfigService;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps">;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
 
@@ -80,7 +77,7 @@ export const identityOciAuthServiceFactory = ({
   secretsPermissionService,
   actorGrantsService,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityOciAuthServiceFactoryDep) => {
   const identityAuthPermissionDeps = {
@@ -225,7 +222,7 @@ export const identityOciAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityOciAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.OCI_AUTH,
@@ -233,11 +230,13 @@ export const identityOciAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityOciAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityOciAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityOciAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: Number(identityOciAuth.accessTokenPeriod) || 0,
-        accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TIp[]
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityOciAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityOciAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityOciAuth.accessTokenNumUsesLimit),
+          accessTokenPeriod: Number(identityOciAuth.accessTokenPeriod) || 0,
+          accessTokenTrustedIps: identityOciAuth.accessTokenTrustedIps as TIp[]
+        })
       });
 
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
@@ -381,7 +380,7 @@ export const identityOciAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.OCI_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.OCI_AUTH });
     return { ...identityOciAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -482,7 +481,7 @@ export const identityOciAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.OCI_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.OCI_AUTH });
     return { ...updatedOciAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -580,11 +579,11 @@ export const identityOciAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.OCI_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.OCI_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.OCI_AUTH });
 
     return revokedIdentityOciAuth;
   };

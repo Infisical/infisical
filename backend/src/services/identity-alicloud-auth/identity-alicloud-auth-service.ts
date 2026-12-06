@@ -5,6 +5,7 @@ import { AxiosError } from "axios";
 import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { OrgPermissionIdentityActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -30,7 +31,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
@@ -60,10 +60,7 @@ type TIdentityAliCloudAuthServiceFactoryDep = {
   licenseService: TLicenseService;
   instanceConfigService: TInstanceConfigService;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps">;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
 
@@ -82,7 +79,7 @@ export const identityAliCloudAuthServiceFactory = ({
   secretsPermissionService,
   actorGrantsService,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityAliCloudAuthServiceFactoryDep) => {
   const identityAuthPermissionDeps = {
@@ -193,7 +190,7 @@ export const identityAliCloudAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityAliCloudAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.ALICLOUD_AUTH,
@@ -201,12 +198,14 @@ export const identityAliCloudAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityAliCloudAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityAliCloudAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityAliCloudAuth.accessTokenNumUsesLimit),
-        // AliCloud auth schema has no accessTokenPeriod column.
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TIp[]
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityAliCloudAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityAliCloudAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityAliCloudAuth.accessTokenNumUsesLimit),
+          // AliCloud auth schema has no accessTokenPeriod column.
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: identityAliCloudAuth.accessTokenTrustedIps as TIp[]
+        })
       });
 
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
@@ -347,7 +346,7 @@ export const identityAliCloudAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.ALICLOUD_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.ALICLOUD_AUTH });
     return { ...identityAliCloudAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -446,7 +445,7 @@ export const identityAliCloudAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.ALICLOUD_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.ALICLOUD_AUTH });
     return { ...updatedAliCloudAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -543,11 +542,11 @@ export const identityAliCloudAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.ALICLOUD_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.ALICLOUD_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.ALICLOUD_AUTH });
 
     return revokedIdentityAliCloudAuth;
   };

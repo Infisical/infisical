@@ -7,6 +7,7 @@ import type { TLdapClient } from "@app/domains/domains";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionIdentityActions,
   OrgPermissionMachineIdentityAuthTemplateActions,
@@ -44,7 +45,6 @@ import {
 } from "@app/services/identity/identity-auth-method-events";
 
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import {
@@ -93,10 +93,7 @@ type TIdentityLdapAuthServiceFactoryDep = {
     | "acquireLock"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findOne" | "findEffectiveOrgMembership">;
-  identityAccessTokenService: Pick<
-    TIdentityAccessTokenServiceFactory,
-    "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
-  >;
+  accessTokenService: Pick<TAccessTokenService, "issue" | "revokeAllForAuthMethod" | "invalidateTrustedIps">;
   eventEmitter: TEventEmitter;
 } & TIdentityAuthPermissionDeps;
 
@@ -118,7 +115,7 @@ export const identityLdapAuthServiceFactory = ({
   identityAuthTemplateDAL,
   keyStore,
   orgDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter
 }: TIdentityLdapAuthServiceFactoryDep) => {
   const identityAuthPermissionDeps = {
@@ -267,7 +264,7 @@ export const identityLdapAuthServiceFactory = ({
       const tokenRootOrgId = tokenScopeOrg.rootOrgId ?? tokenScopeOrg.id;
       const tokenParentOrgId = tokenScopeOrg.parentOrgId ?? tokenRootOrgId;
 
-      const { accessToken, identityAccessToken } = await identityAccessTokenService.issueIdentityAccessToken({
+      const { accessToken, identityAccessToken } = await accessTokenService.issue({
         identityId: identityLdapAuth.identityId,
         identityName: identity.name,
         authMethod: IdentityAuthMethod.LDAP_AUTH,
@@ -275,11 +272,13 @@ export const identityLdapAuthServiceFactory = ({
         rootOrgId: tokenRootOrgId,
         parentOrgId: tokenParentOrgId,
         subOrganizationId,
-        accessTokenTTL: Number(identityLdapAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(identityLdapAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(identityLdapAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: Number(identityLdapAuth.accessTokenPeriod) || 0,
-        accessTokenTrustedIps: identityLdapAuth.accessTokenTrustedIps as TIp[]
+        policy: AccessTokenPolicy.restore({
+          accessTokenTTL: Number(identityLdapAuth.accessTokenTTL),
+          accessTokenMaxTTL: Number(identityLdapAuth.accessTokenMaxTTL),
+          accessTokenNumUsesLimit: Number(identityLdapAuth.accessTokenNumUsesLimit),
+          accessTokenPeriod: Number(identityLdapAuth.accessTokenPeriod) || 0,
+          accessTokenTrustedIps: identityLdapAuth.accessTokenTrustedIps as TIp[]
+        })
       });
 
       if (appCfg.OTEL_TELEMETRY_COLLECTION_ENABLED) {
@@ -538,7 +537,7 @@ export const identityLdapAuthServiceFactory = ({
       );
       return doc;
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.LDAP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.LDAP_AUTH });
     return { ...identityLdapAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -783,7 +782,7 @@ export const identityLdapAuthServiceFactory = ({
       return doc;
     });
 
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.LDAP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.LDAP_AUTH });
     return { ...updatedLdapAuth, orgId: identityMembershipOrg.scopeOrgId };
   };
 
@@ -892,11 +891,11 @@ export const identityLdapAuthServiceFactory = ({
     // Detaching the auth method must invalidate any tokens already issued
     // through it; without this, leaked tokens authenticate up to MAX_AGE
     // even after the admin pulled the auth method.
-    await identityAccessTokenService.revokeTokensForIdentityAuthMethod({
+    await accessTokenService.revokeAllForAuthMethod({
       identityId,
       authMethod: IdentityAuthMethod.LDAP_AUTH
     });
-    await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.LDAP_AUTH);
+    await accessTokenService.invalidateTrustedIps({ identityId, authMethod: IdentityAuthMethod.LDAP_AUTH });
 
     return revokedIdentityLdapAuth;
   };
