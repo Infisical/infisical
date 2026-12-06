@@ -189,6 +189,7 @@
                       "documentation/platform/secret-rotation/gcp-service-account-key",
                       "documentation/platform/secret-rotation/gitlab-group-access-token",
                       "documentation/platform/secret-rotation/gitlab-service-account-token",
+                      "documentation/platform/secret-rotation/hcp-terraform-team-token",
                       "documentation/platform/secret-rotation/hp-ilo-local-account",
                       "documentation/platform/secret-rotation/ldap-password",
                       "documentation/platform/secret-rotation/litellm-api-key",
@@ -3416,6 +3417,19 @@
                           "api-reference/endpoints/secret-rotations/gitlab-service-account-token/list",
                           "api-reference/endpoints/secret-rotations/gitlab-service-account-token/rotate-secrets",
                           "api-reference/endpoints/secret-rotations/gitlab-service-account-token/update"
+                        ]
+                      },
+                      {
+                        "group": "HCP Terraform team token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/create",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/delete",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/list",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/hcp-terraform-team-token/update"
                         ]
                       },
                       {

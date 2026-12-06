@@ -1,0 +1,158 @@
+---
+title: "HCP Terraform team token rotation"
+sidebarTitle: "HCP Terraform team token"
+description: "Learn how to automatically rotate HCP Terraform team tokens."
+---
+
+Rotate an [HCP Terraform](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#team-api-tokens) (Terraform Cloud) team API token on a schedule. A team token authenticates as the team, so CI and other machines can call the HCP Terraform API without a personal token. Infisical keeps two tokens for the team. On each rotation it creates a new token, stores it, and revokes the token from the previous cycle.
+
+<Info>
+  **Rotation Type: Dual-Phase**
+
+  This rotation maintains two active credential sets with overlapping validity, ensuring zero-downtime during rotation cycles.
+</Info>
+
+<Note>
+    This rotation needs a [Terraform Cloud app connection](/integrations/app-connections/terraform-cloud). This guide walks you through creating a project-scoped app connection.
+</Note>
+
+## Prerequisites
+
+- A [project with secrets configured](/documentation/platform/secrets-mgmt/quick-starts/deliver-first-secret)
+- An HCP Terraform organization and [team](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/teams/manage#create-teams)
+- A token that can manage that team: an [organization token](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#organization-api-tokens), a user token from an organization owner, or a user or [team token](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/api-tokens#team-api-tokens) with the [**Manage teams**](https://developer.hashicorp.com/terraform/cloud-docs/users-teams-organizations/permissions/organization#manage-teams) permission
+- A [Terraform Cloud app connection](/integrations/app-connections/terraform-cloud), or the token above so you can create one in [Step 2](#step-2-set-up-the-rotation-in-infisical)
+
+## Step 1: Create an API token for Infisical
+
+Infisical uses the connection's token to create and revoke team tokens. That token is separate from the tokens the rotation generates.
+
+<Steps>
+    <Step>
+        In HCP Terraform, create an organization token for an owner, or a user or team token whose team has the **Manage teams** permission.
+    </Step>
+    <Step>
+        When you create the Terraform Cloud connection in [Step 2](#step-2-set-up-the-rotation-in-infisical), paste this token as the API token.
+    </Step>
+</Steps>
+
+<Note>
+    A team token can't manage its own team unless that team has the **Manage teams** permission. Use an organization owner token when you aren't sure which permission the team has.
+</Note>
+
+## Step 2: Set up the rotation in Infisical
+
+<Tip>
+    To create the rotation using the API, use the HCP Terraform team token [Create](/api-reference/endpoints/secret-rotations/hcp-terraform-team-token/create) endpoint.
+</Tip>
+
+<Steps>
+    <Step>
+        In your Secrets Management project, open the dashboard, select **Add New**, then select **Add Secret Rotation**.
+
+        ![Add Secret Rotation](/images/secret-rotations-v2/generic/add-secret-rotation.png)
+
+        Then, select the **HCP Terraform Team Token** option.
+    </Step>
+    <Step>
+        Under **Configuration**, choose the app connection and when the rotation runs:
+
+        - **Environment**: The project environment the rotated secrets are stored in
+        - **Terraform Cloud Connection**: The app connection the rotation uses
+        - **Rotation Interval (In Days)**: The number of days between rotations
+        - **Rotate At (Local Time)**: The time of day the rotation runs
+        - **Auto-Rotation Enabled**: When enabled, the token rotates on the schedule; turn it off to rotate manually only
+
+        <Tabs>
+            <Tab title="Create a new app connection">
+                Under **Terraform Cloud Connection**, select **Create Terraform Cloud Connection** in the dropdown, then fill in:
+
+                - **Name**: A name for the connection
+                - **Description** (optional): What the connection is for
+                - **API Token**: The token from [Step 1](#step-1-create-an-api-token-for-infisical)
+
+                Select **Connect to Terraform Cloud**. Infisical returns you to the rotation form with the new connection selected.
+
+                <Note>
+                    This creates a connection scoped to the current project. To share the connection across other projects, [create it at the organization level](/integrations/app-connections/terraform-cloud) first, then select it here.
+                </Note>
+            </Tab>
+            <Tab title="Use an existing connection">
+                Under **Terraform Cloud Connection**, select the app connection you'd like to use.
+            </Tab>
+        </Tabs>
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Under **Parameters**, choose the team Infisical creates tokens for:
+
+        - **Organization**: The HCP Terraform organization that owns the team (you can't change it after you create the rotation)
+        - **Team**: The team the tokens belong to (you can't change it after you create the rotation)
+        - **Description Prefix** (optional): A prefix for each generated token's description
+
+        Infisical appends `-infisical-` and a timestamp to the prefix so each rotated token is distinct. Without a prefix, the description is `infisical-` followed by the timestamp.
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Under **Mappings**, choose the names of the Infisical secrets that hold the rotated values:
+
+        - **Token ID**: The name of the secret that holds the ID of the team token in HCP Terraform
+        - **Token**: The name of the secret that holds the team token
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Give the rotation a **Name** and an optional **Description**. The name must be slug-friendly.
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Under **Alerts**, choose who Infisical notifies if a scheduled rotation fails. [Rotation failure alerts](/documentation/platform/secret-rotation/overview#get-alerted-when-a-rotation-fails) are on by default.
+
+        Then select **Continue**.
+    </Step>
+    <Step>
+        Review your HCP Terraform Team Token Rotation configuration, then select **Create secret rotation**.
+
+        <Check>
+            The token is now available through the mapped secrets. If auto-rotation is enabled, the token rotates on your configured schedule.
+        </Check>
+    </Step>
+</Steps>
+
+## Frequently asked questions
+
+<AccordionGroup>
+    <Accordion title="When do the generated tokens expire?">
+        Each token expires two rotation intervals plus three days after Infisical creates it, so the token is still valid when the next rotation revokes it.
+
+        A token's expiry is fixed when Infisical creates it. When you change the rotation interval, Infisical rotates right away so the new token's expiry matches the new interval, and later rotations follow the new schedule.
+    </Accordion>
+    <Accordion title="How many Infisical tokens does the team have?">
+        At most two. Creating the rotation issues the first token. Each rotation issues a new token and revokes the one that is no longer the current or previous token, so the team token list shows at most two tokens whose descriptions Infisical generated.
+    </Accordion>
+    <Accordion title="Does Infisical revoke tokens it didn't create?">
+        No. Infisical only revokes the tokens it created for the rotation, so it never revokes the connection's own token or team tokens you created by hand.
+
+        After your applications read the token from Infisical, revoke any team tokens you created by hand so they stop working.
+    </Accordion>
+    <Accordion title="What happens when I delete the rotation?">
+        Deleting the rotation with revoke enabled deletes both tokens Infisical created. Leaving revoke off removes the rotation in Infisical and leaves the tokens in HCP Terraform.
+    </Accordion>
+    <Accordion title="Why does the rotation fail with a permissions error?">
+        HCP Terraform returns 403, or hides the team behind 404, when the connection token can't manage teams. Use an organization owner token, or a user or team token with the **Manage teams** permission.
+    </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+    <Card title="Terraform Cloud" icon="plug" href="/integrations/app-connections/terraform-cloud">
+        Set up the Terraform Cloud connection that Infisical uses to manage team tokens.
+    </Card>
+    <Card title="Overview" icon="refresh-cw" href="/documentation/platform/secret-rotation/overview">
+        Learn how dual-phase and single-phase rotations work.
+    </Card>
+</CardGroup>

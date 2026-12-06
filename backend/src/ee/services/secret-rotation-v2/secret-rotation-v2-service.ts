@@ -28,6 +28,7 @@ import { fireworksApiKeyRotationFactory } from "@app/ee/services/secret-rotation
 import { gcpServiceAccountKeyRotationFactory } from "@app/ee/services/secret-rotation-v2/gcp-service-account-key/gcp-service-account-key-rotation-fns";
 import { gitLabGroupAccessTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/gitlab-group-access-token/gitlab-group-access-token-rotation-fns";
 import { gitLabServiceAccountTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/gitlab-service-account-token/gitlab-service-account-token-rotation-fns";
+import { hcpTerraformTeamTokenRotationFactory } from "@app/ee/services/secret-rotation-v2/hcp-terraform-team-token/hcp-terraform-team-token-rotation-fns";
 import { ldapPasswordRotationFactory } from "@app/ee/services/secret-rotation-v2/ldap-password/ldap-password-rotation-fns";
 import { salesforceOauthCredentialsRotationFactory } from "@app/ee/services/secret-rotation-v2/salesforce-oauth-credentials/salesforce-oauth-credentials-rotation-fns";
 import { SecretRotation, SecretRotationStatus } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
@@ -243,7 +244,8 @@ const SECRET_ROTATION_FACTORY_MAP: Record<SecretRotation, TRotationFactoryImplem
   [SecretRotation.ClickHouseCredentials]: clickhouseCredentialsRotationFactory as TRotationFactoryImplementation,
   [SecretRotation.GitLabServiceAccountToken]:
     gitLabServiceAccountTokenRotationFactory as TRotationFactoryImplementation,
-  [SecretRotation.GitLabGroupAccessToken]: gitLabGroupAccessTokenRotationFactory as TRotationFactoryImplementation
+  [SecretRotation.GitLabGroupAccessToken]: gitLabGroupAccessTokenRotationFactory as TRotationFactoryImplementation,
+  [SecretRotation.HcpTerraformTeamToken]: hcpTerraformTeamTokenRotationFactory as TRotationFactoryImplementation
 };
 
 export class SecretRotationInProgressError extends BadRequestError {
