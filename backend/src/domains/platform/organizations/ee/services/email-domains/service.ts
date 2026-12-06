@@ -90,7 +90,7 @@ export class EmailDomainService implements TEmailDomainService {
     const enforcedOrgIds = orgs.filter((org) => org.authEnforced).map((org) => org.id);
     if (!enforcedOrgIds.length) return null;
 
-    const domain = username.split("@")[1]?.toLowerCase().trim();
+    const domain = EmailDomain.normalize(username.split("@")[1] ?? "");
     if (!domain) return null;
 
     return (await this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: enforcedOrgIds }))
@@ -99,20 +99,18 @@ export class EmailDomainService implements TEmailDomainService {
   }
 
   async isEmailDomainOwnedBy({ email, orgId }: { email: string; orgId: string }): Promise<boolean> {
-    const domain = email.split("@")[1]?.toLowerCase().trim();
+    const domain = EmailDomain.normalize(email.split("@")[1] ?? "");
     if (!domain) return false;
     return this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: [orgId] });
   }
 
   async isDomainSsoEnforced(domain: string): Promise<boolean> {
-    const verified = (await this.emailDomainStore.listByDomain(domain.toLowerCase().trim())).find(
-      (emailDomain) => emailDomain.isVerified
-    );
-    return verified ? this.emailDomainStore.isOrgAuthEnforced(verified.orgId) : false;
+    const orgId = await this.findVerifiedDomainOrgId(domain);
+    return orgId ? this.emailDomainStore.isOrgAuthEnforced(orgId) : false;
   }
 
   async findVerifiedDomainOrgId(domain: string): Promise<string | null> {
-    const verified = (await this.emailDomainStore.listByDomain(domain.toLowerCase().trim())).find(
+    const verified = (await this.emailDomainStore.listByDomain(EmailDomain.normalize(domain))).find(
       (emailDomain) => emailDomain.isVerified
     );
     return verified?.orgId ?? null;

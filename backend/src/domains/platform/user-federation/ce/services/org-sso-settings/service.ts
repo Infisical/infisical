@@ -144,13 +144,10 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     orgId: string;
     enabled: boolean;
   }): Promise<void> {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Scim)) {
-      throw new RuleViolationError({
-        message:
-          "Failed to enable/disable SCIM provisioning due to plan restriction. Upgrade plan to enable/disable SCIM provisioning."
-      });
-    }
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Scim,
+      "Failed to enable/disable SCIM provisioning due to plan restriction. Upgrade plan to enable/disable SCIM provisioning."
+    );
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       orgId,

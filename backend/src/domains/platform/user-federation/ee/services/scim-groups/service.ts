@@ -29,6 +29,7 @@ import {
   TScimList,
   TScimPatchOperation
 } from "../helpers/scim-resources";
+import { toUserGroupRef } from "../helpers/user-group-ref";
 import { TScimService } from "../scim/service";
 
 export type TScimGroupMemberRef = { value: string; display?: string };
@@ -201,7 +202,7 @@ export class ScimGroupService implements TScimGroupService {
     displayName: string;
     members?: TScimGroupMemberRef[];
   }): Promise<TScimGroup> {
-    await this.assertGroupsPlan(orgId, CREATE_PLAN_REFUSAL);
+    (await this.licenseService.getPlan(orgId)).assert(PlanFeature.Groups, CREATE_PLAN_REFUSAL);
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { group, addedUserIds } = await this.transactionRunner.run(async ({ stores, tx }) => {
@@ -225,7 +226,7 @@ export class ScimGroupService implements TScimGroupService {
       const membershipIds = members.map((member) => member.value);
       const orgMemberships = await this.findUserMemberships(tx, { orgId, membershipIds });
       const added = await this.userGroupMemberships.within(tx).addUsers({
-        group: { id: created.id, orgId, rootOrgId, slug: created.slug },
+        group: toUserGroupRef({ ...created, orgId }, rootOrgId),
         userIds: orgMemberships.map((membership) => membership.actor.id),
         strict: false
       });
@@ -253,7 +254,7 @@ export class ScimGroupService implements TScimGroupService {
     displayName: string;
     members: TScimGroupMemberRef[];
   }): Promise<TScimGroup> {
-    await this.assertGroupsPlan(orgId, UPDATE_PLAN_REFUSAL);
+    (await this.licenseService.getPlan(orgId)).assert(PlanFeature.Groups, UPDATE_PLAN_REFUSAL);
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { group, appliedMembers } = await this.transactionRunner.run(async ({ stores, tx }) => {
@@ -290,7 +291,7 @@ export class ScimGroupService implements TScimGroupService {
     groupId: string;
     operations: TScimPatchOperation[];
   }): Promise<TScimGroup> {
-    await this.assertGroupsPlan(orgId, UPDATE_PLAN_REFUSAL);
+    (await this.licenseService.getPlan(orgId)).assert(PlanFeature.Groups, UPDATE_PLAN_REFUSAL);
     const rootOrgId = await this.findScimOrg(orgId);
 
     const { scimGroup, appliedMembers } = await this.transactionRunner.run(async ({ stores, tx }) => {
@@ -333,11 +334,6 @@ export class ScimGroupService implements TScimGroupService {
     return org.rootOrgId ?? org.id;
   }
 
-  private async assertGroupsPlan(orgId: string, refusal: string) {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Groups)) throw new RuleViolationError({ message: refusal });
-  }
-
   // The lock comes first, so the group and its members are read after any concurrent change to them committed.
   private async lockAndFindGroup(
     stores: TUserFederationEeStores,
@@ -371,7 +367,7 @@ export class ScimGroupService implements TScimGroupService {
     const currentUserIds = await this.groupMemberService.within(tx).listUserIds(group.id);
     const currentUserIdSet = new Set(currentUserIds);
 
-    const ref = { id: group.id, orgId, rootOrgId, slug: group.slug };
+    const ref = toUserGroupRef({ ...group, orgId }, rootOrgId);
     const groupMemberships = this.userGroupMemberships.within(tx);
     const toAdd = orgMemberships
       .filter((membership) => !currentUserIdSet.has(membership.actor.id))

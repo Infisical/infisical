@@ -219,15 +219,12 @@ export class OrgMembershipService implements TOrgMembershipService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: create, subject });
 
-    if (OrgRoles.rolesNeedingBounds([{ role }]).length) {
-      const requested = await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] });
-      permission.assertCanGrant({
-        actions: grantPrivileges,
-        subject,
-        roles: requested,
-        message: "Failed to assign the requested role to a new org member"
-      });
-    }
+    permission.assertCanGrant({
+      actions: grantPrivileges,
+      subject,
+      roles: await this.orgPermissionService.boundedRolePermissions(orgId, [{ role }]),
+      message: "Failed to assign the requested role to a new org member"
+    });
 
     const plan = await this.licenseService.getPlan(orgId);
     if (plan.isLimited(PlanLimit.Identities)) {
@@ -363,10 +360,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     const group = await this.findVisibleGroup(actor, groupId);
     level.assertGroupIsLinkable(group);
 
-    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
-    });
+    const requested = await this.orgPermissionService.boundedRolePermissions(actor.org.id, roles);
     permission.assertCanGrant({
       actions: grantPrivileges,
       subject,
@@ -394,16 +388,12 @@ export class OrgMembershipService implements TOrgMembershipService {
     const group = await this.findVisibleGroup(actor, groupId);
     if (level.isLinkedFromRoot(group)) await this.assertCanLinkRootGroups(actor);
 
-    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
-    });
+    const requested = await this.orgPermissionService.boundedRolePermissions(actor.org.id, roles);
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: current ? Membership.boundedSlugsOf(current.roles) : [],
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      current ? Membership.boundedSlugsOf(current.roles) : []
+    );
     permission.assertOutranks({
       actions: grantPrivileges,
       subject,
@@ -446,11 +436,10 @@ export class OrgMembershipService implements TOrgMembershipService {
     await this.assertCanLinkRootGroups(actor);
 
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: current ? Membership.boundedSlugsOf(current.roles) : [],
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      current ? Membership.boundedSlugsOf(current.roles) : []
+    );
     permission.assertOutranks({
       actions: remove,
       subject,
@@ -508,11 +497,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       targetOps.push({ action: edit, message: "Failed to change the activation status of this org member" });
     }
     if (targetOps.length) {
-      const held = await this.orgPermissionService.getOrgPermissionByRoles({
-        orgId,
-        roles: membership.boundedRoleSlugs(),
-        ignoreUnresolvedRoles: true
-      });
+      const held = await this.orgPermissionService.heldRolePermissions(orgId, membership.boundedRoleSlugs());
       targetOps.forEach(({ action, message }) =>
         permission.assertOutranks({ actions: action, subject, held, message })
       );
@@ -537,11 +522,11 @@ export class OrgMembershipService implements TOrgMembershipService {
       customRoleIds = new Map([[role, resolved.role.id]]);
     }
 
-    if (role && OrgRoles.rolesNeedingBounds([{ role }]).length) {
+    if (role) {
       permission.assertCanGrant({
         actions: grantPrivileges,
         subject,
-        roles: await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] }),
+        roles: await this.orgPermissionService.boundedRolePermissions(orgId, [{ role }]),
         message: "Failed to assign the requested role to an org member"
       });
     }
@@ -575,11 +560,9 @@ export class OrgMembershipService implements TOrgMembershipService {
     const missing = membershipIds.filter((id) => !foundIds.has(id));
     if (missing.length) throw membershipNotFound(missing.join("', '"));
 
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId,
-      roles: [...new Set(found.flatMap((membership) => membership.boundedRoleSlugs()))],
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(orgId, [
+      ...new Set(found.flatMap((membership) => membership.boundedRoleSlugs()))
+    ]);
     permission.assertOutranks({
       actions: remove,
       subject,
@@ -604,10 +587,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     });
     permission.assert({ action: create, subject });
     await assertIdentity();
-    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
-    });
+    const requested = await this.orgPermissionService.boundedRolePermissions(actor.org.id, roles);
     permission.assertCanGrant({
       actions: grantPrivileges,
       subject,
@@ -637,16 +617,12 @@ export class OrgMembershipService implements TOrgMembershipService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
 
-    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
-    });
+    const requested = await this.orgPermissionService.boundedRolePermissions(actor.org.id, roles);
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: current ? current.boundedRoleSlugs() : [],
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      current ? current.boundedRoleSlugs() : []
+    );
     permission.assertOutranks({
       actions: grantPrivileges,
       subject,
@@ -699,11 +675,10 @@ export class OrgMembershipService implements TOrgMembershipService {
     await assertIdentity();
 
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
-    const held = await this.orgPermissionService.getOrgPermissionByRoles({
-      orgId: actor.org.id,
-      roles: current ? current.boundedRoleSlugs() : [],
-      ignoreUnresolvedRoles: true
-    });
+    const held = await this.orgPermissionService.heldRolePermissions(
+      actor.org.id,
+      current ? current.boundedRoleSlugs() : []
+    );
     permission.assertOutranks({
       actions: remove,
       subject,

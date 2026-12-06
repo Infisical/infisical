@@ -2,11 +2,11 @@ import RE2 from "re2";
 
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -17,7 +17,6 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
@@ -30,7 +29,9 @@ import {
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
-import { assertEmailDomainOwned, isIdpAuthoritativeForDomain } from "../helpers/sso-sign-in";
+import { orgCipher } from "../helpers/org-cipher";
+import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { toUserGroupRef } from "../helpers/user-group-ref";
 import { TSamlConfigView } from "../saml/service";
 
 // How a SAML sign-in names the config it starts from: the domain of the address typed on the login page, the org's
@@ -149,11 +150,7 @@ export class SamlSignInService implements TSamlSignInService {
     }
     if (!config) throw new EntityNotFoundError({ message: `Failed to find SSO data` });
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
+    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
     const record = config.toJSON();
 
     return {
@@ -208,21 +205,22 @@ export class SamlSignInService implements TSamlSignInService {
     metadata,
     idpMfa
   }: TSamlSignInInput): Promise<TSamlSignIn> {
-    const loginPolicy = await this.instanceConfigService.getLoginPolicy();
-    if (!loginPolicy.allows(LoginMethod.SAML)) {
-      throw new PermissionDeniedError({ message: "Login with SAML is disabled by administrator." });
-    }
-
-    const ref = { aliasType: UserAliasType.SAML, externalId, orgId };
-    const domainOwned = await assertEmailDomainOwned(this.verifiedEmailDomains, { email, orgId });
-    const sanitizedEmail = sanitizeEmail(email);
-    validateEmail(sanitizedEmail);
-    const account = await this.federatedAccountService.findExternalAccount(ref, sanitizedEmail);
-
-    const organization = await this.organizationsService.findRootOrganization(orgId);
-    if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
-
-    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned });
+    const { ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
+      {
+        instanceConfigService: this.instanceConfigService,
+        verifiedEmailDomains: this.verifiedEmailDomains,
+        federatedAccountService: this.federatedAccountService,
+        organizationsService: this.organizationsService
+      },
+      {
+        loginMethod: LoginMethod.SAML,
+        disabledMessage: "Login with SAML is disabled by administrator.",
+        aliasType: UserAliasType.SAML,
+        externalId,
+        email,
+        orgId
+      }
+    );
 
     const samlConfig = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
     const groupsMetadata = metadata?.find(({ key }) => key === "groups");
@@ -230,11 +228,7 @@ export class SamlSignInService implements TSamlSignInService {
     const plan = await this.licenseService.getPlan(orgId);
     const shouldSyncGroups = Boolean(samlConfig?.syncsGroups) && plan.has(PlanFeature.Groups);
 
-    // The existing user's stored address must be on the org's domains too, so an alias can't carry the sign-in into
-    // an account another org's domain owns.
-    if (account.alias && account.user) {
-      await assertEmailDomainOwned(this.verifiedEmailDomains, { email: account.user.username, orgId });
-    }
+    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
 
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
     // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
@@ -354,7 +348,7 @@ export class SamlSignInService implements TSamlSignInService {
         if (group) {
           // eslint-disable-next-line no-await-in-loop
           await memberships.addUsers({
-            group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+            group: toUserGroupRef(group, rootOrgId),
             userIds: [userId],
             strict: false
           });
@@ -365,7 +359,7 @@ export class SamlSignInService implements TSamlSignInService {
         if (group) {
           // eslint-disable-next-line no-await-in-loop
           await memberships.removeUsers({
-            group: { id: group.id, orgId: group.orgId, rootOrgId, slug: group.slug },
+            group: toUserGroupRef(group, rootOrgId),
             userIds: [userId],
             strict: false
           });

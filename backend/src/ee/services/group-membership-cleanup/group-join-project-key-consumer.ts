@@ -2,7 +2,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { SecretKeyEncoding } from "@app/db/schemas";
-import { GroupMembershipAddedEvent, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { GroupMembershipAddedEvent } from "@app/domains/platform/access-control/ce/module";
 import {
   EventResultStatus,
   parseEventPayload,
@@ -16,20 +16,17 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { chunkArray, groupBy } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ACTORS_PER_CLEANUP_TX, withOrgAccessLocks } from "./group-exit-consumer";
+import { ACTORS_PER_CLEANUP_TX, TOrgAccessLockDeps, withOrgAccessLocks } from "./group-exit-consumer";
 import { TGroupMembershipCleanupDALFactory } from "./group-membership-cleanup-dal";
 
 export const GROUP_JOIN_PROJECT_KEY_SHARE_CONSUMER = "group-join-project-key-share";
 
-type TGroupJoinProjectKeyShareConsumerDep = {
-  orgDAL: Pick<TOrgDALFactory, "findById" | "transaction" | "primaryNode">;
-  membershipService: Pick<TMembershipService, "within">;
+type TGroupJoinProjectKeyShareConsumerDep = TOrgAccessLockDeps & {
   groupMembershipCleanupDAL: Pick<TGroupMembershipCleanupDALFactory, "findGroupProjectsMissingKeys">;
   userDAL: Pick<TUserDALFactory, "findUserEncKeyByUserIdsBatch">;
   projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser">;

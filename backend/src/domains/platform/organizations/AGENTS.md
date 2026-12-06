@@ -10,7 +10,9 @@ built after this domain; something another domain needs stays here.
   `models/permissions/org-permission-set.ts`, a custom role or privilege as its own rules). It refuses another org, a
   non-member and the wrong org level with the legacy messages. A delegated OAuth token keeps only what its scopes
   allow and holds no roles (`hasRole` is false). `getOrgPermissionByRoles` and `getGrantPermissions` build
-  permissions from roles and from another member's grants, for privilege boundaries.
+  permissions from roles and from another member's grants, for privilege boundaries. For a boundary use
+  `heldRolePermissions` (what a member holds now, unresolved roles skipped) and `boundedRolePermissions` (the roles
+  being granted that need a bound, `[]` when none do).
 - **Actor context:** `actorContextService.forRequest({ principal, org } | { principal, orgId })` builds `req.actor` once per
   request (the org with its root's SSO policy, read through `OrganizationStore.findActorOrg`) and returns any SSO
   refusal for the auth plugin to turn into a 401; `forPrincipal` and `system` build one for queues, crons and

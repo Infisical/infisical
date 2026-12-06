@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
@@ -16,6 +16,7 @@ import { TOrgSsoSettingsService } from "../../../ce/services/org-sso-settings/se
 import { SamlConfig } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
 import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics, TUserFederationEeStores } from "../dependencies";
+import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 
 export type TSamlConfigInput = {
@@ -104,11 +105,7 @@ export class SamlService implements TSamlService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
+    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
     const record = config.toJSON();
 
     return {
@@ -146,12 +143,10 @@ export class SamlService implements TSamlService {
     permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
 
     const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.SamlSso)) {
-      throw new RuleViolationError({
-        message:
-          "Failed to create SAML SSO configuration due to plan restriction. Upgrade plan to create SSO configuration."
-      });
-    }
+    plan.assert(
+      PlanFeature.SamlSso,
+      "Failed to create SAML SSO configuration due to plan restriction. Upgrade plan to create SSO configuration."
+    );
 
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
@@ -167,11 +162,7 @@ export class SamlService implements TSamlService {
     SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate: Boolean(idpCert) });
     if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
 
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    const encrypt = (value: string) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
     const config = SamlConfig.create(
       {
         orgId,
@@ -207,12 +198,10 @@ export class SamlService implements TSamlService {
     permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
 
     const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.SamlSso)) {
-      throw new RuleViolationError({
-        message:
-          "Failed to update SAML SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-      });
-    }
+    plan.assert(
+      PlanFeature.SamlSso,
+      "Failed to update SAML SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
+    );
 
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
@@ -226,13 +215,7 @@ export class SamlService implements TSamlService {
     }
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
 
-    const { encryptor, decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    const encrypt = (value: string | undefined) =>
-      value === undefined ? undefined : encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
+    const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
 
     const current = {
       entryPoint: decrypt(config.encryptedEntryPoint),
@@ -243,9 +226,9 @@ export class SamlService implements TSamlService {
     const { enforcementMustBeDisabled } = config.reconfigure(
       {
         ...settings,
-        encryptedSamlEntryPoint: encrypt(entryPoint),
-        encryptedSamlIssuer: encrypt(issuer),
-        encryptedSamlCertificate: encrypt(idpCert)
+        encryptedSamlEntryPoint: encryptOptional(entryPoint),
+        encryptedSamlIssuer: encryptOptional(issuer),
+        encryptedSamlCertificate: encryptOptional(idpCert)
       },
       {
         secretsChanged:

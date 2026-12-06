@@ -95,8 +95,8 @@ export class ScimService implements TScimService {
     ttlDays: number;
   }): Promise<{ scimToken: string }> {
     await this.assertAllowed(actor, orgId, OrgPermissionActions.Create);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Scim,
       "Failed to create a SCIM token due to plan restriction. Upgrade plan to create a SCIM token."
     );
 
@@ -137,8 +137,8 @@ export class ScimService implements TScimService {
   }): Promise<TScimEvents[]> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, orgId, OrgPermissionActions.Read);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Scim,
       "Failed to get SCIM events due to plan restriction. Upgrade plan to get SCIM events."
     );
 
@@ -255,10 +255,5 @@ export class ScimService implements TScimService {
       scope: OrganizationActionScope.ParentOrganization
     });
     permission.assert({ action, subject: OrgPermissionSubjects.Scim });
-  }
-
-  private async assertInPlan(orgId: string, message: string): Promise<void> {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Scim)) throw new RuleViolationError({ message });
   }
 }

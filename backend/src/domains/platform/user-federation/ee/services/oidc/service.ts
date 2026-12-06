@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
@@ -23,6 +23,7 @@ import {
   TSubjectTokenClient,
   TUserFederationEeStores
 } from "../dependencies";
+import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 
 export type TOidcConfigInput = Omit<TOidcConfigSettings, "encryptedOidcClientId" | "encryptedOidcClientSecret"> & {
@@ -158,11 +159,7 @@ export class OidcService implements TOidcService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
+    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
     const record = config.toJSON();
 
     return {
@@ -196,13 +193,10 @@ export class OidcService implements TOidcService {
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
 
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.OidcSso)) {
-      throw new RuleViolationError({
-        message:
-          "Failed to create OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-      });
-    }
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.OidcSso,
+      "Failed to create OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
+    );
 
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
@@ -216,11 +210,7 @@ export class OidcService implements TOidcService {
     if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
     await this.assertEndpointsAllowed(settings);
 
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    const encrypt = (value: string) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
 
     const created = await this.oidcConfigStore.insert(
       OidcConfig.create({
@@ -246,13 +236,10 @@ export class OidcService implements TOidcService {
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
 
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.OidcSso)) {
-      throw new RuleViolationError({
-        message:
-          "Failed to update OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-      });
-    }
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.OidcSso,
+      "Failed to update OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
+    );
 
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
@@ -266,10 +253,7 @@ export class OidcService implements TOidcService {
     if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
 
-    const { encryptor, decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
+    const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
 
     // Members it provisions are sent mail, so an active config needs a working SMTP server.
     if (settings.isActive && !(await this.smtpHealth.verify())) {
@@ -280,16 +264,13 @@ export class OidcService implements TOidcService {
     }
     await this.assertEndpointsAllowed(settings);
 
-    const encrypt = (value: string | undefined) =>
-      value === undefined ? undefined : encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
     const changed = (next: string | undefined, current: Buffer) => next !== undefined && next !== decrypt(current);
 
     const { enforcementMustBeDisabled } = config.reconfigure(
       {
         ...settings,
-        encryptedOidcClientId: encrypt(clientId),
-        encryptedOidcClientSecret: encrypt(clientSecret)
+        encryptedOidcClientId: encryptOptional(clientId),
+        encryptedOidcClientSecret: encryptOptional(clientSecret)
       },
       {
         secretsChanged:

@@ -16,7 +16,7 @@ import {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
@@ -35,6 +35,8 @@ import {
   TUserFederationEeStores,
   TUserGroupMemberships
 } from "../dependencies";
+import { orgCipher } from "../helpers/org-cipher";
+import { toUserGroupRef } from "../helpers/user-group-ref";
 import { withGithubOrgSyncChanges } from "./sync-changes";
 
 export type TGithubOrgSyncConfigInput = {
@@ -120,8 +122,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
   }: { actor: TActorContext } & TGithubOrgSyncConfigInput): Promise<TGithubOrgSyncConfigs> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Create);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.GithubOrgSync,
       "Failed to create github organization team sync due to plan restriction. Upgrade plan to create github organization sync."
     );
 
@@ -152,8 +154,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
   }: { actor: TActorContext } & Partial<TGithubOrgSyncConfigInput>): Promise<TGithubOrgSyncConfigs> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Edit);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.GithubOrgSync,
       "Failed to update github organization team sync due to plan restriction. Upgrade plan to update github organization sync."
     );
 
@@ -180,8 +182,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
   async deleteConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigs> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Delete);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.GithubOrgSync,
       "Failed to delete github organization team sync due to plan restriction. Upgrade plan to delete github organization sync."
     );
 
@@ -224,7 +226,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
         const memberships = this.userGroupMemberships.within(tx);
         for (const group of groups) {
           const change = {
-            group: { id: group.id, orgId, rootOrgId, slug: group.slug },
+            group: toUserGroupRef({ ...group, orgId }, rootOrgId),
             userIds: [userId],
             strict: false
           };
@@ -252,8 +254,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       scope: OrganizationActionScope.ParentOrganization
     });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.GithubOrgSyncManual });
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.GithubOrgSync,
       "Failed to sync all GitHub teams due to plan restriction. Upgrade plan to use GitHub organization sync."
     );
 
@@ -362,7 +364,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
         if (!userIds.length) return;
 
         await this.transactionRunner.run(async ({ tx }) => {
-          const change = { group: { id: group.id, orgId, rootOrgId, slug: group.slug }, userIds, strict: false };
+          const change = { group: toUserGroupRef({ ...group, orgId }, rootOrgId), userIds, strict: false };
           const memberships = this.userGroupMemberships.within(tx);
           await (action === "add" ? memberships.addUsers(change) : memberships.removeUsers(change));
         });
@@ -442,26 +444,13 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     permission.assert({ action, subject: OrgPermissionSubjects.GithubOrgSync });
   }
 
-  private async assertInPlan(orgId: string, message: string): Promise<void> {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.GithubOrgSync)) throw new RuleViolationError({ message });
-  }
-
   private async encrypt(orgId: string, value: string): Promise<Buffer> {
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    return encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    return (await orgCipher(this.kmsDataKeyService, orgId)).encrypt(value);
   }
 
   private async decryptAccessToken(config: GithubOrgSyncConfig): Promise<string | null> {
     const cipherTextBlob = config.encryptedAccessToken;
     if (!cipherTextBlob) return null;
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    return decryptor({ cipherTextBlob }).toString();
+    return (await orgCipher(this.kmsDataKeyService, config.orgId)).decrypt(cipherTextBlob);
   }
 }

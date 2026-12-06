@@ -24,14 +24,13 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { SamlAssertion } from "../models/saml-assertion";
 import { SamlProviders } from "../models/sso-config-fields";
 import { TSamlConfigLookup, TSamlSignIn } from "../services/saml-sign-in/service";
 import { TSamlConfigView } from "../services/saml/service";
+import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TSamlSignInRouterDeps } from "./types";
 
 type TSAMLConfig = {
@@ -403,25 +402,15 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
     ) as any, // this is due to zod type difference
     handler: async (req, res) => {
       const passportResult = req.passportUser;
-      const cbPort = passportResult.callbackPort;
       await recordSignInAudits(deps, passportResult.audits);
 
-      if (passportResult.result === ProviderAuthResult.SESSION) {
-        setRefreshTokenCookie(res, passportResult.tokens.refresh, appCfg.HTTPS_ENABLED);
-        addAuthOriginDomainCookie(res);
-        const sessionUrl = new URL("/login/select-organization", appCfg.SITE_URL);
-        if (cbPort) sessionUrl.searchParams.set("callback_port", String(cbPort));
-        return res.redirect(sessionUrl.toString());
-      }
-
-      if (passportResult.result === ProviderAuthResult.SIGNUP_REQUIRED) {
-        const signupUrl = new URL("/signup/sso", appCfg.SITE_URL);
-        signupUrl.searchParams.set("token", passportResult.signupToken);
-        if (cbPort) signupUrl.searchParams.set("callback_port", String(cbPort));
-        return res.redirect(signupUrl.toString());
-      }
-
-      throw new RuleViolationError({ message: "Unexpected auth result" });
+      const nextUrl = ssoCallbackUrl(res, passportResult, {
+        siteUrl: appCfg.SITE_URL,
+        httpsEnabled: appCfg.HTTPS_ENABLED,
+        setAuthOriginCookie: true
+      });
+      if (!nextUrl) throw new RuleViolationError({ message: "Unexpected auth result" });
+      return res.redirect(nextUrl);
     }
   });
 };

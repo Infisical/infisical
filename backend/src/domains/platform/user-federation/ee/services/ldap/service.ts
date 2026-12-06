@@ -4,7 +4,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
-import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
@@ -28,6 +28,8 @@ import {
   TSsoConfigMetrics,
   TUserFederationEeStores
 } from "../dependencies";
+import { decryptLdapServer } from "../helpers/ldap-server";
+import { orgCipher } from "../helpers/org-cipher";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 
 export type TLdapConfigInput = {
@@ -120,8 +122,6 @@ const GOOGLE_SSO_ENFORCED =
 const CONNECTION_FAILED =
   "Failed to establish connection to LDAP directory. Please verify that your credentials are correct.";
 
-const MTLS_UNPAIRED = "clientCertificate and clientKeyCertificate must be provided together for mTLS.";
-
 export class LdapService implements TLdapService {
   constructor(
     private readonly ldapConfigStore: TLdapConfigStore,
@@ -144,7 +144,7 @@ export class LdapService implements TLdapService {
 
     const config = await this.ldapConfigStore.findByOrgId(orgId);
     if (!config) throw orgLdapNotFound(orgId);
-    const server = await this.decryptServer(config);
+    const server = await decryptLdapServer(this.kmsDataKeyService, config);
     const record = config.toJSON();
 
     return {
@@ -177,8 +177,8 @@ export class LdapService implements TLdapService {
   }: { actor: TActorContext } & TLdapConfigInput): Promise<TLdapConfigResult> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Create);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Ldap,
       "Failed to create LDAP configuration due to plan restriction. Upgrade plan to create LDAP configuration."
     );
 
@@ -189,11 +189,7 @@ export class LdapService implements TLdapService {
     if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
     await this.ldapClient.assertUrlAllowed(settings.url);
 
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    const encrypt = (value: string) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
     const config = LdapConfig.create({
       orgId,
       ...settings,
@@ -232,8 +228,8 @@ export class LdapService implements TLdapService {
   > {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Edit);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Ldap,
       "Failed to update LDAP configuration due to plan restriction. Upgrade plan to update LDAP configuration."
     );
 
@@ -246,14 +242,10 @@ export class LdapService implements TLdapService {
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
     if (settings.url) await this.ldapClient.assertUrlAllowed(settings.url);
 
-    const current = await this.decryptServer(config);
-    const { encryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
-    const encrypt = (value: string) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob;
+    const current = await decryptLdapServer(this.kmsDataKeyService, config);
+    const { encrypt, encryptOptional } = await orgCipher(this.kmsDataKeyService, orgId);
     // An empty client certificate or key removes it.
-    const encryptOptional = (value: string) => (value ? encrypt(value) : null);
+    const encryptOrRemove = (value: string) => (value ? encrypt(value) : null);
     const credentialsChanged = (
       [
         [bindDN, current.bindDN],
@@ -266,13 +258,13 @@ export class LdapService implements TLdapService {
     const { enforcementMustBeDisabled } = config.reconfigure(
       {
         ...settings,
-        encryptedLdapBindDN: bindDN === undefined ? undefined : encrypt(bindDN),
-        encryptedLdapBindPass: bindPass === undefined ? undefined : encrypt(bindPass),
-        encryptedLdapCaCertificate: caCert === undefined ? undefined : encrypt(caCert),
+        encryptedLdapBindDN: encryptOptional(bindDN),
+        encryptedLdapBindPass: encryptOptional(bindPass),
+        encryptedLdapCaCertificate: encryptOptional(caCert),
         encryptedLdapClientCertificate:
-          clientCertificate === undefined ? undefined : encryptOptional(clientCertificate),
+          clientCertificate === undefined ? undefined : encryptOrRemove(clientCertificate),
         encryptedLdapClientKeyCertificate:
-          clientKeyCertificate === undefined ? undefined : encryptOptional(clientKeyCertificate)
+          clientKeyCertificate === undefined ? undefined : encryptOrRemove(clientKeyCertificate)
       },
       { credentialsChanged }
     );
@@ -357,14 +349,14 @@ export class LdapService implements TLdapService {
   }): Promise<TLdapGroupMapResult> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Create);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Ldap,
       "Failed to create LDAP group map due to plan restriction. Upgrade plan to create LDAP group map."
     );
 
     const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId });
     if (!config) throw orgLdapNotFound(orgId);
-    const server = await this.decryptServer(config);
+    const server = await decryptLdapServer(this.kmsDataKeyService, config);
     config.assertGroupSearchConfigured();
 
     const found = await this.ldapClient.searchGroups(server, {
@@ -431,8 +423,8 @@ export class LdapService implements TLdapService {
   >): Promise<boolean> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Create);
-    await this.assertInPlan(
-      orgId,
+    (await this.licenseService.getPlan(orgId)).assert(
+      PlanFeature.Ldap,
       "Failed to test LDAP connection due to plan restriction. Upgrade plan to test the LDAP connection."
     );
 
@@ -442,9 +434,7 @@ export class LdapService implements TLdapService {
       if (error instanceof RuleViolationError) throw error;
       return false;
     }
-    if (Boolean(server.clientCertificate) !== Boolean(server.clientKeyCertificate)) {
-      throw new RuleViolationError({ message: MTLS_UNPAIRED });
-    }
+    LdapConfig.assertMtlsPaired(server);
 
     return this.ldapClient.testConnection(server);
   }
@@ -467,30 +457,9 @@ export class LdapService implements TLdapService {
     permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
   }
 
-  private async assertInPlan(orgId: string, message: string): Promise<void> {
-    const plan = await this.licenseService.getPlan(orgId);
-    if (!plan.has(PlanFeature.Ldap)) throw new RuleViolationError({ message });
-  }
-
   // A group the org owns, not one a sub-org links from its root.
   private async findOwnGroup(orgId: string, matches: (group: { id: string; slug: string }) => boolean) {
     const groups = await this.groupManagementService.listOrgGroups(orgId);
     return groups.find((group) => group.orgId === orgId && matches(group)) ?? null;
-  }
-
-  private async decryptServer(config: LdapConfig): Promise<Required<TLdapServer>> {
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: config.orgId
-    });
-    const decrypt = (cipherTextBlob: Buffer | null) => (cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "");
-    return {
-      url: config.url,
-      bindDN: decrypt(config.encryptedBindDN),
-      bindPass: decrypt(config.encryptedBindPass),
-      caCert: decrypt(config.encryptedCaCertificate),
-      clientCertificate: decrypt(config.encryptedClientCertificate),
-      clientKeyCertificate: decrypt(config.encryptedClientKeyCertificate)
-    };
   }
 }
