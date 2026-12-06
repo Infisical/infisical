@@ -329,8 +329,8 @@ the event has to commit or roll back with the write it describes. Emitting after
 whenever the pod dies in between.
 
 - `eventEmitterService.within(tx)` returns `TEventEmitterTransaction`, which can only `emit`. Call it inside your `run` with
-  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` (below) are the only cases where `tx`
-  goes to another domain and a method of another domain runs inside `run`.
+  the `tx` you were handed. This, Resource Auth's and Machine Identities' `within(tx)` and the identity writes' joins
+  (below) are the only cases where `tx` goes to another domain and a method of another domain runs inside `run`.
 - It costs one insert on your connection: no lock, no read, no network call, and nothing waits on another
   domain's rows. Validation runs in memory before it.
 - A malformed event throws and fails your transaction, on purpose. So does a failed insert: don't catch either,
@@ -364,6 +364,14 @@ project service) join through `sealKnexTransaction`.
   writes its uses counter to Redis before the commit. Bump the revocation version after your commit.
 - `identityService.within(tx)` returns `TIdentityTransaction`: `createIdentity` and `attachTokenAuth`.
 - Neither calls the network or KMS. See `platform/machine-identities/AGENTS.md`.
+
+The identity writes themselves run in Machine Identities' own transaction and bring two other domains into it,
+because each has to commit with the identity row: the memberships, roles and metadata of an identity being created
+or updated (`membershipService.within(tx)`, see Access Control's AGENTS.md), and, on delete, the reap of the
+identity's alerts (`alertLifecycleService.within(tx).deleteAlertsForDeletedResource`), since `alerts.resourceId` has
+no foreign key and a rolled-back delete must keep them. The v1 create also counts the seat limit under
+`organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
+(`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
 
 ### Actors
 

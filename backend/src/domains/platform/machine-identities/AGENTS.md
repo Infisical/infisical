@@ -48,9 +48,21 @@ moves here in phases; until a piece has moved, the legacy copy is the live one a
   `TAccessTokenService` and `TIdentityService`; the `Fake*` services in `ce/testing/` implement them, state-based.
   `TIdentityService` holds only what code outside its folder calls; the router-facing CRUD is added to it, additions
   only.
-- **Ports filled from outside**: `TFolderGrantPermissions` (Secrets' `secretsPermissionService`, handed in once
-  through `machineIdentities.register` because Secrets is built later; `start()` refuses to run without it),
-  `TIdentityLdapClient` (User Federation's LDAP client) and `TAuthTemplateLinks` (the EE auth-template module).
+- **Ports filled from outside**: `TFolderGrantPermissions` (Secrets' `secretsPermissionService`) and
+  `TProjectMemberPolicy` (Project Management's product role rules and the admin a project must keep), both handed in
+  once through `machineIdentities.register` because those domains are built later or may not be imported here;
+  `start()` refuses to run without them. Also `TIdentityLdapClient` (User Federation's LDAP client) and
+  `TAuthTemplateLinks` (the EE auth-template module).
+- **Identity CRUD is two services over one write path.** `IdentityService` (`ce/services/identities/`) serves the v1
+  `/identities` and v2 `/organization/identities` APIs; `ProjectIdentityService` (`ce/services/project-identities/`)
+  serves identities a project owns. Both create, update and delete through `IdentityLifecycle`, so the two scopes keep
+  the same transaction. The v1 and v2 differences are the API's and stay: v1 treats `hasDeleteProtection: false` and an
+  empty name as "no change" and refuses with "Identity has delete protection"; v2 compares against `undefined` and
+  refuses with "Cannot delete identity while delete protection is enabled". Only an instance admin (a super-admin user
+  or an instance-admin identity, read from `actor.principal`) may modify an instance-admin identity.
+- **The legacy v1 delete stays legacy for a parent org's identity.** `DELETE /api/v1/identities/:id` runs in
+  `services/identity/identity-service.ts`: an identity the actor's org owns goes to `deleteOwnedOrgIdentity`; one
+  inherited from a parent org is only removed from the sub-org through `membershipIdentityService.removeIdentityFromOrg`.
 
 ## Joined transactions
 
@@ -62,12 +74,29 @@ transactions").
   Token Auth and the instance-admin bootstrap. `issuePersisted` also writes the uses counter to Redis before the
   caller commits, as legacy does; that is the one cache call inside a joined transaction. The caller bumps the
   revocation version after its commit (a legacy transaction has no `afterCommit`).
-- `identityService.within(tx)`: `createIdentity` and `attachTokenAuth`, for the super-admin bootstrap and the project
-  service's template identities.
+- `identityService.within(tx)`: `createIdentity` (the project service's template identities) and `attachTokenAuth`
+  (the super-admin bootstrap; not implemented yet, it throws until Token Auth and the access token service land).
+
+The identity writes bring other domains into this domain's transaction (see `../../AGENTS.md`), all in
+`IdentityLifecycle`: Access Control's `membershipService.within(tx)` for the org and project memberships, role
+changes and metadata (`replaceAttributes`), and, for a project identity delete, `removeMembers` with the admin the
+product must keep; Alerting's `alertLifecycleService.within(tx).deleteAlertsForDeletedResource` on delete; and, for the
+v1 create's seat limit, `organizationsService.within(tx).lockAndCountBillableOrgActors`. The delete writes the
+identity-wide revocation marker in the same transaction and bumps the revocation version after it commits.
+`IdentityRevoker` does both until the access token service is built here; that service satisfies `TIdentityRevoker`
+and replaces it in `module.ts`.
 - EE `authTemplateLinks.within(tx).assertUnchangedForLink`: the template lock that keeps the template-then-auth-row
   order.
 
 ## Declared reads of other domains' tables
 
-None yet. The identity listing store (search and lists joined with memberships, roles and projects) declares its
-reads when it lands.
+`IdentityListingStore` (`ce/data-access/identity-listing-store.ts`) is read-only and builds the API's list, search and
+detail responses, ported query for query from the legacy DALs. It joins:
+
+- Access Control: `memberships`, `membership_roles`, `roles` (custom role name and slug), `identity_metadata`,
+  `identity_group_memberships` and `user_group_memberships` (projects an actor reaches through a group).
+- Projects: `projects` (name, slug, type; projects with `deleteAfter` set are left out).
+- Organizations: `organizations` (the root org an identity belongs to).
+
+Writes to those tables go through their owners' services, never through this store. `memberships.scopeProjectId` is
+text, not uuid: bind project id lists with `inList(..., "text")`.
