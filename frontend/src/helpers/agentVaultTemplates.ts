@@ -454,6 +454,17 @@ export const AGENT_VAULT_MCP_TEMPLATES: AgentVaultMcpTemplate[] = [
   },
   {
     serviceType: AgentVaultServiceType.Mcp,
+    key: "logbrew-mcp",
+    name: "LogBrew MCP",
+    image: "LogBrew.svg",
+    description: "Errors, logs, and traces as MCP tools.",
+    serverUrl: "https://logbrew.co/mcp",
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    aliases: ["logbrew", "mcp"],
+    credential: { type: AgentVaultCredentialType.OAuth }
+  },
+  {
+    serviceType: AgentVaultServiceType.Mcp,
     key: "atlassian-mcp",
     name: "Atlassian MCP",
     image: "Atlassian.svg",
