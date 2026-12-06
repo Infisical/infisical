@@ -20,6 +20,7 @@ import {
 } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 
 import { certificateServiceFactory } from "./certificate-service";
@@ -57,7 +58,8 @@ const liveCertificate = {
 const actor = {
   actor: {
     principal: { type: ActorType.USER, id: "user-1", authMethod: null },
-    org: { id: "org-1" }
+    org: { id: "org-1" },
+    audit: { origin: () => ({ userAgentType: UserAgentType.WEB }) }
   } as unknown as TActorContext
 };
 
@@ -911,6 +913,12 @@ describe("certificate deletion behind an approval policy", () => {
 
       expect(result.status).toBe(CertificateDeletionStatus.Deleted);
       expect(ctx.storedCertificate().deletedAt).toBeInstanceOf(Date);
+      expect(ctx.storedCertificate()).toMatchObject({
+        deletedByActorType: ActorType.USER,
+        deletedByActorId: "user-1",
+        deletedByActorName: "Ada Lovelace",
+        deletedVia: CertificateChangeVia.Ui
+      });
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
@@ -1105,7 +1113,12 @@ describe("certificate deletion behind an approval policy", () => {
         ctx.certificateDAL.findByIdForUpdate.mock.invocationCallOrder[0]
       );
       expect(ctx.certificateDAL.findByIdForUpdate).toHaveBeenCalledWith("cert-1", tx);
-      expect(ctx.storedCertificate()).toMatchObject({ deletedByActorType: ActorType.USER, deletedByActorId: "user-1" });
+      expect(ctx.storedCertificate()).toMatchObject({
+        deletedByActorType: ActorType.USER,
+        deletedByActorId: "user-1",
+        deletedByActorName: "Ada Lovelace",
+        deletedVia: CertificateChangeVia.ApprovalRequest
+      });
       expect(ctx.storedCertificate().deletedAt).toBeInstanceOf(Date);
       expect(ctx.auditEvents()).toEqual([
         expect.objectContaining({
@@ -1150,7 +1163,12 @@ describe("certificate deletion behind an approval policy", () => {
       [
         "a machine identity",
         { requesterId: null, requesterEmail: "", machineIdentityId: "identity-1" },
-        { deletedByActorType: ActorType.IDENTITY, deletedByActorId: "identity-1" }
+        {
+          deletedByActorType: ActorType.IDENTITY,
+          deletedByActorId: "identity-1",
+          deletedByActorName: "deploy-bot",
+          deletedVia: CertificateChangeVia.ApprovalRequest
+        }
       ]
     ])("records %s requester as the one who deleted the certificate", async (_label, requester, deletedBy) => {
       const ctx = buildDeletionService();
@@ -2374,6 +2392,17 @@ describe("certificate revocation behind an approval policy", () => {
 
       await ctx.service.revokeCert(revokeRequest);
 
+      expect(ctx.otherRecordsUpdate).toHaveBeenCalledWith(
+        { $in: { id: ["cert-0"] } },
+        expect.objectContaining({
+          status: CertStatus.REVOKED,
+          revokedByActorType: ActorType.USER,
+          revokedByActorId: "user-1",
+          revokedByActorName: "Ada Lovelace",
+          revokedVia: CertificateChangeVia.Ui
+        }),
+        tx
+      );
       expect(ctx.certificateDAL.lockSerialNumber).toHaveBeenCalledWith(applicationCertificate.serialNumber, tx);
       expect(ctx.certificateDAL.lockSerialNumber.mock.invocationCallOrder[0]).toBeLessThan(
         ctx.otherRecordsUpdate.mock.invocationCallOrder[0]
@@ -2552,10 +2581,31 @@ describe("certificate revocation behind an approval policy", () => {
 
       expect(result.status).toBe(CertificateRevocationStatus.Revoked);
       expect(ctx.storedCertificate().status).toBe(CertStatus.REVOKED);
+      expect(ctx.storedCertificate()).toMatchObject({
+        revokedByActorType: ActorType.USER,
+        revokedByActorId: "user-1",
+        revokedByActorName: "Ada Lovelace",
+        revokedVia: CertificateChangeVia.Ui
+      });
       expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledWith(
         expect.objectContaining({ serialNumber: applicationCertificate.serialNumber })
       );
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    it("still revokes, without a name, when the revoker's name can't be read", async () => {
+      const ctx = buildRevocationService();
+      ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+      ctx.userDAL.findById.mockRejectedValue(new Error("connection terminated"));
+
+      await ctx.service.revokeCert(revokeRequest);
+
+      expect(ctx.storedCertificate()).toMatchObject({
+        status: CertStatus.REVOKED,
+        revokedByActorId: "user-1",
+        revokedByActorName: null,
+        revokedVia: CertificateChangeVia.Ui
+      });
     });
 
     it("refuses a direct revocation when the certificate was revoked meanwhile, without writing it again", async () => {
@@ -2612,7 +2662,8 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeOwnedCertificate({
         certificateId: "cert-1",
         revocationReason: CrlReason.CESSATION_OF_OPERATION,
-        orgId: "org-1"
+        orgId: "org-1",
+        revokedBy: { actorType: ActorType.USER, actorId: "user-1", via: CertificateChangeVia.Ui }
       });
 
       expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalled();
@@ -2693,6 +2744,12 @@ describe("certificate revocation behind an approval policy", () => {
       await ctx.service.revokeApprovedCertificate(approvedRevocation);
 
       expect(ctx.storedCertificate().status).toBe(CertStatus.REVOKED);
+      expect(ctx.storedCertificate()).toMatchObject({
+        revokedByActorType: ActorType.USER,
+        revokedByActorId: "user-1",
+        revokedByActorName: "Ada Lovelace",
+        revokedVia: CertificateChangeVia.ApprovalRequest
+      });
       expect(ctx.auditEvents()).toEqual([
         expect.objectContaining({
           type: EventType.REVOKE_CERT,
@@ -3126,5 +3183,151 @@ describe("certificate lookups by serial number", () => {
 
     expect(certificateDAL.findWithFullDetails).toHaveBeenCalledWith({ serialNumber: "0a1b2c", orgId: "org-1" });
     expect(certificateDAL.findBySerialNumberInOrg).toHaveBeenCalledWith({ orgId: "org-1", serialNumber: "0a1b2c" });
+  });
+});
+
+describe("certificateService.getCert status changes", () => {
+  const renewedAt = new Date("2026-11-30T09:00:00.000Z");
+
+  const buildGetCertService = (cert: Record<string, unknown>, requester: Record<string, unknown> | null = null) => {
+    const certificateDAL = {
+      findWithFullDetails: vi.fn().mockResolvedValue({
+        ...liveCertificate,
+        isCA: false,
+        caName: null,
+        profileName: null,
+        applicationName: null,
+        ...cert
+      }),
+      findLatestRenewalOf: vi.fn().mockResolvedValue(null),
+      findById: vi.fn().mockResolvedValue({ ...liveCertificate, id: "cert-2", createdAt: renewedAt })
+    };
+    const certificateRequestDAL = { findRequesterOfCertificate: vi.fn().mockResolvedValue(requester) };
+    const userDAL = {
+      findById: vi.fn().mockResolvedValue({ firstName: "Grace", lastName: "Hopper", email: "grace@example.com" })
+    };
+    const deps = {
+      certificateDAL,
+      certificateRequestDAL,
+      userDAL,
+      identityDAL: { findById: vi.fn() },
+      projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
+      resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+      projectPermissionService: {
+        getProjectPermission: vi
+          .fn()
+          .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+      }
+    } as unknown as TDeps;
+    return { service: certificateServiceFactory(deps), certificateRequestDAL, userDAL };
+  };
+
+  it("returns who revoked the certificate and how, as recorded when it was revoked", async () => {
+    const { service } = buildGetCertService({
+      status: CertStatus.REVOKED,
+      revokedAt: new Date("2026-11-01T00:00:00.000Z"),
+      revokedByActorType: ActorType.IDENTITY,
+      revokedByActorId: "identity-1",
+      revokedByActorName: "terraform-ci",
+      revokedVia: CertificateChangeVia.Terraform
+    });
+
+    const { cert } = await service.getCert({ id: "cert-1", ...actor });
+
+    expect(cert).toMatchObject({
+      revokedByActorType: ActorType.IDENTITY,
+      revokedByActorId: "identity-1",
+      revokedByActorName: "terraform-ci",
+      revokedVia: CertificateChangeVia.Terraform
+    });
+  });
+
+  it("names who renewed the certificate and how from the request that produced its replacement", async () => {
+    const { service, certificateRequestDAL } = buildGetCertService(
+      { renewedByCertificateId: "cert-2" },
+      {
+        requestedByActorType: ActorType.PLATFORM,
+        requestedByActorId: null,
+        requestedByActorName: null,
+        requestedVia: CertificateChangeVia.AutoRenewal,
+        enrollmentType: "api"
+      }
+    );
+
+    const { cert } = await service.getCert({ id: "cert-1", ...actor });
+
+    expect(certificateRequestDAL.findRequesterOfCertificate).toHaveBeenCalledWith("cert-2");
+    expect(cert).toMatchObject({
+      renewedAt,
+      renewedByActorType: ActorType.PLATFORM,
+      renewedByActorId: null,
+      renewedByActorName: null,
+      renewedVia: CertificateChangeVia.AutoRenewal
+    });
+  });
+
+  it.each([
+    ["an enrollment protocol", "est", CertificateChangeVia.Est],
+    ["the API", "api", null]
+  ])(
+    "for a renewal requested through %s before requesters were recorded, says only what the request shows",
+    async (_label, enrollmentType, via) => {
+      const { service } = buildGetCertService(
+        { renewedByCertificateId: "cert-2" },
+        {
+          requestedByActorType: null,
+          requestedByActorId: null,
+          requestedByActorName: null,
+          requestedVia: null,
+          enrollmentType
+        }
+      );
+
+      const { cert } = await service.getCert({ id: "cert-1", ...actor });
+
+      expect(cert).toMatchObject({ renewedAt, renewedByActorType: null, renewedByActorName: null, renewedVia: via });
+    }
+  );
+
+  it("leaves the renewal fields empty for a certificate that hasn't been renewed", async () => {
+    const { service, certificateRequestDAL } = buildGetCertService({ renewedByCertificateId: null });
+
+    const { cert } = await service.getCert({ id: "cert-1", ...actor });
+
+    expect(certificateRequestDAL.findRequesterOfCertificate).not.toHaveBeenCalled();
+    expect(cert).toMatchObject({ renewedAt: null, renewedByActorType: null, renewedVia: null });
+  });
+
+  it("names the deleter as they were when they deleted it, and looks the name up only for older deletions", async () => {
+    const deletion = {
+      deletedAt,
+      deletedByActorType: ActorType.USER,
+      deletedByActorId: "user-2",
+      deletedVia: CertificateChangeVia.Api
+    };
+    const recorded = buildGetCertService({ ...deletion, deletedByActorName: "Ada Lovelace" });
+    const older = buildGetCertService({ ...deletion, deletedByActorName: null, deletedVia: null });
+
+    const { cert: recordedCert } = await recorded.service.getCert({ id: "cert-1", includeDeleted: true, ...actor });
+    const { cert: olderCert } = await older.service.getCert({ id: "cert-1", includeDeleted: true, ...actor });
+
+    expect(recordedCert).toMatchObject({ deletedByActorName: "Ada Lovelace", deletedVia: CertificateChangeVia.Api });
+    expect(recorded.userDAL.findById).not.toHaveBeenCalled();
+    expect(olderCert).toMatchObject({ deletedByActorName: "Grace Hopper", deletedVia: null });
+  });
+
+  it("doesn't read the current name for a recent deletion whose name couldn't be read when it was deleted", async () => {
+    const { service, userDAL } = buildGetCertService({
+      deletedAt,
+      deletedByActorType: ActorType.USER,
+      deletedByActorId: "user-2",
+      deletedByActorName: null,
+      deletedVia: CertificateChangeVia.Api
+    });
+
+    const { cert } = await service.getCert({ id: "cert-1", includeDeleted: true, ...actor });
+
+    expect(cert).toMatchObject({ deletedByActorName: null, deletedVia: CertificateChangeVia.Api });
+    expect(userDAL.findById).not.toHaveBeenCalled();
   });
 });

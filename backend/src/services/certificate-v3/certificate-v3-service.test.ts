@@ -44,6 +44,7 @@ import { CertStatus } from "@app/services/certificate/certificate-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import {
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR
@@ -256,14 +257,16 @@ describe("CertificateV3Service", () => {
   const mockActorContext = {
     actor: {
       principal: { type: ActorType.USER, id: "user-123", authMethod: AuthMethod.EMAIL },
-      org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" }
+      org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" },
+      audit: { origin: () => ({}) }
     } as unknown as TActorContext
   };
 
   const mockIdentityActorContext = {
     actor: {
       principal: { type: ActorType.IDENTITY, id: "identity-123", authMethod: null },
-      org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" }
+      org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" },
+      audit: { origin: () => ({}) }
     } as unknown as TActorContext
   };
 
@@ -3786,7 +3789,14 @@ describe("CertificateV3Service", () => {
           expect.objectContaining({ operation: CertRequestPolicyOperation.Renewal })
         );
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
-          expect.objectContaining({ status: CertificateRequestStatus.PENDING_APPROVAL })
+          expect.objectContaining({
+            status: CertificateRequestStatus.PENDING_APPROVAL,
+            requestedBy: expect.objectContaining({
+              actorType: ActorType.USER,
+              actorId: "user-123",
+              via: CertificateChangeVia.ApprovalRequest
+            }) as unknown
+          })
         );
         expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -5020,10 +5030,41 @@ describe("CertificateV3Service", () => {
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(expectedRequest);
       });
 
+      it("records who asked for a manual renewal, and the client they asked through", async () => {
+        await service.renewCertificate({
+          certificateId: "cert-123",
+          actor: {
+            ...mockIdentityActorContext.actor,
+            audit: { origin: () => ({ userAgentType: UserAgentType.TERRAFORM }) }
+          } as unknown as TActorContext
+        });
+
+        expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestedBy: {
+              actorType: ActorType.IDENTITY,
+              actorId: "identity-123",
+              actorName: "test-identity",
+              via: CertificateChangeVia.Terraform
+            }
+          })
+        );
+      });
+
       it("uses it for a scheduled renewal", async () => {
         await service.renewCertificate({ certificateId: "cert-123", internal: true });
 
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(expectedRequest);
+        expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestedBy: {
+              actorType: ActorType.PLATFORM,
+              actorId: null,
+              actorName: null,
+              via: CertificateChangeVia.AutoRenewal
+            }
+          })
+        );
       });
 
       it("still runs the certificate policy over what it replays", async () => {

@@ -19,6 +19,7 @@ import {
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca/enums";
+import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
 import { TCertificateExternalMetadata } from "@app/hooks/api/certificates/types";
 import {
   formatDateUTC,
@@ -26,7 +27,7 @@ import {
 } from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
 
 import {
-  getCertificateDeletedBySummary,
+  getCertificateChangeSummary,
   getCertificateDisplayStatus,
   getCertSourceLabel,
   getCertValidUntilBadgeDetails
@@ -67,6 +68,22 @@ const getProviderReference = (metadata?: TCertificateExternalMetadata | null) =>
   }
 };
 
+const CertificateChangeValue = ({
+  change
+}: {
+  change: Parameters<typeof getCertificateChangeSummary>[0];
+}) => {
+  const summary = getCertificateChangeSummary(change);
+  if (!summary) return <span className="text-muted">Not recorded</span>;
+
+  return (
+    <div className="flex flex-col">
+      <span>{summary.actor}</span>
+      {summary.detail && <span className="text-xs text-muted">{summary.detail}</span>}
+    </div>
+  );
+};
+
 export const CertificateOverviewSection = ({ certificateId, pendingActionBadges }: Props) => {
   const { orgId } = useParams({
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/certificates/$certificateId"
@@ -94,6 +111,10 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
     certificate.notAfter
   );
   const displayStatus = getCertificateDisplayStatus(certificate);
+  const revocationReasonName =
+    certificate.revocationReason !== null && certificate.revocationReason !== undefined
+      ? crlReasonCodeToNameMap[certificate.revocationReason]
+      : undefined;
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
   const providerReference = getProviderReference(certificate.externalMetadata);
@@ -149,11 +170,73 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                 </div>
               </DetailValue>
             </Detail>
+            {certificate.status === CertStatus.REVOKED && (
+              <>
+                <Detail>
+                  <DetailLabel>Revoked By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.revokedByActorType,
+                        actorName: certificate.revokedByActorName,
+                        via: certificate.revokedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.revokedAt && (
+                  <Detail>
+                    <DetailLabel>Revoked At</DetailLabel>
+                    <DetailValue>
+                      <UtcDateWithLocalTooltip date={certificate.revokedAt} />
+                    </DetailValue>
+                  </Detail>
+                )}
+                {revocationReasonName && (
+                  <Detail>
+                    <DetailLabel>Revocation Reason</DetailLabel>
+                    <DetailValue>{revocationReasonName}</DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
+            {certificate.renewedByCertificateId && (
+              <>
+                <Detail>
+                  <DetailLabel>Renewal Requested By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.renewedByActorType,
+                        actorName: certificate.renewedByActorName,
+                        via: certificate.renewedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.renewedAt && (
+                  <Detail>
+                    <DetailLabel>Renewed At</DetailLabel>
+                    <DetailValue>
+                      <UtcDateWithLocalTooltip date={certificate.renewedAt} />
+                    </DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
             {certificate.deletedAt && (
               <>
                 <Detail>
                   <DetailLabel>Deleted By</DetailLabel>
-                  <DetailValue>{getCertificateDeletedBySummary(certificate)}</DetailValue>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.deletedByActorType,
+                        actorName: certificate.deletedByActorName,
+                        via: certificate.deletedVia
+                      }}
+                    />
+                  </DetailValue>
                 </Detail>
                 <Detail>
                   <DetailLabel>Deleted At</DetailLabel>

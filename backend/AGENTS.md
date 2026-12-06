@@ -1045,6 +1045,18 @@ approval policy holds the request (`cert-revocation` type). Only an approved req
 delete, DigiCert reissue), ones that record an upstream fact (the DigiCert revocation sync), and ones an
 outside system asks for through `revokeCertAsPlatform` (the Microsoft Intune revocation sync).
 
+### Who changed a certificate's status
+
+The certificate details page shows who revoked, renewed or deleted a certificate and how
+(`services/certificate-common/certificate-change-attribution.ts`), and nothing fills it in after the fact:
+- A revocation through `$completeRevocation` takes a required `revokedBy`. A path that writes `status: revoked`
+  itself (the DigiCert revocation sync) also writes `revokedByActorType` and `revokedVia`.
+- A deletion passes `actorType` and `via` to `softDeleteCertificates`, and the name through `$softDeleteCertificate`.
+- A renewal records the requester on the certificate request that produces the replacement (`requestedBy` on
+  `createCertificateRequest`), because the link to the original is written in many places, often by a job with no
+  actor. A new renewal path that creates its request without `requestedBy` shows "Not recorded".
+- Resolve the actor's name (`toStoredCertificateChange`) before the transaction, never inside it.
+
 ### Internal CA key sources
 
 An internal CA's signing key lives in Infisical (`keySource: infisical`, encrypted private key) or

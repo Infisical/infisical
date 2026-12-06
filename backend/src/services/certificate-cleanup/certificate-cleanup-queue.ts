@@ -10,6 +10,7 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs } from "@app/queue";
 
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -166,7 +167,11 @@ export const certificateCleanupQueueFactory = ({
                 tx
               );
               return softDeleteCertificates(
-                { certificateIds: idsToDelete, actorType: ActorType.PLATFORM },
+                {
+                  certificateIds: idsToDelete,
+                  actorType: ActorType.PLATFORM,
+                  via: CertificateChangeVia.ExpiredCertificateCleanup
+                },
                 {
                   certificateDAL,
                   certificateBodyDAL,

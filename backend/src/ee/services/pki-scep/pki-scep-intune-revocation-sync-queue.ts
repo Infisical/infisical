@@ -23,6 +23,7 @@ import {
   TMicrosoftIntuneConnectionCredentials
 } from "@app/services/app-connection/microsoft-intune";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
@@ -167,7 +168,8 @@ export const scepIntuneRevocationSyncQueueFactory = ({
   const revokeMatchedCertificate = async (certificateId: string) => {
     const revocation = await certificateService.revokeCertAsPlatform({
       certificateId,
-      revocationReason: CrlReason.UNSPECIFIED
+      revocationReason: CrlReason.UNSPECIFIED,
+      via: CertificateChangeVia.MicrosoftIntune
     });
     if (revocation.outcome !== PlatformRevocationOutcome.Revoked) return revocation;
 
