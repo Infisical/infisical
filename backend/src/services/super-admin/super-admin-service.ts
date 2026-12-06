@@ -658,6 +658,25 @@ export const superAdminServiceFactory = ({
         users.push(inviteeUser);
       }
 
+      if (actor.type === ActorType.IDENTITY) {
+        const identityMembership = await membershipIdentityDAL.create(
+          {
+            actorIdentityId: actor.id,
+            scopeOrgId: org.id,
+            scope: AccessScope.Organization
+          },
+          tx
+        );
+
+        await membershipRoleDAL.create(
+          {
+            membershipId: identityMembership.id,
+            role: OrgMembershipRole.Admin
+          },
+          tx
+        );
+      }
+
       return { organization: org, users };
     });
 
