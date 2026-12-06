@@ -80,6 +80,19 @@ describe("RevocationMarker.firstDenyReason", () => {
   });
 });
 
+describe("RevocationMarker.isMembershipReason", () => {
+  test("should mark only the membership reasons as reversible", () => {
+    // Setup
+    const reasons = Object.values(RevocationDenyReason);
+
+    // Action
+    const reversible = reasons.filter((reason) => RevocationMarker.isMembershipReason(reason));
+
+    // Assert
+    expect(reversible).toEqual([RevocationDenyReason.OrgMembership, RevocationDenyReason.OrgMembershipInactive]);
+  });
+});
+
 describe("RevocationMarker.denyMessage", () => {
   test("should keep the legacy messages", () => {
     // Setup

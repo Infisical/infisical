@@ -67,6 +67,30 @@ describe("RevocationCache.findVersionAndVerdict", () => {
   });
 });
 
+describe("RevocationCache.findVersionAndVerdict fingerprint", () => {
+  test("should not read a verdict back for a renewed JWT or another token, client secret or auth method", async () => {
+    // Setup
+    const keyStore = new InMemoryKeyStore();
+    const token = tokenOf(randomUUID());
+    const cache = new RevocationCache(keyStore);
+    await cache.putVerdict(token, { deny: RevocationDenyReason.Token });
+
+    // Action
+    const found = await Promise.all(
+      [
+        { ...token },
+        { ...token, issuedAtMs: token.issuedAtMs + 1000 },
+        { ...token, tokenId: randomUUID() },
+        { ...token, clientSecretId: "cs2" },
+        { ...token, authMethod: "oidc-auth" }
+      ].map((variant) => cache.findVersionAndVerdict(variant))
+    );
+
+    // Assert
+    expect(found.map(({ verdict }) => verdict)).toEqual([{ deny: "token" }, null, null, null, null]);
+  });
+});
+
 describe("RevocationCache.findVersionAndVerdict corrupt version", () => {
   test("should read a corrupt version as missing in both reads", async () => {
     // Setup
