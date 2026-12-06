@@ -1,4 +1,21 @@
-import { TJwksClient, TJwksKeySet, TOutboundUrlGuard } from "../services/dependencies";
+/* eslint-disable max-classes-per-file */
+import { TJwksClient, TJwksKeySet, TOidcDiscoveryClient, TOutboundUrlGuard } from "../services/dependencies";
+
+// Answers every discovery request with the document a test set, or throws the error it set.
+export class FakeOidcDiscoveryClient implements TOidcDiscoveryClient {
+  readonly requests: { discoveryUrl: string; caCert?: string }[] = [];
+
+  constructor(
+    public document: { jwks_uri?: string } = { jwks_uri: "https://issuer.example.com/jwks" },
+    public error?: Error
+  ) {}
+
+  async fetchDiscoveryDocument(input: { discoveryUrl: string; caCert?: string }): Promise<{ jwks_uri?: string }> {
+    this.requests.push(input);
+    if (this.error) throw this.error;
+    return this.document;
+  }
+}
 
 // Allows every URL except those a test refuses, with the error it set.
 export class FakeOutboundUrlGuard implements TOutboundUrlGuard {
