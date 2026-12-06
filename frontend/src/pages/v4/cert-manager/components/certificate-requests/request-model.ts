@@ -56,11 +56,10 @@ export const withCommonNameSans = ({
         san.type === type &&
         normalizeSanValue(san.value.trim(), type) === normalizeSanValue(commonName, type)
     );
-  const commonNameRowsFor = (dismissed: CertSubjectAlternativeNameType[]): SanRow[] =>
+  const commonNameRowsFor = (dismissed: ReadonlySet<CertSubjectAlternativeNameType>): SanRow[] =>
     getProfileReferenceSans(defaults)
       .filter(
-        ({ type }) =>
-          !dismissed.includes(type) && isValidSanValue(type, commonName) && !isListed(type)
+        ({ type }) => !dismissed.has(type) && isValidSanValue(type, commonName) && !isListed(type)
       )
       .map(({ type }) => ({
         key: `common-name-${type}`,
@@ -68,8 +67,8 @@ export const withCommonNameSans = ({
         value: commonName,
         isFromCommonName: true
       }));
-  const commonNameRows = commonNameRowsFor(dismissedTypes);
-  if (!rows.length && !commonNameRows.length) return commonNameRowsFor([]);
+  const commonNameRows = commonNameRowsFor(new Set(dismissedTypes));
+  if (!rows.length && !commonNameRows.length) return commonNameRowsFor(new Set());
   return [...rows, ...commonNameRows];
 };
 
