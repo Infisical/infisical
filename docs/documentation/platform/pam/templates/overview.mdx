@@ -50,7 +50,8 @@ To use the template, choose it when you [add an account](/documentation/platform
 | **Max Session Duration** | Infisical ends each session after this many seconds (60 to 86,400, or 900 to 86,400 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). It doesn't limit how long approved access lasts |
 | **Max Access Duration** | The longest access a user can request, in seconds (60 to 604,800, or 900 to 604,800 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). Without it, users can request up to 7 days. Only available with **Require Approval** |
 | **Command Blocking** | Infisical rejects commands or SQL statements that match one of these regular expressions (SSH, Snowflake, and ClickHouse only) |
-| **Output Masking** | Infisical replaces text that matches the selected presets or your regular expressions with `[MASKED]` before the user sees it (SSH and PostgreSQL only) |
+| **Output Masking** | Infisical hides the columns you list, and text that matches the selected presets or your regular expressions, before the user sees it (SSH, PostgreSQL, Snowflake, and MongoDB only; column masking is for databases only) |
+| **Max Rows Returned** | Infisical sends the user at most this many rows from each query (1 to 1,000,000). The query still runs in full, and the user is told how many rows Infisical held back (PostgreSQL, Snowflake, and MongoDB only) |
 
 **Allow Auto-Approval**, **Allow Break-Glass**, and **Max Access Duration** only work together with **Require Approval**. If you turn off **Require Approval**, Infisical also turns them off.
 
@@ -64,12 +65,36 @@ Machine identities can't complete an MFA challenge. They can't connect to accoun
 Output masking is best effort. It hides values from accidental exposure, such as an AI agent reading query results, but a user who wants to see them can get around it, for example by encoding the data first.
 </Warning>
 
-New SSH and PostgreSQL templates, including the default templates, start with **Output Masking** on and the **Account Credentials** preset selected. On accounts that use **Output Masking**, Infisical blocks the output it can't reliably mask:
+New SSH and PostgreSQL templates, including the default templates, start with **Output Masking** on and the **Account Credentials** preset selected.
+
+In database query results, Infisical replaces masked text with `[MASKED]`. If a masked value isn't text, such as a number or a date, the user sees `NULL` instead.
+
+On accounts that use **Output Masking**, Infisical blocks the output it can't reliably mask:
 
 - **SSH:** File transfers (SFTP and SCP) and port forwarding
 - **PostgreSQL:** `COPY ... TO STDOUT` and replication (use `SELECT` instead of `COPY`)
+- **MongoDB:** Compressed connections and legacy `OP_QUERY` requests other than the initial handshake
 
-In PostgreSQL query results, if a number or another value that isn't text matches, the user sees `NULL` instead. Sessions on these accounts fail to start until you update the account's Gateway to the latest version.
+Sessions on these accounts fail to start until you update the account's Gateway to the latest version.
+
+#### Column masking
+
+On PostgreSQL, Snowflake, and MongoDB accounts, you can also mask whole columns, or whole fields in MongoDB documents. Under **Columns** (**Fields** for MongoDB), choose a mode and list the columns:
+
+- **Mask listed columns:** Infisical masks the columns you list and shows every other column
+- **Show only listed columns:** Infisical shows the columns you list and masks every other column
+
+Write each entry as `schema.table.column` for PostgreSQL, `database.schema.table.column` for Snowflake, or `database.collection.field` for MongoDB, where a MongoDB field can be a nested path such as `address.street`. A `*` matches any characters inside a name, so `billing.cards.*` covers every column of the `cards` table, and `*.*.password_*` covers matching columns in every table. Infisical ignores case when it compares names.
+
+Infisical matches a value by the table column it comes from, not by its name in the result. If a user renames a masked column in a query, as in `SELECT ssn AS tax_id`, Infisical still masks it. In **Mask listed columns** mode, a value that a query computes from a column, such as `upper(ssn)`, or a field that a MongoDB aggregation renames, has no source column, so Infisical doesn't mask it. To mask those values too, use **Show only listed columns**. In that mode, client tools that compute values to describe a table, such as `psql`'s `\d`, can show `[MASKED]` in their output.
+
+### Row limits
+
+With **Max Rows Returned** set, Infisical stops sending rows once a query reaches the limit:
+
+- **PostgreSQL:** The user gets a notice with the number of rows Infisical held back, and Infisical blocks `COPY ... TO STDOUT` and replication. Each `FETCH` from a cursor counts as its own query
+- **Snowflake:** Results stop at 10,000 rows even without this policy
+- **MongoDB:** Infisical counts documents per cursor, and closes the cursor once it reaches the limit
 
 ## System settings
 

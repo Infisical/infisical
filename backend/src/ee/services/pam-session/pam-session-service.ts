@@ -57,10 +57,11 @@ import { enforceMfa } from "../pam/pam-mfa";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import {
   buildPamPolicyRules,
-  outputMaskingGatewayOptions,
+  resultPolicyGatewayOptions,
   PamPolicyType,
   policyAppliesTo,
   resolveAccessControls,
+  resolveMaxRowsReturned,
   resolveOutputMasking,
   resolvePolicy,
   splitPatternString
@@ -238,17 +239,17 @@ export const pamSessionServiceFactory = ({
     return session;
   };
 
-  // An older gateway ignores rules it does not know, which would show the user unmasked data.
-  const assertGatewayEnforcesOutputMasking = async (
+  // An older gateway ignores rules it does not know, which would show the user unmasked or unlimited results.
+  const assertGatewayEnforcesResultPolicies = async (
     gatewayId: string,
     account: { accountType: string; templatePolicies: unknown }
   ) => {
-    const { filter } = outputMaskingGatewayOptions(account);
+    const { filter } = resultPolicyGatewayOptions(account);
     if (!filter) return;
     const gateway = await gatewayV2DAL.findById(gatewayId);
     if (!gateway || !filter(gateway)) {
       throw new BadRequestError({
-        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's output masking`
+        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's Output Masking and Max Rows Returned policies`
       });
     }
   };
@@ -274,7 +275,7 @@ export const pamSessionServiceFactory = ({
     }
 
     // Before activating the session or claiming recording secrets, so a refused fetch leaves nothing behind.
-    await assertGatewayEnforcesOutputMasking(gatewayId, account);
+    await assertGatewayEnforcesResultPolicies(gatewayId, account);
     await assertGatewaySupportsRecording(gatewayV2DAL, gatewayId, account);
 
     const connectionDetails = await decrypt(session.projectId, account.encryptedConnectionDetails);
@@ -446,7 +447,10 @@ export const pamSessionServiceFactory = ({
     const policyRules = buildPamPolicyRules({
       commandBlockingPatterns,
       outputMasking: policyAppliesTo(PamPolicyType.OutputMasking, account.accountType as PamAccountType)
-        ? resolveOutputMasking(account.templatePolicies)
+        ? resolveOutputMasking(account.templatePolicies, account.accountType as PamAccountType)
+        : null,
+      maxRowsReturned: policyAppliesTo(PamPolicyType.MaxRowsReturned, account.accountType as PamAccountType)
+        ? resolveMaxRowsReturned(account.templatePolicies)
         : null,
       maskingPatterns: parsedSettings.success ? splitPatternString(parsedSettings.data.sessionLogMaskingPatterns) : [],
       // Never send a rule the gateway has no way to honour.
@@ -837,7 +841,7 @@ export const pamSessionServiceFactory = ({
               unavailableMessage:
                 "No healthy gateway in this account's gateway pool can serve AWS IAM sessions. Update the pool's gateways to the latest version."
             }
-          : outputMaskingGatewayOptions(account),
+          : resultPolicyGatewayOptions(account),
         recordingGatewayOptions(account)
       )
     });
@@ -845,7 +849,7 @@ export const pamSessionServiceFactory = ({
       throw new BadRequestError({ message: "Gateway not configured for this account" });
     }
 
-    await assertGatewayEnforcesOutputMasking(effectiveGatewayId, account);
+    await assertGatewayEnforcesResultPolicies(effectiveGatewayId, account);
     await assertGatewaySupportsRecording(gatewayV2DAL, effectiveGatewayId, account);
 
     if (awsIamThroughGateway) {

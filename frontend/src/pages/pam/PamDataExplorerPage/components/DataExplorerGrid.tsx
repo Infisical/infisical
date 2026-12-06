@@ -40,6 +40,7 @@ type DataExplorerGridProps = {
     rowCount: number | null;
     command: string;
     executionTimeMs: number;
+    messages?: string[];
   }>;
   isLoading: boolean;
   onRefresh?: () => Promise<void>;
@@ -220,7 +221,9 @@ export const DataExplorerGrid = ({
 
   const [originalData, setOriginalData] = useState<Record<string, unknown>[]>([]);
   const [currentData, setCurrentData] = useState<Record<string, unknown>[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalCount, setTotalCount] = useState<number | null>(0);
+  const [pageRowCount, setPageRowCount] = useState(0);
+  const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [filters, setFilters] = useState<FilterCondition[]>([]);
@@ -297,7 +300,13 @@ export const DataExplorerGrid = ({
         setOriginalData(taggedRows);
         setCurrentData(taggedRows);
         setExecutionTimeMs(dataResult.executionTimeMs);
-        setTotalCount(Number(countResult.rows[0]?.count ?? 0));
+        // Output masking can hide the count, since it is computed rather than read from a column.
+        const count = Number(countResult.rows[0]?.count ?? 0);
+        setTotalCount(Number.isFinite(count) && countResult.rows[0]?.count !== null ? count : null);
+        setPageRowCount(dataResult.rows.length);
+        setRowLimitNotice(
+          dataResult.messages?.find((message) => message.includes("(Max Rows Returned)")) ?? null
+        );
         setNewRowTempIds(new Set());
         setSelectedRowCount(0);
         selectedRowsRef.current = [];
@@ -768,6 +777,8 @@ export const DataExplorerGrid = ({
         selectedRowCount={selectedRowCount}
         onDeleteSelected={handleDeleteSelected}
         totalCount={totalCount}
+        pageRowCount={pageRowCount}
+        rowLimitNotice={rowLimitNotice}
         offset={offset}
         pageSize={pageSize}
         onOffsetChange={handleOffsetChange}
