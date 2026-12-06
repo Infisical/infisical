@@ -88,8 +88,6 @@ export type TLdapSignInService = {
   signIn(input: TLdapSignInInput): Promise<TLdapSignIn>;
 };
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 export class LdapSignInService implements TLdapSignInService {
   constructor(
     private readonly ldapConfigStore: TLdapConfigStore,
@@ -214,7 +212,7 @@ export class LdapSignInService implements TLdapSignInService {
     try {
       await this.usageMeteringService.syncSeats(organization.id);
 
-      const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId }, PRIMARY);
+      const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId }, { readFrom: ReadFrom.Primary });
       if (config) {
         config.recordUse();
         await this.ldapConfigStore.saveLastUsed(config);
@@ -295,7 +293,7 @@ export class LdapSignInService implements TLdapSignInService {
     groups: TLdapGroup[];
   }) {
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
-    const groupMaps = await this.ldapGroupMapStore.listByConfigId(ldapConfigId, PRIMARY);
+    const groupMaps = await this.ldapGroupMapStore.listByConfigId(ldapConfigId, { readFrom: ReadFrom.Primary });
     const mappedGroupIds = new Set(groupMaps.map((groupMap) => groupMap.groupId));
 
     // cn equality in LDAP is case-insensitive (caseIgnoreMatch).
@@ -307,14 +305,14 @@ export class LdapSignInService implements TLdapSignInService {
     );
 
     const orgGroupsById = new Map<string, { id: string; orgId: string; slug: string }>(
-      (await this.groupManagementService.listOrgGroups(orgId, PRIMARY))
+      (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary }))
         .filter((group) => group.orgId === orgId)
         .map((group) => [group.id, group])
     );
     const groupsToBePartOf = [...groupIdsToBePartOf].flatMap((groupId) => orgGroupsById.get(groupId) ?? []);
-    const groupsCurrentlyPartOf = (await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY)).filter(
-      (group) => group.orgId === orgId && mappedGroupIds.has(group.id)
-    );
+    const groupsCurrentlyPartOf = (
+      await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary })
+    ).filter((group) => group.orgId === orgId && mappedGroupIds.has(group.id));
     const currentGroupIds = new Set(groupsCurrentlyPartOf.map((group) => group.id));
 
     const changeFor = (

@@ -29,7 +29,6 @@ vi.mock("@app/lib/logger", () => ({
 
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
 const SITE_URL = "https://app.example.com";
-const PRIMARY = { readFrom: ReadFrom.Primary };
 
 const UNOWNED_DOMAIN_MESSAGE =
   "The email you attempted to login in with is not a part of the accepted domains of the selected organization. Please consult with your organization admin for further assistance.";
@@ -467,7 +466,7 @@ describe("SamlSignInService.signIn", () => {
     await service.signIn(signInInput());
 
     // Assert
-    expect(findByOrgId).toHaveBeenCalledWith(ORG_ID, PRIMARY);
+    expect(findByOrgId).toHaveBeenCalledWith(ORG_ID, { readFrom: ReadFrom.Primary });
     expect((await samlConfigStore.findByOrgId(ORG_ID))?.lastUsed).toBeInstanceOf(Date);
     expect((await samlConfigStore.findById(config.id))?.hasBeenUsed).toBe(true);
     expect(usageMetering.seatSyncs).toEqual([ORG_ID]);
@@ -523,8 +522,11 @@ describe("SamlSignInService.signIn", () => {
       await service.signIn(signInInput({ metadata: groupsMetadata(JSON.stringify(["eng"])) }));
 
       // Assert
-      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, PRIMARY);
-      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith({ orgId: ORG_ID, userId: "user-7" }, PRIMARY);
+      expect(groupManagementService.listOrgGroups).toHaveBeenCalledWith(ORG_ID, { readFrom: ReadFrom.Primary });
+      expect(groupService.findUserGroupsInOrg).toHaveBeenCalledWith(
+        { orgId: ORG_ID, userId: "user-7" },
+        { readFrom: ReadFrom.Primary }
+      );
       expect(memberships.added).toEqual([
         {
           tx: memberships.transactions[0],

@@ -21,7 +21,6 @@ import {
   authAttemptCounter,
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
-import { matchesAllowedEmailDomain } from "@app/lib/validator";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
@@ -62,7 +61,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           });
         }
 
-        if (!matchesAllowedEmailDomain(claims.email, settings.allowedEmailDomains ?? "")) {
+        if (!settings.allowsEmail(claims.email)) {
           throw new PermissionDeniedError({
             message: "Email not allowed."
           });

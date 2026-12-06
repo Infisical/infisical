@@ -72,8 +72,6 @@ export type TSamlSignInService = {
   signIn(input: TSamlSignInInput): Promise<TSamlSignIn>;
 };
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 // Config IDs that were not carried over from MongoDB, still in identity providers' URLs.
 const MONGO_ID_TO_SAML_CONFIG_ID: Record<string, string> = {
   "64c81ff7905fadcfead01e9a": "0978bcbe-8f94-4d95-8600-009787262613",
@@ -220,7 +218,7 @@ export class SamlSignInService implements TSamlSignInService {
       }
     );
 
-    const samlConfig = await this.samlConfigStore.findByOrgId(orgId, PRIMARY);
+    const samlConfig = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     const groupsMetadata = metadata?.find(({ key }) => key === "groups");
 
     const plan = await this.licenseService.getPlan(orgId);
@@ -310,14 +308,14 @@ export class SamlSignInService implements TSamlSignInService {
   private async syncUserGroups({ userId, orgId, samlGroups }: { userId: string; orgId: string; samlGroups: string[] }) {
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
 
-    const orgGroups = (await this.groupManagementService.listOrgGroups(orgId, PRIMARY)).filter(
+    const orgGroups = (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary })).filter(
       (group) => group.orgId === orgId
     );
     const orgGroupsByName = new Map<string, { id: string; orgId: string; slug: string }>(
       orgGroups.map((group) => [group.name, group])
     );
     const currentGroupNames = new Set(
-      (await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY))
+      (await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary }))
         .filter((group) => group.orgId === orgId)
         .map((group) => group.name)
     );

@@ -32,11 +32,9 @@ import { orgCipher } from "../helpers/org-cipher";
 import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 // What an OIDC sign-in needs from the org's config once the client is built: the claims it admits and maps.
 export type TOidcLoginSettings = {
-  allowedEmailDomains: string | null | undefined;
+  allowsEmail: (email: string) => boolean;
   manageGroupMemberships: boolean | null | undefined;
   mfaClaimName: string | null | undefined;
   mfaAmrValues: string[] | null | undefined;
@@ -169,7 +167,7 @@ export class OidcSignInService implements TOidcSignInService {
       supportsPKCE,
       org: { id: org.id, name: org.name },
       settings: {
-        allowedEmailDomains: record.allowedEmailDomains,
+        allowsEmail: (email) => config.allowsEmail(email),
         manageGroupMemberships: record.manageGroupMemberships,
         mfaClaimName: record.mfaClaimName,
         mfaAmrValues: record.mfaAmrValues
@@ -321,8 +319,8 @@ export class OidcSignInService implements TOidcSignInService {
   ): Promise<void> {
     // The primary, as SAML and LDAP group sync read: a strict add or remove computed from a lagging replica fails the
     // sign-in.
-    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, PRIMARY);
-    const orgGroups = await this.groupManagementService.listOrgGroups(orgId, PRIMARY);
+    const userGroups = await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary });
+    const orgGroups = await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary });
 
     const { groupsToAddUserTo, groupsToRemoveUserFrom } = resolveOidcGroupMembershipChanges({
       idpGroups: groups,

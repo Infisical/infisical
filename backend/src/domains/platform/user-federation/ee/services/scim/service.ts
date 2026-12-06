@@ -64,9 +64,6 @@ export type TScimService = {
 
 const NOTIFY_BATCH_SIZE = 500;
 
-// The listing skips past tokens marked notified a moment ago, which a lagging replica would mail again.
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const DAY_MS = 86400 * 1000;
 
 export class ScimService implements TScimService {
@@ -79,7 +76,7 @@ export class ScimService implements TScimService {
     private readonly mailer: Pick<TDomainMailer, "sendMail">,
     private readonly config: TScimConfig,
     private readonly organizationsService: Pick<TOrganizationsService, "listOrgNames">,
-    private readonly membershipService: Pick<TMembershipService, "listUserRoleAssignmentsInOrgs">,
+    private readonly membershipService: TMembershipService,
     private readonly userService: Pick<TUserService, "listUsersByIds">
   ) {}
 
@@ -161,15 +158,20 @@ export class ScimService implements TScimService {
     let offset = 0;
 
     for (;;) {
+      // The primary: the listing skips past tokens marked notified a moment ago, which a lagging replica would mail
+      // again.
       // eslint-disable-next-line no-await-in-loop
-      const tokens = await this.scimTokenStore.listExpiring({ limit: NOTIFY_BATCH_SIZE, offset }, PRIMARY);
+      const tokens = await this.scimTokenStore.listExpiring(
+        { limit: NOTIFY_BATCH_SIZE, offset },
+        { readFrom: ReadFrom.Primary }
+      );
       if (tokens.length === 0) break;
 
       const orgIds = [...new Set(tokens.map(({ orgId }) => orgId))];
       // eslint-disable-next-line no-await-in-loop
       const [adminEmails, orgNames] = await Promise.all([
         this.listAdminEmails(orgIds),
-        this.organizationsService.listOrgNames(orgIds, PRIMARY)
+        this.organizationsService.listOrgNames(orgIds, { readFrom: ReadFrom.Primary })
       ]);
       const orgNameById = new Map(orgNames.map(({ id, name }) => [id, name]));
       // A token whose org has no admin to mail is left unnotified, so a later run mails the admin it gains.
@@ -236,9 +238,11 @@ export class ScimService implements TScimService {
   private async listAdminEmails(orgIds: string[]): Promise<Map<string, string[]>> {
     const assignments = await this.membershipService.listUserRoleAssignmentsInOrgs(
       { orgIds, role: OrgMembershipRole.Admin },
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
-    const users = await this.userService.listUsersByIds([...new Set(assignments.map(({ userId }) => userId))], PRIMARY);
+    const users = await this.userService.listUsersByIds([...new Set(assignments.map(({ userId }) => userId))], {
+      readFrom: ReadFrom.Primary
+    });
     const emailById = new Map(users.flatMap(({ id, email }) => (email !== null ? [[id, email] as const] : [])));
     const emails = new Map<string, string[]>();
     assignments.forEach(({ orgId, userId }) => {

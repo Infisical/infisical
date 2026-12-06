@@ -79,8 +79,6 @@ const toMemberRefs = (members: TScimGroupMember[]) =>
     display: `${member.firstName ?? ""} ${member.lastName ?? ""}`
   }));
 
-const PRIMARY = { readFrom: ReadFrom.Primary };
-
 const toScimGroup = (group: TGroups, members: TScimGroupMemberRef[]) =>
   buildScimGroup({
     groupId: group.id,
@@ -436,11 +434,11 @@ export class ScimGroupService implements TScimGroupService {
     const memberships = await this.membershipService.getMembersByActors(
       { scope: AccessScope.Organization, orgId },
       userIds.map((userId) => Actor.user(userId)),
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
     const users = await this.userService.listUsersByIds(
       memberships.map((membership) => membership.actor.id),
-      PRIMARY
+      { readFrom: ReadFrom.Primary }
     );
     const usersById = new Map(users.map((user) => [user.id, user]));
     return memberships.flatMap((membership) => {
