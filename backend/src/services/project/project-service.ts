@@ -29,6 +29,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionProjectActions,
@@ -145,7 +146,8 @@ type TProjectServiceFactoryDep = {
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne" | "delete" | "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
+  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "within">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
@@ -237,6 +239,7 @@ export const projectServiceFactory = ({
   smtpService,
   inAppNotificationService,
   identityDAL,
+  machineIdentityService,
   membershipIdentityDAL,
   membershipUserDAL,
   membershipRoleDAL,
@@ -492,14 +495,11 @@ export const projectServiceFactory = ({
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
           for await (const templateIdentity of projectTemplate.projectManagedIdentities) {
-            const newIdentity = await identityDAL.create(
-              {
-                name: templateIdentity.name,
-                orgId: project.orgId,
-                projectId: project.id
-              },
-              tx
-            );
+            const newIdentity = await machineIdentityService.within(sealKnexTransaction(tx)).createIdentity({
+              name: templateIdentity.name,
+              orgId: project.orgId,
+              projectId: project.id
+            });
 
             const orgMembership = await membershipIdentityDAL.create(
               {

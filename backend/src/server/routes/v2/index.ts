@@ -1,5 +1,9 @@
 import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
 import {
+  registerIdentityV2Router,
+  registerOrgIdentityMembershipsRouter
+} from "@app/domains/platform/machine-identities/ce/module";
+import {
   registerOrganizationV2Router,
   registerUserOrganizationsRouter
 } from "@app/domains/platform/org-management/ce/module";
@@ -13,6 +17,7 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
+import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
 
 import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
 import { registerCaRouter } from "./certificate-authority-router";
@@ -21,8 +26,6 @@ import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-p
 import { registerDeprecatedProjectMembershipRouter } from "./deprecated-project-membership-router";
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerGatewayV2Routers } from "./gateway-routers";
-import { registerIdentityOrgRouter } from "./identity-org-router";
-import { registerIdentityRouter } from "./identity-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiTemplatesRouter } from "./pki-templates-router";
@@ -33,6 +36,7 @@ import { registerUserRouter } from "./user-router";
 
 export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   const { organizationsService } = domains.organizations;
+  const machineIdentitiesRouterDeps = buildMachineIdentitiesRouterDeps(server, domains);
   await server.register(registerIdentityProjectPrivilegeV2Router, {
     prefix: "/identity-project-additional-privilege",
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
@@ -94,12 +98,12 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
         organizationsService,
         auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
       });
-      await orgRouter.register(registerIdentityOrgRouter);
+      await orgRouter.register(registerOrgIdentityMembershipsRouter, machineIdentitiesRouterDeps);
     },
     { prefix: "/organizations" }
   );
 
-  await server.register(registerIdentityRouter, { prefix: "/identities" });
+  await server.register(registerIdentityV2Router, { prefix: "/identities", ...machineIdentitiesRouterDeps });
 
   await server.register(registerSecretFolderRouter, { prefix: "/folders" });
   await server.register(registerSecretImportRouter, { prefix: "/secret-imports" });
