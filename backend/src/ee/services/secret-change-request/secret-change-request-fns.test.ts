@@ -27,7 +27,7 @@ import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.test" }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const TX = { isTx: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
+const TX = { isTransaction: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
 
 // A caller's transaction the test commits or rolls back.
 const controlledTx = () => {

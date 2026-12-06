@@ -924,7 +924,9 @@ export const folderCommitServiceFactory = ({
       }
 
       if (data.actor.type === ActorType.IDENTITY && data.actor.metadata?.id) {
-        const identities = tx ? machineIdentityService.within(sealKnexTransaction(tx)) : machineIdentityService;
+        const identities = tx?.isTransaction
+          ? machineIdentityService.within(sealKnexTransaction(tx))
+          : machineIdentityService;
         const identity = await identities.findById(data.actor.metadata?.id);
         metadata.name = identity?.name;
       }
