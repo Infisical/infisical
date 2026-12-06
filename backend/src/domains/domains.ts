@@ -643,6 +643,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
+    identityService: machineIdentities.identityService,
     secretsPermissionService: secrets.secretsPermissionService,
     isCloud: deps.envConfig.isCloud
   });
