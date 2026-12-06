@@ -1,5 +1,26 @@
 /* eslint-disable max-classes-per-file */
-import { TJwksClient, TJwksKeySet, TOidcDiscoveryClient, TOutboundUrlGuard } from "../services/dependencies";
+import {
+  TJwksClient,
+  TJwksKeySet,
+  TOidcDiscoveryClient,
+  TOutboundUrlGuard,
+  TSpiffeBundleClient
+} from "../services/dependencies";
+
+// Serves the bundle a test set for every endpoint, or throws the error it set.
+export class FakeSpiffeBundleClient implements TSpiffeBundleClient {
+  readonly fetched: { endpointUrl: string; caCert?: string }[] = [];
+
+  bundle = "";
+
+  error?: Error;
+
+  async fetchBundle(input: { endpointUrl: string; caCert?: string }): Promise<string> {
+    this.fetched.push(input);
+    if (this.error) throw this.error;
+    return this.bundle;
+  }
+}
 
 // Answers every discovery request with the document a test set, or throws the error it set.
 export class FakeOidcDiscoveryClient implements TOidcDiscoveryClient {

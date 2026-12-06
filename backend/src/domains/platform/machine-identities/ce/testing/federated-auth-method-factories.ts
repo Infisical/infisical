@@ -1,5 +1,6 @@
 import { JwtAuth, JwtConfigurationType } from "../models/jwt-auth";
 import { OidcAuth } from "../models/oidc-auth";
+import { SpiffeAuth, SpiffeTrustBundleProfile } from "../models/spiffe-auth";
 import { TAuthMethodModelFactory } from "./auth-method-store-contract";
 
 export const jwtAuthFactory: TAuthMethodModelFactory<JwtAuth> = {
@@ -39,4 +40,31 @@ export const oidcAuthFactory: TAuthMethodModelFactory<OidcAuth> = {
     }),
   change: (oidcAuth, policy) =>
     oidcAuth.update({ boundSubject: "repo:acme/app:*", claimMetadataMapping: { ref: "ref" } }, policy)
+};
+
+export const spiffeAuthFactory: TAuthMethodModelFactory<SpiffeAuth> = {
+  create: (identityId, policy) =>
+    SpiffeAuth.create({
+      identityId,
+      policy,
+      trustDomain: "example.org",
+      allowedSpiffeIds: "spiffe://example.org/ns/*/sa/api",
+      allowedAudiences: "infisical",
+      configurationType: SpiffeTrustBundleProfile.HTTPS_WEB_BUNDLE,
+      encryptedCaBundleJwks: null,
+      bundleEndpointUrl: "https://spire.example.org/bundle",
+      encryptedBundleEndpointCaCert: Buffer.from("ca-cert-blob"),
+      bundleRefreshHintSeconds: 300
+    }),
+  change: (spiffeAuth, policy) =>
+    spiffeAuth.update(
+      {
+        configurationType: SpiffeTrustBundleProfile.STATIC,
+        encryptedCaBundleJwks: Buffer.from("bundle-blob"),
+        bundleEndpointUrl: null,
+        encryptedBundleEndpointCaCert: null,
+        allowedSpiffeIds: "spiffe://example.org/batch"
+      },
+      policy
+    )
 };
