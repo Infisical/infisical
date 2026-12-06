@@ -53,6 +53,7 @@ export class FakeAuthMethodAdminService implements TAuthMethodAdminService {
     action: TAuthMethodAction;
     baseMessage: string;
     guardInstanceAdmin?: boolean;
+    notFoundMessage?: string;
   }): Promise<TManagedIdentity> {
     return this.$check(identityId, action);
   }

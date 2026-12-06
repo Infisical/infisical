@@ -237,7 +237,8 @@ export class JwtAuthService implements TJwtAuthService {
       actor,
       identityId,
       action: OrgPermissionIdentityActions.RevokeAuth,
-      baseMessage: "Failed to revoke jwt auth of identity with more privileged role"
+      baseMessage: "Failed to revoke jwt auth of identity with more privileged role",
+      notFoundMessage: "Failed to find identity"
     });
     if (!managed.authMethods.includes(AUTH_METHOD)) {
       throw new RuleViolationError({ message: "The identity does not have JWT auth" });

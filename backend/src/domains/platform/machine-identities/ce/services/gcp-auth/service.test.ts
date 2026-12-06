@@ -250,6 +250,23 @@ describe("GcpAuthService.update", () => {
     await expect(result).rejects.toThrow(BINDING_MESSAGE);
   });
 
+  test("should refuse a broken binding before checking the TTLs, as legacy did", async () => {
+    // Setup
+    const { service, identity } = await build({ attached: { type: "gce", allowedProjects: "my-project" } });
+
+    // Action
+    const result = service.update({
+      actor: buildActor(),
+      identityId: identity.id,
+      type: "iam",
+      accessTokenTTL: 7200,
+      accessTokenMaxTTL: 3600
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow(BINDING_MESSAGE);
+  });
+
   test("should check a TTL left out against the stored max TTL", async () => {
     // Setup
     const { service, identity } = await build({ attached: { allowedServiceAccounts: SERVICE_ACCOUNT } });
