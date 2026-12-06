@@ -31,7 +31,7 @@ export type TOidcAuthSettings = Omit<TOidcAuthRecord, keyof TAuthMethodConfigRec
 export type TOidcTokenClaims = Record<string, string>;
 
 // Why a verified token may not log in. forbidden refusals are the frozen 403 that carries no detail and is not audited;
-// the rest are 401s with a frozen reasonCode (THROW-SITES.md).
+// the rest are 401s with a reasonCode frozen in the LOGIN_*_FAILED audit logs.
 export type TOidcClaimsRefusal =
   | { forbidden: true; message: string }
   | { forbidden: false; message: string; reasonCode: string };

@@ -23,7 +23,7 @@ export type TGcpCaller = {
   computeEngineDetails?: { project_id: string; zone: string };
 };
 
-// Why a verified caller may not log in. reasonCode values are frozen (THROW-SITES.md).
+// Why a verified caller may not log in. reasonCode values are frozen: they reach the LOGIN_*_FAILED audit logs.
 export type TGcpCallerRefusal = { reasonCode: string; message: string };
 
 export const GCP_TRUST_BINDING_REQUIRED_MESSAGE =

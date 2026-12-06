@@ -442,7 +442,7 @@ export type TVerifiedLogin = {
 };
 
 // The details of a login refusal (AuthenticationRefusedError). The login routers read them for the LOGIN_*_FAILED audit
-// log; reasonCode values are frozen (THROW-SITES.md lists them).
+// log, so reasonCode values are frozen.
 export type TIdentityAuthRefusal = {
   reasonCode: string;
   identityId?: string;
@@ -475,7 +475,7 @@ export type TLoginClient = {
 export type TIdentityLoginService = {
   // Loads the identity and its org, runs verify inside the metered block, resolves the sub-organization from
   // organizationSlug, records the last login and issues the token. Refusals are AuthenticationRefusedError with
-  // TIdentityAuthRefusal details (see THROW-SITES.md).
+  // TIdentityAuthRefusal details.
   login(input: {
     identityId: string;
     authMethod: IdentityAuthMethod;
