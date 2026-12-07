@@ -109,31 +109,32 @@ export class OauthClientService implements TOauthClientService {
     if (touchesTrust) await this.assertOrgCanVerifySubjectTokens(actor.org.id);
 
     // Applied again to the row as it stands, locked: the save writes every configuration column, so a change committed
-    // since the read above would otherwise be undone.
-    const { updated, withdrewTokenExchangeTrust } = await this.transactionRunner.run(
-      async ({ stores: { oauthClientStore } }) => {
-        const current = await oauthClientStore.findForUpdate(client.id);
-        if (!current) throw clientNotFound(clientDbId);
-        const result = current.reconfigure(change);
-        const saved = await oauthClientStore.saveConfiguration(current);
-        if (!saved) throw clientNotFound(clientDbId);
-        return { updated: saved, withdrewTokenExchangeTrust: result.withdrewTokenExchangeTrust };
+    // since the read above would otherwise be undone. Sessions are revoked in the same transaction because a retry
+    // sees no withdrawal left to revoke for.
+    return this.transactionRunner.run(async ({ stores: { oauthClientStore }, tx }) => {
+      const current = await oauthClientStore.findForUpdate(client.id);
+      if (!current) throw clientNotFound(clientDbId);
+      const { withdrewTokenExchangeTrust } = current.reconfigure(change);
+      const saved = await oauthClientStore.saveConfiguration(current);
+      if (!saved) throw clientNotFound(clientDbId);
+      if (withdrewTokenExchangeTrust) {
+        await this.sessionService.within(tx).revokeSessionsByUserAgent(saved.sessionUserAgent);
       }
-    );
-
-    if (withdrewTokenExchangeTrust) await this.sessionService.revokeSessionsByUserAgent(updated.sessionUserAgent);
-    return updated;
+      return saved;
+    });
   }
 
   async deleteClient({ actor, clientDbId }: { actor: TActorContext; clientDbId: string }): Promise<OauthClient> {
     await this.assertClientPermission(actor, OrgPermissionActions.Delete);
     const client = await this.findOrgClient(clientDbId, actor.org.id);
 
-    const deleted = await this.oauthClientStore.delete(client.id);
-    if (!deleted) throw clientNotFound(clientDbId);
-
-    await this.sessionService.revokeSessionsByUserAgent(deleted.sessionUserAgent);
-    return deleted;
+    // One transaction: a retry after a failed revoke would find no client left to revoke for.
+    return this.transactionRunner.run(async ({ stores: { oauthClientStore }, tx }) => {
+      const deleted = await oauthClientStore.delete(client.id);
+      if (!deleted) throw clientNotFound(clientDbId);
+      await this.sessionService.within(tx).revokeSessionsByUserAgent(deleted.sessionUserAgent);
+      return deleted;
+    });
   }
 
   async rotateClientSecret({
@@ -153,10 +154,12 @@ export class OauthClientService implements TOauthClientService {
 
     const { clientSecret, clientSecretHash, clientSecretPrefix } = await this.generateSecret();
     client.rotateSecret({ clientSecretHash, clientSecretPrefix });
-    const updated = await this.oauthClientStore.saveSecret(client);
-    if (!updated) throw clientNotFound(clientDbId);
-
-    if (usesTokenExchange) await this.sessionService.revokeSessionsByUserAgent(updated.sessionUserAgent);
+    const updated = await this.transactionRunner.run(async ({ stores: { oauthClientStore }, tx }) => {
+      const saved = await oauthClientStore.saveSecret(client);
+      if (!saved) throw clientNotFound(clientDbId);
+      if (usesTokenExchange) await this.sessionService.within(tx).revokeSessionsByUserAgent(saved.sessionUserAgent);
+      return saved;
+    });
     return { client: updated, clientSecret };
   }
 

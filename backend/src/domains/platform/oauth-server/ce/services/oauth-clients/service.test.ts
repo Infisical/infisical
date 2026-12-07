@@ -190,6 +190,28 @@ describe("OauthClientService.updateClient", () => {
     expect(await sessionService.findSession({ id: session.id, userId: user.id })).toBeNull();
   });
 
+  // A retry would see no withdrawal left, so the sessions would stay valid for good.
+  test("should leave the client unchanged when revoking its sessions fails", async () => {
+    // Setup
+    const { oauthClientService, oauthClientStore, sessionStore, actor, clientSession, sessionService, user } =
+      arrange();
+    const { client } = await oauthClientService.createClient({ actor: actor(), ...exchangeClient });
+    const session = await clientSession(client.sessionUserAgent);
+    vi.spyOn(sessionStore, "deleteByUserAgent").mockRejectedValueOnce(new Error("connection lost"));
+
+    // Action
+    const result = oauthClientService.updateClient({
+      actor: actor(),
+      clientDbId: client.id,
+      tokenExchangeAudience: "api://mcp-prod"
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("connection lost");
+    expect((await oauthClientStore.findByClientId(client.clientId))?.tokenExchangeAudience).toBe("api://mcp");
+    expect(await sessionService.findSession({ id: session.id, userId: user.id })).not.toBeNull();
+  });
+
   // A redirect-flow client carries no audience, and renaming it must not sign its users out.
   test("should keep the client's sessions when the change withdraws nothing", async () => {
     // Setup
@@ -281,6 +303,24 @@ describe("OauthClientService.deleteClient", () => {
     expect(await sessionService.findSession({ id: otherSession.id, userId: user.id })).not.toBeNull();
   });
 
+  // A retry would find no client left to revoke for.
+  test("should keep the client when revoking its sessions fails", async () => {
+    // Setup
+    const { oauthClientService, oauthClientStore, sessionStore, actor, clientSession, sessionService, user } =
+      arrange();
+    const { client } = await oauthClientService.createClient({ actor: actor(), ...redirectClient });
+    const session = await clientSession(client.sessionUserAgent);
+    vi.spyOn(sessionStore, "deleteByUserAgent").mockRejectedValueOnce(new Error("connection lost"));
+
+    // Action
+    const result = oauthClientService.deleteClient({ actor: actor(), clientDbId: client.id });
+
+    // Assert
+    await expect(result).rejects.toThrow("connection lost");
+    expect(await oauthClientStore.findByClientId(client.clientId)).not.toBeNull();
+    expect(await sessionService.findSession({ id: session.id, userId: user.id })).not.toBeNull();
+  });
+
   test("should refuse an actor who cannot delete OAuth applications", async () => {
     // Setup
     const server = arrange();
@@ -318,6 +358,26 @@ describe("OauthClientService.rotateClientSecret", () => {
     expect(await stored?.verifySecret(clientSecret)).toBe(true);
     expect(await stored?.verifySecret(oldSecret)).toBe(false);
     expect(await sessionService.findSession({ id: session.id, userId: user.id })).toBeNull();
+  });
+
+  test("should keep the old secret when revoking a token exchange client's sessions fails", async () => {
+    // Setup
+    const { oauthClientService, oauthClientStore, sessionStore, actor, clientSession, sessionService, user } =
+      arrange();
+    const { client, clientSecret: oldSecret } = await oauthClientService.createClient({
+      actor: actor(),
+      ...exchangeClient
+    });
+    const session = await clientSession(client.sessionUserAgent);
+    vi.spyOn(sessionStore, "deleteByUserAgent").mockRejectedValueOnce(new Error("connection lost"));
+
+    // Action
+    const result = oauthClientService.rotateClientSecret({ actor: actor(), clientDbId: client.id });
+
+    // Assert
+    await expect(result).rejects.toThrow("connection lost");
+    expect(await (await oauthClientStore.findByClientId(client.clientId))?.verifySecret(oldSecret)).toBe(true);
+    expect(await sessionService.findSession({ id: session.id, userId: user.id })).not.toBeNull();
   });
 
   // A redirect-flow client's tokens came from a user's consent, which the old secret could not have given.
