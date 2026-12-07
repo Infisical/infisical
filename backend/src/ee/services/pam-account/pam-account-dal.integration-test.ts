@@ -122,6 +122,11 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     await session(projectId, usedLongAgo, new Date(Date.now() - 40 * DAY_MS), { userId: pastUser.id });
     await session(projectId, failedLaunch, null, { userId: neverConnectedUser.id });
     await session(projectId, usedByIdentity, new Date(), { identityId: identity.id as string });
+    // Deleting an account keeps its sessions, so its recent user still counts but the account doesn't.
+    const deleted = await account(projectId, templateId, "deleted");
+    const deletedAccountUser = await h.factories.user();
+    await session(projectId, deleted, new Date(), { userId: deletedAccountUser.id });
+    await h.db(TableName.PamAccount).where({ id: deleted }).delete();
 
     // Action
     const { row } = await usageFor(root.id);
@@ -129,7 +134,7 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     // Assert
     expect(row).toMatchObject({
       accountsWithSessionsLast30Days: 2,
-      usersWithSessionsLast30Days: 1,
+      usersWithSessionsLast30Days: 2,
       identitiesWithSessionsLast30Days: 1
     });
   });

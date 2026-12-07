@@ -237,7 +237,8 @@ export const telemetryQueueServiceFactory = ({
   };
 
   // PostHog keeps a group's properties until they are overwritten, so an org reported last run that is missing now
-  // gets zeros. The stored list moves on only once PostHog accepts every batch, so a refused one is resent next run.
+  // gets zeros. Every org about to be sent is stored first, since PostHog can accept one batch and refuse a later
+  // one, and the list drops an org only once a run that sent its zeros succeeds.
   const reportOrgUsage = async ({
     reportedOrgsKey,
     orgs,
@@ -247,19 +248,23 @@ export const telemetryQueueServiceFactory = ({
     orgs: TOrgUsage[];
     zeroProperties: Record<string, unknown>;
   }) => {
+    const saveReportedOrgIds = (orgIds: Set<string>) =>
+      keyStore.setItemWithExpiry(
+        reportedOrgsKey,
+        KeyStoreTtls.TelemetryOrgUsageReportedOrgsInSeconds,
+        JSON.stringify([...orgIds])
+      );
+
     const reportedOrgIds = new Set(orgs.map(({ organizationId }) => organizationId));
     const previousOrgIds = JSON.parse((await keyStore.getItem(reportedOrgsKey)) || "[]") as string[];
     const droppedOrgIds = previousOrgIds.filter((orgId) => !reportedOrgIds.has(orgId));
 
+    await saveReportedOrgIds(new Set([...previousOrgIds, ...reportedOrgIds]));
     await sendOrgUsage([
       ...orgs,
       ...droppedOrgIds.map((organizationId) => ({ organizationId, properties: zeroProperties }))
     ]);
-    await keyStore.setItemWithExpiry(
-      reportedOrgsKey,
-      KeyStoreTtls.TelemetryOrgUsageReportedOrgsInSeconds,
-      JSON.stringify([...reportedOrgIds])
-    );
+    await saveReportedOrgIds(reportedOrgIds);
 
     return { orgCount: reportedOrgIds.size, droppedOrgCount: droppedOrgIds.length };
   };

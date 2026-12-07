@@ -930,7 +930,10 @@ export const pamSessionServiceFactory = ({
         throw error;
       });
 
-    await pamSessionDAL.activateSession(session.id);
+    // Only a Starting session activates, so nothing comes back once it was ended or terminated meanwhile.
+    if (!(await pamSessionDAL.activateSession(session.id))) {
+      throw new ForbiddenRequestError({ message: "This session was ended before it started. Start a new session." });
+    }
 
     const metadata: Record<string, string> = {};
 

@@ -135,10 +135,10 @@ const setup = ({
     return clients().flatMap((client) => client.flushes.flat());
   };
 
-  const savedOrgIds = (key: string) => {
-    const call = keyStore.setItemWithExpiry.mock.calls.find(([savedKey]) => savedKey === key);
-    return call ? (JSON.parse(String(call[2])) as string[]) : undefined;
-  };
+  const savedOrgIds = (key: string) =>
+    keyStore.setItemWithExpiry.mock.calls
+      .filter(([savedKey]) => savedKey === key)
+      .map(([, , value]) => JSON.parse(String(value)) as string[]);
 
   return {
     handlers,
@@ -218,11 +218,14 @@ describe("PAM org usage telemetry job", () => {
       pam_member_users: 0,
       pam_users_with_sessions_30d: 0
     });
-    expect(savedOrgIds(KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs)).toEqual([ROOT_ORG_ID, OTHER_ROOT_ORG_ID]);
+    expect(savedOrgIds(KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs)).toEqual([
+      [ROOT_ORG_ID, DROPPED_ROOT_ORG_ID, OTHER_ROOT_ORG_ID],
+      [ROOT_ORG_ID, OTHER_ROOT_ORG_ID]
+    ]);
   });
 
-  test("keeps the stored list when PostHog refuses a batch, so the next run sends the zeros again", async () => {
-    const { run, keyStore } = setup({
+  test("keeps every org tracked when PostHog refuses a batch, so the next run can still zero them", async () => {
+    const { run, savedOrgIds } = setup({
       stored: { [KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs]: JSON.stringify([DROPPED_ROOT_ORG_ID]) }
     });
     const PostHogMock = (await import("posthog-node")).PostHog as unknown as ReturnType<typeof vi.fn>;
@@ -239,7 +242,9 @@ describe("PAM org usage telemetry job", () => {
     const { result } = await run(CronJobName.TelemetryPamOrgUsage);
 
     await expect(result).rejects.toThrow("PostHog refused the batch");
-    expect(keyStore.setItemWithExpiry).not.toHaveBeenCalled();
+    expect(savedOrgIds(KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs)).toEqual([
+      [DROPPED_ROOT_ORG_ID, ROOT_ORG_ID]
+    ]);
   });
 
   test("sends through its own client that only sends on flush, in batches of 1000", async () => {
@@ -316,6 +321,6 @@ describe("Gateway org usage telemetry job", () => {
       gateway_cli_version_oldest: null,
       gateway_cli_version_newest: null
     });
-    expect(savedOrgIds(KeyStorePrefixes.TelemetryGatewayOrgUsageReportedOrgs)).toEqual([ROOT_ORG_ID]);
+    expect(savedOrgIds(KeyStorePrefixes.TelemetryGatewayOrgUsageReportedOrgs).at(-1)).toEqual([ROOT_ORG_ID]);
   });
 });

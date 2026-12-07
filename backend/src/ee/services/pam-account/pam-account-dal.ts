@@ -465,9 +465,10 @@ export const pamAccountDALFactory = (db: TDbClient) => {
         rotatingAccounts: number;
       }[];
 
+      // Joined through the session's project, not its account: deleting an account keeps its sessions with accountId
+      // cleared, so their users and identities still count, while the account count covers only live accounts.
       const sessionRows = (await reader(TableName.PamSession)
-        .join(TableName.PamAccount, `${TableName.PamSession}.accountId`, `${TableName.PamAccount}.id`)
-        .join(TableName.Project, `${TableName.PamAccount}.projectId`, `${TableName.Project}.id`)
+        .join(TableName.Project, `${TableName.PamSession}.projectId`, `${TableName.Project}.id`)
         .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
         .whereNull(`${TableName.Project}.deleteAfter`)
         // A launch that failed before connecting is saved without startedAt, so it doesn't count as use.
