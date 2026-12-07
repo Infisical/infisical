@@ -222,15 +222,30 @@ describe("certDeletionApprovalResourceFactory.buildNotification", () => {
     });
   });
 
-  it("sends nothing for decisions", async () => {
+  it("tells the requester who rejected the deletion, and why", async () => {
     const { resource } = setup();
 
-    await expect(
-      resource.buildNotification!({
-        event: ApprovalNotificationEvent.Approved,
-        request: buildRequest({ commonName: "api.example.com", serialNumber: "0a1b" })
-      })
-    ).resolves.toBeNull();
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Rejected,
+      request: buildRequest({ commonName: "api.example.com", serialNumber: "0a1b" }),
+      decidedBy: "Bob Approver",
+      comment: "Still in use."
+    });
+
+    expect(notification?.inApp).toMatchObject({
+      title: "Certificate Deletion Request Rejected",
+      body: "**Bob Approver** rejected your request to delete the certificate 'api.example.com'. Comment: \"Still in use.\""
+    });
+    expect(notification?.email).toMatchObject({
+      subjectLine: "Certificate Deletion Request Rejected",
+      substitutions: {
+        decision: "rejected",
+        requestType: "certificate deletion request",
+        requestDescription: "request to delete the certificate 'api.example.com'",
+        decidedBy: "Bob Approver",
+        comment: "Still in use."
+      }
+    });
   });
 });
 

@@ -16,37 +16,60 @@ const approvers = [
   { type: ApproverType.Group, id: "group-1" }
 ];
 
-const deliver = async (event: ApprovalNotificationEvent) => {
+const deliver = async (
+  event: ApprovalNotificationEvent,
+  { decision = request, actorId }: { decision?: TApprovalRequests; actorId?: string } = {}
+) => {
   const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
   const deps = {
     userGroupMembershipDAL: {
       find: vi.fn().mockResolvedValue([{ userId: "approver-1" }, { userId: "group-member" }])
     },
+    userDAL: {
+      find: vi
+        .fn()
+        .mockResolvedValue([{ id: "approver-1", firstName: "Alice", lastName: "Approver", username: "alice" }])
+    },
     inAppNotificationService
   } as unknown as TApprovalNotificationDeps;
-  const resource = {
-    buildNotification: async () => ({
-      inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
-    })
-  } as unknown as TApprovalResource;
+  const buildNotification = vi.fn(async () => ({
+    inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
+  }));
+  const resource = { buildNotification } as unknown as TApprovalResource;
 
-  await dispatchApprovalNotification({ event, request, resource, approvers }, deps);
+  await dispatchApprovalNotification({ event, request: decision, resource, approvers, actorId }, deps);
 
-  return inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
+  const recipients = inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
     (rows as { userId: string }[]).map((row) => row.userId)
   );
+  return { recipients, buildNotification };
 };
 
 describe("dispatchApprovalNotification recipients", () => {
   it("sends a failed approved action to the requester and every approver, once each", async () => {
-    const recipients = await deliver(ApprovalNotificationEvent.ApprovedActionFailed);
+    const { recipients } = await deliver(ApprovalNotificationEvent.ApprovedActionFailed);
 
     expect(recipients.sort()).toEqual(["approver-1", "group-member", "requester"]);
   });
 
   it("sends a decision to the requester only", async () => {
-    const recipients = await deliver(ApprovalNotificationEvent.Approved);
+    const { recipients } = await deliver(ApprovalNotificationEvent.Approved);
 
     expect(recipients).toEqual(["requester"]);
+  });
+
+  it("names the user who decided, for the requester's notice", async () => {
+    const { buildNotification } = await deliver(ApprovalNotificationEvent.Rejected, { actorId: "approver-1" });
+
+    expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: "Alice Approver" }));
+  });
+
+  it.each([
+    ["a requester who decided their own request", request, "requester"],
+    ["a machine identity's request", { ...request, requesterId: null } as TApprovalRequests, "approver-1"]
+  ])("sends a decision on %s to nobody", async (_label, decision, actorId) => {
+    const { recipients } = await deliver(ApprovalNotificationEvent.Approved, { decision, actorId });
+
+    expect(recipients).toEqual([]);
   });
 });

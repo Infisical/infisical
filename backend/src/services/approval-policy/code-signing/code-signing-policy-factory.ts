@@ -13,6 +13,7 @@ import {
 } from "../approval-policy-enums";
 import { TApprovalResource } from "../approval-policy-types";
 import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
+import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
 import {
   TCodeSigningGrantAttributes,
@@ -72,7 +73,20 @@ export const codeSigningApprovalResourceFactory = ({
     );
   },
 
-  buildNotification: async ({ event, request }) => {
+  buildNotification: async ({ event, request, decidedBy, comment }) => {
+    if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
+      const { signerName } = (request.requestData as { requestData: TCodeSigningRequestData }).requestData;
+      return buildPkiDecisionNotification({
+        event,
+        request,
+        decidedBy,
+        comment,
+        title: "Code Signing Request",
+        requestType: "code signing request",
+        describeRequest: (quote) => `request to sign with ${quote(signerName)}`
+      });
+    }
+
     if (event !== ApprovalNotificationEvent.Requested) return null;
 
     const cfg = getConfig();

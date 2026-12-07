@@ -1888,10 +1888,12 @@ export const approvalPolicyServiceFactory = ({
 
     const newRequest = { ...finalRequest, steps: finalSteps };
 
-    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this
+    // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
+    // The approval is announced before the routine runs, so a requester told the action failed was told of the
+    // approval first.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
+      await $notify({ event: ApprovalNotificationEvent.Approved, request: updatedRequest, actorId: actor.id, comment });
       await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
-      await $notify({ event: ApprovalNotificationEvent.Approved, request: finalRequest, comment });
     }
 
     const decorated = await $decorateRequest(newRequest, actor);
@@ -2006,7 +2008,7 @@ export const approvalPolicyServiceFactory = ({
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
       await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, comment });
+      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, actorId: actor.id, comment });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);

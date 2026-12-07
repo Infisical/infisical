@@ -34,6 +34,7 @@ import { TApprovalPolicyServiceFactory } from "../approval-policy-service";
 import { TApprovalResource } from "../approval-policy-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
+import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import {
   getRenewedCertificateId,
   getRenewedCertificateNameOfRequest,
@@ -139,8 +140,9 @@ export const certRequestApprovalResourceFactory = ({
       approvalPolicyDAL.primaryNode()
     ),
 
-  // Cert approvals notify approvers when raised, and everyone when the approved action then fails.
-  buildNotification: async ({ event, request, failureReason }) => {
+  // Cert approvals notify approvers when raised, the requester when decided, and everyone when the approved action
+  // then fails.
+  buildNotification: async ({ event, request, decidedBy, comment, failureReason }) => {
     const { requestData } = request.requestData as { requestData: TCertRequestRequestData };
     const { certificateRequest } = requestData;
     const isRenewal = Boolean(getRenewedCertificateId(requestData));
@@ -160,6 +162,21 @@ export const certRequestApprovalResourceFactory = ({
           link: `${getConfig().SITE_URL}/organizations/${request.organizationId}/cert-manager/approvals/${request.id}?policyType=${encodeURIComponent(request.type)}&from=root-requests`
         }
       };
+    }
+
+    if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
+      return buildPkiDecisionNotification({
+        event,
+        request,
+        decidedBy,
+        comment,
+        title: isRenewal ? "Certificate Renewal" : "Certificate Request",
+        requestType: isRenewal ? "certificate renewal request" : "certificate request",
+        describeRequest: (quote) => {
+          const noun = isRenewal ? "renewal request" : "request";
+          return certificateName ? `${noun} for the certificate ${quote(certificateName)}` : `certificate ${noun}`;
+        }
+      });
     }
 
     if (event !== ApprovalNotificationEvent.Requested) return null;

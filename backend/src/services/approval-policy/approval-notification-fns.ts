@@ -45,6 +45,15 @@ export const expandApproversToUserIds = async (
   return userIds;
 };
 
+const isDecision = (event: ApprovalNotificationEvent) =>
+  event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
+
+const findDeciderName = async (actorId: string, { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">) => {
+  const [user] = await userDAL.find({ id: actorId });
+  if (!user) return undefined;
+  return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email || user.username;
+};
+
 const resolveRecipients = async (
   event: ApprovalNotificationEvent,
   request: TApprovalRequests,
@@ -52,8 +61,9 @@ const resolveRecipients = async (
   actorId: string | undefined,
   { userGroupMembershipDAL }: Pick<TApprovalNotificationDeps, "userGroupMembershipDAL">
 ) => {
-  if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
-    return request.requesterId ? new Set([request.requesterId]) : new Set<string>();
+  if (isDecision(event)) {
+    // A requester who decided their own request already knows the outcome.
+    return request.requesterId && request.requesterId !== actorId ? new Set([request.requesterId]) : new Set<string>();
   }
 
   if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
@@ -149,7 +159,18 @@ export const dispatchApprovalNotification = async (
       ? await resource.filterActiveApprovers(request, approvers)
       : approvers;
 
-    const content = await resource.buildNotification({ event, request, comment, bypassReason, failureReason });
+    const decidedBy =
+      isDecision(event) && actorId && request.requesterId && request.requesterId !== actorId
+        ? await findDeciderName(actorId, deps)
+        : undefined;
+    const content = await resource.buildNotification({
+      event,
+      request,
+      decidedBy,
+      comment,
+      bypassReason,
+      failureReason
+    });
     if (!content) return;
 
     const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);

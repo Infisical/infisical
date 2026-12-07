@@ -341,6 +341,69 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     expect(notification?.email?.substitutions.requestType).toBe(expected.requestType);
   });
 
+  it("tells the requester who rejected an issuance, quoting the comment as text rather than formatting", async () => {
+    const { resource } = setup(() => Promise.resolve());
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Rejected,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: {
+            certificateRequestId: "cert-req-1",
+            certificateRequest: { commonName: "payments.example.com" }
+          }
+        }
+      } as never,
+      decidedBy: "Alice Approver",
+      comment: "Max *90* days"
+    });
+
+    expect(notification?.inApp).toMatchObject({
+      title: "Certificate Request Rejected",
+      body: "**Alice Approver** rejected your request for the certificate 'payments.example.com'. Comment: \"Max \\*90\\* days\""
+    });
+    expect(notification?.email).toMatchObject({
+      subjectLine: "Certificate Request Rejected",
+      substitutions: {
+        decision: "rejected",
+        requestType: "certificate request",
+        requestDescription: "request for the certificate 'payments.example.com'",
+        comment: "Max *90* days",
+        requestUrl:
+          "https://app.example.com/organizations/org-1/cert-manager/approvals/approval-1?policyType=cert-request&from=root-requests"
+      }
+    });
+  });
+
+  it("names the certificate being renewed when a renewal is approved, and leaves the decider out when unknown", async () => {
+    const { resource } = setup(() => Promise.resolve());
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Approved,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: {
+            certificateRequestId: "cert-req-1",
+            renewal: { certificateId: "cert-1", certificateName: "old.example.com" },
+            certificateRequest: { commonName: "new.example.com" }
+          }
+        }
+      } as never
+    });
+
+    expect(notification?.inApp).toMatchObject({
+      title: "Certificate Renewal Approved",
+      body: "Your renewal request for the certificate 'old.example.com' was approved."
+    });
+    expect(notification?.email?.substitutions.decidedBy).toBeUndefined();
+  });
+
   describe.each([
     ["a renewal", { renewal: { certificateId: "cert-1", certificateName: "old.example.com" } }],
     ["an EST or SCEP re-enrollment", { renewalOfCertificateId: "cert-1", renewalOfCertificateName: "old.example.com" }]

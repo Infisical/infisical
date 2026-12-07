@@ -6,12 +6,13 @@ import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
 import { TApprovalResource } from "../approval-policy-types";
 import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate-action-policy-fns";
+import { buildPkiDecisionNotification } from "./pki-decision-notification";
 
 type TNamedCertificate = Parameters<typeof getCertificateDisplayName>[0];
 
 export const buildCertificateActionNotification =
   (policyType: TCertificateActionPolicyType): NonNullable<TApprovalResource["buildNotification"]> =>
-  async ({ event, request, failureReason }) => {
+  async ({ event, request, decidedBy, comment, failureReason }) => {
     const { label, noun, verb } = CERTIFICATE_ACTIONS[policyType];
     const certificateName = getCertificateDisplayName(
       (request.requestData as { requestData: TNamedCertificate }).requestData
@@ -28,6 +29,18 @@ export const buildCertificateActionNotification =
           link: approvalUrl
         }
       };
+    }
+
+    if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
+      return buildPkiDecisionNotification({
+        event,
+        request,
+        decidedBy,
+        comment,
+        title: `Certificate ${label} Request`,
+        requestType: `certificate ${noun} request`,
+        describeRequest: (quote) => `request to ${verb} the certificate ${quote(certificateName)}`
+      });
     }
 
     if (event !== ApprovalNotificationEvent.Requested) return null;
