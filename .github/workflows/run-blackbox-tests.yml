@@ -14,6 +14,10 @@ concurrency:
   group: run-blackbox-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The jobs run the PR's own code, so the token they could reach gets only read access.
+permissions:
+  contents: read
+
 jobs:
   lint-and-unit:
     name: Lint and unit tests
@@ -25,6 +29,8 @@ jobs:
     steps:
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -48,6 +54,8 @@ jobs:
     steps:
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: 🔧 Setup Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
@@ -98,44 +106,6 @@ jobs:
           path: tests/clients/api/api.gen.go
           retention-days: 3
 
-  # Every shard tests the same image, so it is built once here and handed to them. A shard
-  # building its own would build it from scratch on a PR's first run: this workflow runs
-  # only on pull requests, so main never saves a build cache for a new PR to start from.
-  backend-image:
-    name: Build backend image
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: ☁️ Checkout source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          sparse-checkout: backend
-
-      - name: Read pinned versions
-        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build backend image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: backend
-          file: backend/Dockerfile
-          tags: infisical-test:ci
-          outputs: type=docker,dest=${{ runner.temp }}/infisical-test.tar
-          build-args: |
-            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
-          cache-from: type=gha,scope=infisical-blackbox-backend
-          cache-to: type=gha,mode=max,scope=infisical-blackbox-backend
-
-      - name: Upload backend image
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: backend-image
-          path: ${{ runner.temp }}/infisical-test.tar
-          retention-days: 1
-
   # The suites don't wait for lint-and-unit: they need nothing it produces, and waiting
   # added its whole run to every PR's wait.
   #
@@ -145,7 +115,6 @@ jobs:
   suites:
     name: "Suites: ${{ matrix.group }}"
     runs-on: ubuntu-latest
-    needs: backend-image
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -177,6 +146,7 @@ jobs:
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          persist-credentials: false
           sparse-checkout: |
             tests
             backend
@@ -187,14 +157,27 @@ jobs:
           go-version-file: tests/go.mod
           cache-dependency-path: tests/go.sum
 
-      - name: Download backend image
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: backend-image
-          path: ${{ runner.temp }}
+      - name: Read pinned versions
+        run: grep -E '^[A-Z_]+=' build-versions.env >> "$GITHUB_ENV"
 
-      - name: Load backend image
-        run: docker load --input "${{ runner.temp }}/infisical-test.tar"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      # Each group builds the image itself: from the cache that takes under 30 seconds, less
+      # than waiting for a separate build job and then downloading its image. Only Secrets,
+      # which has no isolated suites to run, writes the cache, so the groups don't all
+      # export the same layers at once.
+      - name: Build backend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: backend
+          file: backend/Dockerfile
+          load: true
+          tags: ${{ env.INFISICAL_TEST_IMAGE }}
+          build-args: |
+            INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
+          cache-from: type=gha,scope=infisical-blackbox-backend
+          cache-to: ${{ matrix.group == 'Secrets' && 'type=gha,mode=max,scope=infisical-blackbox-backend' || '' }}
 
       - name: List the group's packages
         run: |
@@ -248,22 +231,20 @@ jobs:
           if-no-files-found: warn
 
   # The one check branch protection requires for the product groups, so groups can be
-  # added, split or renamed without changing it. Runs even when the image build or a group
-  # failed, so the check reports failure instead of being left pending. A matrix job's
-  # result is failure when any group failed.
+  # added, split or renamed without changing it. Runs even when a group failed, so the
+  # check reports failure instead of being left pending. A matrix job's result is failure
+  # when any group failed.
   suites-result:
     name: Suites
     if: always()
-    needs: [backend-image, suites]
+    needs: suites
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require the image build and every product group to pass
+      - name: Require every product group to pass
         env:
-          BACKEND_IMAGE: ${{ needs.backend-image.result }}
           GROUPS_RESULT: ${{ needs.suites.result }}
         run: |
-          echo "Backend image: $BACKEND_IMAGE"
           echo "Product groups: $GROUPS_RESULT"
-          [ "$BACKEND_IMAGE" = success ] && [ "$GROUPS_RESULT" = success ]
+          [ "$GROUPS_RESULT" = success ]
