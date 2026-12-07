@@ -123,15 +123,15 @@ On the **Authorize Application** page, choose one of these access levels:
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
-| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret`, `list-secret-imports`, `list-dynamic-secrets`, `list-stale-secrets`, `list-audit-logs` |
+| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret`, `list-secret-imports`, `list-dynamic-secrets`, the insight tools (`list-stale-secrets`, `list-rotations-and-reminders`, `get-secrets-calendar`, `get-secret-access-volume`, `get-auth-method-usage`, `list-duplicate-secrets`, `list-unused-access`, `list-unused-access-secrets`, `get-secret-read-activity`, `get-project-counts`), and `list-audit-logs` |
 | **Read Only** | Everything in Describe Only, plus read secret values | The same tools, with secret values |
 | **Full Access** | Everything in Read Only, plus create projects and folders; create, change, and delete secrets, environments, secret imports, and dynamic secrets; and create, renew, and revoke dynamic secret leases | Also `create-project`, `create-environment`, `update-environment`, `delete-environment`, `create-folder`, `create-secret`, `update-secret`, `delete-secret`, `create-secret-import`, `update-secret-import`, `delete-secret-import`, `create-dynamic-secret`, `update-dynamic-secret`, `delete-dynamic-secret`, `create-dynamic-secret-lease`, `list-dynamic-secret-leases`, `renew-dynamic-secret-lease`, `revoke-dynamic-secret-lease` |
 
-Two of these tools also need a feature on your plan and a permission in your role:
+Some of these tools also need a feature on your plan and a permission in your role:
 
-| Tool | What the tool lists | Your plan needs | Your role needs |
+| Tools | What they return | Your plan needs | Your role needs |
 | --- | --- | --- | --- |
-| `list-stale-secrets` | A project's [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
+| The insight tools | What a project's [insights](/documentation/platform/insights#open-project-insights) page shows. For example, `list-stale-secrets` lists the [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
 | `list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
 
 To create or change a dynamic secret, or to create or renew a lease, your plan has to include dynamic secrets. Your role needs these actions on **Dynamic Secrets**:

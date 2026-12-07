@@ -16,8 +16,10 @@ import {
 import { TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { DynamicSecretProviders, DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
+import { SECRET_READ_ACTIVITY_WINDOW_DAYS } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
@@ -1640,8 +1642,8 @@ export const registerSecretManagerTools = ({
     }
   );
 
-  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so the tool needs
-  // no plan check of its own.
+  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so these tools need
+  // no plan check of their own.
   registerTool(
     "list-stale-secrets",
     {
@@ -1828,6 +1830,217 @@ export const registerSecretManagerTools = ({
           userAgentType
         }))
       };
+    }
+  );
+
+  registerTool(
+    "list-rotations-and-reminders",
+    {
+      description:
+        "List what needs attention in a project: secret rotations and reminders due in the next 7 days or overdue, and rotations that failed. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { upcomingRotations, failedRotations, upcomingReminders, overdueReminders } =
+        await server.services.insights.getSummary({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+      });
+
+      return { upcomingRotations, failedRotations, upcomingReminders, overdueReminders };
+    }
+  );
+
+  registerTool(
+    "get-secrets-calendar",
+    {
+      description:
+        "List the secret rotations and reminders a project has scheduled in one calendar month. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        month: z.number().int().min(1).max(12).describe("The month, from 1 for January to 12 for December."),
+        year: z.number().int().min(2000).max(2100).describe("The four-digit year.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, month, year }) => {
+      const calendar = await server.services.insights.getCalendar({ projectId, month, year }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_CALENDAR, metadata: { projectId, month, year } }
+      });
+
+      return calendar;
+    }
+  );
+
+  registerTool(
+    "get-secret-access-volume",
+    {
+      description:
+        "Get how many times a project's secrets were read on each of the last 7 days, and by which users and machine identities. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const accessVolume = await server.services.insights.getAccessVolume({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: { projectId } }
+      });
+
+      return accessVolume;
+    }
+  );
+
+  registerTool(
+    "get-auth-method-usage",
+    {
+      description:
+        "Get how many times each authentication method was used to read a project's secrets. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        days: z.number().int().min(1).max(90).default(30).describe("How many days back to count.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, days }) => {
+      const authMethods = await server.services.insights.getAuthMethodDistribution({ projectId, days }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { projectId, days } }
+      });
+
+      return authMethods;
+    }
+  );
+
+  registerTool(
+    "list-duplicate-secrets",
+    {
+      description:
+        "List the groups of secrets in a project that hold the same value, so the copies can be replaced with one shared secret. Returns no groups while secretBlindIndexEnabled is false. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { result } = await server.services.insights.getSecretsDuplication({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "list-unused-access",
+    {
+      description: `List the users and machine identities in a project that can read secrets they haven't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days, those with the most such secrets first, so their access can be reduced. Project admins are left out. The list is recomputed at most once every ${KeyStoreTtls.InsightsUnusedAccessCacheInSeconds / 3600} hours and is empty until unusedAccessFrom. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many users and identities to skip."),
+        limit: z.number().int().min(1).max(100).default(20).describe("How many users and identities to return."),
+        search: z.string().trim().max(255).optional().describe("Only return users and identities whose name matches.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, offset, limit, search }) => {
+      const { result } = await server.services.secretReadActivity.listUnusedAccess(
+        { projectId, offset, limit, search },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "list-unused-access-secrets",
+    {
+      description: `List the secrets one user or machine identity can read but hasn't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days. Returns at most 200 secrets, and only those you can see. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        actorType: z
+          .enum([ActorType.USER, ActorType.IDENTITY])
+          .describe("Whether the ID belongs to a user or a machine identity, from list-unused-access."),
+        actorId: z.string().uuid().describe("The user or machine identity ID, from list-unused-access.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, actorType, actorId }) => {
+      const { result } = await server.services.secretReadActivity.getUnusedAccessActor(
+        { projectId, actorType, actorId },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS,
+          metadata: { projectId, principalType: actorType, principalId: actorId, principalName: result.actor.name }
+        }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "get-secret-read-activity",
+    {
+      description:
+        "List the users and machine identities that can read a secret's value, with when each last read it and whether that counts as unused access. Needs a plan that includes Secret Access Insights.",
+      inputSchema: SecretLocationSchema.extend({
+        secretName: SecretLookupNameSchema.describe(RAW_SECRETS.GET.secretName)
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretName }) =>
+      server.services.secretReadActivity.getSecretReadActivity(
+        { projectId, environment: environmentSlug, secretPath, secretName },
+        req.actor
+      )
+  );
+
+  registerTool(
+    "get-project-counts",
+    {
+      description:
+        "Count the secrets, folders, dynamic secrets, secret rotations and honey tokens in a project. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const counts = await server.services.insights.getCounts({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_COUNTS, metadata: { projectId } }
+      });
+
+      return counts;
     }
   );
 };
