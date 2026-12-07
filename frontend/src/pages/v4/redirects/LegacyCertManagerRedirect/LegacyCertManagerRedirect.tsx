@@ -6,6 +6,7 @@ import { PageTitle } from "@app/components/PageTitle";
 import { LEGACY_PKI_DEPRECATION_DATE } from "@app/const/legacyPkiDeprecation";
 import { toV3Href } from "@app/helpers/v4Bridge";
 
+import { useV4Mode } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
@@ -53,17 +54,20 @@ const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
 const LegacyPkiNotice = ({ resource }: { resource: string }) => {
   const { pathname } = useLocation();
   const switchToClassic = useSwitchToClassic();
+  const live = useV4Mode() === "live";
   return (
     <>
       <PageTitle title={resource} />
       <EmptyState
         icon="archive"
         title={`${resource} are only in the classic app`}
-        description={`Switching moves this browser to the classic UI for the whole app. They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
+        description={`${live ? "Switching moves this browser to the classic UI for the whole app. " : ""}They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
         actions={
-          <Button onClick={() => switchToClassic(toV3Href(pathname), "legacy-notice")}>
-            Switch to classic UI
-          </Button>
+          live && (
+            <Button onClick={() => switchToClassic(toV3Href(pathname), "legacy-notice")}>
+              Switch to classic UI
+            </Button>
+          )
         }
       />
     </>
