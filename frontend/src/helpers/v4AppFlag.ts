@@ -32,6 +32,6 @@ export const setV4Preference = (
   } catch {
     return false;
   }
-  if (wasEnabled !== enabled) analytics.captureV4Switched(enabled, source, orgId);
+  if (orgId && wasEnabled !== enabled) analytics.captureV4Switched(enabled, source, orgId);
   return true;
 };

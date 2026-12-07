@@ -1,9 +1,28 @@
-import type { PostHog } from "posthog-js";
+import type { BeforeSendFn, PostHog } from "posthog-js";
 import posthog from "posthog-js";
 
 import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
+
+// The v4 layout can mount on OAuth callback URLs, so its events must not carry query strings or fragments.
+const withoutUrlQueries = (properties?: Record<string, unknown>) => {
+  if (!properties) return;
+  Object.entries(properties).forEach(([key, value]) => {
+    if (typeof value === "string" && /^https?:\/\//.test(value)) {
+      properties[key] = value.split(/[?#]/)[0];
+    }
+  });
+};
+
+const beforeSend: BeforeSendFn = (event) => {
+  if (event?.event.startsWith("V4 ")) {
+    withoutUrlQueries(event.properties);
+    withoutUrlQueries(event.$set);
+    withoutUrlQueries(event.$set_once);
+  }
+  return event;
+};
 let initializationAttempted = false;
 
 export const isPostHogEnabled = () =>
@@ -39,7 +58,8 @@ export const initPostHog = (): PostHog | undefined => {
       disable_surveys: true,
       disable_conversations: true,
       disable_web_experiments: true,
-      disable_external_dependency_loading: true
+      disable_external_dependency_loading: true,
+      before_send: beforeSend
     });
     postHogClient = posthog;
   } catch (error) {

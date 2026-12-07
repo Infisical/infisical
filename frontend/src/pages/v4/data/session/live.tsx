@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import {
   keepPreviousData,
   QueryClientProvider,
@@ -14,6 +14,7 @@ import {
 } from "@app/hooks/api/organization/queries";
 import { useGetUserProjects } from "@app/hooks/api/projects/queries";
 import { fetchUserDetails } from "@app/hooks/api/users/queries";
+import { analytics } from "@app/lib/analytics";
 
 import { V4PageLoader } from "../../V4PageLoader";
 import { liveQueryClient } from "../live-query-client";
@@ -40,6 +41,10 @@ export const LiveSessionProvider = ({
     queryFn: fetchOrganizations
   });
   const { data: projects = [] } = useGetUserProjects();
+  const sessionOrgId = organization?.id;
+  useEffect(() => {
+    if (sessionOrgId) analytics.captureV4DailySession({ userId: user.id, orgId: sessionOrgId });
+  }, [user.id, sessionOrgId]);
   if (!organization || !organizations) return <V4PageLoader />;
   const isSubOrganization =
     Boolean(organization.rootOrgId) && organization.id !== organization.rootOrgId;

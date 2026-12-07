@@ -10,6 +10,8 @@ import {
   V4SwitchSource
 } from "./events";
 
+const V4_SESSION_DAY_KEY = "v4-session-day";
+
 export const analytics = {
   captureThemePreferenceChanged(properties: ThemePreferenceChangedProperties) {
     const telemetry = new Telemetry().getInstance();
@@ -37,22 +39,19 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
-  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId?: string) {
-    const event = enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff;
-    if (orgId) {
-      analytics.captureForOrganization(event, orgId, { source });
-      return;
-    }
-    new Telemetry().getInstance().capture(event, { source });
+  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
+    analytics.captureForOrganization(
+      enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff,
+      orgId,
+      { source }
+    );
   },
-  captureV4DailySession(orgId: string) {
-    const userId = new Telemetry().getInstance().api?.get_distinct_id();
-    if (!userId) return;
-    const key = `v4-session-day:${userId}`;
-    const today = new Date().toISOString().slice(0, 10);
+  captureV4DailySession({ userId, orgId }: { userId: string; orgId: string }) {
+    if (!new Telemetry().getInstance().api) return;
+    const marker = `${userId}:${new Date().toISOString().slice(0, 10)}`;
     try {
-      if (window.localStorage.getItem(key) === today) return;
-      window.localStorage.setItem(key, today);
+      if (window.localStorage.getItem(V4_SESSION_DAY_KEY) === marker) return;
+      window.localStorage.setItem(V4_SESSION_DAY_KEY, marker);
     } catch {
       return;
     }
