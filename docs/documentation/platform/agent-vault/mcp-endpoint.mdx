@@ -34,14 +34,15 @@ The endpoint answers only on a port that you open when you start the proxy with 
 
 | Flag | Environment variable | Description |
 |---|---|---|
-| `--mcp-port` | `INFISICAL_AGENT_VAULT_MCP_PORT` | The port that apps connect to, from `1` to `65535`, different from `--port` and `--socks5-port`. The other three flags need it |
+| `--mcp-port` | `INFISICAL_AGENT_VAULT_MCP_PORT` | The port that apps connect to, from `1` to `65535`, different from `--port` and `--socks5-port`. The other flags need it |
 | `--mcp-listen-host` | `INFISICAL_AGENT_VAULT_MCP_LISTEN_HOST` | The host name or IP address the MCP port listens on, such as `127.0.0.1`. Defaults to all interfaces |
 | `--mcp-tls-cert` | `INFISICAL_AGENT_VAULT_MCP_TLS_CERT` | A certificate for the public URL's host, to serve TLS on the MCP port. Pass it with `--mcp-tls-key` |
+| `--mcp-tls-enabled` | `INFISICAL_AGENT_VAULT_MCP_TLS_ENABLED` | Serves TLS on the MCP port (default `true`). Pass `--mcp-tls-enabled=false` to serve plain HTTP behind a TLS terminator |
 | `--mcp-tls-key` | `INFISICAL_AGENT_VAULT_MCP_TLS_KEY` | The private key for `--mcp-tls-cert`. Prefer the environment variable, which keeps the key off the command line |
 
 The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file.
 
-Without `--mcp-tls-cert`, the port serves plain HTTP, for a reverse proxy, load balancer, or [Cloudflare Tunnel](/documentation/platform/agent-vault/guides/apps#step-3-make-the-public-url-reach-the-proxy) that serves TLS in front of it. If the port listens on an address other than loopback without TLS, the proxy logs this warning, because apps send members' sign-in tokens to it:
+With `--mcp-port`, the proxy starts only if you also pass `--mcp-tls-cert` and `--mcp-tls-key`, or `--mcp-tls-enabled=false`. Pass `--mcp-tls-enabled=false` if a reverse proxy, load balancer, or [Cloudflare Tunnel](/documentation/platform/agent-vault/guides/apps#step-3-make-the-public-url-reach-the-proxy) serves TLS in front of the port. If the port listens on an address other than loopback without TLS, the proxy logs this warning, because apps send members' sign-in tokens to it:
 
 ```text
 agent-vault: the MCP endpoint serves plain HTTP on a non-loopback address. Put TLS in front of it, such as a reverse proxy or a tunnel, or pass --mcp-tls-cert and --mcp-tls-key: apps send sign-in tokens to it
@@ -61,7 +62,7 @@ Each service's settings still apply:
 
 ### Services you can't use
 
-MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through the MCP endpoint, and the **Services** page marks them **Not available to apps**. HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
+MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through the MCP endpoint, and the **Services** page marks them **Not Available to Apps**. HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
 
 ## App sessions
 

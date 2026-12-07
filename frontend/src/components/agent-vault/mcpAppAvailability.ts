@@ -5,7 +5,7 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
-export const MCP_APP_UNAVAILABLE_LABEL = "Not available to apps";
+export const MCP_APP_UNAVAILABLE_LABEL = "Not Available to Apps";
 
 export const MCP_APP_UNAVAILABLE_REASONS: Record<
   Exclude<AgentVaultMcpAvailability, AgentVaultMcpAvailability.Available>,

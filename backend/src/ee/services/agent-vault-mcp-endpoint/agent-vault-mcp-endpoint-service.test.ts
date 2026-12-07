@@ -68,13 +68,14 @@ const setup = ({
       getResourceDenyUrl: async () => "https://claude.ai/cb?error=access_denied",
       authorizeResourceConsent: authorizeResourceConsent as never
     },
-    agentVaultProxyDAL: { findByMcpPublicUrlInOrgs, findMcpSettingsForShare } as never,
+    agentVaultProxyDAL: {
+      findByMcpPublicUrlInOrgs,
+      findMcpSettingsForShare,
+      findMemberRootOrgs: async () => userOrgs
+    } as never,
     agentVaultSessionDAL: { createWithId } as never,
     agentVaultResolveDAL: { findOwnerMcpServices: async () => services } as never,
     agentVaultPersonalValueDAL: { findForResolve: async () => [] } as never,
-    orgDAL: {
-      findAllOrgsByUserId: async () => userOrgs.map((org) => ({ ...org, userStatus: "accepted" })) as never
-    },
     accessBundlePermissionService: { getAccessBundlePermission } as never,
     kmsDataKeyService: { wrapKey: async () => Buffer.from("wrapped") } as never
   });

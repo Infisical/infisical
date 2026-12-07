@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName, TAgentVaultProxies } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, TableName, TAgentVaultProxies } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
@@ -35,6 +35,24 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       return row;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault proxy with org" });
+    }
+  };
+
+  // The root orgs where the user's membership is accepted and active: the only orgs an MCP public URL is looked up in,
+  // so a deactivated member can't learn whether a URL belongs to their former org.
+  const findMemberRootOrgs = async (userId: string): Promise<{ id: string; name: string }[]> => {
+    try {
+      return await db
+        .replicaNode()(TableName.Membership)
+        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
+        .where(`${TableName.Membership}.actorUserId`, userId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+        .where(`${TableName.Membership}.isActive`, true)
+        .whereNull(`${TableName.Organization}.rootOrgId`)
+        .distinct(db.ref("id").withSchema(TableName.Organization), db.ref("name").withSchema(TableName.Organization));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault member root orgs" });
     }
   };
 
@@ -236,6 +254,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findByIdInProject,
     findByMcpPublicUrlInOrgs,
     findMcpSettingsForShare,
+    findMemberRootOrgs,
     findForList,
     recordHeartbeat,
     storeRootCaIfMissing,

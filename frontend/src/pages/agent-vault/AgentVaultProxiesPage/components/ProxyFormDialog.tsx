@@ -426,18 +426,22 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
 
   const confirmation = (() => {
     if (!dataToConfirm) return null;
-    if (proxy?.mcpEndpointEnabled && !dataToConfirm.mcpEndpointEnabled) {
-      const url = proxy.mcpEndpoint?.url ?? proxy.mcpPublicUrl ?? "this proxy";
-      return {
-        title: "Turn Off MCP Endpoint?",
-        description: `Apps connected through ${url} stop working until you turn it back on.`,
-        action: "Turn Off"
-      };
+    const mcpPublicUrl = dataToConfirm.mcpPublicUrl
+      ? toMcpOrigin(dataToConfirm.mcpPublicUrl)
+      : null;
+    // A changed URL disconnects apps for good, while turning off only pauses them, so it wins when both happen.
+    if (proxy?.mcpPublicUrl && mcpPublicUrl !== proxy.mcpPublicUrl) {
+      const description = "Apps connected through the old URL stop working.";
+      return mcpPublicUrl
+        ? { title: "Change MCP URL?", description, action: "Change URL" }
+        : { title: "Clear MCP URL?", description, action: "Clear URL" };
     }
-    const description = "Apps connected through the old URL stop working.";
-    return dataToConfirm.mcpPublicUrl
-      ? { title: "Change MCP URL?", description, action: "Change URL" }
-      : { title: "Clear MCP URL?", description, action: "Clear URL" };
+    const url = proxy?.mcpEndpoint?.url ?? proxy?.mcpPublicUrl ?? "this proxy";
+    return {
+      title: "Turn Off MCP Endpoint?",
+      description: `Apps connected through ${url} stop working until you turn it back on.`,
+      action: "Turn Off"
+    };
   })();
 
   return (

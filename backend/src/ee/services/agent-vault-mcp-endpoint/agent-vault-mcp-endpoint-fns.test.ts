@@ -27,12 +27,28 @@ describe("MCP public URL", () => {
     expect(parseMcpPublicUrl("http://localhost:8787")).toBe("http://localhost:8787");
   });
 
+  test("accepts plain host names and IP literals", () => {
+    expect(parseMcpPublicUrl("https://xn--mnchen-3ya.example.com")).toBe("https://xn--mnchen-3ya.example.com");
+    expect(parseMcpPublicUrl("https://203.0.113.10:8443")).toBe("https://203.0.113.10:8443");
+    expect(parseMcpPublicUrl("https://[2001:db8::1]")).toBe("https://[2001:db8::1]");
+  });
+
+  test("a host with shell characters gets a readable refusal", () => {
+    expect(() => parseMcpPublicUrl("https://$(whoami).example.com")).toThrow(
+      "Enter a public URL with a plain host name, such as https://mcp.acme.com."
+    );
+  });
+
   test.each([
     ["a path", "https://mcp.example.com/mcp"],
     ["plain http off localhost", "http://mcp.example.com"],
     ["credentials", "https://user:pass@mcp.example.com"],
     ["a query", "https://mcp.example.com?x=1"],
-    ["Infisical's own origin", "https://app.infisical.com"]
+    ["Infisical's own origin", "https://app.infisical.com"],
+    ["a command substitution host", "https://$(whoami).example.com"],
+    ["a backtick host", "https://`whoami`.example.com"],
+    ["a semicolon host", "https://mcp;id.example.com"],
+    ["an ampersand host", "https://mcp&id.example.com"]
   ])("refuses %s", (_, url) => {
     expect(() => parseMcpPublicUrl(url)).toThrow(BadRequestError);
   });

@@ -2368,7 +2368,6 @@ export const registerRoutes = async (
     agentVaultSessionDAL,
     agentVaultResolveDAL,
     agentVaultPersonalValueDAL,
-    orgDAL,
     accessBundlePermissionService,
     kmsDataKeyService
   });

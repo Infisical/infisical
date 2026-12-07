@@ -213,7 +213,7 @@ export const useAgentVaultMcpEndpoints = () => {
   const { data, isPending, isError } = useListAgentVaultProxies(
     projectId,
     { mcpEndpointEnabled: true, orderBy: "name", orderDirection: "asc", limit: MAX_PROXIES },
-    { enabled: canReadProxies, refetchInterval: false }
+    { enabled: canReadProxies }
   );
   const proxies = data?.proxies ?? [];
   const endpoints = proxies.flatMap((proxy) =>

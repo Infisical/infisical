@@ -20,7 +20,7 @@ import { TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
 
 // The port apps reach the MCP endpoint on, when it's on. Any free port works; the docs use this one.
 const MCP_PORT = 8443;
-const mcpFlag = (mcp: boolean) => (mcp ? ` --mcp-port ${MCP_PORT}` : "");
+const mcpFlag = (mcp: boolean) => (mcp ? ` --mcp-port ${MCP_PORT} --mcp-tls-enabled=false` : "");
 
 const cliCommand = (token: string, siteUrl: string, mcp: boolean) =>
   `INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token} \\
@@ -77,7 +77,7 @@ spec:
       containers:
         - name: agent-vault-proxy
           image: infisical/cli
-          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"${mcp ? `, "--mcp-port", "${MCP_PORT}"` : ""}]
+          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"${mcp ? `, "--mcp-port", "${MCP_PORT}", "--mcp-tls-enabled=false"` : ""}]
           envFrom:
             - secretRef:
                 name: agent-vault-proxy
@@ -146,9 +146,9 @@ export const ProxyTokenDialog = ({ proxyToken, onOpenChange }: Props) => {
 
           {mcp && (
             <p className="text-xs text-accent">
-              The MCP port serves plain HTTP. Put TLS in front of it, or add{" "}
-              <code className="font-mono">--mcp-tls-cert</code> and{" "}
-              <code className="font-mono">--mcp-tls-key</code>.
+              Serve TLS with <code className="font-mono">--mcp-tls-cert</code> and{" "}
+              <code className="font-mono">--mcp-tls-key</code>, or put TLS in front and pass{" "}
+              <code className="font-mono">--mcp-tls-enabled=false</code>.
             </p>
           )}
         </div>

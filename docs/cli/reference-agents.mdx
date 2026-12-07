@@ -277,7 +277,8 @@ You set the proxy's traffic policy, exceptions, and poll interval in Infisical, 
 - `--log-format <string>` (default `console`): The format of the logs written to stderr: `console` or `json`.
 - `--mcp-listen-host <string>`: The host name or IP address the MCP endpoint's port listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Needs `--mcp-port`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_LISTEN_HOST`.
 - `--mcp-port <int>`: Opens the port for the proxy's [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint), which apps such as Claude and ChatGPT connect to. The endpoint answers once you turn it on for the proxy in Infisical. The port can be from `1` to `65535`, and has to differ from `--port` and `--socks5-port`. Off by default. Can also be set with `INFISICAL_AGENT_VAULT_MCP_PORT`.
-- `--mcp-tls-cert <string>`: A certificate for the MCP endpoint to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Without it, the port serves plain HTTP for a TLS terminator or tunnel in front of it. Pass it with `--mcp-tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_CERT`.
+- `--mcp-tls-cert <string>`: A certificate for the MCP endpoint to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Required with `--mcp-port` unless you pass `--mcp-tls-enabled=false`. Pass it with `--mcp-tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_CERT`.
+- `--mcp-tls-enabled` (default `true`): Serves TLS on the MCP port. Pass `--mcp-tls-enabled=false` to serve plain HTTP behind a TLS terminator, such as a reverse proxy or a tunnel. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_ENABLED`.
 - `--mcp-tls-key <string>`: The private key for `--mcp-tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_MCP_TLS_KEY`, which keeps the key off the command line.
 - `--port <int>` (default `17323`): The port to listen on, on all interfaces. `0` picks any free port, which the startup line reports. Can also be set with `INFISICAL_AGENT_VAULT_PORT`.
 - `--proxy-token <string>`: The proxy token, which Infisical shows once when you create the proxy or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_PROXY_TOKEN`, which keeps it off the command line.
@@ -300,6 +301,12 @@ Log JSON to a file on a custom port
 
 ```bash
 INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --port=18000 --log-format=json --log-file=/var/log/infisical/agent-vault.log
+```
+
+Serve the MCP endpoint behind a TLS terminator
+
+```bash
+INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --mcp-port=8443 --mcp-tls-enabled=false
 ```
 
 Serve the MCP endpoint with your own certificate

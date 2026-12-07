@@ -46,10 +46,11 @@ Start the proxy with [`--mcp-port`](/cli/reference#agent-vault-proxy), which ope
 INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
 infisical agent-vault proxy \
   --domain <your-instance-url> \
-  --mcp-port 8443
+  --mcp-port 8443 \
+  --mcp-tls-enabled=false
 ```
 
-If you run the proxy with Docker or Kubernetes, also publish port `8443` from the container, and with Kubernetes, expose it with a Service and your ingress or load balancer. The port serves plain HTTP unless you pass a certificate with [`--mcp-tls-cert`](/documentation/platform/agent-vault/mcp-endpoint#flags), so [Step 3](#step-3-make-the-public-url-reach-the-proxy) puts TLS in front of it.
+If you run the proxy with Docker or Kubernetes, also publish port `8443` from the container, and with Kubernetes, expose it with a Service and your ingress or load balancer. With `--mcp-tls-enabled=false`, the port serves plain HTTP, so [Step 3](#step-3-make-the-public-url-reach-the-proxy) puts TLS in front of it.
 
 ### Step 3: Make the public URL reach the proxy
 
@@ -60,7 +61,7 @@ Apps connect to the public URL from their vendor's servers, such as Anthropic's 
     Point the domain at the machine that runs the proxy, and serve TLS for it in one of these ways:
 
     - Put a reverse proxy or load balancer with a certificate for the domain in front of the MCP port, and forward requests to it over HTTP
-    - Have the proxy serve TLS itself with a certificate for the domain, by passing [`--mcp-tls-cert` and `--mcp-tls-key`](/documentation/platform/agent-vault/mcp-endpoint#flags) (include the port in the public URL if it isn't `443`, such as `https://mcp.acme.com:8443`, or start the proxy with `--mcp-port 443`)
+    - Have the proxy serve TLS itself with a certificate for the domain, by passing [`--mcp-tls-cert` and `--mcp-tls-key`](/documentation/platform/agent-vault/mcp-endpoint#flags) in place of `--mcp-tls-enabled=false` (include the port in the public URL if it isn't `443`, such as `https://mcp.acme.com:8443`, or start the proxy with `--mcp-port 443`)
 
     Keep the proxy's HTTP port (`17323` by default) off the internet, such as with `--listen-host 127.0.0.1`, because agents send their session tokens to it unencrypted. With Docker, publish the port on the host's loopback instead, such as `-p 127.0.0.1:17323:17323`.
   </Tab>
@@ -221,7 +222,7 @@ Ask the app to use one of the services, such as listing your Linear issues. Each
 - **"Apps connect in the parent organization, not a sub-organization":** switch to the parent organization, then allow the app
 - **"This proxy's MCP endpoint is turned off":** ask an admin of the project to turn on **MCP Endpoint** in the proxy's settings
 - **"This proxy's MCP URL changed while you were connecting":** copy the new MCP URL from the **Services** page, add it to the app, and connect again
-- **A service has a Not available to apps badge:** the service uses the older HTTP+SSE transport, which [the MCP endpoint doesn't support](/documentation/platform/agent-vault/mcp-endpoint#services-you-cant-use)
+- **A service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [the MCP endpoint doesn't support](/documentation/platform/agent-vault/mcp-endpoint#services-you-cant-use)
 - **The app shows a `connect` tool for a service, such as `linear__connect`:** the service needs your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), which you set up on the **Services** page
 - **The app asks you to connect again:** the connection ended, such as when someone disconnected it on the **Sessions** page or the MCP URL changed, so connect the app again
 - **The app reports that the server is unavailable:** the proxy can't reach Infisical right now, so try again in a moment

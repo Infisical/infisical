@@ -1,6 +1,5 @@
 import { Knex } from "knex";
 
-import { OrgMembershipStatus } from "@app/db/schemas";
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -14,7 +13,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
 import { TAgentVaultMcpProxyMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
@@ -71,11 +69,13 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
     TOauthClientServiceFactory,
     "getResourceClient" | "getResourceDenyUrl" | "authorizeResourceConsent"
   >;
-  agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByMcpPublicUrlInOrgs" | "findMcpSettingsForShare">;
+  agentVaultProxyDAL: Pick<
+    TAgentVaultProxyDALFactory,
+    "findByMcpPublicUrlInOrgs" | "findMcpSettingsForShare" | "findMemberRootOrgs"
+  >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
   agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "findForResolve">;
-  orgDAL: Pick<TOrgDALFactory, "findAllOrgsByUserId">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
   kmsDataKeyService: TKmsDataKeyService;
 };
@@ -120,20 +120,9 @@ export const agentVaultMcpEndpointServiceFactory = ({
   agentVaultSessionDAL,
   agentVaultResolveDAL,
   agentVaultPersonalValueDAL,
-  orgDAL,
   accessBundlePermissionService,
   kmsDataKeyService
 }: TAgentVaultMcpEndpointServiceFactoryDep) => {
-  // The root orgs the user has accepted a place in. The only orgs a URL is ever looked up in.
-  const $findUserOrgs = async (userId: string): Promise<TOrgRef[]> => {
-    const orgs = await orgDAL.findAllOrgsByUserId(userId);
-    const byId = new Map<string, TOrgRef>();
-    orgs
-      .filter((org) => org.userStatus === OrgMembershipStatus.Accepted)
-      .forEach((org) => byId.set(org.id, { id: org.id, name: org.name }));
-    return [...byId.values()];
-  };
-
   // The session's permission in the proxy's project: a member who may start sessions and see their own.
   const $getSessionPermission = async (ctx: TActorContext, projectId: string) => {
     try {
@@ -203,7 +192,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     const publicUrl = fromMcpResource(resource);
     if (!publicUrl) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
 
-    const userOrgs = await $findUserOrgs(userId);
+    const userOrgs = await agentVaultProxyDAL.findMemberRootOrgs(userId);
     const candidates = userOrgs.filter(
       (org) => (!clientOrgId || org.id === clientOrgId) && (!orgId || org.id === orgId)
     );

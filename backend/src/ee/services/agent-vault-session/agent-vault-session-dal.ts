@@ -521,11 +521,11 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           UPDATE ?? AS session SET label = ? FROM previous
           WHERE session.id = previous.id AND (previous."userId" IS NOT NULL OR previous."identityId" IS NOT NULL)
             AND (previous."onBehalfOfUserName" IS NULL OR previous."onBehalfOfUserId" IS NOT NULL)
-            AND (previous."source" <> 'oauth' OR previous."oauthTokenSessionId" IS NOT NULL)
+            AND (previous."source" <> ? OR previous."oauthTokenSessionId" IS NOT NULL)
           RETURNING session.id
         )
         SELECT previous.label AS "previousLabel", EXISTS (SELECT 1 FROM updated) AS "isUpdated" FROM previous`,
-        [TableName.AgentVaultSession, id, projectId, TableName.AgentVaultSession, label]
+        [TableName.AgentVaultSession, id, projectId, TableName.AgentVaultSession, label, AgentVaultSessionSource.App]
       )) as { rows: { previousLabel: string | null; isUpdated: boolean }[] };
       return rows[0] as { previousLabel: string | null; isUpdated: boolean } | undefined;
     } catch (error) {

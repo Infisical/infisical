@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { canonicalizeOauthResourceUrl, getMcpOauthUrls } from "@app/services/oauth-client/oauth-client-fns";
@@ -24,6 +26,15 @@ const originOf = (raw: string | undefined) => {
   }
 };
 
+const DNS_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+// Members paste the URL into shell setup commands, and a URL parser lets characters like $( ) ` ; & through in a host,
+// so only a DNS name or an IP literal is accepted.
+const isPlainHost = (hostname: string) => {
+  if (hostname.startsWith("[") && hostname.endsWith("]")) return isIP(hostname.slice(1, -1)) === 6;
+  return DNS_NAME_PATTERN.test(hostname);
+};
+
 // The public URL an app's `resource` names, or null when it can't be one: not a canonicalizable URL, not ending in
 // the endpoint's path, or with anything between the origin and that path.
 export const fromMcpResource = (resource: string) => {
@@ -41,6 +52,11 @@ export const parseMcpPublicUrl = (raw: string) => {
     throw new BadRequestError({
       message:
         "The MCP public URL must be an https address, such as https://mcp.example.com, with no user name, query or fragment. Plain http is allowed only for localhost."
+    });
+  }
+  if (!isPlainHost(new URL(canonical).hostname)) {
+    throw new BadRequestError({
+      message: "Enter a public URL with a plain host name, such as https://mcp.acme.com."
     });
   }
   if (!isOrigin(canonical)) {
