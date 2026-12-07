@@ -167,7 +167,7 @@ export const dispatchApprovalNotification = async (
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
-    // Doesn't wait for the mail server, for a caller that has work to do once the in-app notice exists.
+    // Doesn't wait for the mail server, for a caller that has work to do once the in-app notice is queued.
     emailInBackground?: boolean;
   },
   deps: TApprovalNotificationDeps

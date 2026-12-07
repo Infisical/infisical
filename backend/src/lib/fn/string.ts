@@ -61,4 +61,4 @@ export const asSentence = (text: string) => {
 // "<https://...>" would render as a link, and "&" or "&amp;" would be decoded. Line breaks become spaces, since a line
 // can start a heading or a list.
 export const escapeMarkdown = (text: string) =>
-  text.replace(/\s*[\r\n]+\s*/g, " ").replace(/[\\`*_[\]()#+\-!<>|~&]/g, "\\$&");
+  text.replace(/[\r\n]+/g, " ").replace(/[\\`*_[\]()#+\-!<>|~&]/g, "\\$&");

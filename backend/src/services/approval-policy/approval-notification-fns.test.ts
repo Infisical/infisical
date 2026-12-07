@@ -90,7 +90,7 @@ describe("dispatchApprovalNotification recipients", () => {
 });
 
 describe("dispatchApprovalNotification email", () => {
-  it("returns once the in-app notice is written when the email goes in the background", async () => {
+  it("returns once the in-app notice is queued when the email goes in the background", async () => {
     const createUserNotifications = vi.fn().mockResolvedValue(undefined);
     const deps = {
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
