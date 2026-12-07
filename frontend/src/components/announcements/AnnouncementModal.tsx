@@ -49,7 +49,12 @@ const AnnouncementImage = ({ src }: { src: string }) => {
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
 
   return (
-    <div className="relative aspect-[16/9] w-full overflow-hidden bg-container">
+    <div
+      className={cn(
+        "relative w-full overflow-hidden bg-container",
+        status !== "loaded" && "aspect-[16/9]"
+      )}
+    >
       {status !== "loaded" && (
         <div
           role="status"
@@ -66,8 +71,8 @@ const AnnouncementImage = ({ src }: { src: string }) => {
         onError={() => setStatus("error")}
         className={
           status === "loaded"
-            ? "absolute inset-0 h-full w-full object-cover"
-            : "invisible absolute inset-0 h-full w-full object-cover"
+            ? "block h-auto max-h-96 w-full object-contain"
+            : "invisible absolute inset-0 h-full w-full"
         }
       />
     </div>

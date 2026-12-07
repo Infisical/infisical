@@ -1,0 +1,298 @@
+import { useState } from "react";
+import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
+import { Button } from "@infisical/cipher/ui/button";
+import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Input } from "@infisical/cipher/ui/input";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowLink } from "@infisical/cipher/ui/row-link";
+
+import type { TCertificate } from "@app/hooks/api/certificates/types";
+import {
+  PkiApplicationResourceActions,
+  PkiApplicationResourceSub,
+  type TPkiApplication
+} from "@app/hooks/api/pkiApplications/types";
+
+import { RESTRICTED } from "../../access/ui";
+import { usePageSize } from "../../components/use-page-size";
+import { useV4Adapter } from "../../data/adapters";
+import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
+import { certificateHref, useGo } from "../../links";
+import {
+  certificateName,
+  CertificateStatusBadge,
+  ExpiryBadge,
+  shortDate,
+  useRevocationApprovals
+} from "../components/certificate";
+import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
+import {
+  type CertificateRowAction,
+  CertificateRowDialogs,
+  CertificateRowMenu
+} from "../components/certificate-row-menu";
+import { filterParams, inventoryFields } from "../InventoryPage/inventory-filters";
+import { type InventoryView, useInventoryViewBand } from "../InventoryPage/inventory-views";
+import { ExportCsvButton } from "../InventoryPage/InventoryPage";
+import { appCan, plural } from "./shared";
+
+export const CertificatesTab = ({
+  orgId,
+  projectId,
+  application,
+  access,
+  initialSearch
+}: {
+  orgId: string;
+  projectId: string;
+  application: TPkiApplication;
+  access: PkiApplicationPermission;
+  initialSearch?: string;
+}) => {
+  const go = useGo();
+  const adapter = useV4Adapter("pkiApplications");
+  const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
+  const revocationOf = useRevocationApprovals(application.id);
+  const { data: profiles = [] } = adapter.useApplicationProfiles(application.id);
+  const [query, setQuery] = useState(initialSearch ?? "");
+  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  const [includeDeleted, setIncludeDeleted] = useState(false);
+  const [activeViewId, setActiveViewId] = useState<string | null>("system-default");
+  const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
+    columnId: "expires",
+    direction: "asc"
+  });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize, showPagination] = usePageSize(
+    "pkiApplicationCertificatesTable",
+    25
+  );
+  const [action, setAction] = useState<CertificateRowAction>();
+  const [importing, setImporting] = useState(false);
+  const canImport = appCan(
+    access,
+    PkiApplicationResourceActions.Import,
+    PkiApplicationResourceSub.Certificates
+  );
+  const { data, isPending } = adapter.useApplicationCertificates({
+    projectId,
+    applicationId: application.id,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
+    search: query.trim() || undefined,
+    ...filterParams(filters),
+    includeDeleted: includeDeleted || undefined,
+    sortBy: sort.columnId === "issued" ? "notBefore" : "notAfter",
+    sortOrder: sort.direction
+  });
+
+  const rows = data?.certificates ?? [];
+  const totalCount = data?.totalCount ?? 0;
+  const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
+  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const open = (cert: TCertificate) =>
+    go(certificateHref(orgId, cert.id, { applicationName: application.name }));
+
+  const columns: DataTableColumn<TCertificate>[] = [
+    {
+      id: "cn",
+      header: "SAN / CN",
+      primary: true,
+      grow: true,
+      text: (cert) => certificateName(cert),
+      render: (cert) => (
+        <RowLink
+          link={go.link(certificateHref(orgId, cert.id, { applicationName: application.name }))}
+        >
+          {certificateName(cert)}
+        </RowLink>
+      )
+    },
+    {
+      id: "status",
+      header: "Status",
+      width: 176,
+      render: (cert) => <CertificateStatusBadge cert={cert} revocation={revocationOf(cert)} />
+    },
+    {
+      id: "issued",
+      header: "Issued",
+      sortable: true,
+      width: 112,
+      render: (cert) => shortDate(cert.notBefore)
+    },
+    {
+      id: "expires",
+      header: "Expires",
+      sortable: true,
+      width: 184,
+      render: (cert) => (
+        <Inline gap={8} align="center" wrap={false}>
+          {shortDate(cert.notAfter)}
+          <ExpiryBadge cert={cert} />
+        </Inline>
+      )
+    },
+    {
+      id: "profile",
+      header: "Profile",
+      width: 144,
+      mono: true,
+      text: (cert) => cert.profileName ?? "",
+      render: (cert) => cert.profileName ?? "None"
+    },
+    {
+      id: "ca",
+      header: "CA",
+      width: 176,
+      text: (cert) => cert.caName ?? "",
+      render: (cert) => cert.caName ?? "None"
+    }
+  ];
+
+  const clear = () => {
+    setQuery("");
+    setFilters([]);
+    setIncludeDeleted(false);
+    setActiveViewId("system-default");
+    setPage(1);
+  };
+  const applyView = (viewId: string | null, view: InventoryView) => {
+    setActiveViewId(viewId);
+    setFilters(view.filters);
+    setIncludeDeleted(view.includeDeleted);
+    setPage(1);
+  };
+  const band = useInventoryViewBand({
+    projectId,
+    applicationId: application.id,
+    applicationPermission: access.permission,
+    activeViewId,
+    current: { filters, includeDeleted },
+    onSelect: applyView
+  });
+
+  return (
+    <Stack gap="toolbar">
+      <FilterBar
+        label="Certificate filters"
+        editor="batched"
+        fields={inventoryFields(
+          authorities,
+          profiles.map((profile) => ({ value: profile.profileId, label: profile.profileSlug }))
+        )}
+        value={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        {...band.bar}
+        search={
+          <Input
+            icon="search"
+            aria-label="Search certificates"
+            placeholder="Search by SAN, CN, ID or serial number"
+            slashShortcut
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+          />
+        }
+        actions={
+          <>
+            <ExportCsvButton rows={rows} />
+            <Button
+              variant="outline"
+              icon="upload"
+              disabledReason={canImport ? undefined : RESTRICTED}
+              onClick={() => setImporting(true)}
+            >
+              Import
+            </Button>
+          </>
+        }
+      />
+      {band.dialogs}
+      {importing && (
+        <ImportCertificatesSheet
+          applicationId={application.id}
+          applicationName={application.name}
+          onClose={() => setImporting(false)}
+        />
+      )}
+      <DataTable
+        label={`Certificates in ${application.name}`}
+        rows={rows}
+        loading={isPending}
+        columns={columns}
+        getRowId={(cert) => cert.id}
+        rowLabel={(cert) => certificateName(cert)}
+        sort={sort}
+        onSortChange={(next) => {
+          setSort(next);
+          setPage(1);
+        }}
+        rowActions={{
+          renderMenu: (cert) => (
+            <CertificateRowMenu
+              cert={cert}
+              caType={caType(cert)}
+              projectId={projectId}
+              onView={() => open(cert)}
+              onAction={(kind) => setAction({ kind, cert })}
+            />
+          )
+        }}
+        empty={
+          filtered ? (
+            <NoResultsState
+              filters={filters.some((filter) => filter.values.length > 0)}
+              onClear={clear}
+            />
+          ) : (
+            <EmptyState
+              size="sm"
+              icon="cert"
+              title="No certificates yet"
+              description="Certificates issued through this application's profiles show up here."
+            />
+          )
+        }
+        persistentStatus={
+          totalCount ? plural(totalCount, "certificate", "certificates") : undefined
+        }
+        pagination={
+          showPagination(totalCount) ? (
+            <Pagination
+              label="Certificate pages"
+              variant="compact"
+              page={page}
+              onPageChange={setPage}
+              total={totalCount}
+              pageSize={pageSize}
+              pageSizeOptions={[25, 50, 100]}
+              onPageSizeChange={(next) => {
+                setPageSize(next);
+                setPage(1);
+              }}
+            />
+          ) : undefined
+        }
+      />
+      {action && (
+        <CertificateRowDialogs
+          action={action}
+          caType={caType(action.cert)}
+          projectId={projectId}
+          applicationName={application.name}
+          onClose={() => setAction(undefined)}
+        />
+      )}
+    </Stack>
+  );
+};

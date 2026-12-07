@@ -52,6 +52,7 @@ export type TListProjectAuditLogDTO = {
     secretPath?: string;
     secretKey?: string;
     eventMetadata?: Record<string, string>;
+    certificate?: string;
   };
 } & TActorInput;
 

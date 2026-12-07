@@ -5,7 +5,7 @@ import { apiRequest } from "@app/config/request";
 
 import { dashboardKeys } from "../dashboard/queries";
 import { commitKeys } from "../folderCommits/queries";
-import { secretKeys } from "../secrets/queries";
+import { invalidateProjectSecrets } from "../secrets/queries";
 import { secretApprovalRequestKeys } from "./queries";
 import {
   ApprovalStatus,
@@ -111,9 +111,7 @@ export const usePerformSecretApprovalRequestMerge = () => {
           (query.queryKey[1] === "secrets-import-sec" ||
             query.queryKey[1] === "imported-folders-all-envs")
       });
-      queryClient.invalidateQueries({
-        queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-      });
+      invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
       queryClient.invalidateQueries({
         queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
       });

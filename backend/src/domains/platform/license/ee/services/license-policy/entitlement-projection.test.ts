@@ -156,3 +156,33 @@ describe("cloud plan Secrets Management resource caps", () => {
     expect(cloudPlanFeatures(null).secretsWebhooksPerProjectLimit).toBeUndefined();
   });
 });
+
+describe("cloud plan PAM resource caps", () => {
+  const PAM_CAPS = [
+    ["pam_folders_per_org_limit", "pamFoldersPerOrgLimit"],
+    ["pam_accounts_per_folder_limit", "pamAccountsPerFolderLimit"],
+    ["pam_account_templates_per_org_limit", "pamAccountTemplatesPerOrgLimit"],
+    ["pam_discovery_sources_per_org_limit", "pamDiscoverySourcesPerOrgLimit"],
+    ["pam_members_per_folder_limit", "pamMembersPerFolderLimit"],
+    ["pam_members_per_account_limit", "pamMembersPerAccountLimit"],
+    ["pam_pending_access_requests_per_user_limit", "pamPendingAccessRequestsPerUserLimit"],
+    ["pam_postgres_recording_storage_gb_per_org_limit", "pamPostgresRecordingStorageGbPerOrgLimit"],
+    ["pam_active_postgres_recording_sessions_per_org_limit", "pamActivePostgresRecordingSessionsPerOrgLimit"],
+    ["pam_discovered_accounts_per_source_limit", "pamDiscoveredAccountsPerSourceLimit"],
+    ["pam_dependencies_per_account_limit", "pamDependenciesPerAccountLimit"],
+    ["pam_cli_sessions_per_user_limit", "pamCliSessionsPerUserLimit"]
+  ] as const;
+
+  test.each(PAM_CAPS)("%s takes the org's value from the License Server", (key, field) => {
+    expect(cloudPlan({ [key]: { value: 250 } })[field]).toBe(250);
+  });
+
+  test.each(PAM_CAPS)("%s is lifted when the License Server sends null", (key, field) => {
+    expect(cloudPlan({ [key]: { value: null } })[field]).toBeNull();
+  });
+
+  test.each(PAM_CAPS)("%s is absent when the License Server doesn't send it", (_key, field) => {
+    expect(cloudPlan({})[field]).toBeUndefined();
+    expect(cloudPlanFeatures(null)[field]).toBeUndefined();
+  });
+});
