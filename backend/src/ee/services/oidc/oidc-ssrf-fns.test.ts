@@ -5,6 +5,7 @@ import { Issuer } from "openid-client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import {
   connectTimeAnswer,
   installConnectTimeDns,
@@ -73,6 +74,11 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     targets = await startTargetPair(() =>
       http.createServer((req, res) => {
         res.setHeader("content-type", "application/json");
+        if (req.url?.startsWith("/leaky/")) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ error: "invalid_token", error_description: "echoed qa-secret-credential" }));
+          return;
+        }
         if (req.url?.includes("/.well-known/openid-configuration")) {
           res.end(
             JSON.stringify({
@@ -221,6 +227,19 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     expect((err as Error).message).toContain("could not reach your organization's OIDC provider");
     expect((err as Error).message).not.toContain(REBIND_HOST);
     expect((err as Error).message).not.toContain(String(port));
+  });
+
+  it("logs the discovery failure without text the provider sent back", async () => {
+    connectTimeAnswer.address = PUBLIC_IP;
+
+    await expect(discoverOidcIssuer(`${idpBase()}/leaky`)).rejects.toBeInstanceOf(BadRequestError);
+
+    const warn = vi.mocked(logger.warn);
+    expect(warn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ host: `${REBIND_HOST}:${targets.port}`, statusCode: 401 }),
+      "OIDC discovery failed"
+    );
+    expect(JSON.stringify(warn.mock.lastCall)).not.toContain("qa-secret-credential");
   });
 
   it("keeps the refusal message when discovery is refused for an internal address", async () => {
