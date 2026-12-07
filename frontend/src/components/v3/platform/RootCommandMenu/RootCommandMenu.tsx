@@ -11,7 +11,6 @@ import {
   IdCardIcon,
   InboxIcon,
   KeyIcon,
-  KeyRoundIcon,
   LayoutDashboardIcon,
   MoonIcon,
   SearchIcon,
@@ -433,15 +432,6 @@ const getAccountItems = (navigate: ReturnType<typeof useNavigate>): GlobalComman
     priority: 5,
     onSelect: () =>
       navigate({ to: "/personal-settings", search: { selectedTab: "authentication" } })
-  },
-  {
-    id: "account-api-keys",
-    label: "API Keys",
-    breadcrumb: "Account / Personal Settings",
-    icon: KeyRoundIcon,
-    keywords: ["tokens"],
-    priority: 5,
-    onSelect: () => navigate({ to: "/personal-settings", search: { selectedTab: "api-keys" } })
   }
 ];
 
