@@ -4,7 +4,7 @@ import { TAlertMembershipLookup, TRecipientInScope } from "../dependencies";
 
 type TPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };
 
-type TReach = Awaited<ReturnType<TAlertMembershipLookup["findPrincipalsStillReaching"]>>[number];
+type TReach = Awaited<ReturnType<TAlertMembershipLookup["findPrincipalsInScopes"]>>[number];
 
 type TScopedRecipient = Pick<TRecipientInScope, "orgId" | "projectId" | "principalType" | "principalId">;
 

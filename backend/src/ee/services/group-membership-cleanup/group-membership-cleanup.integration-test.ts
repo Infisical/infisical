@@ -96,6 +96,7 @@ const buildCleanup = (h: TIntegration, options: TBuildOptions = {}) => {
     emailDomainService: {} as never
   });
   const sweep = groupExitSweepQueueFactory({
+    ...lockDeps,
     cronJob: { register: () => {} } as never,
     groupMembershipCleanupDAL,
     alertRecipientService: alerting.alertRecipientService,

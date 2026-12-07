@@ -109,11 +109,14 @@ export const buildAlertChannelServiceFixture = () => {
   const members = { userIds: new Set<string>(), groupIds: new Set<string>() };
   const accounts = new Map<string, User>();
 
-  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInAlertScope"> = {
-    findPrincipalsInAlertScope: async (input) => ({
-      userIds: new Set(input.userIds.filter((id) => members.userIds.has(id))),
-      groupIds: new Set(input.groupIds.filter((id) => members.groupIds.has(id)))
-    })
+  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes"> = {
+    findPrincipalsInScopes: async ({ scopes }) =>
+      scopes.map((scope) => ({
+        orgId: scope.orgId,
+        projectId: scope.projectId,
+        userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
+        groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
+      }))
   };
   const userService = {
     listUsersByIds: async (ids: string[]) =>
@@ -138,7 +141,8 @@ export const buildAlertChannelServiceFixture = () => {
     new FakeOrgPermissionService(),
     membershipService,
     userService,
-    emailDomainService
+    emailDomainService,
+    { listLiveProjectIds: async (ids: string[]) => new Set(ids) }
   );
 
   const addMember = (id: string = randomUUID()) => {

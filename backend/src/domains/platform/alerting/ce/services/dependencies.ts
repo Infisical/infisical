@@ -318,13 +318,14 @@ export type TAlertChannelSenders = Readonly<Record<AlertChannelType, TAlertChann
 
 export type TAlertUserDirectory = Pick<TUserService, "listUsersByIds">;
 
-// Validation and send use findPrincipalsInAlertScope (callers leave out ghost users) and findUsersWithAlertOrgAccess;
-// the prune uses findPrincipalsStillReaching in the caller's transaction, so it sees a removal not yet committed.
+// Validation, send and the prune all judge named users and groups with findPrincipalsInScopes (callers leave out ghost
+// users); the prune reads it in the caller's transaction, so it sees a removal not yet committed. Project-wide
+// recipients use findUsersWithAcceptedOrgAccess, which also lets a sub-org's members in through a linked group.
 export type TAlertMembershipLookup = Pick<
   TMembershipService,
-  "findPrincipalsInAlertScope" | "findUsersWithAlertOrgAccess" | "findPrincipalsStillReaching" | "listMembers"
+  "findPrincipalsInScopes" | "findUsersWithAcceptedOrgAccess" | "listMembers"
 > & {
-  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsStillReaching">;
+  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsInScopes">;
 };
 
 // Pending members included.

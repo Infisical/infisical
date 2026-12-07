@@ -90,15 +90,22 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
   };
 
   const members = { userIds: new Set<string>(), groupIds: new Set<string>() };
-  const scopeLookups: Parameters<TAlertMembershipLookup["findPrincipalsInAlertScope"]>[0][] = [];
-  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInAlertScope"> = {
-    findPrincipalsInAlertScope: async (input) => {
-      scopeLookups.push(input);
-      return {
-        userIds: new Set(input.userIds.filter((id) => members.userIds.has(id))),
-        groupIds: new Set(input.groupIds.filter((id) => members.groupIds.has(id)))
-      };
-    }
+  const scopeLookups: Parameters<TAlertMembershipLookup["findPrincipalsInScopes"]>[0]["scopes"] = [];
+  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes"> = {
+    findPrincipalsInScopes: async ({ scopes }) =>
+      scopes.map((scope) => {
+        scopeLookups.push(scope);
+        return {
+          orgId: scope.orgId,
+          projectId: scope.projectId,
+          userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
+          groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
+        };
+      })
+  };
+  const deletingProjectIds = new Set<string>();
+  const projectsService = {
+    listLiveProjectIds: async (ids: string[]) => new Set(ids.filter((id) => !deletingProjectIds.has(id)))
   };
 
   const accounts = new Map<string, User>();
@@ -115,7 +122,8 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
     orgPermissionService,
     membershipService,
     userService,
-    emailDomainService
+    emailDomainService,
+    projectsService
   );
 
   const addMember = (user: User = account()) => {
@@ -124,7 +132,16 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
     return user;
   };
 
-  return { service, permissionLookups, scopeLookups, members, accounts, addMember, verifiedDomains };
+  return {
+    service,
+    permissionLookups,
+    scopeLookups,
+    members,
+    accounts,
+    addMember,
+    verifiedDomains,
+    deletingProjectIds
+  };
 };
 
 const actor = () => actorContext({ principal: userPrincipal(), org: actorOrg({ id: ORG_ID }) });
@@ -697,6 +714,22 @@ describe("AlertChannelService.applyChange", () => {
 });
 
 describe("AlertChannelService.validateRecipients", () => {
+  test("should refuse users of a project awaiting deletion without reading memberships", async () => {
+    // Setup
+    const { service, addMember, scopeLookups, deletingProjectIds } = setup();
+    const user = addMember();
+    deletingProjectIds.add(PROJECT_ID);
+
+    // Action
+    const validating = service.validateRecipients(ORG_ID, projectScope, [
+      { principalType: AlertPrincipalType.User, principalId: user.id }
+    ]);
+
+    // Assert
+    await expect(validating).rejects.toThrow(`Some users are not members of the project: ${user.id}`);
+    expect(scopeLookups).toEqual([]);
+  });
+
   test("should accept members of the project", async () => {
     // Setup
     const { service, addMember, members, scopeLookups } = setup();
@@ -713,9 +746,7 @@ describe("AlertChannelService.validateRecipients", () => {
 
     // Assert
     expect(validated.toJSON()).toEqual(recipients);
-    expect(scopeLookups).toEqual([
-      { orgId: ORG_ID, projectId: PROJECT_ID, userIds: [user.id], groupIds: [groupId], checkGroupsInOrg: true }
-    ]);
+    expect(scopeLookups).toEqual([{ orgId: ORG_ID, projectId: PROJECT_ID, userIds: [user.id], groupIds: [groupId] }]);
   });
 
   test("should look nothing up for email recipients alone", async () => {
