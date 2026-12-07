@@ -21,7 +21,8 @@ import {
   getFilterName,
   getNoFiltersDescription,
   isExpiryEventType,
-  isSignerEventType,
+  ALERT_SUBJECT_DEFINITIONS,
+  getAlertSubject,
   TCertificateAlertForm,
   TCertificateAlertScope,
   TMemberEmails,
@@ -144,9 +145,7 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
       </Section>
 
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
-        <Section
-          title={isSignerEventType(values.eventType) ? "Signer Filters" : "Certificate Filters"}
-        >
+        <Section title={ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersTitle}>
           {filterKinds.some((kind) => values[kind]?.length) ? (
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">
               <FilterDetails

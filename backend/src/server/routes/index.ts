@@ -257,6 +257,8 @@ import { auditLogStreamAlertDALFactory } from "@app/services/alert/providers/aud
 import { auditLogStreamAlertProviderFactory } from "@app/services/alert/providers/audit-log-stream-alert-provider";
 import { certManagerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-alert-provider";
 import { certManagerApplicationAlertProviderFactory } from "@app/services/alert/providers/cert-manager-application-alert-provider";
+import { certManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
+import { certManagerCaAlertProviderFactory } from "@app/services/alert/providers/cert-manager-ca-alert-provider";
 import { certManagerCertificateAlertDALFactory } from "@app/services/alert/providers/cert-manager-certificate-alert-dal";
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
@@ -1083,6 +1085,14 @@ export const registerRoutes = async (
     certManagerSignerAlertProviderFactory({
       projectPermissionService,
       certManagerSignerAlertDAL: certManagerSignerAlertDALFactory(db),
+      licenseService,
+      certManagerProjectResolver
+    })
+  );
+  alertProviderRegistry.register(
+    certManagerCaAlertProviderFactory({
+      projectPermissionService,
+      certManagerCaAlertDAL: certManagerCaAlertDALFactory(db),
       licenseService,
       certManagerProjectResolver
     })

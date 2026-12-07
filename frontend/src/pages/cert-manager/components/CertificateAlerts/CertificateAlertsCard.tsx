@@ -70,7 +70,8 @@ import {
   getAlertResourceId,
   getFilterKinds,
   getFilterName,
-  isSignerEventType,
+  ALERT_SUBJECT_DEFINITIONS,
+  getAlertSubject,
   MAX_ALERTS_PER_APPLICATION,
   pluralize,
   TCertificateAlertScope,
@@ -106,7 +107,7 @@ const AlertFiltersSummary = ({ alert }: { alert: TAlert }) => {
   if (!activeFilters.length) {
     return (
       <span className="text-muted">
-        {isSignerEventType(eventType) ? "All signers" : "All certificates"}
+        {ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].allLabel}
       </span>
     );
   }
@@ -332,9 +333,17 @@ export const CertificateAlertsCard = ({
     { resourceType: CertificateAlertResourceType.Signer, projectId },
     { enabled: scope.kind === CertificateAlertScopeKind.CertificateManager }
   );
+  const {
+    data: caAlerts = [],
+    isLoading: isCaAlertsLoading,
+    isError: isCaAlertsError
+  } = useListAlerts(
+    { resourceType: CertificateAlertResourceType.CertificateAuthority, projectId },
+    { enabled: scope.kind === CertificateAlertScopeKind.CertificateManager }
+  );
   const alerts = (
     scope.kind === CertificateAlertScopeKind.CertificateManager
-      ? [...certificateAlerts, ...signerAlerts]
+      ? [...certificateAlerts, ...signerAlerts, ...caAlerts]
       : certificateAlerts
   ).map((alert) => ({ ...alert, eventType: fromApiEventType(alert.eventType) }));
   const isAtAlertLimit =
@@ -342,10 +351,12 @@ export const CertificateAlertsCard = ({
     alerts.length >= MAX_ALERTS_PER_APPLICATION;
   const isAlertsLoading =
     isCertificateAlertsLoading ||
-    (scope.kind === CertificateAlertScopeKind.CertificateManager && isSignerAlertsLoading);
+    (scope.kind === CertificateAlertScopeKind.CertificateManager &&
+      (isSignerAlertsLoading || isCaAlertsLoading));
   const isAlertsError =
     isCertificateAlertsError ||
-    (scope.kind === CertificateAlertScopeKind.CertificateManager && isSignerAlertsError);
+    (scope.kind === CertificateAlertScopeKind.CertificateManager &&
+      (isSignerAlertsError || isCaAlertsError));
   const [alertModal, setAlertModal] = useState<{
     isOpen: boolean;
     alertId?: string;

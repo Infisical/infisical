@@ -165,6 +165,7 @@ Each request is a [CloudEvents](https://cloudevents.io/) JSON payload. The `type
 | Renewal | `com.infisical.cert-manager.application.certificate.renewal` | `com.infisical.cert-manager.certificate.renewal` |
 | Revocation | `com.infisical.cert-manager.application.certificate.revocation` | `com.infisical.cert-manager.certificate.revocation` |
 | Signer certificate expiration | Not available | `com.infisical.cert-manager.signer.certificate.expiry` |
+| CA certificate expiration | Not available | `com.infisical.cert-manager.certificate-authority.certificate.expiry` |
 
 The `subject` field is the same value without the `com.infisical.` prefix.
 
@@ -177,6 +178,7 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
 - `cert-manager.application`: an application alert, with the application's ID in `data.alert.resourceId`
 - `cert-manager`: an organization-wide alert
 - `cert-manager.signer`: a signer certificate expiration alert, whose items list the signers in `resource.signerIds` and `resource.signerNames` (only the selected signers, if the alert has a **Signers** filter)
+- `cert-manager.certificate-authority`: a CA certificate expiration alert. Each item's `title` is the CA's name, and `resource` holds the CA's `name`, `type` (`root` or `intermediate`), `status`, `commonName`, `serialNumber`, `notBefore`, and `notAfter`
 
 <Note>
   Alerts created before certificate alerts moved to applications keep sending the older `com.infisical.pki.certificate.*` event types with a `data.certificates` list. If one endpoint receives both, check the `type` field to tell them apart.

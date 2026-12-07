@@ -2,6 +2,7 @@ import { IResourceAlertProvider } from "../alert-types";
 import { auditLogStreamAlertProviderFactory } from "./audit-log-stream-alert-provider";
 import { certManagerAlertProviderFactory } from "./cert-manager-alert-provider";
 import { certManagerApplicationAlertProviderFactory } from "./cert-manager-application-alert-provider";
+import { certManagerCaAlertProviderFactory } from "./cert-manager-ca-alert-provider";
 import { certManagerSignerAlertProviderFactory } from "./cert-manager-signer-alert-provider";
 import { gatewayAlertProviderFactory } from "./gateway-alert-provider";
 import { honeyTokenAlertProviderFactory } from "./honey-token-alert-provider";
@@ -19,7 +20,8 @@ describe("alert providers, description", () => {
   test.each([
     ["cert-manager", certManagerAlertProviderFactory],
     ["cert-manager.application", certManagerApplicationAlertProviderFactory],
-    ["cert-manager.signer", certManagerSignerAlertProviderFactory]
+    ["cert-manager.signer", certManagerSignerAlertProviderFactory],
+    ["cert-manager.certificate-authority", certManagerCaAlertProviderFactory]
   ])("the %s provider sends the alert's description", (resourceType, factory) => {
     const provider = build(factory as never);
     expect(provider.resourceType).toBe(resourceType);

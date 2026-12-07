@@ -4,6 +4,8 @@ import { Badge, Combobox } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { useDebounce } from "@app/hooks";
 import { MAX_CERTIFICATE_ALERT_FILTER_IDS } from "@app/hooks/api/alerts";
+import { CaStatus, CaType, useListCasByTypeAndProjectId } from "@app/hooks/api/ca";
+import { caStatusToNameMap, getCaStatusBadgeVariant } from "@app/hooks/api/ca/constants";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
 import { CertSource } from "@app/hooks/api/certificates/enums";
 import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
@@ -16,7 +18,7 @@ import {
 
 import { CertificateFilterKind, getFilterName } from "./types";
 
-type TFilterOption = { id: string; name: string; status?: SignerStatus };
+type TFilterOption = { id: string; name: string; status?: SignerStatus | CaStatus };
 
 type Props = {
   value: string[];
@@ -140,8 +142,36 @@ export const SignerFilterSelect = (props: Props) => {
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{name}</span>
           {status && status !== SignerStatus.Active && (
-            <Badge variant={getSignerStatusBadgeVariant(status)}>
-              {signerStatusLabels[status] ?? status}
+            <Badge variant={getSignerStatusBadgeVariant(status as SignerStatus)}>
+              {signerStatusLabels[status as SignerStatus] ?? status}
+            </Badge>
+          )}
+        </span>
+      )}
+    />
+  );
+};
+
+export const CaFilterSelect = (props: Props) => {
+  const { data, isPending } = useListCasByTypeAndProjectId(CaType.INTERNAL);
+  const options = useMemo(
+    () => (data ?? []).map(({ id, name, status }) => ({ id, name, status })),
+    [data]
+  );
+
+  return (
+    <FilterCombobox
+      {...props}
+      kind={CertificateFilterKind.CertificateAuthorities}
+      options={options}
+      isLoading={isPending}
+      placeholder="Select CAs"
+      renderOption={({ name, status }) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{name}</span>
+          {status && status !== CaStatus.ACTIVE && (
+            <Badge variant={getCaStatusBadgeVariant(status as CaStatus)}>
+              {caStatusToNameMap[status as CaStatus]}
             </Badge>
           )}
         </span>
