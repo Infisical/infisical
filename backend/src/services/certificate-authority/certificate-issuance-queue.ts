@@ -1,6 +1,7 @@
 import acme from "acme-client";
 import { DelayedError, Job, UnrecoverableError } from "bullmq";
 
+import { TCertificates } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -195,6 +196,7 @@ export type TIssueCertificateFromProfileJobData = {
   basicConstraints?: { isCA: boolean; pathLength?: number | null } | null;
   customExtensions?: TResolvedCustomExtension[];
   acmeWaitStartedAt?: string;
+  acmOrderAccepted?: boolean;
 };
 
 type TCertificateIssuanceQueueFactoryDep = {
@@ -546,13 +548,35 @@ export const certificateIssuanceQueueFactory = ({
       const resumesSubmittedOrder = Boolean(
         venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
       );
-      const isAcmValidationRetry = data.caType === CaType.AWS_ACM_PUBLIC_CA && attemptsMade > 0;
-      const assertOriginalNotDeleted = async () => {
-        if (!isRenewal || !originalCertificateId) return;
-        const originalCertificate = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
-        if (originalCertificate) assertCertificateNotDeleted(originalCertificate);
+      const isAcmValidationRetry = Boolean(data.acmOrderAccepted);
+      const assertOriginalUnchangedSinceRequest = async (originalCertificate: TCertificates) => {
+        assertCertificateNotDeleted(originalCertificate);
+        if (originalCertificate.revokedAt) {
+          throw new BadRequestError({
+            message: `Certificate '${originalCertificate.commonName ?? originalCertificate.id}' was revoked, so it wasn't renewed.`
+          });
+        }
+        const requestedAt = requestAtStart?.createdAt;
+        if (!requestedAt || !originalCertificate.renewedByCertificateId) return;
+        if (requestAtStart?.enrollmentType === EnrollmentType.SCEP) return;
+        const successor = await certificateDAL.findById(
+          originalCertificate.renewedByCertificateId,
+          certificateDAL.primaryNode()
+        );
+        if (successor && successor.createdAt > requestedAt) {
+          throw new BadRequestError({
+            message: `Certificate '${originalCertificate.commonName ?? originalCertificate.id}' was renewed by another request after this renewal was requested, so this renewal was stopped. Renew the newer certificate instead.`
+          });
+        }
       };
-      if (!resumesSubmittedOrder && !isAcmValidationRetry) await assertOriginalNotDeleted();
+      const findOriginalCertificate = async () =>
+        isRenewal && originalCertificateId
+          ? certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode())
+          : undefined;
+      if (!resumesSubmittedOrder && !isAcmValidationRetry) {
+        const originalCertificate = await findOriginalCertificate();
+        if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
+      }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
       const resumePrivateKey =
@@ -907,16 +931,13 @@ export const certificateIssuanceQueueFactory = ({
           locality,
           isCancelled,
           canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
-            if (!isRenewal || !originalCertificateId) return true;
-            const originalCertificate = await certificateDAL.findById(
-              originalCertificateId,
-              certificateDAL.primaryNode()
-            );
-            if (!originalCertificate?.deletedAt) return true;
-            if (!submitsRenewal) return false;
+            const originalCertificate = await findOriginalCertificate();
+            if (!originalCertificate) return true;
+            if (!submitsRenewal) return !originalCertificate.deletedAt;
             failureStage = CaOperationFailureStage.Infisical;
-            assertCertificateNotDeleted(originalCertificate);
-            return false;
+            await assertOriginalUnchangedSinceRequest(originalCertificate);
+            failureStage = CaOperationFailureStage.Ca;
+            return true;
           }
         };
 
@@ -1596,6 +1617,7 @@ export const certificateIssuanceQueueFactory = ({
       // in flight. Don't mark the request as FAILED on every poll — only after the queue exhausts attempts.
       const isRetryable = error instanceof AcmPendingError;
       if (isRetryable) {
+        if (job && !data.acmOrderAccepted) await job.updateData({ ...data, acmOrderAccepted: true });
         await setPending(`AWS ACM is validating DNS records — ${error.message}`);
         logger.info(
           `Certificate issuance pending ACM operation — will retry [certificateId=${certificateId}] [caId=${caId}]`

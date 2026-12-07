@@ -8,8 +8,10 @@ import {
   ExternalCaPendingError,
   RetryableCaError
 } from "../certificate-common/certificate-request-errors";
+import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { AcmeOrderFinalizedError, AcmeTransientError } from "./acme/acme-certificate-authority-errors";
+import { AcmPendingError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { certificateIssuanceQueueFactory, TIssueCertificateFromProfileJobData } from "./certificate-issuance-queue";
 
@@ -808,6 +810,95 @@ describe("certificate issuance queue, a renewal retried after its original was d
     );
   });
 
+  const REQUESTED_AT = new Date("2026-12-01T10:00:00Z");
+  const changedOriginal = (runJob: ReturnType<typeof buildQueue>, original: object, successorCreatedAt?: Date) => {
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      createdAt: REQUESTED_AT
+    });
+    runJob.certificateDAL.findById.mockImplementation(async (id: string) =>
+      id === ORIGINAL_CERTIFICATE_ID
+        ? { id: ORIGINAL_CERTIFICATE_ID, commonName: "example.com", ...original }
+        : { id, createdAt: successorCreatedAt }
+    );
+  };
+
+  test.each([
+    {
+      when: "renewed by another request after it was requested",
+      original: { renewedByCertificateId: "successor-1" },
+      successor: new Date("2026-12-01T10:00:05Z"),
+      message: "renewed by another request after this renewal was requested"
+    },
+    {
+      when: "revoked, even with a revocation time older than the request",
+      original: { revokedAt: new Date("2026-11-30T10:00:00Z") },
+      successor: undefined,
+      message: "was revoked, so it wasn't renewed"
+    }
+  ])("stops a renewal whose original was $when, before any order", async ({ original, successor, message }) => {
+    const { runJob, order, run } = setup(CaType.AWS_PCA);
+    changedOriginal(runJob, original, successor);
+
+    await expect(run()).rejects.toThrow(message);
+
+    expect(order).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  test("still renews an original that already had a successor when it was requested, as EST and SCEP re-enrollment do", async () => {
+    const { runJob, order, run } = setup(CaType.AWS_PCA);
+    changedOriginal(runJob, { renewedByCertificateId: "successor-1" }, new Date("2026-11-01T00:00:00Z"));
+    order.mockRejectedValue(new RetryableCaError("AWS Private CA is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalled();
+  });
+
+  test("still renews for a SCEP client whose original got a successor after the request, linking at the end of the chain", async () => {
+    const { runJob, order, run } = setup(CaType.AWS_PCA);
+    changedOriginal(runJob, { renewedByCertificateId: "successor-1" }, new Date("2026-12-01T10:00:05Z"));
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      createdAt: REQUESTED_AT,
+      enrollmentType: EnrollmentType.SCEP
+    });
+    order.mockRejectedValue(new RetryableCaError("AWS Private CA is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalled();
+  });
+
+  test("checks the original on an AWS ACM retry when ACM never accepted the order", async () => {
+    const { runJob, order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
+
+    await expect(run()).rejects.toThrow("was deleted");
+
+    expect(order).not.toHaveBeenCalled();
+    expect(runJob.updateData).not.toHaveBeenCalled();
+  });
+
+  test("remembers that AWS ACM accepted the order, so later polls skip the start-of-run check", async () => {
+    const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockRejectedValue(new AcmPendingError("AWS ACM renewal has not completed yet"));
+
+    await expect(
+      runJob({ caType: CaType.AWS_ACM_PUBLIC_CA }, "lock-token", { attemptsMade: 0, attempts: 30 })
+    ).rejects.toBeInstanceOf(AcmPendingError);
+
+    expect(runJob.updateData).toHaveBeenCalledWith(expect.objectContaining({ acmOrderAccepted: true }));
+  });
+
   type TCanWrite = (params: { submitsRenewal: boolean }) => Promise<boolean>;
 
   test("checks again before AWS ACM would be asked to renew, and fails without writing", async () => {
@@ -829,14 +920,19 @@ describe("certificate issuance queue, a renewal retried after its original was d
   });
 
   test("lets a renewal AWS ACM already has keep polling, without writes, after the original was deleted", async () => {
-    const { order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
     let mayWrite: boolean | undefined;
     order.mockImplementation(async ({ canWriteForRenewal }: { canWriteForRenewal: TCanWrite }) => {
       mayWrite = await canWriteForRenewal({ submitsRenewal: false });
-      throw new RetryableCaError("AWS ACM renewal has not completed yet");
+      throw new AcmPendingError("AWS ACM renewal has not completed yet");
     });
 
-    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+    await expect(
+      runJob({ caType: CaType.AWS_ACM_PUBLIC_CA, acmOrderAccepted: true }, "lock-token", {
+        attemptsMade: 1,
+        attempts: 30
+      })
+    ).rejects.toBeInstanceOf(AcmPendingError);
 
     expect(mayWrite).toBe(false);
   });
