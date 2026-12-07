@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, ProjectMembershipRole, ProjectVersion, SecretKeyEncoding, TableName } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import type { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration, TIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
@@ -71,7 +72,7 @@ const buildCleanup = (h: TIntegration, options: TBuildOptions = {}) => {
   consumers.forEach((consumer) => events.registerConsumer(consumer));
   const alerting = new AlertingModule({
     db: h.db,
-    keyStore: {} as never,
+    keyStore: new InMemoryKeyStore(),
     queue: {} as never,
     cronJob: {} as never,
     mailer: {} as never,
