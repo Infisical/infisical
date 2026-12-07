@@ -70,6 +70,8 @@ export const SECRET_MANAGER_CACHE_PREFIX = "secret-manager";
 // all the key prefixes used must be set here to avoid conflict
 export const KeyStorePrefixes = {
   SecretReplication: "secret-replication-import-lock",
+  SecretImportReplicationRunning: (secretImportId: string) =>
+    `secret-import-replication-running-${secretImportId}` as const,
   SmtpOAuthRefreshLock: (seedFingerprint: string) => `smtp-oauth-refresh-lock-${seedFingerprint}` as const,
   FolderTreeCheckpoint: (envId: string) => `folder-tree-checkpoint-${envId}`,
 
@@ -317,6 +319,7 @@ export const KeyStorePrefixes = {
 export const KeyStoreTtls = {
   PamPostgresRecordingOrgBytesInSeconds: 600,
   PamPostgresRecordingSessionBytesInSeconds: 172_800,
+  SecretImportReplicationRunningInSeconds: 900,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,
   LdapGuessedHostLoginInSeconds: 30,
