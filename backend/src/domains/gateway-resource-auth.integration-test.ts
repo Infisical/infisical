@@ -74,6 +74,7 @@ describe("Gateway with Resource Auth on Postgres", () => {
       cronJob: {} as never,
       mailer: new FakeMailer(),
       isCloud: false,
+      siteUrl: "https://app.integration.test",
       isSecondaryInstance: false,
       keyStore: new InMemoryKeyStore(),
       kmsDataKeyService: kms.kmsDataKeyService,

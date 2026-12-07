@@ -1,7 +1,6 @@
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { KeyStoreTtls } from "@app/keystore/keystore";
 
-import { AlertChannelTestCooldown } from "./alert-channel-test-cooldown";
+import { ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS, AlertChannelTestCooldown } from "./alert-channel-test-cooldown";
 
 const clock = () => {
   let now = 1_000_000;
@@ -38,7 +37,7 @@ describe("AlertChannelTestCooldown", () => {
     const result = await cooldown.claim(claim);
 
     // Assert
-    expect(result).toEqual({ claimed: false, retryAfterSeconds: KeyStoreTtls.AlertChannelTestCooldownInSeconds - 20 });
+    expect(result).toEqual({ claimed: false, retryAfterSeconds: ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS - 20 });
   });
 
   test("should grant a claim again once the window has passed", async () => {
@@ -46,7 +45,7 @@ describe("AlertChannelTestCooldown", () => {
     const time = clock();
     const cooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(time.now));
     await cooldown.claim(claim);
-    time.advance(KeyStoreTtls.AlertChannelTestCooldownInSeconds * 1000);
+    time.advance(ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS * 1000);
 
     // Action
     const result = await cooldown.claim(claim);

@@ -63,6 +63,7 @@ export type TGatewayEeDeps = {
   mailer: TDomainMailer;
   isCloud: boolean;
   isSecondaryInstance: boolean;
+  siteUrl: string | undefined;
   keyStore: TDomainKeyStore;
   kmsDataKeyService: TKmsDataKeyService;
   kmsRootKeyService: TKmsRootKeyService;
@@ -231,7 +232,7 @@ export class GatewayEeModule {
       deps.serverAdminService,
       deps.mailer
     );
-    this.alertProvider = new GatewayAlertProvider(this.gatewayReadService, deps.orgPermissionService);
+    this.alertProvider = new GatewayAlertProvider(this.gatewayReadService, deps.orgPermissionService, deps.siteUrl);
   }
 
   // Consumers that store gatewayId / gatewayPoolId register before start(), which seals the registry.

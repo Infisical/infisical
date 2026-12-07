@@ -405,6 +405,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     mailer: deps.mailer,
     isCloud: deps.envConfig.isCloud,
     isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+    siteUrl: deps.envConfig.SITE_URL,
     keyStore: deps.keyStore,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     kmsRootKeyService: kmsCore.kmsRootKeyService,

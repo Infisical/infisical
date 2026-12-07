@@ -145,10 +145,6 @@ export const KeyStorePrefixes = {
     `sse-connections:${projectId}:${identityId}:${connectionId}` as const,
   RecentAnnouncements: "announcements:recent" as const,
 
-  AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
-    `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
-  AlertRecipientSweepCursor: "alert-recipient-sweep-cursor" as const,
-
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
 
@@ -333,8 +329,6 @@ export const KeyStoreTtls = {
   MfaSessionInSeconds: 300, // 5 minutes
   RecentMfaAuthInSeconds: 600, // 10 minutes
   MfaCodeResendCooldownInSeconds: 60, // 1 minute
-  AlertChannelTestCooldownInSeconds: 60, // 1 minute
-  AlertRecipientSweepCursorInSeconds: 7 * 24 * 60 * 60, // 7 days, outlives the daily sweep
 
   WebAuthnChallengeInSeconds: 300, // 5 minutes
   UsedTotpCodeInSeconds: 120, // covers the full ±30s acceptance window (window:1 → 90s) with margin

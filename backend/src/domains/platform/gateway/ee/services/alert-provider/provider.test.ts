@@ -1,5 +1,3 @@
-import { vi } from "vitest";
-
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { AlertPermissionAction, formatUtcDate, TAlertContext } from "@app/domains/platform/alerting/ce/module";
@@ -14,10 +12,6 @@ import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce
 
 import { GatewayAlertProvider } from "./provider";
 
-vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
-}));
-
 const ORG_ID = "org-1";
 const LAST_SEEN = new Date("2026-11-24T09:00:00.000Z");
 const BOTH_GATEWAY_RULES = [
@@ -29,7 +23,10 @@ const setup = ({ rules = BOTH_GATEWAY_RULES }: { rules?: { action: string; subje
   const gatewayReadService = new FakeGatewayReadService();
   const orgPermissionService = new FakeOrgPermissionService();
   orgPermissionService.getOrgPermission = async () => Permission.fromRules({ rules: rules as never }) as never;
-  return { gatewayReadService, provider: new GatewayAlertProvider(gatewayReadService, orgPermissionService) };
+  return {
+    gatewayReadService,
+    provider: new GatewayAlertProvider(gatewayReadService, orgPermissionService, "https://app.infisical.com")
+  };
 };
 
 const alertContext: TAlertContext = {

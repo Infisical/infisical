@@ -19,7 +19,6 @@ import {
   OrgPermissionSubjects,
   type TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { getConfig } from "@app/lib/config/env";
 
 import { TGatewayReadService } from "../../../ce/services/dependencies";
 import {
@@ -54,12 +53,12 @@ export class GatewayAlertProvider implements TEventAlertProvider<TGatewayAlertTa
 
   constructor(
     private readonly gatewayReadService: TGatewayReadService,
-    private readonly orgPermissionService: TOrgPermissionService
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly siteUrl: string | undefined
   ) {}
 
-  // eslint-disable-next-line class-methods-use-this
   async buildViewUrl(alert: TAlertContext): Promise<string> {
-    return `${getConfig().SITE_URL}/organizations/${alert.orgId}/networking`;
+    return `${this.siteUrl}/organizations/${alert.orgId}/networking`;
   }
 
   async findEventTargets(input: TFindEventTargetsInput): Promise<TGatewayAlertTarget[]> {

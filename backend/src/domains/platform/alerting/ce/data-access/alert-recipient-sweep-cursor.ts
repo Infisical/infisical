@@ -1,9 +1,14 @@
 import { z } from "zod";
 
-import { TDomainKeyStore } from "@app/domains/lib/key-store";
-import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
+import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
 import { TAlertRecipientSweepCursor, TAlertRecipientSweepPosition } from "../services/dependencies";
+
+// The key name is frozen: old pods share the cursor during a rolling deploy.
+const CURSOR_KEY = "alert-recipient-sweep-cursor";
+
+// Outlives the daily sweep.
+const CURSOR_TTL_IN_SECONDS = 7 * 24 * 60 * 60;
 
 const positionSchema = z.object({ channelId: z.string().uuid(), userId: z.string() });
 
@@ -11,7 +16,7 @@ export class AlertRecipientSweepCursor implements TAlertRecipientSweepCursor {
   constructor(private readonly keyStore: TDomainKeyStore) {}
 
   async load(): Promise<TAlertRecipientSweepPosition | undefined> {
-    const stored = await this.keyStore.getItemPrimary(KeyStorePrefixes.AlertRecipientSweepCursor);
+    const stored = await this.keyStore.getItemPrimary(CURSOR_KEY);
     if (!stored) return undefined;
     try {
       const parsed = positionSchema.safeParse(JSON.parse(stored));
@@ -23,13 +28,9 @@ export class AlertRecipientSweepCursor implements TAlertRecipientSweepCursor {
 
   async save(position: TAlertRecipientSweepPosition | undefined): Promise<void> {
     if (!position) {
-      await this.keyStore.deleteItem(KeyStorePrefixes.AlertRecipientSweepCursor);
+      await this.keyStore.deleteItem(CURSOR_KEY);
       return;
     }
-    await this.keyStore.setItemWithExpiry(
-      KeyStorePrefixes.AlertRecipientSweepCursor,
-      KeyStoreTtls.AlertRecipientSweepCursorInSeconds,
-      JSON.stringify(position)
-    );
+    await this.keyStore.setItemWithExpiry(CURSOR_KEY, CURSOR_TTL_IN_SECONDS, JSON.stringify(position));
   }
 }

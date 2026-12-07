@@ -12,7 +12,6 @@ import type {
   TSlackIntegrationService,
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
-import { CronJobName } from "@app/lib/cron/cron-job";
 
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { PagerDutyClient } from "./clients/pagerduty/client";
@@ -346,7 +345,7 @@ export class AlertingModule {
     );
 
     this.deps.cronJob.register({
-      name: CronJobName.DailyAlertProcessing,
+      name: "daily-alert-processing",
       pattern: this.deps.config.isDevelopmentMode ? "*/5 * * * *" : "0 0 * * *",
       runHashTtlS: DAILY_PROCESSING_RUN_HASH_TTL_S,
       enabled: !this.deps.config.isSecondaryInstance,

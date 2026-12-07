@@ -21,12 +21,6 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-// The gateway alert provider builds its view link from SITE_URL.
-vi.mock("@app/lib/config/env", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
-  getConfig: () => ({ SITE_URL: "https://app.integration.test" })
-}));
-
 const notUsed = async (): Promise<never> => {
   throw new Error("not used by the offline alert path");
 };
@@ -62,6 +56,7 @@ describe("Gateway offline alert delivery on Postgres", () => {
       cronJob: {} as never,
       mailer: new FakeMailer(),
       isCloud: false,
+      siteUrl: "https://app.integration.test",
       isSecondaryInstance: false,
       keyStore: new InMemoryKeyStore(),
       kmsDataKeyService: kms.kmsDataKeyService,
