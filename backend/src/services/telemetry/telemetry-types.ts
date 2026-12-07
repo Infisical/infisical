@@ -31,6 +31,7 @@ import {
   SecretScanningScanType
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
@@ -39,329 +40,7 @@ import { WebhookType } from "@app/services/webhook/webhook-types";
 
 export type HubSpotSignupMethod = AuthMethod | "invite";
 
-export enum PostHogEventTypes {
-  SecretPush = "secrets pushed",
-  SecretPulled = "secrets pulled",
-  SecretCreated = "secrets added",
-  SecretUpdated = "secrets modified",
-  SecretDeleted = "secrets deleted",
-  AdminInit = "admin initialization",
-  UserSignedUp = "User Signed Up",
-  SignupProductSelected = "Signup Product Selected",
-  SignupProductsSubmitted = "Signup Products Submitted",
-  SignupLaunchDestinationSelected = "Signup Launch Destination Selected",
-  SignupAttributionProvided = "Signup Attribution Provided",
-  UserLoginV2 = "User Login V2",
-  SecretRotated = "secrets rotated",
-  SecretScannerFull = "historical cloud secret scan",
-  SecretScannerPush = "cloud secret scan",
-  ProjectCreated = "Project Created",
-  IntegrationCreated = "Integration Created",
-  IntegrationSynced = "Integration Synced",
-  IntegrationDeleted = "Integration Deleted",
-  MachineIdentityCreated = "Machine Identity Created",
-  MachineIdentityUpdated = "Machine Identity Updated",
-  MachineIdentityDeleted = "Machine Identity Deleted",
-  MachineIdentityLogin = "Machine Identity Login",
-  MachineIdentityAuthMethodAttached = "Machine Identity Auth Method Attached",
-  MachineIdentityAuthMethodUpdated = "Machine Identity Auth Method Updated",
-  MachineIdentityAuthMethodRevoked = "Machine Identity Auth Method Revoked",
-  MachineIdentityClientSecretCreated = "Machine Identity Client Secret Created",
-  MachineIdentityClientSecretRevoked = "Machine Identity Client Secret Revoked",
-  MachineIdentityTokenCreated = "Machine Identity Token Created",
-  MachineIdentityTokenRevoked = "Machine Identity Token Revoked",
-  UserOrgInvitation = "User Org Invitation",
-  TelemetryInstanceStats = "Self Hosted Instance Stats",
-  SecretRequestCreated = "Secret Request Created",
-  SecretRequestDeleted = "Secret Request Deleted",
-  SignCert = "Sign PKI Certificate",
-  IssueCert = "Issue PKI Certificate",
-  InvalidateCache = "Invalidate Cache",
-  NotificationUpdated = "Notification Updated",
-  SecretApprovalPolicyCreated = "Secret Approval Policy Created",
-  SecretApprovalPolicyDeleted = "Secret Approval Policy Deleted",
-  SecretApprovalRequestSubmitted = "Secret Approval Request Submitted",
-  SecretApprovalRequestReviewed = "Secret Approval Request Reviewed",
-  SecretApprovalRequestStatusChanged = "Secret Approval Request Status Changed",
-  SecretApprovalRequestMerged = "Secret Approval Request Merged",
-  AccessApprovalPolicyCreated = "Access Approval Policy Created",
-  AccessApprovalPolicyDeleted = "Access Approval Policy Deleted",
-  AccessApprovalRequestCreated = "Access Approval Request Created",
-  AccessApprovalRequestReviewed = "Access Approval Request Reviewed",
-  SecretSyncCreated = "Secret Sync Created",
-  SecretSyncUpdated = "Secret Sync Updated",
-  SecretSyncDeleted = "Secret Sync Deleted",
-  DynamicSecretCreated = "Dynamic Secret Created",
-  DynamicSecretDeleted = "Dynamic Secret Deleted",
-  DynamicSecretLeaseCreated = "Dynamic Secret Lease Created",
-  DynamicSecretLeaseRenewed = "Dynamic Secret Lease Renewed",
-  SecretFolderCreated = "Secret Folder Created",
-  SecretImportCreated = "Secret Import Created",
-  SecretShared = "Secret Shared",
-  SharedSecretViewed = "Shared Secret Viewed",
-  SharedSecretLinkOpened = "Shared Secret Link Opened",
-  SecretRollbackPerformed = "Secret Rollback Performed",
-  SecretRevertPerformed = "Secret Revert Performed",
-  WebhookCreated = "Webhook Created",
-  SecretReminderCreated = "Secret Reminder Created",
-  EnvironmentCreated = "Environment Created",
-  SSOConfigured = "SSO Configured",
-  AppConnectionCreated = "App Connection Created",
-  AppConnectionDeleted = "App Connection Deleted",
-  SecretRotationV2Created = "Secret Rotation V2 Created",
-  SecretRotationV2Updated = "Secret Rotation V2 Updated",
-  SecretRotationV2Deleted = "Secret Rotation V2 Deleted",
-  SecretRotationV2Executed = "Secret Rotation V2 Executed",
-  GatewayCertExchanged = "Gateway Cert Exchanged",
-  PamAccountTemplateCreated = "PAM Account Template Created",
-  PamAccountTemplateUpdated = "PAM Account Template Updated",
-  PamAccountTemplateDeleted = "PAM Account Template Deleted",
-  PamFolderCreated = "PAM Folder Created",
-  PamFolderUpdated = "PAM Folder Updated",
-  PamFolderDeleted = "PAM Folder Deleted",
-  PamAccountCreated = "PAM Account Created",
-  PamAccountUpdated = "PAM Account Updated",
-  PamAccountDeleted = "PAM Account Deleted",
-  PamAccountAccessed = "PAM Account Accessed",
-  PamDiscoverySourceCreated = "PAM Discovery Source Created",
-  PamDiscoverySourceUpdated = "PAM Discovery Source Updated",
-  PamDiscoverySourceDeleted = "PAM Discovery Source Deleted",
-  PamDiscoveryScanTriggered = "PAM Discovery Scan Triggered",
-  PamDiscoveredAccountsImported = "PAM Discovered Accounts Imported",
-  PamSessionStarted = "PAM Session Started",
-  PamSessionEnded = "PAM Session Ended",
-  PamSessionTerminated = "PAM Session Terminated",
-  PamProductMemberAdded = "PAM Product Member Added",
-  PamProductMemberUpdated = "PAM Product Member Updated",
-  PamProductMemberRemoved = "PAM Product Member Removed",
-  PamFolderMemberAdded = "PAM Folder Member Added",
-  PamFolderMemberUpdated = "PAM Folder Member Updated",
-  PamFolderMemberRemoved = "PAM Folder Member Removed",
-  PamAccountMemberAdded = "PAM Account Member Added",
-  PamAccountMemberUpdated = "PAM Account Member Updated",
-  PamAccountMemberRemoved = "PAM Account Member Removed",
-  PamAccountRotationConfigured = "PAM Account Rotation Configured",
-  PamAccountRotated = "PAM Account Rotated",
-  PamAccessRequestCreated = "PAM Access Request Created",
-  PamAccessRequestReviewed = "PAM Access Request Reviewed",
-  PamAccessRequestBrokeGlass = "PAM Access Request Broke Glass",
-  PamAccessGrantRevoked = "PAM Access Grant Revoked",
-
-  ResourceAuthMethodLogin = "Resource Auth Method Login",
-  ResourceAuthMethodUpdated = "Resource Auth Method Updated",
-
-  HoneyTokenCreated = "Honey Token Created",
-  HoneyTokenUpdated = "Honey Token Updated",
-  HoneyTokenRevoked = "Honey Token Revoked",
-  HoneyTokenDeleted = "Honey Token Deleted",
-  HoneyTokenReset = "Honey Token Reset",
-  HoneyTokenTriggered = "Honey Token Triggered",
-
-  // PKI / Certificate Manager events
-  CaCreated = "CA Created",
-  CaUpdated = "CA Updated",
-  CaDeleted = "CA Deleted",
-  CaRenewed = "CA Renewed",
-  CertificatePolicyCreated = "Certificate Policy Created",
-  CertificatePolicyUpdated = "Certificate Policy Updated",
-  CertificatePolicyDeleted = "Certificate Policy Deleted",
-  CertificateProfileCreated = "Certificate Profile Created",
-  CertificateProfileUpdated = "Certificate Profile Updated",
-  CertificateProfileDeleted = "Certificate Profile Deleted",
-  PkiApplicationCreated = "PKI Application Created",
-  PkiApplicationUpdated = "PKI Application Updated",
-  PkiApplicationDeleted = "PKI Application Deleted",
-  PkiApplicationMemberAdded = "PKI Application Member Added",
-  PkiApplicationMemberUpdated = "PKI Application Member Updated",
-  PkiApplicationMemberRemoved = "PKI Application Member Removed",
-  PkiApplicationProfileAttached = "PKI Application Profile Attached",
-  PkiApplicationProfileDetached = "PKI Application Profile Detached",
-  EnrollmentMethodConfigured = "Enrollment Method Configured",
-  EnrollmentMethodRemoved = "Enrollment Method Removed",
-  CertificateRevoked = "Certificate Revoked",
-  CertificateRenewed = "Certificate Renewed",
-  CertificateAutoRenewalFailed = "Certificate Auto-Renewal Failed",
-  CertificateUpdated = "Certificate Updated",
-  CertificateDeleted = "Certificate Deleted",
-  CertificateExported = "Certificate Exported",
-  CertManagerProjectExported = "Cert Manager Project Exported",
-  CertificateImported = "Certificate Imported",
-  CertificatePrivateKeyDownloaded = "Certificate Private Key Downloaded",
-  CertificateRequestCreated = "Certificate Request Created",
-  PkiSyncCreated = "PKI Sync Created",
-  PkiSyncUpdated = "PKI Sync Updated",
-  PkiSyncDeleted = "PKI Sync Deleted",
-  PkiSyncExecuted = "PKI Sync Executed",
-  PkiAlertCreated = "PKI Alert Created",
-  PkiAlertUpdated = "PKI Alert Updated",
-  PkiAlertDeleted = "PKI Alert Deleted",
-  PkiApprovalPolicyCreated = "PKI Approval Policy Created",
-  PkiApprovalPolicyUpdated = "PKI Approval Policy Updated",
-  PkiApprovalPolicyDeleted = "PKI Approval Policy Deleted",
-  PkiApprovalRequestCreated = "PKI Approval Request Created",
-  PkiApprovalRequestReviewed = "PKI Approval Request Reviewed",
-  PkiDiscoveryCreated = "PKI Discovery Created",
-  PkiDiscoveryUpdated = "PKI Discovery Updated",
-  PkiDiscoveryScanTriggered = "PKI Discovery Scan Triggered",
-  PkiDiscoveryScanCompleted = "PKI Discovery Scan Completed",
-  PkiDiscoveryDeleted = "PKI Discovery Deleted",
-  SignerCreated = "Signer Created",
-  SignerUpdated = "Signer Updated",
-  SignerDeleted = "Signer Deleted",
-  SignerMemberAdded = "Signer Member Added",
-  SignerMemberUpdated = "Signer Member Updated",
-  SignerMemberRemoved = "Signer Member Removed",
-  CodeSigningOperation = "Code Signing Operation",
-  CertManagerMemberAdded = "Cert Manager Member Added",
-  CertManagerMemberUpdated = "Cert Manager Member Updated",
-  CertManagerMemberRemoved = "Cert Manager Member Removed",
-  CertificateCleanupConfigured = "Certificate Cleanup Configured",
-  CertificateCleanupCompleted = "Certificate Cleanup Completed",
-
-  CustomRoleCreated = "Custom Role Created",
-  CustomRoleUpdated = "Custom Role Updated",
-  CustomRoleDeleted = "Custom Role Deleted",
-  OrgMembershipRoleUpdated = "Org Membership Role Updated",
-  OrgMembershipDeleted = "Org Membership Deleted",
-  ProjectMembershipCreated = "Project Membership Created",
-  ProjectMembershipRoleUpdated = "Project Membership Role Updated",
-  ProjectMembershipDeleted = "Project Membership Deleted",
-  FolderAccessGrantCreated = "Folder Access Grant Created",
-  FolderAccessGrantUpdated = "Folder Access Grant Updated",
-  FolderAccessGrantDeleted = "Folder Access Grant Deleted",
-  OrganizationCreated = "Organization Created",
-  SubOrganizationCreated = "Sub Organization Created",
-
-  // CMEK
-  CmekCreated = "CMEK Created",
-  CmekEncrypt = "CMEK Encrypt",
-  CmekDecrypt = "CMEK Decrypt",
-
-  // Secret Scanning v2
-  SecretScanningDataSourceCreated = "Secret Scanning Data Source Created",
-  SecretScanningResourcesAdded = "Secret Scanning Resources Added",
-  SecretScanningScanCompleted = "Secret Scanning Scan Completed",
-  SecretScanningFindingClosed = "Secret Scanning Finding Closed",
-
-  // Groups
-  GroupCreated = "Group Created",
-  GroupUpdated = "Group Updated",
-  GroupDeleted = "Group Deleted",
-  GroupMemberAdded = "Group Member Added",
-  GroupMemberRemoved = "Group Member Removed",
-  GroupAddedToProject = "Group Added to Project",
-
-  // Secret Tags
-  SecretTagCreated = "Secret Tag Created",
-  SecretTagUpdated = "Secret Tag Updated",
-  SecretTagDeleted = "Secret Tag Deleted",
-
-  // Project Templates
-  ProjectTemplateCreated = "Project Template Created",
-  ProjectTemplateUpdated = "Project Template Updated",
-  ProjectTemplateDeleted = "Project Template Deleted",
-  ProjectTemplateApplied = "Project Template Applied",
-
-  // KMIP
-  KmipClientCreated = "KMIP Client Created",
-  KmipClientUpdated = "KMIP Client Updated",
-  KmipClientDeleted = "KMIP Client Deleted",
-  KmipOperation = "KMIP Operation",
-
-  // Audit Logs
-  AuditLogsViewed = "Audit Logs Viewed",
-
-  // Audit Log Streams
-  AuditLogStreamCreated = "Audit Log Stream Created",
-  AuditLogStreamUpdated = "Audit Log Stream Updated",
-  AuditLogStreamDeleted = "Audit Log Stream Deleted",
-
-  // Email Domains
-  EmailDomainCreated = "Email Domain Created",
-  EmailDomainVerified = "Email Domain Verified",
-  EmailDomainDeleted = "Email Domain Deleted",
-
-  // External Migrations
-  ExternalMigrationCreated = "External Migration Created",
-
-  // GitHub Org Sync
-  GitHubOrgSyncConfigured = "GitHub Org Sync Configured",
-  GitHubOrgSyncUpdated = "GitHub Org Sync Updated",
-  GitHubOrgSyncDeleted = "GitHub Org Sync Deleted",
-  GitHubOrgSyncExecuted = "GitHub Org Sync Executed",
-
-  // Secret Validation Rules
-  SecretValidationRuleCreated = "Secret Validation Rule Created",
-  SecretValidationRuleUpdated = "Secret Validation Rule Updated",
-  SecretValidationRuleDeleted = "Secret Validation Rule Deleted",
-
-  // Lifecycle gaps
-  SecretSyncFailed = "Secret Sync Failed",
-  SecretFolderUpdated = "Secret Folder Updated",
-  SecretFolderDeleted = "Secret Folder Deleted",
-  SecretImportUpdated = "Secret Import Updated",
-  SecretImportDeleted = "Secret Import Deleted",
-  WebhookUpdated = "Webhook Updated",
-  WebhookDeleted = "Webhook Deleted",
-  EnvironmentUpdated = "Environment Updated",
-  EnvironmentDeleted = "Environment Deleted",
-  AppConnectionUpdated = "App Connection Updated",
-  DynamicSecretUpdated = "Dynamic Secret Updated",
-  DynamicSecretLeaseRevoked = "Dynamic Secret Lease Revoked",
-  SecretApprovalPolicyUpdated = "Secret Approval Policy Updated",
-  AccessApprovalPolicyUpdated = "Access Approval Policy Updated",
-  SecretRotationV2Failed = "Secret Rotation V2 Failed",
-
-  // Billing
-  BillingCheckoutSessionCreated = "Billing Checkout Session Created",
-  BillingProductActivated = "Billing Product Activated",
-  BillingPlanUpgraded = "Billing Plan Upgraded",
-
-  // Agent Vault
-  AgentVaultAccessBundleCreated = "Agent Vault Access Bundle Created",
-  AgentVaultAccessBundleUpdated = "Agent Vault Access Bundle Updated",
-  AgentVaultAccessBundleDeleted = "Agent Vault Access Bundle Deleted",
-  AgentVaultServiceCreated = "Agent Vault Service Created",
-  AgentVaultServiceUpdated = "Agent Vault Service Updated",
-  AgentVaultServiceDeleted = "Agent Vault Service Deleted",
-  AgentVaultVariableCreated = "Agent Vault Variable Created",
-  AgentVaultVariableUpdated = "Agent Vault Variable Updated",
-  AgentVaultVariableDeleted = "Agent Vault Variable Deleted",
-  AgentVaultOauthVariableConnected = "Agent Vault OAuth Variable Connected",
-  AgentVaultSkillCreated = "Agent Vault Skill Created",
-  AgentVaultSkillVersionPublished = "Agent Vault Skill Version Published",
-  AgentVaultSkillDeleted = "Agent Vault Skill Deleted",
-  AgentVaultAccessBundleSkillAdded = "Agent Vault Access Bundle Skill Added",
-  AgentVaultAccessBundleSkillRemoved = "Agent Vault Access Bundle Skill Removed",
-  AgentVaultAccessBundleServiceAdded = "Agent Vault Access Bundle Service Added",
-  AgentVaultAccessBundleServiceRemoved = "Agent Vault Access Bundle Service Removed",
-  AgentVaultSkillsDelivered = "Agent Vault Skills Delivered",
-  AgentVaultAccessBundleMemberAdded = "Agent Vault Access Bundle Member Added",
-  AgentVaultAccessBundleMemberRemoved = "Agent Vault Access Bundle Member Removed",
-  AgentVaultSessionCreated = "Agent Vault Session Created",
-  AgentVaultSessionRevoked = "Agent Vault Session Revoked",
-  AgentVaultSessionLogSettingsUpdated = "Agent Vault Session Log Settings Updated",
-  AgentVaultProxyRegistered = "Agent Vault Proxy Registered",
-  AgentVaultProxyUpdated = "Agent Vault Proxy Updated",
-  AgentVaultProxyDeleted = "Agent Vault Proxy Deleted",
-  AgentVaultProxyAccessRevoked = "Agent Vault Proxy Access Revoked",
-  AgentVaultProxyTokenRotated = "Agent Vault Proxy Token Rotated",
-  AgentVaultSessionLogChunkAccepted = "Agent Vault Session Log Chunk Accepted",
-  AgentVaultProductMemberAdded = "Agent Vault Product Member Added",
-  AgentVaultProductMemberUpdated = "Agent Vault Product Member Updated",
-  AgentVaultProductMemberRemoved = "Agent Vault Product Member Removed",
-  AgentVaultDelegationSet = "Agent Vault Delegation Set",
-  AgentVaultDelegationDeleted = "Agent Vault Delegation Deleted",
-  // A free-tier root org's monthly count passing the warning share or the limit. Once per org, month and threshold.
-  AgentVaultFreeUsageWarningReached = "Agent Vault Free Usage Warning Reached",
-  AgentVaultFreeLimitReached = "Agent Vault Free Limit Reached",
-
-  // Billing trials. Cloud-only: the self-hosted license backend rejects startTrial outright.
-  // "awaiting_card" gets its own event rather than an outcome property on TrialStarted, because it
-  // does NOT grant a trial; a "Trial Started" that never started would poison every funnel built on it.
-  TrialStarted = "Trial Started",
-  TrialCardRequired = "Trial Card Required"
-}
+export { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 
 export type TSecretModifiedEvent = {
   event:
@@ -928,6 +607,16 @@ export type TSecretApprovalRequestMergedEvent = {
     projectId: string;
     requestSlug: string;
     timeToMergeSeconds?: number;
+  };
+};
+
+export type TSecretApprovalRequestAutoApprovalSubmittedEvent = {
+  event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted;
+  properties: {
+    requestId: string;
+    projectId: string;
+    isApproved: boolean;
+    numberOfInputs: number;
   };
 };
 
@@ -2865,6 +2554,7 @@ export type TPostHogEvent = {
   | TSecretApprovalRequestReviewedEvent
   | TSecretApprovalRequestStatusChangedEvent
   | TSecretApprovalRequestMergedEvent
+  | TSecretApprovalRequestAutoApprovalSubmittedEvent
   | TAccessApprovalPolicyCreatedEvent
   | TAccessApprovalPolicyDeletedEvent
   | TAccessApprovalRequestCreatedEvent

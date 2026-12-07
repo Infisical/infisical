@@ -5,7 +5,7 @@ import { z } from "zod";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 
 export const personalSettingsSearchSchema = z.object({
-  selectedTab: z.enum(["general", "authentication", "api-keys"]).catch("general")
+  selectedTab: z.enum(["general", "authentication"]).catch("general")
 });
 
 export const Route = createFileRoute("/_authenticate/personal-settings/_layout/")({

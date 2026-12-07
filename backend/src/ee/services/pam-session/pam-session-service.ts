@@ -1,9 +1,10 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -84,6 +85,7 @@ import {
   pamSessionRemainingSeconds,
   reportPamSessionEnded,
   resolvePamSessionDistinctId,
+  publishPamSessionTerminated,
   sendPamSessionCancellationSignal
 } from "./pam-session-fns";
 
@@ -128,6 +130,7 @@ type TPamSessionServiceFactoryDep = {
     "checkGrant" | "getAccessStatusBatch" | "getFolderPolicyConfigured"
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TPamSessionServiceFactory = ReturnType<typeof pamSessionServiceFactory>;
@@ -157,7 +160,8 @@ export const pamSessionServiceFactory = ({
   orgDAL,
   pamAccessRequestService,
   pamDevicePostureService,
-  telemetryService
+  telemetryService,
+  eventBusService
 }: TPamSessionServiceFactoryDep) => {
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -629,7 +633,7 @@ export const pamSessionServiceFactory = ({
     }
 
     const launchAccessRemainingMs = await pamPermissionService.getLaunchAccessRemainingMs({
-      actor: { type: actor.principal.type, id: actor.principal.id } as TGrantActor,
+      actor: Actor.fromPrincipal(actor.principal),
       projectId,
       account
     });
@@ -1007,6 +1011,8 @@ export const pamSessionServiceFactory = ({
     if (!updated) {
       throw new BadRequestError({ message: "Session could not be terminated" });
     }
+
+    publishPamSessionTerminated(eventBusService, sessionId);
 
     if (session.gatewayId) {
       const user = await userDAL.findById(ctx.principal.id);

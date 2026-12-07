@@ -8,11 +8,8 @@ import {
 } from "@app/services/app-connection/incident-io";
 
 import { AUTO_APPROVAL_REQUESTER_SUBJECT, TAutoApprovalContext } from "../auto-approval-types";
-import {
-  INCIDENT_IO_AUTO_APPROVAL_PROVIDER,
-  IncidentIoRequesterConstraint,
-  TIncidentIoRequesterFacts
-} from "./incident-io-auto-approval-provider";
+import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
+import { INCIDENT_IO_AUTO_APPROVAL_PROVIDER, TIncidentIoRequesterFacts } from "./incident-io-auto-approval-provider";
 
 vi.mock("@app/services/app-connection/incident-io", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/app-connection/incident-io")>()),
