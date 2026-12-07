@@ -95,7 +95,7 @@ export const PaymentSheet = ({
         </DetailField>
       </>
     ) : (
-      <CardEmpty title="No payment method" description="You haven't added a payment method yet." />
+      <CardEmpty title="No payment method added" description="You haven't added a payment method yet." />
     )}
   </BillingSheet>
 );
