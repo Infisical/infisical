@@ -989,7 +989,7 @@ export const oidcConfigServiceFactory = ({
           message: "OIDC not configured correctly"
         });
       }
-      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL);
+      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL, resolvedOrgId);
     } else {
       if (
         !oidcCfg.issuer ||

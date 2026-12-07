@@ -44,7 +44,7 @@ export class SsrfSafeIssuer extends Issuer {
 // the WHATWG parser the checks use (http://127.0.0.1%61.example is 127.0.0.1a.example to one and 127.0.0.1 to the
 // other). Given a URL that already names /.well-known/, it requests that URL unchanged, through the WHATWG
 // parser, so build it here and check exactly what will be requested.
-export const discoverOidcIssuer = async (discoveryURL: string) => {
+export const discoverOidcIssuer = async (discoveryURL: string, orgId: string) => {
   const discoveryDocumentUrl = buildOidcDiscoveryDocumentUrl(discoveryURL);
 
   try {
@@ -54,7 +54,10 @@ export const discoverOidcIssuer = async (discoveryURL: string) => {
     if (err instanceof BadRequestError) throw err;
     const { host } = new URL(discoveryDocumentUrl);
     const { name, code, response } = err as { name?: string; code?: string; response?: { statusCode?: number } };
-    logger.warn({ host, errorName: name, errorCode: code, statusCode: response?.statusCode }, "OIDC discovery failed");
+    logger.warn(
+      { orgId, host, errorName: name, errorCode: code, statusCode: response?.statusCode },
+      `OIDC discovery failed [orgId=${orgId}] [host=${host}]`
+    );
     throw new BadRequestError({
       message:
         "Infisical could not reach your organization's OIDC provider. It may be offline. Try again later, or ask your organization admin to check the OIDC configuration."
