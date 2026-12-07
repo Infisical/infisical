@@ -45,8 +45,9 @@ const titleFor = (targets: Target[]) => {
 const syncEffect = (destination: string, sync?: LocalSecretSync, sourceDeleted = false) => {
   const name = SECRET_SYNC_MAP[destination as SecretSync]?.name ?? destination;
   if (sourceDeleted) return `Stops syncing, and ${name} keeps its copies`;
-  if (sync?.syncOptions?.disableSecretDeletion) return `${name} keeps its copy`;
-  if (sync && !sync.autoSync) return `Removed from ${name} on the next sync`;
+  if (!sync) return `May be removed from ${name}`;
+  if (sync.syncOptions?.disableSecretDeletion) return `${name} keeps its copy`;
+  if (!sync.autoSync) return `Removed from ${name} on the next sync`;
   return `Removed from ${name}`;
 };
 

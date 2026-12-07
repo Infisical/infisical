@@ -94,7 +94,7 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
   const { currentOrg } = useOrganization();
   const { currentProject } = useProject();
   const isDeletion = !onlyReferences;
-  const { data: projectSyncs } = useListSecretSyncs(currentProject.id, {
+  const { data: projectSyncs, isPending: isLoadingSyncs } = useListSecretSyncs(currentProject.id, {
     enabled: isDeletion && Boolean(usedBySecretSyncs?.length)
   });
 
@@ -104,8 +104,10 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
     const destination =
       SECRET_SYNC_MAP[item.destination as SecretSync]?.name ?? item.destination ?? "";
     const sync = projectSyncs?.find((entry) => entry.id === item.id);
-    if (sync?.syncOptions.disableSecretDeletion) return `${destination} keeps its copy`;
-    if (sync && !sync.isAutoSyncEnabled) return `Removed from ${destination} on the next sync`;
+    if (!sync)
+      return isLoadingSyncs ? "Checking sync settings" : `May be removed from ${destination}`;
+    if (sync.syncOptions.disableSecretDeletion) return `${destination} keeps its copy`;
+    if (!sync.isAutoSyncEnabled) return `Removed from ${destination} on the next sync`;
     return `Removed from ${destination}`;
   };
 
