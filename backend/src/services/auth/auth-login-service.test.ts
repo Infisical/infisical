@@ -183,13 +183,13 @@ describe("loginGenServerPublicKey", () => {
     expect((error as Error).message).toBe("Invalid credentials");
   });
 
-  test("refuses with the same 400 when email login is disabled and the user is not an org admin", async () => {
+  test("tells a non-admin that email login is disabled", async () => {
     const error = await serviceFor({}, { enabledLoginMethods: ["google"] })
       .loginGenServerPublicKey(login1)
       .catch((err: unknown) => err);
 
     expect(error).toBeInstanceOf(BadRequestError);
-    expect((error as Error).message).toBe("Invalid credentials");
+    expect((error as Error).message).toBe("Login with email is disabled by administrator.");
   });
 });
 

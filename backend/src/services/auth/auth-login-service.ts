@@ -459,7 +459,9 @@ export const authLoginServiceFactory = ({
       // bypass server configuration when user is an organization admin - this is to prevent lockout
       const userOrgs = await orgDAL.findAllOrgsByUserId(userEnc.userId);
       if (!userOrgs.some((org) => org.userRole === OrgMembershipRole.Admin)) {
-        throw invalidCredentials;
+        throw new BadRequestError({
+          message: "Login with email is disabled by administrator."
+        });
       }
     }
 
