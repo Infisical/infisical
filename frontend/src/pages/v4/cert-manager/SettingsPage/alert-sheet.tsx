@@ -32,6 +32,7 @@ import { ChannelsStep, ChannelTypeLabel } from "./alert-channels";
 import { FiltersStep } from "./alert-filters";
 import {
   ALERT_EVENT_LABELS,
+  ALERT_SUBJECT_DEFINITIONS,
   alertFormSchema,
   CERTIFICATE_MANAGER_SCOPE,
   CertificateAlertScopeKind,
@@ -44,13 +45,13 @@ import {
   getAlertEventDescription,
   getAlertResourceId,
   getAlertResourceType,
+  getAlertSubject,
   getFilterKinds,
   getFilterName,
   getNoFiltersDescription,
   getScopeEventGroups,
   getScopeEventTypes,
   isExpiryEventType,
-  isSignerEventType,
   type TAlertDraft,
   type TAlertForm,
   type TCertificateAlertScope,
@@ -110,6 +111,16 @@ export const FilterValue = ({
         {label}
       </Link>
     );
+  else if (linked && name && kind === CertificateFilterKind.CertificateAuthorities)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/ca/$caId")}
+        params={{ orgId, caId: id }}
+        onClick={stop}
+      >
+        {label}
+      </Link>
+    );
   if (!link) return <Badge tone="soft">{label}</Badge>;
   return (
     <Badge tone="outline" asChild>
@@ -164,7 +175,7 @@ export const AlertReview = ({
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
         <Stack gap={8}>
           <Heading level={4} size="subsection">
-            {isSignerEventType(values.eventType) ? "Signer filters" : "Certificate filters"}
+            {ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersHeading}
           </Heading>
           {hasFilters ? (
             <DataList
@@ -355,7 +366,7 @@ export const AlertWizard = ({
     onDiscard: () => onOpenChange(false)
   });
   const { eventType } = draft;
-  const isSignerEvent = isSignerEventType(eventType);
+  const subject = ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)];
   const resource = {
     resourceType: getAlertResourceType(scope, eventType),
     resourceId: getAlertResourceId(scope)
@@ -450,10 +461,8 @@ export const AlertWizard = ({
             ? [
                 {
                   title: "Filters",
-                  heading: isSignerEvent ? "Signer filters" : "Certificate filters",
-                  description: isSignerEvent
-                    ? "Narrow which signers this alert covers, or leave it on every active signer."
-                    : "Narrow which certificates this alert covers, or leave it on every certificate.",
+                  heading: subject.filtersHeading,
+                  description: subject.filtersDescription,
                   validate: () => validateFields(Object.values(CertificateFilterKind)),
                   content: (
                     <FiltersStep

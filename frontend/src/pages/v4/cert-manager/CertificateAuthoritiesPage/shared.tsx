@@ -41,6 +41,9 @@ const statusTone = {
   [CaStatus.PENDING_CERTIFICATE]: "warn"
 } as const;
 
+export const caStatusLabel = (status: CaStatus) =>
+  status === CaStatus.PENDING_CERTIFICATE ? "Pending certificate" : caStatusToNameMap[status];
+
 export const CaStatusBadge = ({
   status,
   size = "sm"
@@ -49,7 +52,7 @@ export const CaStatusBadge = ({
   size?: "sm" | "control-sm";
 }) => (
   <Badge size={size} tone={statusTone[status]} dot collapse={size === "control-sm"}>
-    {status === CaStatus.PENDING_CERTIFICATE ? "Pending certificate" : caStatusToNameMap[status]}
+    {caStatusLabel(status)}
   </Badge>
 );
 

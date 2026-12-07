@@ -9,6 +9,7 @@ import {
   AlertPrincipalType,
   AlertResourceType,
   AlertRunStatus,
+  CaAlertEventType,
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   CertificateManagerAlertEventType,
@@ -48,7 +49,8 @@ export const ALERT_EVENT_LABELS: Record<TCertificateAlertEventType, string> = {
   [CertificateApplicationAlertEventType.Issuance]: "Certificate issuance",
   [CertificateApplicationAlertEventType.Renewal]: "Certificate renewal",
   [CertificateApplicationAlertEventType.Revocation]: "Certificate revocation",
-  [SignerAlertEventType.CertificateExpiry]: "Signer certificate expiration"
+  [SignerAlertEventType.CertificateExpiry]: "Signer certificate expiration",
+  [CaAlertEventType.CertificateExpiry]: "CA certificate expiration"
 };
 
 const ALERT_EVENT_DESCRIPTIONS: Record<TCertificateAlertEventType, (where: string) => string> = {
@@ -61,7 +63,9 @@ const ALERT_EVENT_DESCRIPTIONS: Record<TCertificateAlertEventType, (where: strin
   [CertificateApplicationAlertEventType.Revocation]: (where) =>
     `Fires when a certificate ${where} is revoked.`,
   [SignerAlertEventType.CertificateExpiry]: () =>
-    "Fires ahead of the expiry date of the certificate each signer currently signs with."
+    "Fires ahead of the expiry date of the certificate each signer currently signs with.",
+  [CaAlertEventType.CertificateExpiry]: () =>
+    "Fires ahead of the expiry date of each internal CA's current certificate. External CAs aren't covered."
 };
 
 export const getAlertEventDescription = (
@@ -93,6 +97,11 @@ const ALERT_EVENT_GROUPS: {
     label: "Code signing",
     events: [SignerAlertEventType.CertificateExpiry],
     scopes: [CertificateAlertScopeKind.CertificateManager]
+  },
+  {
+    label: "Certificate authorities",
+    events: [CaAlertEventType.CertificateExpiry],
+    scopes: [CertificateAlertScopeKind.CertificateManager]
   }
 ];
 
@@ -104,10 +113,62 @@ export const getScopeEventTypes = (scope: TCertificateAlertScope) =>
 
 export const isExpiryEventType = (eventType: TCertificateAlertEventType) =>
   eventType === CertificateApplicationAlertEventType.Expiry ||
-  eventType === SignerAlertEventType.CertificateExpiry;
+  eventType === SignerAlertEventType.CertificateExpiry ||
+  eventType === CaAlertEventType.CertificateExpiry;
 
-export const isSignerEventType = (eventType: TCertificateAlertEventType) =>
-  eventType === SignerAlertEventType.CertificateExpiry;
+export enum AlertSubject {
+  Certificates = "certificates",
+  Signers = "signers",
+  CertificateAuthorities = "certificate-authorities"
+}
+
+const ALERT_SUBJECT_BY_EVENT_TYPE: Record<TCertificateAlertEventType, AlertSubject> = {
+  [CertificateApplicationAlertEventType.Expiry]: AlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Issuance]: AlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Renewal]: AlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Revocation]: AlertSubject.Certificates,
+  [SignerAlertEventType.CertificateExpiry]: AlertSubject.Signers,
+  [CaAlertEventType.CertificateExpiry]: AlertSubject.CertificateAuthorities
+};
+
+export const getAlertSubject = (eventType: TCertificateAlertEventType) =>
+  ALERT_SUBJECT_BY_EVENT_TYPE[eventType];
+
+export const ALERT_SUBJECT_DEFINITIONS: Record<
+  AlertSubject,
+  {
+    allLabel: string;
+    filtersHint: string;
+    noFilters: string;
+    filtersHeading: string;
+    filtersDescription: string;
+  }
+> = {
+  [AlertSubject.Certificates]: {
+    allLabel: "All certificates",
+    filtersHint: "A certificate is covered only when it matches every filter below.",
+    noFilters: "This alert covers every certificate.",
+    filtersHeading: "Certificate filters",
+    filtersDescription:
+      "Narrow which certificates this alert covers, or leave it on every certificate."
+  },
+  [AlertSubject.Signers]: {
+    allLabel: "All signers",
+    filtersHint: "The alert covers only the signers selected below.",
+    noFilters: "This alert covers every active signer.",
+    filtersHeading: "Signer filters",
+    filtersDescription:
+      "Narrow which signers this alert covers, or leave it on every active signer."
+  },
+  [AlertSubject.CertificateAuthorities]: {
+    allLabel: "All internal CAs",
+    filtersHint: "The alert covers only the internal CAs selected below.",
+    noFilters: "This alert covers every internal CA with a certificate, whatever its status.",
+    filtersHeading: "CA filters",
+    filtersDescription:
+      "Narrow which internal CAs this alert covers, or leave it on every internal CA with a certificate."
+  }
+};
 
 const API_EVENT_TYPES: Partial<
   Record<TCertificateAlertEventType, CertificateManagerAlertEventType>
@@ -136,8 +197,10 @@ export const getAlertResourceType = (
   scope: TCertificateAlertScope,
   eventType: TCertificateAlertEventType
 ) => {
-  if (eventType === SignerAlertEventType.CertificateExpiry)
-    return CertificateAlertResourceType.Signer;
+  const subject = getAlertSubject(eventType);
+  if (subject === AlertSubject.Signers) return CertificateAlertResourceType.Signer;
+  if (subject === AlertSubject.CertificateAuthorities)
+    return CertificateAlertResourceType.CertificateAuthority;
   return scope.kind === CertificateAlertScopeKind.CertificateManager
     ? CertificateAlertResourceType.CertificateManager
     : CertificateAlertResourceType.Application;
@@ -226,7 +289,8 @@ export enum CertificateFilterKind {
   Applications = "applicationIds",
   Profiles = "profileIds",
   Sources = "sources",
-  Signers = "signerIds"
+  Signers = "signerIds",
+  CertificateAuthorities = "caIds"
 }
 
 export const CERTIFICATE_FILTER_KINDS = [
@@ -235,8 +299,15 @@ export const CERTIFICATE_FILTER_KINDS = [
   CertificateFilterKind.Sources
 ] as const;
 
-export const getFilterKinds = (eventType: TCertificateAlertEventType): CertificateFilterKind[] =>
-  isSignerEventType(eventType) ? [CertificateFilterKind.Signers] : [...CERTIFICATE_FILTER_KINDS];
+const FILTER_KINDS_BY_SUBJECT: Record<AlertSubject, readonly CertificateFilterKind[]> = {
+  [AlertSubject.Certificates]: CERTIFICATE_FILTER_KINDS,
+  [AlertSubject.Signers]: [CertificateFilterKind.Signers],
+  [AlertSubject.CertificateAuthorities]: [CertificateFilterKind.CertificateAuthorities]
+};
+
+export const getFilterKinds = (eventType: TCertificateAlertEventType): CertificateFilterKind[] => [
+  ...FILTER_KINDS_BY_SUBJECT[getAlertSubject(eventType)]
+];
 
 export const FILTER_DEFINITIONS: Record<
   CertificateFilterKind,
@@ -275,6 +346,13 @@ export const FILTER_DEFINITIONS: Record<
     hint: "Certificates of one of these signers",
     allLabel: "All signers",
     unknownLabel: "Unknown signer"
+  },
+  [CertificateFilterKind.CertificateAuthorities]: {
+    label: "Certificate authorities",
+    noun: "internal CA",
+    hint: "One of these internal CAs",
+    allLabel: "All internal CAs",
+    unknownLabel: "Unknown CA"
   }
 };
 
@@ -284,9 +362,7 @@ export const SOURCE_OPTIONS = Object.values(CertSource).map((source) => ({
 }));
 
 export const getNoFiltersDescription = (eventType: TCertificateAlertEventType) =>
-  isSignerEventType(eventType)
-    ? "This alert covers every active signer."
-    : "This alert covers every certificate.";
+  ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].noFilters;
 
 export const getFilterName = (
   kind: CertificateFilterKind,
@@ -308,7 +384,8 @@ const UNFINISHED_FILTER_MESSAGES: Record<CertificateFilterKind, string> = {
   [CertificateFilterKind.Applications]: "Select at least one application, or remove this filter",
   [CertificateFilterKind.Profiles]: "Select at least one profile, or remove this filter",
   [CertificateFilterKind.Sources]: "Select at least one source, or remove this filter",
-  [CertificateFilterKind.Signers]: "Select at least one signer, or remove this filter"
+  [CertificateFilterKind.Signers]: "Select at least one signer, or remove this filter",
+  [CertificateFilterKind.CertificateAuthorities]: "Select at least one CA, or remove this filter"
 };
 
 const maxIds = (noun: string) =>
@@ -324,7 +401,8 @@ export const alertFormSchema = z
   .object({
     eventType: z.union([
       z.nativeEnum(CertificateApplicationAlertEventType),
-      z.nativeEnum(SignerAlertEventType)
+      z.nativeEnum(SignerAlertEventType),
+      z.nativeEnum(CaAlertEventType)
     ]),
     name: z.string().trim().min(1, "Name is required").max(255),
     description: alertDescriptionFormSchema,
@@ -335,6 +413,7 @@ export const alertFormSchema = z
     profileIds: maxIds("profiles"),
     sources: z.array(z.nativeEnum(CertSource)).optional(),
     signerIds: maxIds("signers"),
+    caIds: maxIds("CAs"),
     conditionNames: z.record(z.string()),
     channels: z.array(channelFormSchema).min(1, "Add at least one channel").max(MAX_CHANNELS)
   })
@@ -402,6 +481,7 @@ export const toAlertForm = (
   profileIds: alert.condition?.profileIds,
   sources: alert.condition?.sources,
   signerIds: alert.condition?.signerIds,
+  caIds: alert.condition?.caIds,
   conditionNames: toConditionNames(alert),
   channels: alert.channels.map((channel): TChannelForm => ({
     ...toChannelForm(channel),
