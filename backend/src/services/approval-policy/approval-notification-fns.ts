@@ -54,15 +54,23 @@ export const isDecision = (
 ): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
   event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
 
-// Only a requester who is still an active member of the request's organization is told about it, the same bar as
-// signing in.
+// The requester's notifications go only to a requester who is still an active member of the request's organization.
+// A failed lookup leaves only the requester out, so the approvers and chat channels still get their notices.
 const findActiveRequester = async (
   request: TApprovalRequests,
   { orgDAL }: Pick<TApprovalNotificationDeps, "orgDAL">
-) =>
-  request.requesterId && (await isActiveOrgMember(orgDAL, request.requesterId, request.organizationId))
-    ? request.requesterId
-    : null;
+) => {
+  if (!request.requesterId) return null;
+  try {
+    return (await isActiveOrgMember(orgDAL, request.requesterId, request.organizationId)) ? request.requesterId : null;
+  } catch (err) {
+    logger.error(
+      { err, requestId: request.id },
+      `Failed to check the requester's membership [requestId=${request.id}]`
+    );
+    return null;
+  }
+};
 
 // A requester who decided their own request already knows the outcome.
 const findDecisionRecipient = async (
@@ -92,14 +100,7 @@ const resolveRecipients = async (
 
   if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
     const userIds = await expandApproversToUserIds(approvers, userGroupMembershipDAL);
-    // The approvers still need to hear the action failed when the requester's membership can't be read.
-    const requesterId = await findActiveRequester(request, deps).catch((err: unknown) => {
-      logger.error(
-        { err, requestId: request.id },
-        `Failed to check the requester's membership [requestId=${request.id}]`
-      );
-      return null;
-    });
+    const requesterId = await findActiveRequester(request, deps);
     if (requesterId) userIds.add(requesterId);
     return userIds;
   }

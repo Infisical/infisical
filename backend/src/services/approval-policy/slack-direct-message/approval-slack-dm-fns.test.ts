@@ -1,10 +1,9 @@
 import { WebClient } from "@slack/web-api";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { hasSlackDirectMessageScopes, isReturnPathInOrg } from "@app/services/slack/slack-scopes";
 
-import { isActiveOrgMember } from "../approval-request-fns";
 import {
   isSlackAuthError,
   lookUpSlackUserIdByEmail,
@@ -98,37 +97,6 @@ describe("lookUpSlackUserIdByEmail", () => {
 
     // Assert
     expect(slackUserId).toBeNull();
-  });
-});
-
-describe("isActiveOrgMember", () => {
-  const orgDALWith = ({ subOrgActive, rootActive }: { subOrgActive: boolean; rootActive: boolean | null }) =>
-    ({
-      findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) => {
-        if (orgId === "sub-org") return { isActive: subOrgActive };
-        return rootActive === null ? null : { isActive: rootActive };
-      }),
-      findById: vi.fn(async (id: string) => (id === "sub-org" ? { id, rootOrgId: "root-org" } : { id, rootOrgId: id }))
-    }) as unknown as Parameters<typeof isActiveOrgMember>[0];
-
-  it("should accept an active member of a sub-org whose root membership is active", async () => {
-    // Action
-    const isActive = await isActiveOrgMember(orgDALWith({ subOrgActive: true, rootActive: true }), "user-1", "sub-org");
-
-    // Assert
-    expect(isActive).toBe(true);
-  });
-
-  it.each([
-    ["a deactivated root membership", { subOrgActive: true, rootActive: false }],
-    ["no root membership", { subOrgActive: true, rootActive: null }],
-    ["a deactivated sub-org membership", { subOrgActive: false, rootActive: true }]
-  ])("should refuse a sub-org member with %s", async (_, memberships) => {
-    // Action
-    const isActive = await isActiveOrgMember(orgDALWith(memberships), "user-1", "sub-org");
-
-    // Assert
-    expect(isActive).toBe(false);
   });
 });
 

@@ -354,7 +354,8 @@ export const getApprovalRequestSubjectMetadata = (
   return {};
 };
 
-// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
+// The same bar as signing in: a deactivated or not-yet-accepted member can't act on a request from Slack or be sent
+// the requester's notifications.
 export const isActiveOrgMember = async (
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
   userId: string,
