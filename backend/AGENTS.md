@@ -295,6 +295,8 @@ A machine identity login route whose body names an `identityId` takes `config.ra
 
 Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
 
+`npm run build` runs that script with `--public` and writes the spec a production server serves to `dist/openapi`, so a route missing from `registerApiRoutes` is missing from the published docs, and a router that fails the script fails every image build. A production server reads `/api/docs/json`, `/api/docs/yaml` and `?tag=` from those files (`prebuiltSpecFile` in `src/server/plugins/swagger.ts`) and never calls `fastify.swagger()` for a request: building the YAML is synchronous and blocked a production event loop for 17 seconds. Keep it that way when changing the docs routes; a new response variant needs a file from the script, not a build on request. A server run from source has no files and builds the spec in memory.
+
 ### Auth System
 
 Auth extraction happens in `src/server/plugins/auth/`:
@@ -1379,7 +1381,7 @@ Key plugins in `src/server/plugins/`:
 - `secret-read-concurrency-limit.ts`: decorates `server.secretReadSlot(req, reply)`, which counts the secrets list requests hold in memory on the instance, held until the wrapped work finishes even if the client disconnects, and in enforce mode refuses a request the instance has no room for with a 503 and `Retry-After: 1`; see `src/server/plugins/AGENTS.md`
 - `secret-scanner.ts` / `secret-scanner-v2.ts` — secret scanning webhooks
 - `serve-ui.ts` — frontend asset serving
-- `swagger.ts` — Swagger/OpenAPI UI
+- `swagger.ts` — Swagger/OpenAPI UI and the spec routes, served in production from the files `npm run build` writes
 - `maintenanceMode.ts` — maintenance mode middleware
 - `ip.ts` — IP extraction and validation
 
