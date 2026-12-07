@@ -4,6 +4,7 @@ import { AccessScope, RESOURCE_SCOPE } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
@@ -25,7 +26,6 @@ import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-acces
 import { emitGroupLinkRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
@@ -62,7 +62,7 @@ type TMembershipGroupServiceFactoryDep = {
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorApplicationMemberships"
   >;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "filterProjectsByUserMembership">;
@@ -89,7 +89,7 @@ export const membershipGroupServiceFactory = ({
   groupDAL,
   usageMeteringService,
   applicationMembershipCleanupService,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   additionalPrivilegeDAL,
   identityGroupMembershipDAL,
   userGroupMembershipDAL,
@@ -239,7 +239,7 @@ export const membershipGroupServiceFactory = ({
       tx
     );
 
-    await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ groupIds: [groupId] }, tx);
+    await alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ groupIds: [groupId] });
 
     await emitGroupLinkRemoved(
       eventEmitter,
@@ -361,7 +361,7 @@ export const membershipGroupServiceFactory = ({
         { projectId, actorKind: ApplicationMemberKind.Group, actorId: groupId },
         tx
       );
-      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ groupIds: [groupId] }, tx);
+      await alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ groupIds: [groupId] });
       const { roles: _roles, ...row } = removed.toJSON();
       return row;
     };

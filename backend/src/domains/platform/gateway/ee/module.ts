@@ -5,6 +5,7 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TResourceAlertProvider } from "@app/domains/platform/alerting/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -39,6 +40,7 @@ import { InstanceRelayCaStore } from "./data-access/instance-relay-ca-store";
 import { OrgGatewayCaStore } from "./data-access/org-gateway-ca-store";
 import { OrgRelayCaStore } from "./data-access/org-relay-ca-store";
 import { RelayStore } from "./data-access/relay-store";
+import { GatewayAlertProvider } from "./services/alert-provider/provider";
 import { TGatewayLoadCache, TGatewayStores } from "./services/dependencies";
 import { GatewayAttachService } from "./services/gateway-attach/service";
 import { GatewayConnectionService } from "./services/gateway-connection/service";
@@ -95,6 +97,9 @@ export class GatewayEeModule {
   readonly gatewayReadService: TGatewayReadService;
 
   readonly gatewayHealthService: TGatewayHealthService;
+
+  // Registered on Alerting by domains.ts, for the `networking.gateway.offline` event gatewayHealthService emits.
+  readonly alertProvider: TResourceAlertProvider;
 
   private readonly usageRegistry = new GatewayUsageRegistry();
 
@@ -226,6 +231,7 @@ export class GatewayEeModule {
       deps.serverAdminService,
       deps.mailer
     );
+    this.alertProvider = new GatewayAlertProvider(this.gatewayReadService, deps.orgPermissionService);
   }
 
   // Consumers that store gatewayId / gatewayPoolId register before start(), which seals the registry.

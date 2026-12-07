@@ -4,6 +4,8 @@ import isEqual from "lodash.isequal";
 import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -83,8 +85,8 @@ import { logger } from "@app/lib/logger";
 import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { OrderByDirection } from "@app/lib/types";
+import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
@@ -186,7 +188,7 @@ export type TSecretRotationV2ServiceFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "transaction">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -271,7 +273,7 @@ export const secretRotationV2ServiceFactory = ({
   queueService,
   folderCommitService,
   eventEmitter,
-  alertService,
+  alertLifecycleService,
   appConnectionDAL,
   gatewayConnectionService,
   gatewayRoutingService,
@@ -1050,10 +1052,10 @@ export const secretRotationV2ServiceFactory = ({
           });
         }
 
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: SECRET_ROTATION_RESOURCE_TYPE, resourceIds: [rotationId] },
-          tx
-        );
+        await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: [rotationId]
+        });
         return secretRotationV2DAL.deleteById(rotationId, tx);
       });
 
@@ -2268,21 +2270,32 @@ export const secretRotationV2ServiceFactory = ({
   // environment or project deletion), which no rotation code sees and which nothing cascades to because
   // alerts.resourceId has no foreign key.
   const reapOrphanedRotationAlerts = async () => {
-    for (let batch = 0; batch < MAX_ORPHAN_REAP_BATCHES; batch += 1) {
-      // eslint-disable-next-line no-await-in-loop -- each batch is deleted before the next is read
-      const orphanedRotationIds = await alertService.findOrphanedResourceIds({
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      // eslint-disable-next-line no-await-in-loop -- each page is read after the previous one is reaped
+      const resourceIds = await alertLifecycleService.listResourceIds({
         resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceTable: TableName.SecretRotationV2,
+        afterResourceId,
         limit: ORPHAN_REAP_BATCH_SIZE
       });
-      if (orphanedRotationIds.length === 0) return;
+      if (resourceIds.length === 0) return;
 
       // eslint-disable-next-line no-await-in-loop -- see above
-      await alertService.deleteAlertsForDeletedResources({
-        resourceType: SECRET_ROTATION_RESOURCE_TYPE,
-        resourceIds: orphanedRotationIds
-      });
-      if (orphanedRotationIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      const existingRotationIds = new Set(await secretRotationV2DAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedRotationIds = resourceIds.filter(
+        (resourceId) => !existingRotationIds.has(resourceId.toLowerCase())
+      );
+      if (orphanedRotationIds.length) {
+        // eslint-disable-next-line no-await-in-loop -- see above
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_ROTATION_RESOURCE_TYPE,
+          resourceIds: orphanedRotationIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
     }
     logger.warn(`Stopped reaping orphaned secret rotation alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
   };

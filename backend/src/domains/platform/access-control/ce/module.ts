@@ -58,7 +58,7 @@ export type {
   TGroupMemberToAdd,
   TGroupRef
 } from "./services/group-members/group-members-transaction";
-export type { TActorPrivilegeScope, TPrivilegeApprovalStatus } from "./services/dependencies";
+export type { TActorPrivilegeScope, TPrivilegeApprovalStatus, TUserAccountState } from "./services/dependencies";
 export type { TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
@@ -83,6 +83,9 @@ export type {
   TDueInvitation,
   TOrgActors,
   TOrgRoleAssignee,
+  TPrincipalIds,
+  TPrincipalReach,
+  TPrincipalScope,
   TReachingOrgMembership,
   TRoleHolderRule,
   TUserIdPage,

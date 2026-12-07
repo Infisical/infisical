@@ -17,6 +17,9 @@ import {
   TGroupMembershipView,
   TMembershipStore,
   TOrgActors,
+  TOwnOrgMembershipState,
+  TPrincipalReach,
+  TPrincipalScope,
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -529,6 +532,66 @@ export class InMemoryMembershipStore implements TMembershipStore {
 
   private projectRows(): TInMemoryProjectRow[] {
     return this.projectLookup?.() ?? [];
+  }
+
+  async findPrincipalsInScopes(scopes: TPrincipalScope[]): Promise<TPrincipalReach[]> {
+    const rows = this.rows();
+    const { groups, userGroupMembers } = this.grantStore.rows;
+    const inOrg = (orgId: string, userId: string) =>
+      rows.some(
+        (row) =>
+          row.scope === AccessScope.Organization &&
+          row.scopeOrgId === orgId &&
+          row.actorUserId === userId &&
+          row.isActive &&
+          row.status === OrgMembershipStatus.Accepted
+      );
+    const projectRows = (orgId: string, projectId: string) =>
+      rows.filter(
+        (row) => row.scope === AccessScope.Project && row.scopeOrgId === orgId && row.scopeProjectId === projectId
+      );
+    const inProject = (orgId: string, projectId: string, userId: string) => {
+      const projectGroupIds = new Set(projectRows(orgId, projectId).map((row) => row.actorGroupId));
+      return (
+        projectRows(orgId, projectId).some((row) => row.actorUserId === userId) ||
+        [...userGroupMembers.values()].some((member) => member.userId === userId && projectGroupIds.has(member.groupId))
+      );
+    };
+    return scopes.map(({ orgId, projectId, userIds, groupIds }) => ({
+      orgId,
+      projectId,
+      userIds: new Set(
+        userIds.filter((userId) => inOrg(orgId, userId) && (!projectId || inProject(orgId, projectId, userId)))
+      ),
+      groupIds: new Set(
+        groupIds.filter((groupId) =>
+          projectId
+            ? projectRows(orgId, projectId).some((row) => row.actorGroupId === groupId)
+            : groups.get(groupId)?.orgId === orgId
+        )
+      )
+    }));
+  }
+
+  async findOwnUserOrgMemberships({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Map<string, TOwnOrgMembershipState>> {
+    const wanted = new Set(userIds);
+    return new Map(
+      this.rows()
+        .filter(
+          (row) =>
+            row.scope === AccessScope.Organization &&
+            row.scopeOrgId === orgId &&
+            row.actorUserId &&
+            wanted.has(row.actorUserId)
+        )
+        .map((row) => [row.actorUserId as string, { isActive: row.isActive, status: row.status ?? null }])
+    );
   }
 
   async findEffectiveOrgMembership({

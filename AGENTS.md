@@ -164,11 +164,23 @@ account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips o
 
 No IoC container. Every service is a factory function with explicit dependencies, wired in `backend/src/server/routes/index.ts`; see `backend/AGENTS.md`.
 
+### Workflow Integrations (Slack and Teams)
+
+Slack and Microsoft Teams app installs and posting to their channels belong to the Workflow Integrations domain
+(`backend/src/domains/platform/workflow-integrations/`). A product that posts keeps its own "which event, which
+channels" settings keyed by an integration id, renders the message itself, and calls
+`chatDeliveryService.post({ orgId, integrationId, message: ChatMessage.slack(...), channelIds })`; it checks a stored id
+with `workflowIntegrationService.findInOrg`. Never read `workflow_integrations`, `slack_integrations` or
+`microsoft_teams_integrations`, or decrypt a bot token, outside the domain. Slack DMs, ephemeral replies and modals go
+through `chatDeliveryService` too, and Slack's button clicks arrive at the domain's `POST /slack/interactions`, which
+checks Slack's signature and hands the body to the one handler registered with `slackInteractionService.registerHandler`
+(Approvals). See its `AGENTS.md`.
+
 ### Alerting
 
-All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
+All user-facing "notify me when X happens" features share one domain, Alerting (`backend/src/domains/platform/alerting/`). It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, dispatch and the alert tables, which nothing outside it reads or writes. To alert on a new resource, implement a `TResourceAlertProvider` next to the code that owns the resource and register it with `alerting.registerProvider` before `alerting.start()`, which seals the registry. Do not stand up a per-domain alert service, channel table, or notification cron: users manage every alert in one place, with the same channels, dedup and history. See `backend/AGENTS.md` for the provider rules.
 
-**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Use `alertService.deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting invariants in `backend/AGENTS.md`.
+**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Inside the delete transaction, call `alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting rules in `backend/AGENTS.md`.
 
 ### Approvals
 
@@ -190,7 +202,9 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
-Approver Slack DMs live in `services/approval-policy/slack-direct-message/`. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`; they reach Slack only through Workflow
+Integrations (`chatDeliveryService.sendSlackDirectMessage`, `postSlackEphemeral`, `openSlackModal`), which also verifies
+each click's signature before `approvalSlackInteractionServiceFactory` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
 
 Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
 

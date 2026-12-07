@@ -1,4 +1,4 @@
-import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
+import { RESOURCE_SCOPE, AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
@@ -15,8 +15,11 @@ import {
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
+  TPrincipalReach,
+  TPrincipalScope,
   TReachingOrgMembership,
   TRoleOwner,
+  TUserAccountState,
   TUserIdPage,
   TUserOrgMembership
 } from "../dependencies";
@@ -135,6 +138,20 @@ export type TMembershipService = {
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
+  // Stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must be active and accepted; without
+  // one, an account that finished signup in an active group holding one. The caller loads the accounts from User
+  // Accounts and leaves out ghost users. Reads the replica unless options say otherwise.
+  findUsersWithAcceptedOrgAccess(
+    orgId: string,
+    accounts: TUserAccountState[],
+    options?: TReadOptions
+  ): Promise<Set<string>>;
+  // Per scope, the users and groups in it now. A user needs its own active, accepted org row and, at a project, its own
+  // project row or a project row of a group it is in. A group needs to be the org's own at the org scope, or hold a
+  // project row at a project. Roles, temporary access and project deletion are not read, and callers leave out ghost
+  // users. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless options
+  // say otherwise.
+  findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -273,6 +290,46 @@ export class MembershipService implements TMembershipService {
   async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
+  }
+
+  // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't
+  // cleared when its user finishes signup, so that path checks the account instead.
+  async findUsersWithAcceptedOrgAccess(
+    orgId: string,
+    accounts: TUserAccountState[],
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!accounts.length) return new Set();
+
+    const own = await this.membershipStore.findOwnUserOrgMemberships(
+      { orgId, userIds: accounts.map((account) => account.userId) },
+      options
+    );
+    const withAccess = new Set(
+      [...own]
+        .filter(([, { isActive, status }]) => isActive && status === OrgMembershipStatus.Accepted)
+        .map(([userId]) => userId)
+    );
+
+    const acceptedThroughGroupOnly = accounts
+      .filter((account) => !own.has(account.userId) && account.isAccepted)
+      .map((account) => account.userId);
+    if (!acceptedThroughGroupOnly.length) return withAccess;
+
+    const { userIds: viaGroup } = await this.membershipStore.findActorsWithActiveOrgAccess(
+      { orgId, userIds: acceptedThroughGroupOnly, identityIds: [] },
+      options
+    );
+    viaGroup.forEach((userId) => withAccess.add(userId));
+    return withAccess;
+  }
+
+  async findPrincipalsInScopes(
+    { scopes }: { scopes: TPrincipalScope[] },
+    options?: TReadOptions
+  ): Promise<TPrincipalReach[]> {
+    if (!scopes.length) return [];
+    return this.membershipStore.findPrincipalsInScopes(scopes, options);
   }
 
   async resolveRoles({

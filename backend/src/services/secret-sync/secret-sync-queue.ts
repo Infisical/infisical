@@ -3,12 +3,18 @@ import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 import { Knex } from "knex";
 
-import { SecretType, TableName } from "@app/db/schemas";
+import { SecretType } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  SecretsChatNotificationType,
+  TSecretsChatNotificationService
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -22,13 +28,11 @@ import {
   recordSecretSyncOutcomeMetric,
   recordSecretSyncStatusChangeMetric
 } from "@app/lib/telemetry/metrics";
-import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integrations/trigger-notification";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
+import { isUuidV4 } from "@app/lib/validator";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
+import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
@@ -90,9 +94,6 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
-import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
-import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
-import { TProjectSlackConfigDALFactory } from "../slack/project-slack-config-dal";
 
 const ORPHAN_REAP_BATCH_SIZE = 500;
 const MAX_ORPHAN_REAP_BATCHES = 20;
@@ -132,6 +133,7 @@ type TSecretSyncQueueFactoryDep = {
     | "findById"
     | "find"
     | "findConnectionId"
+    | "findExistingIds"
     | "updateById"
     | "deleteById"
     | "update"
@@ -152,14 +154,12 @@ type TSecretSyncQueueFactoryDep = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within" | "listResourceIds" | "deleteAlertsForDeletedResources">;
   licenseService: TLicenseService;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
-  projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
+  secretsChatNotificationService: TSecretsChatNotificationService;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById" | "findMembership" | "findActorsWithActiveOrgAccess">;
@@ -211,14 +211,12 @@ export const secretSyncQueueFactory = ({
   resourceMetadataDAL,
   folderCommitService,
   eventEmitter,
-  alertService,
+  alertLifecycleService,
   licenseService,
   gatewayConnectionService,
   gatewayRoutingService,
   inAppNotificationService,
-  projectSlackConfigDAL,
-  projectMicrosoftTeamsConfigDAL,
-  microsoftTeamsService,
+  secretsChatNotificationService,
   telemetryService,
   projectFolderGrantDAL,
   orgDAL,
@@ -1073,10 +1071,10 @@ export const secretSyncQueueFactory = ({
       if (isSuccess || isFinalAttempt) {
         if (isSuccess && deleteSyncOnComplete) {
           await secretSyncDAL.transaction(async (tx) => {
-            await alertService.deleteAlertsForDeletedResources(
-              { resourceType: SECRET_SYNC_RESOURCE_TYPE, resourceIds: [secretSync.id] },
-              tx
-            );
+            await alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResources({
+              resourceType: SECRET_SYNC_RESOURCE_TYPE,
+              resourceIds: [secretSync.id]
+            });
             await secretSyncDAL.deleteById(secretSync.id, tx);
           });
         } else {
@@ -1167,30 +1165,21 @@ export const secretSyncQueueFactory = ({
     const syncPath = `${baseProjectPath}/integrations/secret-syncs/${destination}/${secretSync.id}`;
 
     const notifications = [
-      triggerWorkflowIntegrationNotification({
-        input: {
-          notification: {
-            type: TriggerFeature.SECRET_SYNC_ERROR,
-            payload: {
-              syncName: name,
-              syncDestination,
-              failureMessage: failureMessage || "An unknown error occurred",
-              syncUrl: `${appCfg.SITE_URL}${syncPath}`,
-              syncActionLabel: actionLabel,
-              environment: environment?.name || "-",
-              secretPath: folder?.path || "-",
-              projectName: project.name,
-              projectPath: overviewPath
-            }
-          },
-          projectId
-        },
-        dependencies: {
-          projectDAL,
-          projectSlackConfigDAL,
-          kmsDataKeyService,
-          microsoftTeamsService,
-          projectMicrosoftTeamsConfigDAL
+      secretsChatNotificationService.notify({
+        projectId,
+        notification: {
+          type: SecretsChatNotificationType.SecretSyncError,
+          payload: {
+            syncName: name,
+            syncDestination,
+            failureMessage: failureMessage || "An unknown error occurred",
+            syncUrl: `${appCfg.SITE_URL}${syncPath}`,
+            syncActionLabel: actionLabel,
+            environment: environment?.name || "-",
+            secretPath: folder?.path || "-",
+            projectName: project.name,
+            projectPath: overviewPath
+          }
         }
       }),
       inAppNotificationService.createUserNotifications(
@@ -1400,21 +1389,30 @@ export const secretSyncQueueFactory = ({
   // Deleting a sync reaps its alerts inline. This covers syncs removed by a project cascade, which no sync
   // code sees and which nothing cascades to because alerts.resourceId has no foreign key.
   const $reapOrphanedSyncAlerts = async () => {
-    for (let batch = 0; batch < MAX_ORPHAN_REAP_BATCHES; batch += 1) {
-      // eslint-disable-next-line no-await-in-loop -- each batch is deleted before the next is read
-      const orphanedSyncIds = await alertService.findOrphanedResourceIds({
+    let afterResourceId: string | undefined;
+    let reapedBatches = 0;
+    while (reapedBatches < MAX_ORPHAN_REAP_BATCHES) {
+      // eslint-disable-next-line no-await-in-loop -- each page is read after the previous one is reaped
+      const resourceIds = await alertLifecycleService.listResourceIds({
         resourceType: SECRET_SYNC_RESOURCE_TYPE,
-        resourceTable: TableName.SecretSync,
+        afterResourceId,
         limit: ORPHAN_REAP_BATCH_SIZE
       });
-      if (orphanedSyncIds.length === 0) return;
+      if (resourceIds.length === 0) return;
 
       // eslint-disable-next-line no-await-in-loop -- see above
-      await alertService.deleteAlertsForDeletedResources({
-        resourceType: SECRET_SYNC_RESOURCE_TYPE,
-        resourceIds: orphanedSyncIds
-      });
-      if (orphanedSyncIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      const existingSyncIds = new Set(await secretSyncDAL.findExistingIds(resourceIds.filter(isUuidV4)));
+      const orphanedSyncIds = resourceIds.filter((resourceId) => !existingSyncIds.has(resourceId.toLowerCase()));
+      if (orphanedSyncIds.length) {
+        // eslint-disable-next-line no-await-in-loop -- see above
+        await alertLifecycleService.deleteAlertsForDeletedResources({
+          resourceType: SECRET_SYNC_RESOURCE_TYPE,
+          resourceIds: orphanedSyncIds
+        });
+        reapedBatches += 1;
+      }
+      if (resourceIds.length < ORPHAN_REAP_BATCH_SIZE) return;
+      afterResourceId = resourceIds[resourceIds.length - 1];
     }
     logger.warn(`Stopped reaping orphaned secret sync alerts after ${MAX_ORPHAN_REAP_BATCHES} batches`);
   };

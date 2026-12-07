@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Alert recipient lists drop deactivated and invited members
+description: The daily group exit cleanup now removes users whose organization membership is deactivated or not yet accepted from alert recipient lists; earlier versions kept them listed but sent them nothing. Reactivating a member does not add them back to any alert.
+action: No action required. After reactivating a member, add them back to the alerts they should receive.

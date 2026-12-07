@@ -3,7 +3,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TReachableProjectsPage, TUserIdPage } from "../services/dependencies";
+import { TPrincipalScope, TReachableProjectsPage, TUserAccountState, TUserIdPage } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -91,6 +91,12 @@ export class FakeMembershipService implements TMembershipService {
 
   findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
     this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
+
+  findUsersWithAcceptedOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
+    this.access.membershipService.findUsersWithAcceptedOrgAccess(orgId, accounts, options);
+
+  findPrincipalsInScopes = (input: { scopes: TPrincipalScope[] }, options?: TReadOptions) =>
+    this.access.membershipService.findPrincipalsInScopes(input, options);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

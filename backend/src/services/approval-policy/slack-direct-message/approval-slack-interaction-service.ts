@@ -1,19 +1,20 @@
-import crypto from "node:crypto";
-
 import { z } from "zod";
 
 import { TBlocklistService } from "@app/domains/domains";
-import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TChatDeliveryService,
+  TSlackInteractionHandler,
+  TSlackInteractionResponse,
+  TWorkflowIntegrationService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "../approval-policy-enums";
@@ -23,8 +24,6 @@ import { TApprovalRequestDALFactory } from "../approval-request-dal";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 import { isActiveOrgMember, SlackApprovalAction } from "./approval-slack-dm-fns";
 
-// Slack's own replay window for signed requests.
-const SLACK_SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 const DENY_MODAL_CALLBACK_ID = "approval_deny";
 const DENY_REASON_BLOCK_ID = "reason";
 const DENY_REASON_ACTION_ID = "value";
@@ -59,8 +58,6 @@ const InteractionPayloadSchema = z.discriminatedUnion("type", [BlockActionsPaylo
 
 type TInteractionPayload = z.infer<typeof InteractionPayloadSchema>;
 
-export type TSlackInteractionResponse = { response_action: "errors"; errors: Record<string, string> };
-
 const parseInteractionPayload = (formBody: string): TInteractionPayload | null => {
   const rawPayload = new URLSearchParams(formBody).get("payload");
   if (!rawPayload) return null;
@@ -90,11 +87,10 @@ type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string 
 );
 
 export type TApprovalSlackInteractionServiceDep = {
-  instanceConfigService: Pick<TInstanceConfigService, "getSlackCredentials">;
   approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "findById">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById">;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
+  chatDeliveryService: Pick<TChatDeliveryService, "postSlackEphemeral" | "openSlackModal">;
   userDAL: Pick<TUserDALFactory, "findById">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   blocklistService: Pick<TBlocklistService, "findBlock">;
@@ -106,12 +102,12 @@ export type TApprovalSlackInteractionServiceDep = {
 
 export type TApprovalSlackInteractionService = ReturnType<typeof approvalSlackInteractionServiceFactory>;
 
+// Workflow Integrations verifies that a request came from Slack, then hands Approvals the form body.
 export const approvalSlackInteractionServiceFactory = ({
-  instanceConfigService,
   approvalRequestSlackMessageDAL,
   approvalRequestDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
+  workflowIntegrationService,
+  chatDeliveryService,
   userDAL,
   orgDAL,
   blocklistService,
@@ -120,30 +116,6 @@ export const approvalSlackInteractionServiceFactory = ({
   auditLogService,
   resources
 }: TApprovalSlackInteractionServiceDep) => {
-  const isSignatureValid = async ({
-    rawBody,
-    timestamp,
-    signature
-  }: {
-    rawBody: string;
-    timestamp?: string;
-    signature?: string;
-  }) => {
-    const { signingSecret } = await instanceConfigService.getSlackCredentials();
-    if (!signingSecret || !timestamp || !signature) return false;
-
-    const sentAt = Number(timestamp);
-    if (!Number.isInteger(sentAt) || Math.abs(Date.now() / 1000 - sentAt) > SLACK_SIGNATURE_MAX_AGE_SECONDS) {
-      return false;
-    }
-
-    const expected = Buffer.from(
-      `v0=${crypto.createHmac("sha256", signingSecret).update(`v0:${timestamp}:${rawBody}`).digest("hex")}`
-    );
-    const received = Buffer.from(signature);
-    return expected.length === received.length && crypto.timingSafeEqual(expected, received);
-  };
-
   const $loadDecisionContext = async ({
     messageId,
     slackUserId,
@@ -153,28 +125,30 @@ export const approvalSlackInteractionServiceFactory = ({
     const message = await approvalRequestSlackMessageDAL.findById(messageId);
     if (!message || message.slackUserId !== slackUserId) return null;
 
-    const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-      message.workflowIntegrationId
-    );
-    if (!slackIntegration || slackIntegration.orgId !== message.orgId) return null;
-    if (slackTeamId && slackIntegration.teamId !== slackTeamId) return null;
-
-    const client = await createSlackAppClient(
-      { slackIntegrationDAL, kmsDataKeyService },
-      message.orgId,
-      message.workflowIntegrationId
-    );
-    if (!client) return null;
+    const slackIntegration = await workflowIntegrationService.findInOrg({
+      orgId: message.orgId,
+      id: message.workflowIntegrationId,
+      provider: WorkflowIntegrationProvider.Slack
+    });
+    if (!slackIntegration) return null;
+    if (slackTeamId && slackIntegration.slackInstallation().teamId !== slackTeamId) return null;
 
     const tellApprover = async (text: string) => {
-      try {
-        await client.chat.postEphemeral({ channel: message.slackChannelId, user: message.slackUserId, text });
-      } catch (err) {
-        logger.error(err, `Failed to reply to a Slack approver [messageId=${message.id}]`);
+      const result = await chatDeliveryService.postSlackEphemeral({
+        orgId: message.orgId,
+        integrationId: message.workflowIntegrationId,
+        channelId: message.slackChannelId,
+        slackUserId: message.slackUserId,
+        text
+      });
+      if (!result.integrationMissing && result.refusal) {
+        logger.error(
+          `Failed to reply to a Slack approver [messageId=${message.id}] [failure=${result.refusal.failure}] [slackError=${result.refusal.providerError ?? "none"}]`
+        );
       }
     };
 
-    return { message, client, tellApprover };
+    return { message, tellApprover };
   };
 
   // Infisical Cloud's blocklist, which signed-in requests check in inject-actor-context.
@@ -297,34 +271,38 @@ export const approvalSlackInteractionServiceFactory = ({
   }) => {
     const context = await $loadDecisionContext({ messageId, slackUserId, slackTeamId });
     if (!context || !(await $checkCanDecide(context))) return;
-    try {
-      await context.client.views.open({
-        trigger_id: triggerId,
-        view: {
-          type: "modal",
-          callback_id: DENY_MODAL_CALLBACK_ID,
-          private_metadata: messageId,
-          title: { type: "plain_text", text: "Deny Request" },
-          submit: { type: "plain_text", text: "Deny" },
-          close: { type: "plain_text", text: "Cancel" },
-          blocks: [
-            {
-              type: "input",
-              block_id: DENY_REASON_BLOCK_ID,
-              optional: true,
-              label: { type: "plain_text", text: "Reason" },
-              element: {
-                type: "plain_text_input",
-                action_id: DENY_REASON_ACTION_ID,
-                multiline: true,
-                max_length: MAX_DENY_REASON_LENGTH
-              }
+    const { message } = context;
+    const opened = await chatDeliveryService.openSlackModal({
+      orgId: message.orgId,
+      integrationId: message.workflowIntegrationId,
+      triggerId,
+      view: {
+        type: "modal",
+        callback_id: DENY_MODAL_CALLBACK_ID,
+        private_metadata: messageId,
+        title: { type: "plain_text", text: "Deny Request" },
+        submit: { type: "plain_text", text: "Deny" },
+        close: { type: "plain_text", text: "Cancel" },
+        blocks: [
+          {
+            type: "input",
+            block_id: DENY_REASON_BLOCK_ID,
+            optional: true,
+            label: { type: "plain_text", text: "Reason" },
+            element: {
+              type: "plain_text_input",
+              action_id: DENY_REASON_ACTION_ID,
+              multiline: true,
+              max_length: MAX_DENY_REASON_LENGTH
             }
-          ]
-        }
-      });
-    } catch (err) {
-      logger.error(err, `Failed to open the Slack deny dialog [messageId=${messageId}]`);
+          }
+        ]
+      }
+    });
+    if (opened.integrationMissing || opened.refusal) {
+      logger.error(
+        `Failed to open the Slack deny dialog [messageId=${messageId}] [failure=${opened.integrationMissing ? "integration-missing" : opened.refusal?.failure}]`
+      );
       await context.tellApprover("Couldn't open the deny dialog. Use View in Infisical to deny this request.");
     }
   };
@@ -365,5 +343,9 @@ export const approvalSlackInteractionServiceFactory = ({
     });
   };
 
-  return { isSignatureValid, getImmediateResponse, handleInteraction };
+  const handler: TSlackInteractionHandler = {
+    immediateResponse: getImmediateResponse,
+    handle: handleInteraction
+  };
+  return handler;
 };

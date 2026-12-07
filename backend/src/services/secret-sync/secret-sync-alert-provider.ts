@@ -1,0 +1,234 @@
+import { z } from "zod";
+
+import {
+  AlertPermissionAction,
+  AlertTriggerType,
+  formatUtcDate,
+  parseAlertEventPayload,
+  TAlertContext,
+  TAlertPayload,
+  TAlertPermissionInput,
+  TEventAlertProvider,
+  TFindEventTargetsInput
+} from "@app/domains/platform/alerting/ce/module";
+import { ProjectPermissionSecretSyncActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { assertUnrestrictedAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { getConfig } from "@app/lib/config/env";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { resolveSecretPaths } from "@app/services/secret-folder/secret-folder-path-fns";
+import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
+import {
+  SECRET_SYNC_FAILED_EVENT,
+  SECRET_SYNC_RESOURCE_TYPE,
+  SecretSyncFailedPayloadSchema
+} from "@app/services/secret-sync/secret-sync-events";
+import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
+import { SecretSyncAction } from "@app/services/secret-sync/secret-sync-types";
+
+import { TSecretSyncAlertDALFactory, TSecretSyncWithLocation } from "./secret-sync-alert-dal";
+
+const SecretSyncFailedConditionSchema = z.object({}).nullish();
+
+type TSecretSyncWithPath = TSecretSyncWithLocation & {
+  secretPath: string | null;
+};
+
+export type TSecretSyncTarget = TSecretSyncWithPath & {
+  action: SecretSyncAction;
+  failureMessage: string | null;
+  attemptedAt: Date;
+};
+
+export type TSecretSyncAlertProviderDep = {
+  secretSyncAlertDAL: Pick<TSecretSyncAlertDALFactory, "findSyncsByIds" | "findSyncNamesByIds">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
+  secretsPermissionService: TSecretsPermissionService;
+};
+
+const ACTION_LABELS: Record<SecretSyncAction, string> = {
+  [SecretSyncAction.SyncSecrets]: "Sync",
+  [SecretSyncAction.ImportSecrets]: "Import",
+  [SecretSyncAction.RemoveSecrets]: "Remove"
+};
+
+const destinationName = (destination: string) => SECRET_SYNC_NAME_MAP[destination as SecretSync] ?? destination;
+
+export const secretSyncAlertProviderFactory = ({
+  secretSyncAlertDAL,
+  folderDAL,
+  secretsPermissionService
+}: TSecretSyncAlertProviderDep): TEventAlertProvider<TSecretSyncTarget> => {
+  const $loadSyncsWithPath = async (syncIds: string[]): Promise<TSecretSyncWithPath[]> => {
+    const syncs = await secretSyncAlertDAL.findSyncsByIds(syncIds);
+    const paths = await resolveSecretPaths(
+      folderDAL,
+      syncs.flatMap((sync) => (sync.folderId ? [{ projectId: sync.projectId, folderId: sync.folderId }] : []))
+    );
+    // A sync whose folder was deleted has no environment or path, and the sync service checks its permissions
+    // without them, so this does too. A sync whose folder exists but whose path cannot be resolved is left out
+    // rather than treated as sitting at the root, which would check permissions against the wrong path.
+    return syncs.flatMap((sync): TSecretSyncWithPath[] => {
+      if (!sync.folderId) return [{ ...sync, secretPath: null }];
+      const secretPath = paths.get(sync.folderId);
+      return secretPath ? [{ ...sync, secretPath }] : [];
+    });
+  };
+
+  const findEventTargets = async (input: TFindEventTargetsInput): Promise<TSecretSyncTarget[]> => {
+    if (input.eventType !== SECRET_SYNC_FAILED_EVENT) return [];
+
+    const payload = parseAlertEventPayload(SecretSyncFailedPayloadSchema, SECRET_SYNC_FAILED_EVENT, input.payload);
+
+    const syncs = await $loadSyncsWithPath(input.targetIds);
+    return syncs
+      .filter((sync) => sync.orgId === input.orgId && sync.projectId === input.projectId)
+      .map((sync) => ({
+        ...sync,
+        action: payload.action,
+        failureMessage: payload.failureMessage ?? null,
+        attemptedAt: payload.attemptedAt
+      }));
+  };
+
+  const buildViewUrl = async (alert: TAlertContext): Promise<string> => {
+    const base = `${getConfig().SITE_URL}/organizations/${alert.orgId}/projects/secret-management/${alert.projectId}/integrations`;
+    if (!alert.resourceId) return `${base}?selectedTab=secret-syncs`;
+
+    const [sync] = await secretSyncAlertDAL.findSyncsByIds([alert.resourceId]);
+    if (!sync) return `${base}?selectedTab=secret-syncs`;
+
+    return `${base}/secret-syncs/${sync.destination}/${sync.syncId}`;
+  };
+
+  const buildPayload = (alert: TAlertContext, targets: TSecretSyncTarget[], viewUrl: string): TAlertPayload => {
+    const [first] = targets;
+    return {
+      alert: {
+        id: alert.id,
+        name: alert.name,
+        orgId: alert.orgId,
+        ...(alert.projectId ? { projectId: alert.projectId } : {}),
+        resourceType: alert.resourceType,
+        ...(alert.resourceId ? { resourceId: alert.resourceId } : {}),
+        viewUrl
+      },
+      eventKey: SECRET_SYNC_FAILED_EVENT,
+      eventLabel: "Failure",
+      webhookType: "com.infisical.secret.sync.failed",
+      resourceKind: "Secret Sync",
+      resourceOwnerKind: "Secret Sync",
+      severity: "error",
+      summary: first
+        ? `${destinationName(first.destination)} sync '${first.syncName}' failed to ${ACTION_LABELS[
+            first.action
+          ].toLowerCase()} secrets`
+        : "Secret sync failed",
+      items: targets.map((target) => ({
+        id: target.syncId,
+        title: target.syncName,
+        fields: [
+          { label: "Destination", value: destinationName(target.destination) },
+          { label: "Action", value: ACTION_LABELS[target.action] },
+          { label: "Environment", value: target.envName ?? "-" },
+          { label: "Path", value: target.secretPath ?? "-" },
+          { label: "Error", value: target.failureMessage || "An unknown error occurred" },
+          { label: "Last Attempt", value: formatUtcDate(target.attemptedAt) }
+        ]
+      }))
+    };
+  };
+
+  const $requireProject = (projectId?: string | null): string => {
+    if (!projectId) {
+      throw new BadRequestError({ message: "Secret sync alerts must be managed within a project" });
+    }
+    return projectId;
+  };
+
+  const $loadInScopeSync = async (input: { orgId: string; projectId: string; resourceId: string }) => {
+    const [sync] = await $loadSyncsWithPath([input.resourceId]);
+    if (!sync || sync.orgId !== input.orgId || sync.projectId !== input.projectId) {
+      throw new NotFoundError({ message: `Secret sync with ID '${input.resourceId}' not found in this project` });
+    }
+    return sync;
+  };
+
+  // Without a resourceId there is nothing to bind-check: that is a test send from the create form, before
+  // the sync exists. Creating an alert without one is refused earlier, since this provider has no
+  // scope-wide alerts.
+  const assertResourceInScope = async (input: {
+    orgId: string;
+    projectId?: string | null;
+    resourceId?: string | null;
+  }): Promise<void> => {
+    const projectId = $requireProject(input.projectId);
+    if (!input.resourceId) return;
+    await $loadInScopeSync({ orgId: input.orgId, projectId, resourceId: input.resourceId });
+  };
+
+  const assertPermission = async (input: TAlertPermissionInput): Promise<void> => {
+    const projectId = $requireProject(input.projectId);
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor: input.actor, projectId });
+
+    if (!input.resourceId) {
+      if (input.action !== AlertPermissionAction.Read) {
+        // A test send for a sync that is still being created. It reads nothing back.
+        permission.assert({
+          action: ProjectPermissionSecretSyncActions.Create,
+          subject: ProjectPermissionSub.SecretSyncs
+        });
+        return;
+      }
+
+      // Listing without a sync returns the alerts of every sync in the project, so a read limited to some
+      // environments, paths or connections, or narrowed by a deny rule, would expose the rest.
+      assertUnrestrictedAccess(permission, ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs);
+      return;
+    }
+
+    const sync = await $loadInScopeSync({ orgId: input.orgId, projectId, resourceId: input.resourceId });
+    permission.assert({
+      action:
+        input.action === AlertPermissionAction.Read
+          ? ProjectPermissionSecretSyncActions.Read
+          : ProjectPermissionSecretSyncActions.Edit,
+      subject: ProjectPermissionSub.SecretSyncs,
+      fields: {
+        ...(sync.envSlug && { environment: sync.envSlug }),
+        ...(sync.secretPath && { secretPath: sync.secretPath }),
+        connectionId: sync.connectionId
+      }
+    });
+  };
+
+  return {
+    resourceType: SECRET_SYNC_RESOURCE_TYPE,
+    events: [
+      {
+        key: SECRET_SYNC_FAILED_EVENT,
+        triggerType: AlertTriggerType.Event,
+        conditionSchema: SecretSyncFailedConditionSchema
+      }
+    ],
+    findEventTargets,
+    buildViewUrl,
+    buildPayload,
+    targetId: (target) => target.syncId,
+    assertPermission,
+    assertResourceInScope,
+    recipientPolicy: { allowProjectAdmins: true },
+    resolveProjectId: async ({ orgId, resourceId }) => {
+      if (!resourceId) {
+        throw new BadRequestError({ message: "Secret sync alerts must be managed within a project" });
+      }
+      const [sync] = await secretSyncAlertDAL.findSyncsByIds([resourceId]);
+      if (!sync || sync.orgId !== orgId) {
+        throw new NotFoundError({ message: `Secret sync with ID '${resourceId}' not found` });
+      }
+      return sync.projectId;
+    },
+    getResourceNames: async ({ orgId, resourceIds }) =>
+      new Map((await secretSyncAlertDAL.findSyncNamesByIds(resourceIds, orgId)).map((sync) => [sync.id, sync.name]))
+  };
+};

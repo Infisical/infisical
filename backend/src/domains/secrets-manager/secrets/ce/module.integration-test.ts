@@ -4,6 +4,8 @@ import { accessControlServices } from "@app/domains/platform/access-control/ce/t
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { seedBillableActors } from "@app/domains/platform/organizations/ce/testing/billable-actor-fixture";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 
 import { SecretsModule } from "./module";
 
@@ -18,7 +20,10 @@ describe("SecretsModule usage counters", () => {
       ...accessControlServices(h.db),
       projectPermissionService: projects.projectPermissionService,
       projectsService: projects.projectsService,
-      cacheMarkerTtlSeconds: 0
+      cacheMarkerTtlSeconds: 0,
+      workflowIntegrationService: new FakeWorkflowIntegrationService(),
+      chatDeliveryService: new FakeChatDeliveryService(),
+      siteUrl: "https://app.infisical.test"
     });
   };
 

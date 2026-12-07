@@ -44,8 +44,9 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 
 ## Offline alerts
 
-`GatewayHealthService` raises the `networking.gateway.offline` event and the in-app bell. The alert provider is in
-`src/services/alert/providers/gateway-alert-provider.ts`; the event contract is `ce/services/helpers/gateway-events.ts`.
+`GatewayHealthService` raises the `networking.gateway.offline` event and the in-app bell. The alert provider is
+`GatewayAlertProvider` (`ee/services/alert-provider/provider.ts`), exposed as `GatewayEeModule.alertProvider` for
+`domains.ts` to register on Alerting before `alerting.start()`; the event contract is `ce/services/helpers/gateway-events.ts`.
 
 A gateway is due when it was probed at least once, is not reachable, and `healthAlertedAt` is null or both older than
 its last successful probe (the later of `heartbeat` and `directHeartbeat`) and over an hour old. So a down gateway
@@ -57,7 +58,7 @@ The cron reads candidates from the replica, then claims them in batches of `GATE
 own short transaction: `claimOfflineAlerts` re-checks the due rule on the primary, stamps `healthAlertedAt` under a
 local `statement_timeout`, and the batch's event is emitted in the same transaction. The re-check is what stops an
 overlapping run or a lagging replica from alerting twice. Never emit the event outside this claim: event alerts are not
-deduped. The batch size is PagerDuty's per-run cap, because the alert engine drops targets past a channel's cap and a
+deduped. The batch size is PagerDuty's per-run cap, because alert dispatch drops targets past a channel's cap and a
 claimed gateway is not alerted again this outage.
 
 The in-app bell goes to org admins after the claims commit. It is best-effort: a failed send is logged, not retried.

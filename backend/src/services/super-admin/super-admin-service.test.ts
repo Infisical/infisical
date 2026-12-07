@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { breachedRangeResponse } from "@app/lib/validator/breached-password.test-utils";
 
@@ -67,18 +68,18 @@ const arrangeUserDeletion = () => {
   };
   const userDAL = { transaction: vi.fn(async (cb: (trx: unknown) => Promise<unknown>) => cb(tx)) };
   const membershipUserDAL = { find: vi.fn().mockResolvedValue([{ scopeOrgId: "org-1" }]) };
-  const alertChannelRecipientDAL = { deleteByPrincipals: vi.fn() };
+  const alertRecipientService = new FakeAlertRecipientService();
   const usageMeteringService = { emit: vi.fn() };
   const service = superAdminServiceFactory({
     userService,
     userDAL,
     membershipUserDAL,
-    alertChannelRecipientDAL,
+    alertRecipientService,
     usageMeteringService,
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn().mockResolvedValue([]) },
     gatewayConnectionService: {}
   } as never);
-  return { service, tx, userService, userDAL, deleteUsers, alertChannelRecipientDAL, usageMeteringService };
+  return { service, tx, userService, userDAL, deleteUsers, alertRecipientService, usageMeteringService };
 };
 
 test("deleting a user deletes nothing when User Accounts refuses it", async () => {
@@ -99,7 +100,7 @@ test("deleting a user deletes nothing when User Accounts refuses it", async () =
 });
 
 test("deleting users returns the deleted rows and drops their alert recipients in the same transaction", async () => {
-  const { service, tx, deleteUsers, alertChannelRecipientDAL, usageMeteringService } = arrangeUserDeletion();
+  const { service, deleteUsers, alertRecipientService, usageMeteringService } = arrangeUserDeletion();
 
   const one = await service.deleteUser("user-1");
   const many = await service.deleteUsers(["user-2", "user-3"]);
@@ -107,9 +108,10 @@ test("deleting users returns the deleted rows and drops their alert recipients i
   expect(one).toEqual({ id: "user-1", username: "user-1@example.com" });
   expect(many.map((user) => user.id)).toEqual(["user-2", "user-3"]);
   expect(deleteUsers.mock.calls).toEqual([[["user-1"]], [["user-2", "user-3"]]]);
-  expect(alertChannelRecipientDAL.deleteByPrincipals.mock.calls).toEqual([
-    [{ principalType: "user", principalIds: ["user-1"] }, tx],
-    [{ principalType: "user", principalIds: ["user-2", "user-3"] }, tx]
+  expect(alertRecipientService.deletedByPrincipals).toMatchObject([
+    { principalType: "user", principalIds: ["user-1"] },
+    { principalType: "user", principalIds: ["user-2", "user-3"] }
   ]);
+  expect(alertRecipientService.deletedByPrincipals.every(({ transaction }) => transaction !== null)).toBe(true);
   expect(usageMeteringService.emit).toHaveBeenCalledTimes(8);
 });

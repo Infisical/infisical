@@ -1486,4 +1486,247 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       expect([...found].sort()).toEqual([inOrg, inProject].sort());
     });
   });
+
+  describe(`MembershipStore.findPrincipalsInScopes contract (${name})`, () => {
+    const accepted = { status: OrgMembershipStatus.Accepted };
+
+    test("should keep only users whose own org row is active and accepted at the org scope", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newUser } = await arrange();
+      const [active, deactivated, invited, unset, groupOnly, elsewhere, none] = await Promise.all(
+        Array.from({ length: 7 }, () => newUser())
+      );
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: active }, ...accepted });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: deactivated },
+        isActive: false,
+        ...accepted
+      });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: invited },
+        status: OrgMembershipStatus.Invited
+      });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: unset } });
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+      await seed.groupMember({ groupId: group.id, userId: groupOnly });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: await newOrg(),
+        actor: { userId: elsewhere },
+        ...accepted
+      });
+
+      // Action
+      const [reach] = await membershipStore.findPrincipalsInScopes([
+        {
+          orgId,
+          projectId: null,
+          userIds: [active, deactivated, invited, unset, groupOnly, elsewhere, none],
+          groupIds: []
+        }
+      ]);
+
+      // Assert
+      expect(reach.orgId).toBe(orgId);
+      expect(reach.projectId).toBeNull();
+      expect([...reach.userIds]).toEqual([active]);
+      expect(reach.groupIds).toEqual(new Set());
+    });
+
+    test("should keep a project user reaching it directly or through any group they are in, pending included", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newUser } = await arrange();
+      const [direct, viaGroup, pendingInGroup, noOrgRow, orgOnly] = await Promise.all(
+        Array.from({ length: 5 }, () => newUser())
+      );
+      for (const userId of [direct, viaGroup, pendingInGroup, orgOnly]) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId }, ...accepted });
+      }
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: direct } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: noOrgRow } });
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId: group.id } });
+      await seed.groupMember({ groupId: group.id, userId: viaGroup });
+      await seed.groupMember({ groupId: group.id, userId: pendingInGroup, isPending: true });
+
+      // Action
+      const [reach] = await membershipStore.findPrincipalsInScopes([
+        { orgId, projectId, userIds: [direct, viaGroup, pendingInGroup, noOrgRow, orgOnly], groupIds: [] }
+      ]);
+
+      // Assert
+      expect([...reach.userIds].sort()).toEqual([direct, viaGroup, pendingInGroup].sort());
+    });
+
+    test("should count a project row whatever its roles' temporary access, its active flag or the project's deletion", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newProject, newUser } = await arrange();
+      const deleting = await newProject(orgId, { deleteAfter: new Date(Date.now() + 60_000) });
+      const [running, expired, inactive, inDeleting] = await Promise.all(Array.from({ length: 4 }, () => newUser()));
+      for (const userId of [running, expired, inactive, inDeleting]) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId }, ...accepted });
+      }
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId,
+        actor: { userId: running },
+        roles: [{ role: ProjectMembershipRole.Member, temporaryAccessEndTime: new Date(FUTURE()) }]
+      });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId,
+        actor: { userId: expired },
+        roles: [{ role: ProjectMembershipRole.Member, temporaryAccessEndTime: PAST() }]
+      });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId,
+        actor: { userId: inactive },
+        isActive: false
+      });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: deleting, actor: { userId: inDeleting } });
+
+      // Action
+      const [inProject, inDeletingProject] = await membershipStore.findPrincipalsInScopes([
+        { orgId, projectId, userIds: [running, expired, inactive], groupIds: [] },
+        { orgId, projectId: deleting, userIds: [inDeleting], groupIds: [] }
+      ]);
+
+      // Assert
+      expect([...inProject.userIds].sort()).toEqual([running, expired, inactive].sort());
+      expect([...inDeletingProject.userIds]).toEqual([inDeleting]);
+    });
+
+    test("should find no one in a project asked about under another org", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newOrg, newUser } = await arrange();
+      const otherOrgId = await newOrg();
+      const userId = await newUser();
+      await seed.membership({ scope: AccessScope.Organization, orgId: otherOrgId, actor: { userId }, ...accepted });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId } });
+      const group = await seed.group({ orgId: otherOrgId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId: group.id } });
+
+      // Action
+      const [reach] = await membershipStore.findPrincipalsInScopes([
+        { orgId: otherOrgId, projectId, userIds: [userId], groupIds: [group.id] }
+      ]);
+
+      // Assert
+      expect(reach.userIds).toEqual(new Set());
+      expect(reach.groupIds).toEqual(new Set());
+    });
+
+    test("should keep a group the org owns at the org scope and a group with a project row at a project", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newOrg } = await arrange();
+      const own = await seed.group({ orgId });
+      const linkedFromRoot = await seed.group({ orgId: await newOrg() });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: linkedFromRoot.id } });
+      const inProject = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId: inProject.id } });
+      const groupIds = [own.id, linkedFromRoot.id, inProject.id];
+
+      // Action
+      const [atOrg, atProject] = await membershipStore.findPrincipalsInScopes([
+        { orgId, projectId: null, userIds: [], groupIds },
+        { orgId, projectId, userIds: [], groupIds }
+      ]);
+
+      // Assert
+      expect([...atOrg.groupIds].sort()).toEqual([own.id, inProject.id].sort());
+      expect([...atProject.groupIds]).toEqual([inProject.id]);
+    });
+
+    test("should judge each scope on its own, one entry per scope in order", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId, newOrg, newProject, newUser } = await arrange();
+      const otherProjectId = await newProject(orgId);
+      const otherOrgId = await newOrg();
+      const [inFirst, inSecond] = [await newUser(), await newUser()];
+      for (const userId of [inFirst, inSecond]) {
+        // eslint-disable-next-line no-await-in-loop
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId }, ...accepted });
+      }
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: inFirst } });
+      await seed.membership({
+        scope: AccessScope.Project,
+        orgId,
+        projectId: otherProjectId,
+        actor: { userId: inSecond }
+      });
+      const userIds = [inFirst, inSecond];
+
+      // Action
+      const reach = await membershipStore.findPrincipalsInScopes([
+        { orgId, projectId: otherProjectId, userIds, groupIds: [] },
+        { orgId, projectId, userIds, groupIds: [] },
+        { orgId: otherOrgId, projectId: null, userIds, groupIds: [] },
+        { orgId, projectId: null, userIds: [], groupIds: [] }
+      ]);
+
+      // Assert
+      expect(reach.map((entry) => [entry.orgId, entry.projectId, [...entry.userIds]])).toEqual([
+        [orgId, otherProjectId, [inSecond]],
+        [orgId, projectId, [inFirst]],
+        [otherOrgId, null, []],
+        [orgId, null, []]
+      ]);
+    });
+  });
+
+  describe(`MembershipStore.findOwnUserOrgMemberships contract (${name})`, () => {
+    test("should return the users' own rows in the org in any state, not following groups or other orgs", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg, newUser } = await arrange();
+      const [active, invited, viaGroup, elsewhere] = [
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser()
+      ];
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: active },
+        status: OrgMembershipStatus.Accepted
+      });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: invited },
+        status: OrgMembershipStatus.Invited,
+        isActive: false
+      });
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+      await seed.groupMember({ groupId: group.id, userId: viaGroup });
+      await seed.membership({ scope: AccessScope.Organization, orgId: await newOrg(), actor: { userId: elsewhere } });
+
+      // Action
+      const found = await membershipStore.findOwnUserOrgMemberships({
+        orgId,
+        userIds: [active, invited, viaGroup, elsewhere]
+      });
+
+      // Assert
+      expect(found).toEqual(
+        new Map([
+          [active, { isActive: true, status: OrgMembershipStatus.Accepted }],
+          [invited, { isActive: false, status: OrgMembershipStatus.Invited }]
+        ])
+      );
+      expect(await membershipStore.findOwnUserOrgMemberships({ orgId, userIds: [] })).toEqual(new Map());
+    });
+  });
 };

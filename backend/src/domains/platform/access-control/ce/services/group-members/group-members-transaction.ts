@@ -24,6 +24,8 @@ export type TGroupMembersTransaction = {
   findMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Every user in the group, pending ones included, read in the transaction.
   listUserIds(groupId: string): Promise<string[]>;
+  // Every user of each group, pending ones included, read in the transaction. A group with no users has no key.
+  listUserIdsByGroupIds(groupIds: string[]): Promise<Map<string, string[]>>;
   // Takes the org-access locks, refuses an actor with no membership in the group's org, leaves out actors already in
   // the group, inserts the rest and emits the added event for those not pending. Returns the inserted members.
   addMembers(input: { group: TGroupRef; members: TGroupMemberToAdd[] }): Promise<GroupMember[]>;
@@ -47,6 +49,10 @@ export class GroupMembersTransaction implements TGroupMembersTransaction {
 
   listUserIds(groupId: string) {
     return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.listUserIds(groupId));
+  }
+
+  listUserIdsByGroupIds(groupIds: string[]) {
+    return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.listUserIdsByGroupIds(groupIds));
   }
 
   addMembers({ group, members }: { group: TGroupRef; members: TGroupMemberToAdd[] }) {

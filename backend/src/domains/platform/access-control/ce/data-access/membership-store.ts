@@ -28,6 +28,9 @@ import {
   TGroupMembershipView,
   TMembershipStore,
   TOrgActors,
+  TOwnOrgMembershipState,
+  TPrincipalReach,
+  TPrincipalScope,
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -836,6 +839,122 @@ export class MembershipStore implements TMembershipStore {
       return new Set(rows.map((row) => row.actorUserId));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find users with memberships" });
+    }
+  }
+
+  async findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]> {
+    const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
+    const orgIds = unique(scopes.map((scope) => scope.orgId));
+    const projectIds = unique(scopes.map((scope) => scope.projectId));
+    const userIds = unique(scopes.flatMap((scope) => scope.userIds));
+    const groupIds = unique(scopes.flatMap((scope) => scope.groupIds));
+    const key = (...parts: string[]) => parts.join(":");
+    try {
+      const knex = this.connection.reader(options);
+      const usersInOrgs = new Set<string>();
+      const usersInProjects = new Set<string>();
+      const groupsInProjects = new Set<string>();
+      const groupOrgs = new Map<string, string>();
+
+      if (userIds.length) {
+        const orgRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.isActive`, true)
+          .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+          .where(inList(knex, `${TableName.Membership}.scopeOrgId`, orgIds, "uuid"))
+          .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+          .distinct("scopeOrgId", "actorUserId")) as { scopeOrgId: string; actorUserId: string }[];
+        orgRows.forEach((row) => usersInOrgs.add(key(row.scopeOrgId, row.actorUserId)));
+      }
+
+      if (userIds.length && projectIds.length) {
+        const directRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.Membership}.actorUserId`, userIds, "uuid"))
+          .distinct(
+            knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+            knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+            knex.ref("actorUserId").withSchema(TableName.Membership).as("userId")
+          )) as { orgId: string; projectId: string; userId: string }[];
+        // isPending is not read: it isn't cleared when the user finishes signup, and grants ignore it too.
+        const viaGroupRows = (await knex(TableName.UserGroupMembership)
+          .join(
+            TableName.Membership,
+            `${TableName.Membership}.actorGroupId`,
+            `${TableName.UserGroupMembership}.groupId`
+          )
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.UserGroupMembership}.userId`, userIds, "uuid"))
+          .distinct(
+            knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+            knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+            knex.ref("userId").withSchema(TableName.UserGroupMembership).as("userId")
+          )) as { orgId: string; projectId: string; userId: string }[];
+        [...directRows, ...viaGroupRows].forEach((row) =>
+          usersInProjects.add(key(row.orgId, row.projectId, row.userId))
+        );
+      }
+
+      if (groupIds.length) {
+        const groups = (await knex(TableName.Groups)
+          .where(inList(knex, "id", groupIds, "uuid"))
+          .select("id", "orgId")) as { id: string; orgId: string }[];
+        groups.forEach((group) => groupOrgs.set(group.id, group.orgId));
+      }
+
+      if (groupIds.length && projectIds.length) {
+        const projectRows = (await knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+          .where(inList(knex, `${TableName.Membership}.actorGroupId`, groupIds, "uuid"))
+          .distinct("scopeOrgId", "scopeProjectId", "actorGroupId")) as {
+          scopeOrgId: string;
+          scopeProjectId: string;
+          actorGroupId: string;
+        }[];
+        projectRows.forEach((row) => groupsInProjects.add(key(row.scopeOrgId, row.scopeProjectId, row.actorGroupId)));
+      }
+
+      return scopes.map(({ orgId, projectId, userIds: scopeUserIds, groupIds: scopeGroupIds }) => ({
+        orgId,
+        projectId,
+        userIds: new Set(
+          scopeUserIds.filter(
+            (userId) =>
+              usersInOrgs.has(key(orgId, userId)) && (!projectId || usersInProjects.has(key(orgId, projectId, userId)))
+          )
+        ),
+        groupIds: new Set(
+          scopeGroupIds.filter((groupId) =>
+            projectId ? groupsInProjects.has(key(orgId, projectId, groupId)) : groupOrgs.get(groupId) === orgId
+          )
+        )
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find principals in scopes" });
+    }
+  }
+
+  async findOwnUserOrgMemberships(
+    { orgId, userIds }: { orgId: string; userIds: string[] },
+    options?: TReadOptions
+  ): Promise<Map<string, TOwnOrgMembershipState>> {
+    if (!userIds.length) return new Map();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership)
+        .where({ scope: AccessScope.Organization, scopeOrgId: orgId })
+        .where(inList(knex, "actorUserId", userIds, "uuid"))
+        .select(knex.ref("actorUserId").as("userId"), "isActive", "status")) as {
+        userId: string;
+        isActive: boolean;
+        status: string | null;
+      }[];
+      return new Map(rows.map(({ userId, isActive, status }) => [userId, { isActive, status }]));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find own user org memberships" });
     }
   }
 

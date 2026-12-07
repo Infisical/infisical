@@ -102,7 +102,8 @@ built after this domain; something another domain needs stays here.
     plan: its route checks the instance admin, and it checks the instance's plan itself. `EmailDomainVerificationError` names are matched by clients; never rename them. Only legacy
     SCIM user changes (`scim-user-change-service.ts`) still read `email_domains` through `email-domain-fns`. User
     Federation's sign-in reads verified domains through this service, and `isEmailDomainOwnedBy`, which User Accounts' federated account port calls (as `TEmailDomainOwnership`) to decide
-    whether the IdP profile sync may move an address.
+    whether the IdP profile sync may move an address. `listVerifiedDomains` (lowercased, no permission check) is for
+    Alerting's email recipients.
 - **EE router** (`ee/router/email-domain-router.ts`), mounted from `server/routes/v1/organizations-ee-routers.ts`,
   which passes the audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`); routes send
   `PostHogEventTypes` directly.
