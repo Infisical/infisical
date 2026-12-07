@@ -61,7 +61,9 @@ const LegacyPkiNotice = ({ resource }: { resource: string }) => {
         title={`${resource} are only in the classic app`}
         description={`Switching moves this browser to the classic UI for the whole app. They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
         actions={
-          <Button onClick={() => switchToClassic(toV3Href(pathname))}>Switch to classic UI</Button>
+          <Button onClick={() => switchToClassic(toV3Href(pathname), "legacy-notice")}>
+            Switch to classic UI
+          </Button>
         }
       />
     </>
