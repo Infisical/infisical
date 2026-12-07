@@ -109,6 +109,16 @@ describe("MCP tool refusals", () => {
     expect(result.content[0].text).toBe("Project with ID 'p' not found");
   });
 
+  test("input a service validates itself is reported with the fields it names", async () => {
+    const parsed = z.object({ host: z.string(), port: z.number() }).safeParse({ port: "5432" });
+    const { result } = await callFailingTool(parsed.success ? undefined : parsed.error);
+
+    expect(result).toEqual({
+      content: [{ type: "text", text: "Invalid input: host: Required; port: Expected number, received string" }],
+      isError: true
+    });
+  });
+
   test("a user the org check refuses, such as under newly enforced SSO, never reaches the tool", async () => {
     const run = vi.fn();
     const { result, recordPermissionDenied } = await callTool({

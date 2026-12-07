@@ -26,7 +26,7 @@ export const SECRETS_MANAGEMENT_ACCESS_LEVELS = [
     requires: "secrets:write",
     scopes: ["secrets:describe", "secrets:read", "secrets:write"],
     description:
-      "Everything in Read Only, plus create, change and delete secrets, environments and secret imports, create folders, and create projects."
+      "Everything in Read Only, plus create, change and delete secrets, environments, secret imports and dynamic secrets, create dynamic secret leases, create folders, and create projects."
   }
 ] as const;
 
