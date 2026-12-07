@@ -18,7 +18,7 @@ import { chunkArray } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { logger } from "@app/lib/logger";
-import { getResourceLimits, TResourceLimits } from "@app/lib/resource-limits";
+import { getResourceLimits, ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 
 import { TFolderCheckpointResourcesDALFactory } from "../folder-checkpoint-resources/folder-checkpoint-resources-dal";
 import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpoint-dal";
@@ -1655,6 +1655,37 @@ export const folderCommitServiceFactory = ({
     };
   };
 
+  const $startRollbackFolderCountCheck = async ({
+    resourceLimits,
+    envId,
+    projectId,
+    folderId,
+    tx
+  }: {
+    resourceLimits: TResourceLimits;
+    envId: string;
+    projectId: string;
+    folderId: string;
+    tx: Knex;
+  }) => {
+    if (resourceLimits.max(ResourceLimit.FoldersPerEnvironment) === null) return async () => {};
+    const before = await folderDAL.countByEnvId(envId, tx);
+    return async () => {
+      const after = await folderDAL.countByEnvId(envId, tx);
+      const max = resourceLimits.max(ResourceLimit.FoldersPerEnvironment);
+      if (after <= before || max === null || after <= max) return;
+      const [location] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId], tx);
+      const environment = location?.environmentSlug ?? "this environment";
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.FoldersPerEnvironment,
+        used: before,
+        adding: after - before,
+        describe: (cap) =>
+          `Rolling back would take environment '${environment}' past the maximum of ${cap} folders. Choose a version that restores fewer folders.`
+      });
+    };
+  };
+
   /**
    * Apply folder state differences with transaction handling
    */
@@ -1686,29 +1717,33 @@ export const folderCommitServiceFactory = ({
     // external provider would otherwise put a network call between BEGIN and COMMIT.
     const repairBlindIndexes = await $buildBlindIndexRepairer(projectId, providedTx);
 
-    // If a transaction was provided, use it directly
-    if (providedTx) {
-      return applyFolderStateDifferencesFn({
-        ...params,
-        resourceLimits,
-        folderDeleteCredit,
-        repairBlindIndexes,
-        tx: providedTx,
-        step: 0
-      });
-    }
+    const run = async (tx: Knex) => {
+      const apply = () =>
+        applyFolderStateDifferencesFn({
+          ...params,
+          resourceLimits,
+          folderDeleteCredit,
+          repairBlindIndexes,
+          tx,
+          step: 0
+        });
+      if (params.folderDeleteCredit) return apply();
+      const folder = await folderDAL.findById(params.folderId, tx);
+      const finishFolderCountCheck = folder
+        ? await $startRollbackFolderCountCheck({
+            resourceLimits,
+            envId: folder.envId,
+            projectId,
+            folderId: params.folderId,
+            tx
+          })
+        : async () => {};
+      const result = await apply();
+      await finishFolderCountCheck();
+      return result;
+    };
 
-    // Otherwise, start a new transaction
-    return folderCommitDAL.transaction((newTx) =>
-      applyFolderStateDifferencesFn({
-        ...params,
-        resourceLimits,
-        folderDeleteCredit,
-        repairBlindIndexes,
-        tx: newTx,
-        step: 0
-      })
-    );
+    return providedTx ? run(providedTx) : folderCommitDAL.transaction(run);
   };
 
   /**
@@ -2342,6 +2377,13 @@ export const folderCommitServiceFactory = ({
         const diff = folderDiffs.get(folder.id);
         if (diff) noteFolderDeletes(folderDeleteCredit, diff, () => envId);
       }
+      const finishFolderCountCheck = await $startRollbackFolderCountCheck({
+        resourceLimits,
+        envId,
+        projectId,
+        folderId: targetCommit.folderId,
+        tx
+      });
 
       for (const folder of sortedFolders) {
         const diff = folderDiffs.get(folder.id);
@@ -2364,6 +2406,7 @@ export const folderCommitServiceFactory = ({
           affectedFolderIds.push(folder.id);
         }
       }
+      await finishFolderCountCheck();
     });
 
     return { affectedFolderIds };

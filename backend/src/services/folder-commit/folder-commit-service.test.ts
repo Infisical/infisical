@@ -119,7 +119,8 @@ describe("folderCommitServiceFactory", () => {
     find: vi.fn().mockResolvedValue([]),
     findById: vi.fn().mockResolvedValue({}),
     findByEnvId: vi.fn().mockResolvedValue([]),
-    findFoldersByRootAndIds: vi.fn().mockResolvedValue([])
+    findFoldersByRootAndIds: vi.fn().mockResolvedValue([]),
+    countByEnvId: vi.fn().mockResolvedValue(0)
   };
 
   const mockFolderVersionDAL = {
@@ -847,6 +848,79 @@ describe("folderCommitServiceFactory", () => {
 
       // Check that we got the right counts
       expect(result.totalChanges).toEqual(2);
+    });
+
+    describe("folders per environment cap", () => {
+      const folderId = "folder-id";
+      const projectId = "project-id";
+      const capOf = (cap: number) => ({
+        max: () => cap,
+        assertWithin: ({
+          used,
+          adding = 1,
+          describe: message
+        }: {
+          used: number;
+          adding?: number;
+          describe: (max: number) => string;
+        }) => {
+          if (used + adding > cap) throw new BadRequestError({ name: "ResourceLimitExceeded", message: message(cap) });
+        }
+      });
+      // Restores one folder and deletes another, so the delete is credited to the restore.
+      const restoreAndDelete = [
+        { id: "restored", versionId: "v-restored", changeType: ChangeType.CREATE, type: ResourceType.FOLDER },
+        { id: "gone", versionId: "v-gone", changeType: ChangeType.DELETE, type: ResourceType.FOLDER }
+      ] as ResourceChange[];
+
+      beforeEach(() => {
+        mockFolderDAL.findById.mockResolvedValue({ id: folderId, envId: "env-1", projectId });
+        mockFolderDAL.findSecretPathByFolderIds.mockImplementation((_projectId: string, ids: string[]) =>
+          Promise.resolve(ids.map(() => ({ path: "/app", environmentSlug: "dev" })))
+        );
+        mockFolderDAL.findByParentId.mockResolvedValue([]);
+        mockFolderVersionDAL.findByIdsWithLatestVersion.mockResolvedValue({
+          restored: { folderId: "restored", version: 1, name: "restored", envId: "env-1" },
+          gone: { folderId: "gone", version: 1, name: "gone", envId: "env-1" }
+        });
+        mockFolderVersionDAL.create.mockResolvedValue({ id: "new-folder-version" });
+        mockSecretVersionV2BridgeDAL.findByIdsWithLatestVersion.mockResolvedValue({});
+        mockSecretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId.mockResolvedValue([]);
+        mockFolderCheckpointDAL.findLatestByFolderId.mockResolvedValue(null);
+        mockFolderCommitDAL.create.mockResolvedValue({ id: "new-commit-id" });
+        mockFolderCommitDAL.transaction.mockImplementation(<T>(callback: TransactionCallback<T>) =>
+          callback({} as Knex)
+        );
+      });
+
+      const rollBack = () =>
+        folderCommitService.applyFolderStateDifferences({
+          differences: restoreAndDelete,
+          actorInfo: { actorType: ActorType.USER, actorId: "user-id", message: "Rollback" },
+          folderId,
+          projectId,
+          reconstructNewFolders: false,
+          resourceLimits: capOf(2)
+        });
+
+      it("refuses a restore that a delete of an already missing folder was credited for", async () => {
+        // Before the rollback, at the restore's capacity check, and before commit: the delete removed nothing.
+        mockFolderDAL.countByEnvId.mockResolvedValueOnce(2).mockResolvedValueOnce(2).mockResolvedValueOnce(3);
+        mockFolderDAL.deleteById.mockResolvedValue(undefined);
+
+        await expect(rollBack()).rejects.toThrow(
+          "Rolling back would take environment 'dev' past the maximum of 2 folders"
+        );
+        expect(mockFolderDAL.create).toHaveBeenCalledTimes(1);
+      });
+
+      it("lets the same rollback through when the delete frees a folder", async () => {
+        mockFolderDAL.countByEnvId.mockResolvedValueOnce(2).mockResolvedValueOnce(2).mockResolvedValueOnce(2);
+        mockFolderDAL.deleteById.mockResolvedValue({ id: "gone" });
+
+        await expect(rollBack()).resolves.toMatchObject({ folderChangesCount: 2 });
+        expect(mockFolderDAL.countByEnvId).toHaveBeenCalledTimes(3);
+      });
     });
 
     // A rollback rewrites secrets and folders without going through their services, so the events are
