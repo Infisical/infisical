@@ -145,6 +145,17 @@ describe("assertPostgresRecordingQuota", () => {
     expect(countLivePostgresRecordingInOrgTree).not.toHaveBeenCalled();
   });
 
+  test("never reveals the org's usage in the error details", async () => {
+    const storage = await setup(10, 12 * GB)
+      .check(postgresAccount)
+      .catch((err: BadRequestError) => err);
+    expect(Object.keys((storage as BadRequestError).details as object).sort()).toEqual(["limit", "max"]);
+    const live = await setup(undefined, 0, { cap: 5, count: 7 })
+      .check(postgresAccount)
+      .catch((err: BadRequestError) => err);
+    expect(Object.keys((live as BadRequestError).details as object).sort()).toEqual(["limit", "max"]);
+  });
+
   test("reuses the cached org total instead of re-summing every chunk", async () => {
     const { check, sumPostgresBytesInOrgTree } = setup(10, 1 * GB);
     await check(postgresAccount);

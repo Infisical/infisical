@@ -327,7 +327,7 @@ export const membershipDALFactory = (db: TDbClient) => {
   const deleteLapsedResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
     try {
       const conn = tx || db;
-      await conn(TableName.Membership)
+      return await conn(TableName.Membership)
         .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
         .whereNotIn(
           `${TableName.Membership}.id`,
@@ -337,7 +337,8 @@ export const membershipDALFactory = (db: TDbClient) => {
             })
             .select("membershipId")
         )
-        .delete();
+        .delete()
+        .returning(["actorUserId", "actorGroupId", "actorIdentityId"]);
     } catch (error) {
       throw new DatabaseError({ error, name: "DeleteLapsedResourceMembers" });
     }

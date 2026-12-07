@@ -283,11 +283,13 @@ describe("pamMembership member caps", () => {
   const buildCapService = ({
     cap,
     used,
-    isCloud = true
+    isCloud = true,
+    lapsed = []
   }: {
     cap: number | null | undefined;
     used: number;
     isCloud?: boolean;
+    lapsed?: { actorUserId?: string | null; actorGroupId?: string | null; actorIdentityId?: string | null }[];
   }) => {
     capConfig.isCloud = isCloud;
     const deps = {
@@ -302,12 +304,13 @@ describe("pamMembership member caps", () => {
           .mockResolvedValue([]),
         transaction: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
         countResourceMembers: vi.fn().mockResolvedValue(used),
-        deleteLapsedResourceMembers: vi.fn(),
+        deleteLapsedResourceMembers: vi.fn().mockResolvedValue(lapsed),
         create: vi.fn().mockResolvedValue({ id: "membership-new", createdAt: new Date() })
       },
       membershipRoleDAL: {
         create: vi.fn().mockResolvedValue({ role: "connector", temporaryAccessEndTime: null })
       },
+      approvalPolicyDAL: { deleteStepApproversBySubject: vi.fn(), deleteBypassersBySubject: vi.fn() },
       licenseService: new FakeLicenseService().setPlan(ORG_ID, {
         pamMembersPerFolderLimit: cap,
         pamMembersPerAccountLimit: cap
@@ -333,6 +336,14 @@ describe("pamMembership member caps", () => {
     expect(deps.membershipDAL.deleteLapsedResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
     expect(deps.membershipDAL.countResourceMembers).toHaveBeenCalledWith("pam-folder", FOLDER_ID, {});
     expect(deps.membershipDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("clears the folder policy entries of members whose access lapsed", async () => {
+    const { deps, addToFolder } = buildCapService({ cap: 2, used: 1, lapsed: [{ actorUserId: "user-gone" }] });
+    await addToFolder();
+    const subject = { scopeId: FOLDER_ID, userId: "user-gone" };
+    expect(deps.approvalPolicyDAL.deleteStepApproversBySubject.mock.calls[0][0]).toMatchObject(subject);
+    expect(deps.approvalPolicyDAL.deleteBypassersBySubject.mock.calls[0][0]).toMatchObject(subject);
   });
 
   test("adds a member while the folder is under its cap", async () => {

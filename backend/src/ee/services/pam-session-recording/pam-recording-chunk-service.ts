@@ -326,6 +326,7 @@ export const pamSessionChunkServiceFactory = ({
                   sessionId,
                   accountId: session.accountId ?? undefined,
                   accountName: session.accountName,
+                  sessionDescription: `${session.actorName || session.actorEmail} on ${session.accountName}, started ${new Date(session.createdAt).toISOString()}`,
                   reason: "Session recording reached the limit for recordings stored in Infisical"
                 }
               }

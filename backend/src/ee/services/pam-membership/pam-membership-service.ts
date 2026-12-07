@@ -792,7 +792,24 @@ export const pamMembershipServiceFactory = ({
       }
 
       if (resourceLimits.max(memberLimit) !== null) {
-        await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
+        const lapsed = await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
+        if (isFolder) {
+          for (const member of lapsed) {
+            if (member.actorUserId || member.actorGroupId) {
+              const subject = {
+                projectId,
+                scopeType: ApprovalPolicyScope.PamFolder,
+                scopeId: resourceId,
+                userId: member.actorUserId ?? undefined,
+                groupId: member.actorGroupId ?? undefined
+              };
+              // eslint-disable-next-line no-await-in-loop
+              await approvalPolicyDAL.deleteStepApproversBySubject(subject, tx);
+              // eslint-disable-next-line no-await-in-loop
+              await approvalPolicyDAL.deleteBypassersBySubject(subject, tx);
+            }
+          }
+        }
         resourceLimits.assertWithin({
           limit: memberLimit,
           used: await membershipDAL.countResourceMembers(resourceType, resourceId, tx),

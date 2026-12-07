@@ -25,6 +25,7 @@ export interface PamSessionTerminateEvent {
     sessionId: string;
     accountId?: string;
     accountName: string;
+    sessionDescription?: string;
     reason?: string;
   };
 }

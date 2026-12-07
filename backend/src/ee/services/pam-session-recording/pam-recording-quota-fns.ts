@@ -46,13 +46,15 @@ export const assertPostgresRecordingQuota = async (
   const resourceLimits = await getResourceLimits(licenseService, org.id);
 
   // Bounds how far sessions started under the storage quota can overshoot it together.
-  if (resourceLimits.max(ResourceLimit.PamActivePostgresRecordingSessionsPerOrg) !== null) {
-    resourceLimits.assertWithin({
-      limit: ResourceLimit.PamActivePostgresRecordingSessionsPerOrg,
-      used: await pamSessionDAL.countLivePostgresRecordingInOrgTree(org.rootOrgId),
-      describe: (max) =>
-        `Your organization already has the maximum of ${max} sessions recording to Infisical at the same time. Wait for one to end, or ask a PAM admin to set an external recording storage location (AWS S3 or Azure Blob Storage) on this account's template.`
-    });
+  const maxLive = resourceLimits.max(ResourceLimit.PamActivePostgresRecordingSessionsPerOrg);
+  if (maxLive !== null) {
+    if ((await pamSessionDAL.countLivePostgresRecordingInOrgTree(org.rootOrgId)) >= maxLive) {
+      throw new BadRequestError({
+        name: "ResourceLimitExceeded",
+        details: { limit: ResourceLimit.PamActivePostgresRecordingSessionsPerOrg, max: maxLive },
+        message: `Your organization already has the maximum of ${maxLive} sessions recording to Infisical at the same time. Wait for one to end, or ask a PAM admin to set an external recording storage location (AWS S3 or Azure Blob Storage) on this account's template.`
+      });
+    }
   }
 
   const capGb = resourceLimits.max(ResourceLimit.PamPostgresRecordingStorageGbPerOrg);
@@ -69,7 +71,7 @@ export const assertPostgresRecordingQuota = async (
   if (usedBytes >= capGb * BYTES_PER_GB) {
     throw new BadRequestError({
       name: "ResourceLimitExceeded",
-      details: { limit: ResourceLimit.PamPostgresRecordingStorageGbPerOrg, max: capGb, usedBytes },
+      details: { limit: ResourceLimit.PamPostgresRecordingStorageGbPerOrg, max: capGb },
       message: `Your organization has used all ${capGb} GB of session recording storage included with Infisical. To start new sessions on this account, a PAM admin must set an external recording storage location (AWS S3 or Azure Blob Storage) on its template.`
     });
   }
