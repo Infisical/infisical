@@ -16,7 +16,8 @@ import {
   LucideIcon,
   PlusIcon,
   SearchIcon,
-  TriangleAlertIcon
+  TriangleAlertIcon,
+  ZapIcon
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
@@ -79,6 +80,7 @@ import {
 } from "@app/helpers/userTablePreferences";
 import { usePagination, useResetPageHelper } from "@app/hooks";
 import {
+  useBulkActOnSecretApprovalRequests,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalRequestCount,
   useGetSecretApprovalRequests,
@@ -90,14 +92,18 @@ import {
   secretApprovalRequestKeys
 } from "@app/hooks/api/secretApprovalRequest/queries";
 import {
+  BulkChangeRequestAction,
   SecretApprovalRequestOrderBy,
   TBulkChangeRequestResult,
   TSecretApprovalRequest
 } from "@app/hooks/api/secretApprovalRequest/types";
-import { ApprovalStatus } from "@app/hooks/api/types";
 import { formatReservedPaths, parsePathFromReplicatedPath } from "@app/lib/fn/string";
 
 import { BulkReviewChangeRequestsSheet } from "./components/BulkReviewChangeRequestsSheet";
+import {
+  doesChangeRequestNeedUserReview,
+  isChangeRequestMergeable
+} from "./components/changeRequestReviewState";
 import {
   generateCommitText,
   SecretApprovalRequestChanges
@@ -137,6 +143,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const [failedRequestErrors, setFailedRequestErrors] = useState<Record<string, string>>({});
   const [isBulkReviewOpen, setIsBulkReviewOpen] = useState(false);
   const [isSelectingAllMatching, setIsSelectingAllMatching] = useState(false);
+  const [isMergingSelection, setIsMergingSelection] = useState(false);
   const [matchingSelection, setMatchingSelection] = useState<{
     filtersKey: string;
     totalCount: number;
@@ -189,6 +196,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   });
 
   const { data: secretApprovalRequestCount } = useGetSecretApprovalRequestCount({ projectId });
+  const { mutateAsync: bulkAct } = useBulkActOnSecretApprovalRequests();
   const { user: userSession } = useUser();
   const search = useSearch({
     from: ROUTE_PATHS.SecretManager.ApprovalPage.id
@@ -216,9 +224,9 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const showConfigurePoliciesCta =
     canCreatePolicies && (!canReadPolicies || (arePoliciesLoaded && secretPolicies?.length === 0));
 
-  const { requestId } = search;
+  const { requestId, focus } = search;
   const handleCloseRequestDetail = () => {
-    navigate({ search: (prev) => ({ ...prev, requestId: "" }) });
+    navigate({ search: (prev) => ({ ...prev, requestId: "", focus: undefined }) });
     refetch();
   };
 
@@ -344,6 +352,37 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
           .map(({ id, errorMessage }) => [id, errorMessage ?? "This request could not be updated"])
       )
     );
+  };
+
+  const canMergeSelection =
+    selectedCount > 0 &&
+    selectedRequestList.every(
+      (request) => request.status === "open" && isChangeRequestMergeable(request)
+    );
+
+  const mergeSelection = async () => {
+    setIsMergingSelection(true);
+    try {
+      const results = await bulkAct({
+        projectId,
+        action: BulkChangeRequestAction.Merge,
+        requestIds: [...selectedRequestList]
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(({ id }) => id)
+      });
+      handleBulkComplete(results);
+      const failedCount = results.filter(({ isSuccess }) => !isSuccess).length;
+      createNotification({
+        type: failedCount ? "warning" : "success",
+        text: failedCount
+          ? `Merged ${results.length - failedCount} of ${results.length} change requests. The rest stay selected.`
+          : `Merged ${results.length} change request${results.length === 1 ? "" : "s"}`
+      });
+    } catch {
+      clearSelection();
+    } finally {
+      setIsMergingSelection(false);
+    }
   };
 
   const isRequestListEmpty = !isApprovalRequestLoading && secretApprovalRequests?.length === 0;
@@ -616,27 +655,22 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                     id: reqId,
                     commits,
                     createdAt,
-                    reviewers,
                     status,
                     committerUser,
                     committerUserId,
                     committerIdentity,
                     hasMerged,
                     updatedAt,
-                    policy,
                     environment,
                     secretPath,
                     isReplicated
                   } = secretApproval;
 
-                  const isMergable =
-                    reviewers.filter(
-                      ({ status: reviewStatus }) => reviewStatus === ApprovalStatus.APPROVED
-                    ).length >= policy.approvals;
-
-                  const requiresUserReview =
-                    policy.approvers.find((approver) => approver.userId === userSession.id) &&
-                    !reviewers.find(({ userId }) => userId === userSession.id);
+                  const isMergable = isChangeRequestMergeable(secretApproval);
+                  const requiresUserReview = doesChangeRequestNeedUserReview(
+                    secretApproval,
+                    userSession.id
+                  );
 
                   const environmentDisplayName = environmentNamesBySlug[environment] ?? environment;
                   const secretPathDisplay = isReplicated
@@ -649,9 +683,10 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
 
                   let statusDisplay: {
                     label: string;
-                    type: "success" | "danger" | "warning" | "info";
+                    type: "success" | "danger" | "warning" | "info" | "project";
                     icon: LucideIcon;
                     tooltipContent?: string;
+                    focusesAutoApproval?: boolean;
                   };
 
                   if (status === "close") {
@@ -671,6 +706,15 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                           icon: BanIcon,
                           tooltipContent: closedAt
                         };
+                  } else if (secretApproval.canSubmitAutoApproval && !isMergable) {
+                    statusDisplay = {
+                      label: "Can Auto-Approve",
+                      type: "project",
+                      icon: ZapIcon,
+                      tooltipContent:
+                        "You opened this request and it can be approved automatically. Select to check it against the policy's auto-approval rules.",
+                      focusesAutoApproval: true
+                    };
                   } else if (requiresUserReview) {
                     statusDisplay = {
                       label: "Needs Review",
@@ -744,7 +788,30 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          {statusDisplay.tooltipContent ? (
+                          {statusDisplay.focusesAutoApproval && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Badge variant={statusDisplay.type} asChild>
+                                  <Link
+                                    from={ROUTE_PATHS.SecretManager.ApprovalPage.path}
+                                    to="."
+                                    search={(prev) => ({
+                                      ...prev,
+                                      requestId: reqId,
+                                      focus: "auto-approval" as const
+                                    })}
+                                  >
+                                    <StatusIcon />
+                                    <span className="whitespace-nowrap">{statusDisplay.label}</span>
+                                  </Link>
+                                </Badge>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                {statusDisplay.tooltipContent}
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                          {!statusDisplay.focusesAutoApproval && statusDisplay.tooltipContent && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Badge variant={statusDisplay.type}>
@@ -754,7 +821,8 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                               </TooltipTrigger>
                               <TooltipContent>{statusDisplay.tooltipContent}</TooltipContent>
                             </Tooltip>
-                          ) : (
+                          )}
+                          {!statusDisplay.focusesAutoApproval && !statusDisplay.tooltipContent && (
                             <Badge variant={statusDisplay.type}>
                               <StatusIcon />
                               <span className="whitespace-nowrap">{statusDisplay.label}</span>
@@ -830,14 +898,26 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
           </Button>
         )}
         <Button
-          variant="project"
+          variant={canMergeSelection ? "outline" : "project"}
           size="xs"
-          isDisabled={isSelectingAllMatching}
+          isDisabled={isSelectingAllMatching || isMergingSelection}
           onClick={() => setIsBulkReviewOpen(true)}
         >
           <ListChecksIcon />
           Review
         </Button>
+        {canMergeSelection && (
+          <Button
+            variant="project"
+            size="xs"
+            isDisabled={isSelectingAllMatching}
+            isPending={isMergingSelection}
+            onClick={mergeSelection}
+          >
+            <GitMergeIcon />
+            Merge
+          </Button>
+        )}
       </SelectedActionBar>
       <BulkReviewChangeRequestsSheet
         isOpen={isBulkReviewOpen}
@@ -854,6 +934,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
       <SecretApprovalRequestChanges
         approvalRequestId={requestId || ""}
         isOpen={Boolean(requestId)}
+        focusAutoApproval={focus === "auto-approval"}
         onOpenChange={(open) => {
           if (!open) handleCloseRequestDetail();
         }}

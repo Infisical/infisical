@@ -8,7 +8,9 @@ import {
   TSecretChangeRequests,
   TUsers
 } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
@@ -21,12 +23,14 @@ import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integr
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
+import {
+  getAutoApprovalSummary,
+  getClosestFailedRule
+} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TProjectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
@@ -44,6 +48,7 @@ import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
 import {
   TApprovalRequestUser,
   TSecretChangeRequest,
+  TSecretChangeRequestAutoApprovalAuditMetadata,
   TSecretChangeRequestBase,
   TSecretChangeRequestListItem,
   TSecretChangeRequestPolicySummary
@@ -88,7 +93,7 @@ type TSecretChangeRequestFnsFactoryDep = {
   projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
@@ -192,7 +197,7 @@ export const secretChangeRequestFnsFactory = ({
   projectMicrosoftTeamsConfigDAL,
   microsoftTeamsService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   queueService,
   telemetryService
 }: TSecretChangeRequestFnsFactoryDep) => {
@@ -238,7 +243,7 @@ export const secretChangeRequestFnsFactory = ({
     const project = await projectDAL.findProjectWithOrg(projectId, tx);
     const approvalUrl = buildApprovalUrl(project.orgId, project.id, requestId);
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approvers.map((approver) => ({
         userId: approver.id,
         orgId: project.orgId,
@@ -423,6 +428,32 @@ export const secretChangeRequestFnsFactory = ({
   return { resolveRequester, queueChangeRequestWebhook, runSecretChangeRequestSideEffects };
 };
 
+export const buildAutoApprovalAuditMetadata = ({
+  approvalRequest,
+  secretChangeRequest,
+  evidence
+}: {
+  approvalRequest: Pick<TApprovalRequests, "id">;
+  secretChangeRequest: Pick<TSecretChangeRequests, "slug">;
+  evidence: TAutoApprovalEvidence;
+}): TSecretChangeRequestAutoApprovalAuditMetadata => {
+  const isApproved = Boolean(evidence.approvedByRuleId);
+  const closest = isApproved ? null : getClosestFailedRule(evidence);
+  return {
+    secretApprovalRequestId: approvalRequest.id,
+    secretApprovalRequestSlug: secretChangeRequest.slug,
+    isApproved,
+    ruleId: evidence.approvedByRuleId,
+    linkedRecords: [],
+    conditions: [],
+    ...getAutoApprovalSummary(evidence),
+    ...(closest && {
+      closestFailedRuleName: closest.ruleName,
+      ...(closest.reason && { closestFailedRuleReason: closest.reason })
+    })
+  };
+};
+
 export const toApprovalRequestUser = (
   user: Pick<TUsers, "id" | "email" | "firstName" | "lastName" | "username">
 ): TApprovalRequestUser => ({
@@ -475,13 +506,15 @@ export const toSecretChangeRequestListItem = ({
   steps,
   commits,
   bypassers,
-  userIdsByGroupId
+  userIdsByGroupId,
+  canSubmitAutoApproval
 }: {
   row: TSecretChangeRequestListRow;
   steps: TSecretChangeRequestListStep[];
   commits: { op: string; secretId: string | null }[];
   bypassers: TSecretChangeActor[];
   userIdsByGroupId: Record<string, string[]>;
+  canSubmitAutoApproval: boolean;
 }): TSecretChangeRequestListItem => {
   const approvers = resolveActorUserIds(
     steps.flatMap((step) => step.approvers),
@@ -539,6 +572,8 @@ export const toSecretChangeRequestListItem = ({
       .map((approval) => ({ userId: approval.approverUserId, status: approval.decision })),
     commits: commits.map(({ op, secretId }) => ({ op, secretId })),
     approvers,
-    bypassers: bypasserUsers
+    bypassers: bypasserUsers,
+    canSubmitAutoApproval,
+    autoApprovedAt: row.autoApprovedAt ?? null
   };
 };

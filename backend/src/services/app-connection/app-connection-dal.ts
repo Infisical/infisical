@@ -204,8 +204,32 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
+  // Device posture keeps connection IDs in JSON, so no foreign key stops a delete
+  const findDevicePostureUsage = async (connectionId: string, tx?: Knex) => {
+    const providers = JSON.stringify([{ connectionId }]);
+    const templates = await (tx || db.replicaNode())(TableName.PamAccountTemplate)
+      .whereRaw(`policies -> 'device-posture' -> 'providers' @> ?::jsonb`, [providers])
+      .select("name");
+    return templates.map((template: { name: string }) => template.name);
+  };
+
+  const lockByIdForUpdate = async (id: string, tx: Knex) =>
+    tx(TableName.AppConnection).where({ id }).forUpdate().first<Pick<TAppConnections, "id"> | undefined>("id");
+
+  const findExistingIdsForKeyShare = async (ids: string[], tx: Knex) => {
+    const rows = await tx(TableName.AppConnection)
+      .whereIn("id", ids)
+      .orderBy("id")
+      .forKeyShare()
+      .select<Pick<TAppConnections, "id">[]>("id");
+    return rows.map(({ id }) => id);
+  };
+
   return {
     ...appConnectionOrm,
+    findDevicePostureUsage,
+    lockByIdForUpdate,
+    findExistingIdsForKeyShare,
     findAppConnectionUsageById,
     findWithProjectDetails,
     findByGatewayId,

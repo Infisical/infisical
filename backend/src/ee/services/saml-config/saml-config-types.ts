@@ -1,7 +1,6 @@
 import { TSamlConfigs } from "@app/db/schemas";
-import { TOrgPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 import { TProviderAuthResult } from "@app/services/auth/auth-login-type";
-import { ActorAuthMethod, ActorType } from "@app/services/auth/auth-type";
 import { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 export enum SamlProviders {
@@ -13,6 +12,20 @@ export enum SamlProviders {
   AUTH0_SAML = "auth0-saml"
 }
 
+// Non-secret config fields recorded on create and update audit events.
+export const SAML_CONFIG_AUDIT_FIELDS = [
+  "authProvider",
+  "isActive",
+  "entryPoint",
+  "issuer",
+  "enableGroupSync",
+  "mfaSignalAttribute",
+  "mfaAuthnContexts",
+  "mfaAttributeValues"
+] as const;
+
+export type TSamlConfigAuditFields = Pick<TCreateSamlCfgDTO, (typeof SAML_CONFIG_AUDIT_FIELDS)[number]>;
+
 export type TCreateSamlCfgDTO = {
   authProvider: SamlProviders;
   isActive: boolean;
@@ -22,7 +35,8 @@ export type TCreateSamlCfgDTO = {
   enableGroupSync?: boolean;
   mfaSignalAttribute?: string | null;
   mfaAuthnContexts?: string[] | null;
-} & TOrgPermission;
+  mfaAttributeValues?: string[] | null;
+} & TActorInput;
 
 export type TUpdateSamlCfgDTO = Partial<{
   authProvider: SamlProviders;
@@ -33,18 +47,16 @@ export type TUpdateSamlCfgDTO = Partial<{
   enableGroupSync?: boolean;
   mfaSignalAttribute?: string | null;
   mfaAuthnContexts?: string[] | null;
+  mfaAttributeValues?: string[] | null;
 }> &
-  TOrgPermission;
+  TActorInput;
+
+export type TDeleteSamlCfgDTO = TActorInput;
 
 export type TGetSamlCfgDTO =
-  | {
+  | ({
       type: "org";
-      orgId: string;
-      actor: ActorType;
-      actorId: string;
-      actorAuthMethod: ActorAuthMethod;
-      actorOrgId: string;
-    }
+    } & TActorInput)
   | {
       type: "domain";
       domain: string;
@@ -74,8 +86,11 @@ export type TSamlLoginDTO = {
 };
 
 export type TSamlConfigServiceFactory = {
-  createSamlCfg: (arg: TCreateSamlCfgDTO) => Promise<TSamlConfigs>;
-  updateSamlCfg: (arg: TUpdateSamlCfgDTO) => Promise<TSamlConfigs>;
+  createSamlCfg: (arg: TCreateSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
+  updateSamlCfg: (
+    arg: TUpdateSamlCfgDTO
+  ) => Promise<TSamlConfigs & { organizationName: string; ssoEnforcementDisabled: boolean }>;
+  deleteSamlCfg: (arg: TDeleteSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
   getSaml: (arg: TGetSamlCfgDTO) => Promise<{
     id: string;
     organization: string;
@@ -89,6 +104,9 @@ export type TSamlConfigServiceFactory = {
     enableGroupSync?: boolean;
     mfaSignalAttribute?: string | null;
     mfaAuthnContexts?: string[] | null;
+    mfaAttributeValues?: string[] | null;
+    acsUrl: string;
+    spEntityId: string;
   }>;
   samlLogin: (arg: TSamlLoginDTO) => Promise<TProviderAuthResult & { userId: string; orgId: string; orgName: string }>;
   consumeSamlAssertion: (arg: { samlConfigId: string; parsedAssertion: unknown }) => Promise<void>;

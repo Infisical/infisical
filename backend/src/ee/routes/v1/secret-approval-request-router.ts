@@ -1,14 +1,16 @@
-import { ForbiddenError } from "@casl/ability";
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { SecretApprovalRequestsReviewersSchema, SecretApprovalRequestsSchema } from "@app/db/schemas";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   ApprovalStatus,
   RequestState,
   SecretApprovalRequestOrderBy
 } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { SECRET_CHANGE_REQUESTS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   BadRequestError,
   ConflictError,
@@ -19,11 +21,16 @@ import {
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { bulkWriteLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { toHttpError } from "@app/server/lib/domain-errors";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedTagSchema, SanitizedUserSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
-import { AuthMode } from "@app/services/auth/auth-type";
+import {
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -44,15 +51,17 @@ const batchFailureSchema = z.object({
 });
 
 const getBatchFailureMessage = (error: unknown, approvalRequestId: string, action: "review" | "merge") => {
-  if (error instanceof ForbiddenError) return `You don't have permission to ${action} this change request.`;
+  if (error instanceof PermissionDeniedError && error.denial)
+    return `You don't have permission to ${action} this change request.`;
+  const httpError = error instanceof Error ? toHttpError(error) : error;
   if (
-    error instanceof BadRequestError ||
-    error instanceof NotFoundError ||
-    error instanceof ConflictError ||
-    error instanceof ForbiddenRequestError ||
-    error instanceof PolicyViolationError
+    httpError instanceof BadRequestError ||
+    httpError instanceof NotFoundError ||
+    httpError instanceof ConflictError ||
+    httpError instanceof ForbiddenRequestError ||
+    httpError instanceof PolicyViolationError
   )
-    return error.message;
+    return httpError.message;
   logger.error(error, `Batch ${action} of change request failed [approvalRequestId=${approvalRequestId}]`);
   return `Something went wrong. Open this change request to ${action} it on its own.`;
 };
@@ -64,10 +73,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     { bypassReason, requireApprovals }: { bypassReason?: string; requireApprovals?: boolean }
   ) =>
     server.services.secretChangeRequest.mergeSecretApprovalRequest({
-      actorId: req.permission.id,
-      actor: req.permission.type,
-      actorAuthMethod: req.permission.authMethod,
-      actorOrgId: req.permission.orgId,
+      actor: req.actor,
       approvalId,
       bypassReason,
       requireApprovals
@@ -85,12 +91,12 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
   ) => {
     await server.services.auditLog.createAuditLog({
       ...req.auditLogInfo,
-      orgId: req.permission.orgId,
+      orgId: req.actor.orgId,
       projectId,
       event: {
         type: EventType.SECRET_APPROVAL_MERGED,
         metadata: {
-          mergedBy: req.permission.id,
+          mergedBy: req.actor.id,
           secretApprovalRequestSlug: approval.slug,
           secretApprovalRequestId: approval.id,
           isMergedViaBypass,
@@ -103,7 +109,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         actor: requestedByActor ?? req.auditLogInfo.actor,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event
       });
@@ -114,7 +120,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       .sendPostHogEvents({
         event: PostHogEventTypes.SecretApprovalRequestMerged,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           requestId: approval.id,
           projectId,
@@ -132,10 +138,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     { status, comment }: { status: ApprovalStatus.APPROVED | ApprovalStatus.REJECTED; comment?: string }
   ) =>
     server.services.secretChangeRequest.reviewApproval({
-      actorId: req.permission.id,
-      actor: req.permission.type,
-      actorAuthMethod: req.permission.authMethod,
-      actorOrgId: req.permission.orgId,
+      actor: req.actor,
       approvalId,
       status,
       comment
@@ -144,7 +147,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
   const recordReview = async (req: FastifyRequest, review: Awaited<ReturnType<typeof reviewRequest>>) => {
     await server.services.auditLog.createAuditLog({
       ...req.auditLogInfo,
-      orgId: req.permission.orgId,
+      orgId: req.actor.orgId,
       projectId: review.projectId,
       event: {
         type: EventType.SECRET_APPROVAL_REQUEST_REVIEW,
@@ -161,7 +164,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       .sendPostHogEvents({
         event: PostHogEventTypes.SecretApprovalRequestReviewed,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           requestId: review.requestId,
           projectId: review.projectId,
@@ -229,7 +232,9 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
               .object({
                 userId: z.string().nullable().optional()
               })
-              .array()
+              .array(),
+            canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
+            autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt)
           }).array(),
           totalCount: z.number()
         })
@@ -238,10 +243,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const { approvals, totalCount } = await server.services.secretChangeRequest.getSecretApprovals({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.query,
         projectId: req.query.projectId
       });
@@ -273,10 +275,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const approvals = await server.services.secretChangeRequest.requestCount({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.query.projectId,
         policyId: req.query.policyId
       });
@@ -443,6 +442,65 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
 
   server.route({
     method: "POST",
+    url: "/:id/auto-approval",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "submitSecretApprovalRequestAutoApproval",
+      description: SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.description,
+      params: z.object({
+        id: z.string().uuid().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.id)
+      }),
+      body: z.object({
+        autoApprovalInputs: AutoApprovalInputValuesSchema.default([]).describe(
+          SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovalInputs
+        )
+      }),
+      response: {
+        200: z.object({
+          approval: SecretApprovalRequestsSchema.describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.approval),
+          autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovedAt)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    handler: async (req) => {
+      const { approval, projectId, isApproved, autoApprovedAt, auditMetadata } =
+        await server.services.secretChangeRequest.submitAutoApproval({
+          actor: req.actor,
+          approvalId: req.params.id,
+          autoApprovalInputs: req.body.autoApprovalInputs
+        });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId,
+        event: { type: EventType.SECRET_APPROVAL_REQUEST_AUTO_APPROVAL, metadata: auditMetadata }
+      });
+
+      void server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: {
+            requestId: approval.id,
+            projectId,
+            isApproved,
+            numberOfInputs: req.body.autoApprovalInputs.length,
+            ...req.auditLogInfo
+          }
+        })
+        .catch(() => {});
+
+      return { approval, autoApprovedAt };
+    }
+  });
+
+  server.route({
+    method: "POST",
     url: "/:id/status",
     config: {
       rateLimit: writeLimit
@@ -464,10 +522,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       const approval = await server.services.secretChangeRequest.updateApprovalStatus({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         approvalId: req.params.id,
         status: req.body.status
       });
@@ -493,7 +548,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
         .sendPostHogEvents({
           event: PostHogEventTypes.SecretApprovalRequestStatusChanged,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             requestId: approval.id,
             projectId: approval.projectId,
@@ -534,7 +589,11 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 secretPath: z.string().optional().nullable(),
                 enforcementLevel: z.string(),
                 deletedAt: z.date().nullish(),
-                allowedSelfApprovals: z.boolean()
+                allowedSelfApprovals: z.boolean(),
+                isAutoApprovalInputRequired: z.boolean().describe(SECRET_CHANGE_REQUESTS.isAutoApprovalInputRequired),
+                autoApprovalInputsRequiredTogether: z
+                  .boolean()
+                  .describe(SECRET_CHANGE_REQUESTS.autoApprovalInputsRequiredTogether)
               }),
               environment: z.string(),
               statusChangedByUser: approvalRequestUser.optional(),
@@ -554,6 +613,12 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 })
                 .array(),
               secretPath: z.string(),
+              autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
+              canSubmitAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canSubmitAutoApproval),
+              hasFailedAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.hasFailedAutoApproval),
+              autoApprovalInputs: AutoApprovalInputDetailsSchema.array().describe(
+                SECRET_CHANGE_REQUESTS.autoApprovalInputs
+              ),
               commits: secretRawSchema
                 .omit({
                   _id: true,
@@ -607,10 +672,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const approval = await server.services.secretChangeRequest.getSecretApprovalDetails({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         id: req.params.id
       });
       return { approval };

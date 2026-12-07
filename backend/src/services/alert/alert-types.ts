@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TGenericPermission } from "@app/lib/types";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertPayload } from "./alert-channel-types";
@@ -52,15 +52,8 @@ export type TAlertPermissionInput = {
   orgId: string;
   projectId?: string | null;
   resourceId?: string | null;
-  actor: TGenericPermission;
+  actor: TActorContext;
 };
-
-export const toAlertActor = (dto: TGenericPermission): TGenericPermission => ({
-  actor: dto.actor,
-  actorId: dto.actorId,
-  actorAuthMethod: dto.actorAuthMethod,
-  actorOrgId: dto.actorOrgId
-});
 
 type TAlertRecipientPolicy = {
   atOrgScope?: boolean;
@@ -82,6 +75,7 @@ export const ALERT_SCAN_LEAD_DAYS = 1;
 export const ALERT_SCAN_LEAD_INTERVAL = "1 day";
 
 export const MAX_CHANNELS_PER_ALERT = 10;
+export const MAX_ALERTS_PER_RESOURCE = 20;
 export const MAX_TARGET_IDS_PER_EVENT = 25;
 export const MAX_RECIPIENTS_PER_CHANNEL = 20;
 
@@ -188,6 +182,33 @@ type TPostHogEventBody<T> = T extends unknown
 
 export type TAlertTelemetryEvent = TPostHogEventBody<TPostHogEvent>;
 
+export enum AlertMessageOutcome {
+  Approved = "approved",
+  Denied = "denied",
+  BreakGlass = "break-glass",
+  Cancelled = "cancelled",
+  Expired = "expired"
+}
+
+export type TAlertMessageResolution = {
+  outcome: AlertMessageOutcome;
+  resolvedAt: Date;
+  actorName?: string | null;
+  comment?: string | null;
+};
+
+export type TAlertMessageResolver = {
+  openingEvents: string[];
+  // May include event keys that no alert can subscribe to, such as a request being cancelled.
+  closingEvents: string[];
+  // Reads each target's current state and returns only the targets that are closed.
+  resolveTargets(input: {
+    orgId: string;
+    projectId?: string | null;
+    targetIds: string[];
+  }): Promise<Map<string, TAlertMessageResolution>>;
+};
+
 export interface IResourceAlertProvider<TTarget = unknown> {
   // Dot-namespaced, e.g. "pki.certificate", "identity.ua-secret".
   resourceType: string;
@@ -229,6 +250,14 @@ export interface IResourceAlertProvider<TTarget = unknown> {
 
   supportsScopeWideAlerts?: boolean;
 
+  // Lets a resource have several alerts of the same event type. Its resourceType must also be in the NOT IN list
+  // of the alert_unique_single_per_event index, which keeps one alert per event for every other resource type.
+  supportsMultipleAlertsPerEvent?: boolean;
+
+  // Puts the alert's description in its notifications and channel tests. Off by default, because other
+  // products' alert forms already saved descriptions as notes that were never sent.
+  sendsAlertDescription?: boolean;
+
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;
@@ -261,4 +290,7 @@ export interface IResourceAlertProvider<TTarget = unknown> {
   // cannot be bound to a foreign/out-of-scope resource. When there is no resourceId (a filter-based
   // alert), there is nothing to bind-check, so implementations return immediately.
   assertResourceInScope(input: { orgId: string; projectId?: string | null; resourceId?: string | null }): Promise<void>;
+
+  // Lets channels that can edit a sent message (Slack app) mark an opening event's message with its outcome.
+  messageResolver?: TAlertMessageResolver;
 }

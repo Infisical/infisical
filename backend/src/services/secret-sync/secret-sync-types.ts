@@ -16,6 +16,7 @@ import {
   TOCIVaultSyncWithCredentials
 } from "@app/ee/services/secret-sync/oci-vault";
 import { QueueJobs } from "@app/queue";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { ResourceMetadataDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import {
   TAwsSecretsManagerSync,
@@ -95,6 +96,12 @@ import {
   TBitbucketSyncListItem,
   TBitbucketSyncWithCredentials
 } from "./bitbucket/bitbucket-sync-types";
+import {
+  TBuildkiteSync,
+  TBuildkiteSyncInput,
+  TBuildkiteSyncListItem,
+  TBuildkiteSyncWithCredentials
+} from "./buildkite/buildkite-sync-types";
 import {
   TChecklySync,
   TChecklySyncInput,
@@ -325,7 +332,8 @@ export type TSecretSync =
   | TDaytonaSync
   | TKeeperSync
   | TJenkinsSync
-  | TCoolifySync;
+  | TCoolifySync
+  | TBuildkiteSync;
 
 export type TSecretSyncWithCredentials =
   | TAwsParameterStoreSyncWithCredentials
@@ -382,7 +390,8 @@ export type TSecretSyncWithCredentials =
   | TDaytonaSyncWithCredentials
   | TKeeperSyncWithCredentials
   | TJenkinsSyncWithCredentials
-  | TCoolifySyncWithCredentials;
+  | TCoolifySyncWithCredentials
+  | TBuildkiteSyncWithCredentials;
 
 export type TSecretSyncInput =
   | TAwsParameterStoreSyncInput
@@ -439,7 +448,8 @@ export type TSecretSyncInput =
   | TDaytonaSyncInput
   | TKeeperSyncInput
   | TJenkinsSyncInput
-  | TCoolifySyncInput;
+  | TCoolifySyncInput
+  | TBuildkiteSyncInput;
 
 export type TSecretSyncListItem =
   | TAwsParameterStoreSyncListItem
@@ -496,7 +506,8 @@ export type TSecretSyncListItem =
   | TDaytonaSyncListItem
   | TKeeperSyncListItem
   | TJenkinsSyncListItem
-  | TCoolifySyncListItem;
+  | TCoolifySyncListItem
+  | TBuildkiteSyncListItem;
 
 export type TSyncOptionsConfig = {
   canImportSecrets: boolean;
@@ -675,6 +686,7 @@ export type TPreSaveTransformDeps = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
   kmsDataKeyService: TKmsDataKeyService;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
 export type TPreSaveTransformSyncOptionsParams = {
@@ -698,3 +710,6 @@ export type TPreSaveTransformDestinationConfigFn = (
   params: TPreSaveTransformDestinationConfigParams,
   deps: TPreSaveTransformDeps
 ) => Promise<Record<string, unknown> | undefined>;
+
+// Extends the running sync job's lock to cover a wait of this many milliseconds and the work after it
+export type TExtendSyncLockForWait = (waitMs: number) => Promise<void>;

@@ -1011,7 +1011,7 @@ const sortConditionsByDisplayOrder = (
   });
 };
 
-const convertCaslConditionToFormOperator = (caslConditions: TPermissionCondition) => {
+export const convertCaslConditionToFormOperator = (caslConditions: TPermissionCondition) => {
   const formConditions: z.infer<typeof ConditionSchema> = [];
   Object.entries(caslConditions).forEach(([type, condition]) => {
     if (typeof condition === "string") {
@@ -1083,6 +1083,15 @@ const convertCaslConditionToFormOperator = (caslConditions: TPermissionCondition
 };
 
 // convert role permission to form compatible data structure
+const AGENT_VAULT_FORM_SUBJECTS = new Set<ProjectPermissionSub>([
+  ProjectPermissionSub.AgentVaultAccessBundles,
+  ProjectPermissionSub.AgentVaultHooks,
+  ProjectPermissionSub.AgentVaultSessions,
+  ProjectPermissionSub.AgentVaultProxies,
+  ProjectPermissionSub.AgentVaultSkills,
+  ProjectPermissionSub.AgentVaultVariables
+]);
+
 export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
   const formVal: Partial<TFormSchema["permissions"]> = {};
 
@@ -2007,12 +2016,20 @@ export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
 
       if (canRead) formVal[subject]![0][ProjectPermissionSecretApprovalRequestActions.Read] = true;
     }
+
+    if (AGENT_VAULT_FORM_SUBJECTS.has(subject)) {
+      const agentVaultForm = formVal as Record<string, Record<string, boolean>[]>;
+      agentVaultForm[subject] ??= [{}];
+      [action].flat().forEach((value) => {
+        agentVaultForm[subject][0][value] = true;
+      });
+    }
   });
 
   return formVal;
 };
 
-const convertFormOperatorToCaslCondition = (
+export const convertFormOperatorToCaslCondition = (
   conditions: { lhs: string; rhs: string; operator: string }[]
 ) => {
   const caslCondition: Record<string, Partial<TPermissionConditionOperators>> = {};

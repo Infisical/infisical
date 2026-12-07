@@ -1,8 +1,7 @@
-import { TOrganizationsProjectsService } from "@app/domains/platform/organizations-projects/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { CounterRegistry } from "../helpers/usage-counters";
+import { TLicenseOrgDirectory, TUsageBreakdown, TUsageCounterRegistry } from "../dependencies";
 import { UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
 
@@ -18,6 +17,9 @@ export type TMeteringEventInput = {
 export type TUsageMeteringService = {
   // Org count on cloud, whole instance on self-hosted. Null when nothing counts the dimension.
   countUsage(orgId: string, meter: Meter): Promise<number | null>;
+  // What a meter's count is made of, for the given scope as is (an org id, or null for the whole instance). Null when
+  // nothing counts the dimension.
+  getUsageBreakdown(meter: Meter, orgId: string | null): Promise<TUsageBreakdown | null>;
   // Never throws: the metered write already happened.
   emit(orgId: string, meter: Meter): void;
   recordMeteringEvents(orgId: string, events: TMeteringEventInput[]): void;
@@ -27,16 +29,22 @@ export type TUsageMeteringService = {
 
 export class UsageMeteringService implements TUsageMeteringService {
   constructor(
-    private readonly counterRegistry: CounterRegistry,
+    private readonly counterRegistry: TUsageCounterRegistry,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
-    private readonly organizationsProjectsService: TOrganizationsProjectsService
+    private readonly orgDirectory: TLicenseOrgDirectory
   ) {}
 
   async countUsage(orgId: string, meter: Meter): Promise<number | null> {
     const counter = this.counterRegistry.get(meter);
     if (!counter) return null;
     return counter.count(this.licenseService.getInstanceEntitlements().isCloud() ? orgId : null);
+  }
+
+  async getUsageBreakdown(meter: Meter, orgId: string | null): Promise<TUsageBreakdown | null> {
+    const counter = this.counterRegistry.get(meter);
+    if (!counter) return null;
+    return counter.breakdown(orgId);
   }
 
   emit(orgId: string, meter: Meter): void {
@@ -49,7 +57,7 @@ export class UsageMeteringService implements TUsageMeteringService {
 
   async syncSeats(orgId: string): Promise<void> {
     try {
-      const rootOrgId = await this.organizationsProjectsService.resolveRootOrgId(orgId);
+      const rootOrgId = await this.orgDirectory.resolveRootOrgId(orgId);
       this.usageQueue.emit(rootOrgId, Meter.UserIdentities);
       await this.licenseService.refreshPlan(rootOrgId);
     } catch (error) {

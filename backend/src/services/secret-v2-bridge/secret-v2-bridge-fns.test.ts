@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
-import { ClientClosedRequestError } from "@app/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
   buildHierarchy,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
-  generatePaths
+  generatePaths,
+  queueDeferredReferenceSyncs
 } from "./secret-v2-bridge-fns";
 
 vi.mock("@app/lib/logger", () => ({
@@ -301,6 +303,22 @@ describe("expandSecretReferencesGroupedByPath", () => {
     ).rejects.toBeInstanceOf(ClientClosedRequestError);
   });
 
+  test("rethrows a secret too large to expand instead of reporting it with the other failures", async () => {
+    const secrets = [makeSecret("/a", "A1"), makeSecret("/b", "B1")];
+    const tooLarge = new BadRequestError({ name: "SecretReferenceExpansionTooLarge", message: "too large" });
+
+    await expect(
+      expandSecretReferencesGroupedByPath({
+        secrets,
+        environment: "dev",
+        expandSecretReferences: async ({ secretKey }) => {
+          if (secretKey === "B1") throw tooLarge;
+          throw new Error(`cannot expand ${secretKey}`);
+        }
+      })
+    ).rejects.toBe(tooLarge);
+  });
+
   test("keeps the mapping correct across many paths", async () => {
     const pathCount = 2000;
     const secrets = Array.from({ length: pathCount }, (_, i) => makeSecret(`/p-${i}`, `K${i}`));
@@ -392,5 +410,29 @@ describe("fnSecretBulkDelete", () => {
       ],
       tx
     );
+  });
+});
+
+describe("queueDeferredReferenceSyncs", () => {
+  const sync = (secretPath: string) => ({
+    projectId: "p1",
+    orgId: "o1",
+    environmentSlug: "dev",
+    environmentName: "Development",
+    secretPath,
+    actor: ActorType.PLATFORM,
+    actorId: ""
+  });
+
+  test("logs a sync that fails to queue and still queues the others, without throwing", async () => {
+    vi.mocked(logger.error).mockClear();
+    const syncSecrets = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      queueDeferredReferenceSyncs({ syncSecrets }, [sync("/a"), sync("/b"), sync("/c")])
+    ).resolves.toBeUndefined();
+
+    expect(syncSecrets).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

@@ -9,6 +9,7 @@ import { TAzureDevOpsSync } from "./azure-devops-sync";
 import { TAzureEntraIdScimSync } from "./azure-entra-id-scim-sync";
 import { TAzureKeyVaultSync } from "./azure-key-vault-sync";
 import { TBitbucketSync } from "./bitbucket-sync";
+import { TBuildkiteSync } from "./buildkite-sync";
 import { TCamundaSync } from "./camunda-sync";
 import { TChecklySync } from "./checkly-sync";
 import { TChefSync } from "./chef-sync";
@@ -63,6 +64,7 @@ export type TSecretSyncOption = {
   canImportSecrets: boolean;
   supportsKeySchema?: boolean;
   supportsDisableSecretDeletion?: boolean;
+  supportsPreserveFolderStructure?: boolean;
   canRemoveSecretsOnDeletion?: boolean;
   enterprise?: boolean;
 };
@@ -122,7 +124,8 @@ export type TSecretSync =
   | TDaytonaSync
   | TKeeperSync
   | TJenkinsSync
-  | TCoolifySync;
+  | TCoolifySync
+  | TBuildkiteSync;
 
 export type TListSecretSyncs = { secretSyncs: TSecretSync[] };
 

@@ -1,19 +1,17 @@
-import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { ActorType } from "../auth/auth-type";
 import { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthoritySecretDALFactory } from "../certificate-authority/certificate-authority-secret-dal";
-import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TProjectDALFactory } from "./project-dal";
 
@@ -34,7 +32,7 @@ const BATCH_STATEMENT_TIMEOUT_MS = 30 * 1000;
 const INTER_BATCH_SLEEP_MS = 10;
 
 // Env count above which env deletion is delegated to the paced env hard-delete worker (one untimed
-// cascade per env, per-env retries). At or below it, deleteById cascades the envs inline as today.
+// cascade per env, per-env retries). At or below it, the project delete cascades the envs inline.
 const ENV_DELEGATION_THRESHOLD = 100;
 
 // Generous so a large project's chunked delete won't see the lock expire mid-flight and let a
@@ -54,10 +52,9 @@ type TProjectCleanupQueueFactoryDep = {
     | "hardDeleteProjectSecretsInBatches"
     | "softDeleteProjectEnvironments"
     | "countProjectEnvironments"
-    | "deleteById"
     | "transaction"
   >;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "delete">;
+  projectManagementService: Pick<TProjectManagementService, "within">;
   userDAL: Pick<TUserDALFactory, "deleteById">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findExternallyKeyedByProjectId">;
@@ -66,14 +63,13 @@ type TProjectCleanupQueueFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
-  licenseService: TLicenseService;
 };
 
 export type TProjectCleanupQueueFactory = ReturnType<typeof projectCleanupQueueFactory>;
 
 export const projectCleanupQueueFactory = ({
   projectDAL,
-  membershipUserDAL,
+  projectManagementService,
   userDAL,
   kmsDataKeyService,
   certificateAuthoritySecretDAL,
@@ -81,8 +77,7 @@ export const projectCleanupQueueFactory = ({
   keyStore,
   auditLogService,
   queueService,
-  cronJob,
-  licenseService
+  cronJob
 }: TProjectCleanupQueueFactoryDep) => {
   const appCfg = getConfig();
 
@@ -197,14 +192,9 @@ export const projectCleanupQueueFactory = ({
         // capture the ghost user before its project membership is removed below
         const ghostUser = await projectDAL.findProjectGhostUser(projectId, tx).catch(() => null);
 
-        await membershipUserDAL.delete(
-          { scopeOrgId: project.orgId, scopeProjectId: projectId, scope: AccessScope.Project },
-          tx
-        );
-
-        const delProject = await projectDAL.deleteById(projectId, tx);
+        const delProject = await projectManagementService.within(sealKnexTransaction(tx)).hardDeleteProject(projectId);
         // a racing worker may have hard-deleted it after our re-read but before we acquired the row
-        if (!delProject) return false;
+        if (!delProject) return null;
 
         // KMS Core skips a key that another project (including one pending deletion) still references
         const kmsKeyIds = [delProject.kmsCertificateKeyId, delProject.kmsSecretManagerKeyId].filter(
@@ -214,8 +204,7 @@ export const projectCleanupQueueFactory = ({
           .within(sealKnexTransaction(tx))
           .deleteProjectKeys({ orgId: delProject.orgId, kmsKeyIds });
 
-        if (ghostUser) await userDAL.deleteById(ghostUser.id, tx);
-        return true;
+        return { ghostUserId: ghostUser?.id ?? null };
       });
 
       if (!deleted) {
@@ -225,8 +214,19 @@ export const projectCleanupQueueFactory = ({
         return;
       }
 
+      // After commit: a leftover ghost user grants nothing once its project is gone.
+      if (deleted.ghostUserId) {
+        await userDAL
+          .deleteById(deleted.ghostUserId)
+          .catch((error) =>
+            logger.error(
+              error,
+              `project-hard-delete: could not delete the project's ghost user [projectId=${projectId}] [userId=${deleted.ghostUserId}]`
+            )
+          );
+      }
+
       await releaseCaKeys();
-      await licenseService.refreshWorkspacesUsed(project.orgId);
       await auditLogService.createAuditLog({
         orgId: project.orgId,
         projectId,

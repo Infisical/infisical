@@ -5,8 +5,8 @@ import { Knex } from "knex";
 import { poolStoreConnection, ReadFrom } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { Meter } from "@app/domains/platform/license/ce/module";
-import { usageCounter } from "@app/domains/platform/license/ce/testing/usage-counter";
-import { OrganizationsProjectsModule } from "@app/domains/platform/organizations-projects/ce/module";
+import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
+import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
 
 import { CertManagerModule } from "../module";
 import { seedPkiOrgs } from "../testing/pki-fixture";
@@ -16,12 +16,16 @@ describe("CertManagerModule usage counters", () => {
   const h = setupIntegration();
 
   const build = () => {
-    const { organizationsProjectsService } = new OrganizationsProjectsModule({ db: h.db });
-    return { module: new CertManagerModule({ db: h.db, organizationsProjectsService }) };
+    const { organizationsService } = buildOrganizationsModule(h.db);
+    const { projectResourcePermissionService } = buildProjectsModule(h.db);
+    return { module: new CertManagerModule({ db: h.db, organizationsService, projectResourcePermissionService }) };
   };
 
-  const count = ({ module }: ReturnType<typeof build>, meter: Meter, orgId: string | null) =>
-    usageCounter(module.usageCounters, meter).count(orgId);
+  const count = (
+    { module }: ReturnType<typeof build>,
+    meter: typeof Meter.InternalCas | typeof Meter.ActiveCerts | typeof Meter.WildcardCerts,
+    orgId: string | null
+  ) => module.usageCounters[meter.key].count(orgId);
 
   test("should count internal CAs across the root org's tree", async () => {
     // Setup
@@ -114,11 +118,54 @@ describe("CertManagerModule usage counters", () => {
     const built = build();
 
     // Action
-    const rows = await built.module.certManagerService.getActiveCertificateOrgBreakdown(pki.root.id);
+    const breakdown = await built.module.usageCounters[Meter.ActiveCerts.key].breakdown(pki.root.id);
 
     // Assert
-    expect(rows.reduce((sum, r) => sum + r.count, 0)).toBe(2);
+    expect(breakdown.rows.reduce((sum, r) => sum + r.count, 0)).toBe(2);
+    expect(breakdown.total).toBe(2);
   });
+
+  test.each([Meter.InternalCas, Meter.ActiveCerts, Meter.WildcardCerts])(
+    "should break %s down into rows that add up to its count",
+    async (meter) => {
+      // Setup
+      const pki = await seedPkiOrgs(h.db, h.factories);
+      await pki.internalCa(pki.rootProject.id);
+      await pki.internalCa(pki.subProject.id);
+      await pki.certificate(pki.rootProject.id, "*.a.test");
+      await pki.certificate(pki.subProject.id, "*.a.test");
+      await pki.certificate(pki.subProject.id, "b.test");
+      const built = build();
+      const counter = built.module.usageCounters[meter.key];
+
+      // Action
+      const [counted, breakdown] = await Promise.all([counter.count(pki.root.id), counter.breakdown(pki.root.id)]);
+
+      // Assert
+      expect(counted).toBeGreaterThan(0);
+      expect(breakdown).toMatchObject({ total: counted, users: 0 });
+      expect(breakdown.rows.reduce((sum, r) => sum + r.count, 0)).toBe(counted);
+    }
+  );
+
+  test.each([Meter.InternalCas, Meter.ActiveCerts, Meter.WildcardCerts])(
+    "should break %s down across the whole instance into rows that add up to the instance count",
+    async (meter) => {
+      // Setup
+      const pki = await seedPkiOrgs(h.db, h.factories);
+      await pki.internalCa(pki.subProject.id);
+      await pki.certificate(pki.subProject.id, "*.instance.test");
+      const counter = build().module.usageCounters[meter.key];
+
+      // Action
+      const [counted, breakdown] = await Promise.all([counter.count(null), counter.breakdown(null)]);
+
+      // Assert
+      expect(counted).toBeGreaterThan(0);
+      expect(breakdown).toMatchObject({ total: counted, users: 0 });
+      expect(breakdown.rows.reduce((sum, r) => sum + r.count, 0)).toBe(counted);
+    }
+  );
 
   test("should read the primary and not the replica when asked for the primary", async () => {
     // Setup

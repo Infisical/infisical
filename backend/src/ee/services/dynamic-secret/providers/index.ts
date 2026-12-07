@@ -27,6 +27,7 @@ import { MongoDBProvider } from "./mongo-db";
 import { NeonProvider } from "./neon";
 import { OAuth2Provider } from "./oauth2";
 import { OpenRouterProvider } from "./openrouter";
+import { PlanetScaleProvider } from "./planetscale";
 import { RabbitMqProvider } from "./rabbit-mq";
 import { RedisDatabaseProvider } from "./redis";
 import { SapAseProvider } from "./sap-ase";
@@ -82,5 +83,6 @@ export const buildDynamicSecretProviders = ({
   [DynamicSecretProviders.OAuth2]: OAuth2Provider({ dynamicSecretUserCredentialService }),
   [DynamicSecretProviders.Kafka]: KafkaProvider(),
   [DynamicSecretProviders.OpenRouter]: OpenRouterProvider(),
-  [DynamicSecretProviders.Neon]: NeonProvider()
+  [DynamicSecretProviders.Neon]: NeonProvider(),
+  [DynamicSecretProviders.PlanetScale]: PlanetScaleProvider()
 });

@@ -1,6 +1,6 @@
 import { EventResultStatus, TEvent } from "@app/domains/platform/events/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ActorType } from "@app/services/auth/auth-type";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { TRevokedProjectAccess } from "@app/services/membership/project-access-revoke-service";
 
 import { ACTORS_PER_RECONCILE_TX, orgAccessReconcileConsumerFactory } from "./org-access-reconcile-consumer";
@@ -46,24 +46,25 @@ const build = (opts?: {
   orgs?: Record<string, unknown>;
   childOrgs?: string[];
 }) => {
-  const tx = { raw: vi.fn().mockResolvedValue(undefined) };
+  // executionPromise marks it a Knex transaction, which sealKnexTransaction requires.
+  const tx = { raw: vi.fn().mockResolvedValue(undefined), executionPromise: Promise.resolve() };
+  const lockAndFindActorsWithOrgAccess = vi.fn().mockResolvedValue({
+    userIds: new Set(opts?.withAccess?.userIds ?? []),
+    identityIds: new Set(opts?.withAccess?.identityIds ?? [])
+  });
   const primary = { node: "primary" };
   const sendPamCancellations = vi.fn();
   const deps = {
+    membershipService: { within: vi.fn(() => ({ lockAndFindActorsWithOrgAccess })) },
     orgDAL: {
       primaryNode: vi.fn(() => primary),
       findById: vi.fn((id: string) => {
-        const orgs = opts?.orgs ?? { [ORG_ID]: { id: ORG_ID }, [SUB_ORG_ID]: { id: SUB_ORG_ID } };
+        const orgs = opts?.orgs ?? { [ORG_ID]: { id: ORG_ID }, [SUB_ORG_ID]: { id: SUB_ORG_ID, rootOrgId: ORG_ID } };
         const org = orgs[id];
         if (org instanceof Error) return Promise.reject(org);
         return Promise.resolve(org);
       }),
       find: vi.fn().mockResolvedValue((opts?.childOrgs ?? []).map((id) => ({ id }))),
-      findActorsWithOrgAccess: vi.fn().mockResolvedValue({
-        userIds: new Set(opts?.withAccess?.userIds ?? []),
-        identityIds: new Set(opts?.withAccess?.identityIds ?? [])
-      }),
-      lockActorsForOrgAccess: vi.fn().mockResolvedValue(undefined),
       transaction: vi.fn(async (cb: (trx: unknown) => Promise<unknown>) => cb(tx))
     },
     projectAccessRevokeService: {
@@ -92,7 +93,7 @@ const build = (opts?: {
     usageMeteringService: { emit: vi.fn() }
   };
   const consumer = orgAccessReconcileConsumerFactory(deps as never);
-  return { consumer, deps, tx, primary, sendPamCancellations };
+  return { consumer, deps, tx, primary, sendPamCancellations, lockAndFindActorsWithOrgAccess };
 };
 
 const auditMetadata = (deps: ReturnType<typeof build>["deps"], call = 0) =>
@@ -115,7 +116,7 @@ describe("org access reconcile consumer", () => {
 
   describe("works out which orgs and actors to recheck from each event", () => {
     test("a group membership removal rechecks the orgs the group held when the actor left it", async () => {
-      const { consumer, deps } = build();
+      const { consumer, lockAndFindActorsWithOrgAccess } = build();
 
       await consumer.handle([
         makeEvent(GROUP_MEMBERSHIP_REMOVED_EVENT, {
@@ -125,15 +126,17 @@ describe("org access reconcile consumer", () => {
         })
       ]);
 
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledTimes(2);
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledWith(
-        { orgId: SUB_ORG_ID, userIds: [USER_ID], identityIds: [] },
-        expect.anything()
-      );
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledTimes(2);
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
+        orgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
+        userIds: [USER_ID],
+        identityIds: []
+      });
     });
 
     test("a group link removal rechecks the members the group had when it was unlinked", async () => {
-      const { consumer, deps } = build();
+      const { consumer, lockAndFindActorsWithOrgAccess } = build();
 
       await consumer.handle([
         makeEvent(GROUP_LINK_REMOVED_EVENT, {
@@ -146,14 +149,16 @@ describe("org access reconcile consumer", () => {
         })
       ]);
 
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledWith(
-        { orgId: SUB_ORG_ID, userIds: [USER_ID], identityIds: [IDENTITY_ID] },
-        expect.anything()
-      );
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
+        orgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
+        userIds: [USER_ID],
+        identityIds: [IDENTITY_ID]
+      });
     });
 
     test("a group removal uses the snapshot the event carries, since the rows are gone", async () => {
-      const { consumer, deps } = build();
+      const { consumer, lockAndFindActorsWithOrgAccess } = build();
 
       await consumer.handle([
         makeEvent(GROUP_REMOVED_EVENT, {
@@ -163,21 +168,23 @@ describe("org access reconcile consumer", () => {
         })
       ]);
 
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledTimes(2);
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledWith(
-        { orgId: SUB_ORG_ID, userIds: [], identityIds: [IDENTITY_ID] },
-        expect.anything()
-      );
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledTimes(2);
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
+        orgId: SUB_ORG_ID,
+        rootOrgId: ORG_ID,
+        userIds: [],
+        identityIds: [IDENTITY_ID]
+      });
     });
 
     test("an org membership removal also rechecks the org's sub-orgs", async () => {
-      const { consumer, deps, primary } = build({ childOrgs: [SUB_ORG_ID] });
+      const { consumer, deps, primary, lockAndFindActorsWithOrgAccess } = build({ childOrgs: [SUB_ORG_ID] });
 
       await consumer.handle([userRemovedFromOrg()]);
 
       expect(deps.orgDAL.find).toHaveBeenCalledWith({ rootOrgId: ORG_ID }, { tx: primary });
       expect(deps.orgDAL.findById).toHaveBeenCalledWith(ORG_ID, primary);
-      expect(deps.orgDAL.findActorsWithOrgAccess).toHaveBeenCalledTimes(2);
+      expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -197,7 +204,7 @@ describe("org access reconcile consumer", () => {
 
   // A group with no org rows names no orgs, so the actual reconcile is driven by an org membership event.
   test("revokes the actor's project access in the org, under the actor lock, when no path remains", async () => {
-    const { consumer, deps, tx, sendPamCancellations } = build({
+    const { consumer, deps, tx, sendPamCancellations, lockAndFindActorsWithOrgAccess } = build({
       revoked: [{ userId: USER_ID, projectIds: [PROJECT_A, PROJECT_B], resources: [] }]
     });
 
@@ -214,7 +221,12 @@ describe("org access reconcile consumer", () => {
     const [orgResult] = await consumer.handle([userRemovedFromOrg()]);
 
     expect(orgResult.status).toBe(EventResultStatus.Delivered);
-    expect(deps.orgDAL.lockActorsForOrgAccess).toHaveBeenCalledWith({ orgId: ORG_ID, actorIds: [USER_ID] }, tx);
+    expect(lockAndFindActorsWithOrgAccess).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      rootOrgId: ORG_ID,
+      userIds: [USER_ID],
+      identityIds: []
+    });
     expect(deps.projectAccessRevokeService.revokeActorsInOrgs).toHaveBeenCalledWith(
       { orgIds: [ORG_ID], userIds: [USER_ID], identityIds: [] },
       tx
@@ -341,7 +353,7 @@ describe("org access reconcile consumer", () => {
 
   test("splits the actors into short, time-boxed transactions and logs each batch after it commits", async () => {
     const userIds = Array.from({ length: ACTORS_PER_RECONCILE_TX + 1 }, (_, i) => uuid(200 + i));
-    const { consumer, deps, tx } = build({
+    const { consumer, deps, tx, lockAndFindActorsWithOrgAccess } = build({
       revoked: userIds.map((userId) => ({ userId, projectIds: [PROJECT_A], resources: [] }))
     });
 
@@ -357,16 +369,18 @@ describe("org access reconcile consumer", () => {
     expect(deps.orgDAL.transaction).toHaveBeenCalledTimes(2);
     expect(tx.raw).toHaveBeenCalledTimes(2);
     expect(tx.raw).toHaveBeenCalledWith(expect.stringContaining("SET LOCAL statement_timeout"));
-    expect(deps.orgDAL.lockActorsForOrgAccess).toHaveBeenNthCalledWith(
-      1,
-      { orgId: ORG_ID, actorIds: userIds.slice(0, ACTORS_PER_RECONCILE_TX) },
-      tx
-    );
-    expect(deps.orgDAL.lockActorsForOrgAccess).toHaveBeenNthCalledWith(
-      2,
-      { orgId: ORG_ID, actorIds: userIds.slice(ACTORS_PER_RECONCILE_TX) },
-      tx
-    );
+    expect(lockAndFindActorsWithOrgAccess).toHaveBeenNthCalledWith(1, {
+      orgId: ORG_ID,
+      rootOrgId: ORG_ID,
+      userIds: userIds.slice(0, ACTORS_PER_RECONCILE_TX),
+      identityIds: []
+    });
+    expect(lockAndFindActorsWithOrgAccess).toHaveBeenNthCalledWith(2, {
+      orgId: ORG_ID,
+      rootOrgId: ORG_ID,
+      userIds: userIds.slice(ACTORS_PER_RECONCILE_TX),
+      identityIds: []
+    });
     expect(deps.auditLogService.createAuditLog).toHaveBeenCalledTimes(userIds.length);
   });
 });

@@ -4,7 +4,6 @@ import { TriangleAlert } from "lucide-react";
 
 import { Alert, AlertDescription, Combobox, TextArea } from "@app/components/v3";
 import {
-  approvalPolicyQuery,
   TAutoApprovalAiContextConnection,
   TAutoApprovalCatalog
 } from "@app/hooks/api/approvalPolicies";
@@ -12,15 +11,17 @@ import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections
 
 import { AUTO_APPROVAL_LIMITS, TDraftCondition } from "./autoApprovalDraft";
 import { ConnectionIcon } from "./AutoApprovalLabels";
+import { getAutoApprovalCatalogQuery, TAutoApprovalSource } from "./autoApprovalSource";
 
 type Props = {
+  source: TAutoApprovalSource;
   condition: TDraftCondition;
   ai: TAutoApprovalCatalog["ai"];
   isError: boolean;
   onChange: (condition: TDraftCondition) => void;
 };
 
-export const AutoApprovalAiCondition = ({ condition, ai, isError, onChange }: Props) => {
+export const AutoApprovalAiCondition = ({ source, condition, ai, isError, onChange }: Props) => {
   const queryClient = useQueryClient();
   const [created, setCreated] = useState<TAutoApprovalAiContextConnection[]>([]);
   const contextIds = condition.contextConnectionIds ?? [];
@@ -42,16 +43,15 @@ export const AutoApprovalAiCondition = ({ condition, ai, isError, onChange }: Pr
   );
   const hasUnavailable = selected.some((connection) => !connection.app);
 
-  // Inline creation opens one app's form, so it's offered only while a single app has AI lookups
   const creation = useOrgConnectionCreation<TAutoApprovalAiContextConnection>(
-    ai.contextApps.length === 1 ? ai.contextApps[0] : undefined,
+    ai.contextApps,
     (connection) => {
       setCreated((previous) => [
         ...previous,
         { id: connection.id, name: connection.name, app: connection.app, tools: [] }
       ]);
       onChange({ ...condition, contextConnectionIds: [...contextIds, connection.id] });
-      queryClient.invalidateQueries({ queryKey: approvalPolicyQuery.allKey() });
+      queryClient.invalidateQueries({ queryKey: getAutoApprovalCatalogQuery(source).queryKey });
     }
   );
 
@@ -63,7 +63,7 @@ export const AutoApprovalAiCondition = ({ condition, ai, isError, onChange }: Pr
           aria-label="AI instructions"
           value={condition.prompt ?? ""}
           onChange={(e) => onChange({ ...condition, prompt: e.target.value })}
-          placeholder="Approve if the linked Jira ticket is an open incident assigned to the requester."
+          placeholder="Approve if the linked ticket is an open incident assigned to the requester."
           maxLength={AUTO_APPROVAL_LIMITS.aiPromptLength}
           isError={isError}
           rows={3}

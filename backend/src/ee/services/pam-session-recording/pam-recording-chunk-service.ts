@@ -1,27 +1,26 @@
 import RE2 from "re2";
 
 import { TPamSessions } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { OrgServiceActor } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { ActorType } from "@app/services/auth/auth-type";
 
-import {
-  PamRecordingS3ConfigSchema,
-  PamTemplateSettingsSchema
-} from "../pam-account-template/pam-account-template-schemas";
+import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { PamProductRole, PamSessionStatus } from "../pam/pam-enums";
-import { checkAccountAccess, TActorContext, verifyProductMembership } from "../pam/pam-permission";
-import { ResourcePermissionPamResourceActions } from "../permission/resource-permission";
-import { resolveS3RecordingAccess } from "./aws-s3/aws-s3-provider-factory";
+import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
+import { isExternalRecordingBackend, PAM_RECORDING_BACKEND_DETAILS } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
+import { buildExternalRecordingConfig, getRecordingLocation } from "./pam-recording-config-fns";
 import { PAM_RECORDING_MAX_CHUNK_BYTES, PAM_RECORDING_MAX_SERVER_READ_BYTES } from "./pam-recording-constants";
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 import { decryptRecordingChunk, decryptSessionKey, verifyGatewayUploadToken } from "./pam-recording-secrets";
@@ -32,7 +31,8 @@ type TPamSessionChunkServiceFactoryDep = {
   pamSessionDAL: TPamSessionDALFactory;
   pamSessionEventChunkDAL: TPamSessionEventChunkDALFactory;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
-  permissionService: Pick<TPermissionServiceFactory, "getResourcePermission" | "getProjectPermission">;
+  projectPermissionService: TProjectPermissionService;
+  pamPermissionService: TPamPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
@@ -50,7 +50,8 @@ export const pamSessionChunkServiceFactory = ({
   pamSessionDAL,
   pamSessionEventChunkDAL,
   pamAccountDAL,
-  permissionService,
+  projectPermissionService,
+  pamPermissionService,
   kmsDataKeyService,
   instanceConfigService,
   appConnectionDAL
@@ -62,54 +63,33 @@ export const pamSessionChunkServiceFactory = ({
     const templateParsed = account.templateSettings
       ? PamTemplateSettingsSchema.safeParse(account.templateSettings)
       : null;
-    const templateSettings = templateParsed?.success ? templateParsed.data : null;
-    if (!templateSettings) return null;
+    if (!templateParsed?.success) return null;
 
-    const accountS3Parsed = account.settingsOverrides
-      ? PamRecordingS3ConfigSchema.safeParse((account.settingsOverrides as Record<string, unknown>).recordingS3Config)
-      : null;
-    const accountS3 = accountS3Parsed?.success ? accountS3Parsed.data : null;
-
-    if (templateSettings.recordingStorageBackend === PamRecordingStorageBackend.AwsS3) {
-      const connectionId = account.recordingConnectionId ?? account.templateRecordingConnectionId;
-      const s3Config = accountS3 ?? templateSettings.recordingS3Config;
-      if (!connectionId || !s3Config) return null;
-
-      const raw = await appConnectionDAL.findById(connectionId);
-      if (!raw) {
-        logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
-        return null;
-      }
-
-      const appConnection = await decryptAppConnection(raw, kmsDataKeyService);
-
-      return {
-        backend: PamRecordingStorageBackend.AwsS3,
-        bucket: s3Config.bucket,
-        keyPrefix: s3Config.keyPrefix ?? null,
-        ...(await resolveS3RecordingAccess(appConnection, s3Config.region, instanceConfigService))
-      };
+    const backend = templateParsed.data.recordingStorageBackend;
+    if (!isExternalRecordingBackend(backend)) {
+      return { backend: PamRecordingStorageBackend.Postgres, keyPrefix: null };
     }
 
-    return {
-      backend: PamRecordingStorageBackend.Postgres,
-      keyPrefix: null
-    };
+    const connectionId = account.recordingConnectionId ?? account.templateRecordingConnectionId;
+    const location = getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
+    if (!connectionId || !location) return null;
+
+    const raw = await appConnectionDAL.findById(connectionId);
+    if (!raw) {
+      logger.warn({ connectionId, accountId }, `Recording app connection not found [connectionId=${connectionId}]`);
+      return null;
+    }
+
+    const appConnection = await decryptAppConnection(raw, kmsDataKeyService);
+    return buildExternalRecordingConfig(location, appConnection, instanceConfigService);
   };
   const checkSessionViewAccess = async (
     session: { accountId?: string | null; projectId: string },
-    actor: OrgServiceActor
+    ctx: TActorContext
   ) => {
-    const ctx: TActorContext = {
-      actorId: actor.id,
-      actor: actor.type,
-      actorOrgId: actor.orgId,
-      actorAuthMethod: actor.authMethod
-    };
-
     if (!session.accountId) {
-      const { hasRole } = await verifyProductMembership(permissionService, session.projectId, ctx);
-      if (!hasRole(PamProductRole.Admin)) {
+      const productPermission = await verifyProductMembership(projectPermissionService, session.projectId, ctx);
+      if (!productPermission.hasRole({ slug: PamProductRole.Admin })) {
         throw new ForbiddenRequestError({
           message: "Only a project admin can access a session whose account has been deleted"
         });
@@ -123,11 +103,11 @@ export const pamSessionChunkServiceFactory = ({
     }
 
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       session.accountId,
       account.folderId,
       session.projectId,
-      ResourcePermissionPamResourceActions.ViewSessions,
+      PamResourcePermissionActions.ViewSessions,
       ctx
     );
   };
@@ -254,6 +234,14 @@ export const pamSessionChunkServiceFactory = ({
     const config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
     const backend = config?.backend ?? PamRecordingStorageBackend.Postgres;
 
+    // A repeat of a committed chunk changes nothing, and checking it could delete the committed blob
+    const committedChunk = await pamSessionEventChunkDAL.transaction((tx) =>
+      pamSessionEventChunkDAL.findByChunkIndex(sessionId, chunkIndex, tx)
+    );
+    if (committedChunk) {
+      return { ok: true as const, projectId: session.projectId, accountId: session.accountId, storageBackend: backend };
+    }
+
     if (backend === PamRecordingStorageBackend.Postgres) {
       if (!ciphertext) {
         throw new BadRequestError({
@@ -267,15 +255,32 @@ export const pamSessionChunkServiceFactory = ({
       }
     }
 
-    const externalChunkObjectKey =
-      backend === PamRecordingStorageBackend.AwsS3
-        ? buildExternalChunkObjectKey(config?.keyPrefix, session.projectId, sessionId, chunkIndex, false)
-        : null;
+    const isExternal = isExternalRecordingBackend(backend);
+    const externalChunkObjectKey = isExternal
+      ? buildExternalChunkObjectKey(config?.keyPrefix, session.projectId, sessionId, chunkIndex, false)
+      : null;
 
     const externalKeyframeObjectKey =
-      backend === PamRecordingStorageBackend.AwsS3 && keyframeObjectKey
+      isExternal && keyframeObjectKey
         ? buildExternalChunkObjectKey(config?.keyPrefix, session.projectId, sessionId, chunkIndex, true)
         : null;
+
+    const { verifyUploadedObject } = PAM_RECORDING_STORAGE_FACTORY_MAP[backend]();
+    if (config && verifyUploadedObject && externalChunkObjectKey) {
+      await verifyUploadedObject({ config, objectKey: externalChunkObjectKey, ciphertextBytes });
+      if (externalKeyframeObjectKey) {
+        if (!keyframeSizeBytes || keyframeSizeBytes <= 0 || keyframeSizeBytes > PAM_RECORDING_MAX_CHUNK_BYTES) {
+          throw new BadRequestError({
+            message: `Keyframe size out of range [bytes=${keyframeSizeBytes ?? 0}, max=${PAM_RECORDING_MAX_CHUNK_BYTES}]`
+          });
+        }
+        await verifyUploadedObject({
+          config,
+          objectKey: externalKeyframeObjectKey,
+          ciphertextBytes: keyframeSizeBytes
+        });
+      }
+    }
 
     try {
       await pamSessionEventChunkDAL.insertIgnoreDuplicate({
@@ -286,7 +291,7 @@ export const pamSessionChunkServiceFactory = ({
         storageBackend: backend,
         encryptedEventsBlob: backend === PamRecordingStorageBackend.Postgres ? (ciphertext ?? null) : null,
         externalChunkObjectKey,
-        chunkSizeBytes: backend === PamRecordingStorageBackend.AwsS3 ? ciphertextBytes : null,
+        chunkSizeBytes: isExternal ? ciphertextBytes : null,
         externalKeyframeObjectKey,
         keyframeSizeBytes: keyframeSizeBytes ?? null,
         ciphertextSha256,
@@ -304,7 +309,7 @@ export const pamSessionChunkServiceFactory = ({
     return { ok: true as const, projectId: session.projectId, accountId: session.accountId, storageBackend: backend };
   };
 
-  const getSessionPlayback = async (sessionId: string, actor: OrgServiceActor) => {
+  const getSessionPlayback = async (sessionId: string, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
     if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
@@ -326,21 +331,46 @@ export const pamSessionChunkServiceFactory = ({
     const chunks = await pamSessionEventChunkDAL.findAllBySessionId(sessionId);
 
     let presignedGetByObjectKey: Record<string, { url: string }> = {};
-    const config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
-    if (config?.backend === PamRecordingStorageBackend.AwsS3) {
-      const provider = PAM_RECORDING_STORAGE_FACTORY_MAP[config.backend]();
-      const minted = await Promise.all(
-        chunks
-          .filter((c) => c.storageBackend === PamRecordingStorageBackend.AwsS3 && c.externalChunkObjectKey)
-          .map(async (c) => {
-            const presigned = await provider.mintPresignedGet({
-              config,
-              objectKey: c.externalChunkObjectKey as string
-            });
-            return [c.externalChunkObjectKey as string, { url: presigned.url }] as const;
-          })
+    let config: TPamRecordingResolvedConfig | null = null;
+    let playbackLinkError: string | null = null;
+    try {
+      config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
+      if (config && isExternalRecordingBackend(config.backend)) {
+        const provider = PAM_RECORDING_STORAGE_FACTORY_MAP[config.backend]();
+        const resolved = config;
+        const minted = await Promise.all(
+          chunks
+            .filter((c) => c.storageBackend === resolved.backend && c.externalChunkObjectKey)
+            .map(async (c) => {
+              const presigned = await provider.mintPresignedGet({
+                config: resolved,
+                objectKey: c.externalChunkObjectKey as string
+              });
+              return [c.externalChunkObjectKey as string, { url: presigned.url }] as const;
+            })
+        );
+        presignedGetByObjectKey = Object.fromEntries(minted);
+      }
+    } catch (err) {
+      // Chunks stored in Postgres still play; the external ones come back without a link
+      logger.error(
+        { err, sessionId },
+        `Could not create playback links for external recording chunks [sessionId=${sessionId}]`
       );
-      presignedGetByObjectKey = Object.fromEntries(minted);
+      playbackLinkError =
+        err instanceof BadRequestError
+          ? err.message
+          : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
+    }
+
+    const strandedChunk = chunks.find(
+      (c) => isExternalRecordingBackend(c.storageBackend) && c.storageBackend !== config?.backend
+    );
+    if (!playbackLinkError && strandedChunk && isExternalRecordingBackend(strandedChunk.storageBackend)) {
+      const storeName = PAM_RECORDING_BACKEND_DETAILS[strandedChunk.storageBackend].name;
+      playbackLinkError = session.accountId
+        ? `Parts of this recording are stored in ${storeName}, but the account's template no longer stores recordings there, so they can't be played back.`
+        : `Parts of this recording are stored in ${storeName}, and the session's account was deleted, so Infisical no longer has the connection to play them back.`;
     }
 
     return {
@@ -348,6 +378,7 @@ export const pamSessionChunkServiceFactory = ({
       sessionComplete,
       projectId: session.projectId,
       storageBackend: config?.backend ?? PamRecordingStorageBackend.Postgres,
+      playbackLinkError,
       chunks: chunks.map((c) => ({
         chunkIndex: c.chunkIndex,
         startElapsedMs: Number(c.startElapsedMs),
@@ -364,7 +395,7 @@ export const pamSessionChunkServiceFactory = ({
     };
   };
 
-  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, actor: OrgServiceActor) => {
+  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
     if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
@@ -374,7 +405,8 @@ export const pamSessionChunkServiceFactory = ({
     if (!chunk) throw new NotFoundError({ message: `Chunk ${chunkIndex} not found` });
     if (chunk.storageBackend !== PamRecordingStorageBackend.Postgres) {
       throw new BadRequestError({
-        message: "Chunk is stored externally; use the presigned GET URL from the playback endpoint"
+        message:
+          "This part of the recording is in external storage, and Infisical could not create a link to it. Check the recording connection and storage settings of the session's account template."
       });
     }
     if (!chunk.encryptedEventsBlob) {
@@ -408,7 +440,7 @@ export const pamSessionChunkServiceFactory = ({
       ciphertext = chunk.encryptedEventsBlob;
     } else {
       const config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
-      if (config?.backend !== PamRecordingStorageBackend.AwsS3 || !chunk.externalChunkObjectKey) {
+      if (!config || config.backend !== chunk.storageBackend || !chunk.externalChunkObjectKey) {
         logger.warn(
           `Recording chunk is in external storage the account no longer points to [sessionId=${session.id}] [chunkIndex=${chunkIndex}]`
         );

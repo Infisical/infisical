@@ -14,7 +14,7 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 
 | Directory                          | Purpose                                                                                                                |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `pam/`                             | Shared enums, permission helpers (`pam-permission.ts`), validators, policy registry (`pam-policies.ts`), and this file |
+| `pam/`                             | Shared enums, permission adapters (`pam-permission.ts`), validators, policy registry (`pam-policies.ts`), and this file |
 | `pam-folder/`                      | Folder CRUD + folder-level permission checks                                                                           |
 | `pam-account/`                     | Account CRUD, credential encryption, gateway attachment, SSH CA, account-type config                                   |
 | `pam-account-template/`            | Account templates (type + policies + settings)                                                                         |
@@ -25,6 +25,7 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 | `pam-membership/`                  | Product + resource membership management                                                                               |
 | `pam-project/`                     | PAM project bootstrap + resolver                                                                                       |
 | `pam-access-request/`              | PAM's face on the shared approvals system: folder config, notifications, read models, approval resource               |
+| `pam-device-posture/`              | Require Device Posture: device checks against EDR providers (SentinelOne), verification codes, enforcement            |
 | `pam-discovery/`                   | Discovery sources → staged accounts for import                                                                         |
 
 Routes: `backend/src/ee/routes/v1/pam-routers/`. DI wiring: `backend/src/server/routes/index.ts` (narrow
@@ -34,9 +35,14 @@ new deps with `Pick<>`).
 
 Two tiers: **product membership** (`PamProductRole`: Admin/Member) + **resource membership** scoped to a
 folder or account (`PamResourceRole`: Admin/Operator/Connector/Auditor; Operator is Connector plus
-`ViewCredentials`, with no approval rights so credential approval can't be self-served). Shared helpers live in
-`pam/pam-permission.ts` (`verifyProductMembership`, `checkAccountAccess`, `getResourceIdsWithActions`, …) —
-use them instead of re-implementing. Every list/mutation endpoint checks an **action**, not just
+`ViewCredentials`, with no approval rights so credential approval can't be self-served). Every resource check and
+read lives on `pamPermissionService` in the PAM domain (`getPamPermission`, `assertAccountAccess`,
+`canAccessAccount`, `getResourceIdsWithActions`, `getLaunchAccessRemainingMs`, `getAccountPermissionRules`, and
+`within(tx)` for a re-check that must see the caller's uncommitted membership change); never read PAM memberships
+or evaluate PAM roles outside it. `pam/pam-permission.ts` keeps only positional adapters over it and
+`verifyProductMembership`. PAM services take the request's actor context
+(`actor: req.actor`); never rebuild one from flat actor fields, which drops a delegated token's scope
+narrowing. Every list/mutation endpoint checks an **action**, not just
 membership. There is **no org-admin fallback**: permission needs project-scoped membership. Instead, a user
 (never a machine identity) holding the org Admin role (the role itself, checked with `hasRole`, not a
 permission) can list every folder
@@ -50,9 +56,9 @@ Gotchas:
 - **Product membership is plain project membership, so PAM roles inherit the generic project role rules.**
   `PamProductRole.Admin`/`Member` are stored as the `admin`/`member` project membership roles, which means a
   product member would otherwise pick up the generic project Member ability — including identity CRUD.
-  In a PAM project those slugs resolve to their own rule sets — `pamProjectAdminPermissions` /
-  `pamProjectMemberPermissions` in `permission/default-roles.ts`, dispatched by project type in
-  `buildProjectPermissionRules` — rather than the generic project Admin/Member abilities. A product
+  In a PAM project those slugs resolve to their own rule sets (`PamProjectRoles` in
+  `domains/pam/pam/ce/models/pam-project-roles.ts`, which `domains.ts` hands to Projects) rather than the
+  generic project Admin/Member abilities. A product
   member gets read-only visibility of members, groups and identities and nothing else, because
   everything they are entitled to comes from their folder/account memberships. Managing identities,
   users and groups is a product admin responsibility; without the split, a product member inherited
@@ -192,14 +198,20 @@ policies apply before the session starts; gateway-enforced ones flow to the gate
 **Settings** (recording, password constraints, log masking) are a separate concept — they live in the
 template's `settings` column, not `policies`. Both are edited on the template detail sheet's "General" tab.
 
+**Max Access Duration caps the approved access window, not a session**: it resolves only with Require Approval
+on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
+clamps every grant, break glass included, to the template's current max.
+
 **Output masking fails closed**: an older gateway would silently ignore the rule, so
 `assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
 gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
-**External recording storage** is the `aws-s3` backend whether the connection is AWS or S3-Compatible Storage
-(`resolveS3RecordingAccess`). Don't add a backend per provider: the value is in each chunk's AAD and in the
-backend list gateways read. Hosts beyond the built-in providers come from the server admin's
+**External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
+(`resolveS3RecordingAccess`), and `azure-blob` for Azure Blob Storage connections. Don't add a backend per S3 provider: the value is in each chunk's AAD and in the
+backend list gateways read. Only a store that doesn't speak the S3 API gets its own backend (`azure-blob`), and
+then it also needs a gateway capability (`recordingGatewayOptions`), an entry in `PAM_RECORDING_BACKEND_DETAILS`,
+and its hosts in the CSP `connect-src` in `frontend/index.html`. Hosts beyond the built-in providers come from the server admin's
 `allowedStorageHostnames`, which `serve-ui.ts` also adds to the CSP `connect-src`, since browsers fetch chunks directly.
 
 **Break-glass** lets a requester self-approve their own pending request, and needs **both** gates open:
@@ -253,7 +265,7 @@ are reused from `app-connection/shared/sql`, and rotation is brokered through th
 
 `pam-session/` + `pam-web-access/`. Sessions reference accounts via nullable `accountId` (history survives
 account deletion). Duration is capped at the template max, the approval grant's expiry and the end of a
-temporary folder or account membership (`getLaunchAccessRemainingMs`), since nothing ends a session when a
+temporary folder or account membership (`pamPermissionService.getLaunchAccessRemainingMs`), since nothing ends a session when a
 membership lapses on its own; expiration is enforced by a delayed BullMQ job scheduled at session creation.
 
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
@@ -300,3 +312,13 @@ migration. Tracked items:
   `aiInsightsStatus`, `aiInsightsError`, `encryptedLogsBlob`.
 - **Stale Redis queue entries** in `queue-service.ts`: `pam-account-rotation`, `pam-session-ai-summary`,
   `pam-discovery-scan` (remove once all deployments have booted on the new code).
+
+## Device posture
+
+`pam-device-posture/` checks the user's device against the template's **Require Device Posture** policy, which the
+folder's `device-posture` auto-approval conditions reuse. The device is identified by the hardware serial the CLI
+reads. Every gated path (access request create in the approval resource, CLI `access`, web access tickets,
+credential reveal) calls `enforceDevicePosture` with a `deviceVerificationId`, before MFA so a CLI retry can reuse its MFA session.
+A verification is valid for 5 minutes, for one user, account and access type. A grant a device rule approved
+carries `deviceSerialNumber` in its attributes, and enforcement then requires a verification for that serial.
+The posture facts come from the provider, never from the client. Failures fail closed.

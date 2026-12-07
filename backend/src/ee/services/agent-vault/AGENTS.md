@@ -28,6 +28,7 @@ agent-vault-session/         mint, revoke, list, get, edit label and metadata
 agent-vault-proxy/           create/rotate (proxy token + CA), bootstrap, heartbeat, resolve, credential refresh, session skills
 agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: discovery, registration, authorizations, refresh
 agent-vault-session-log/     storage settings, chunk ingest, playback
+agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
 
@@ -45,7 +46,7 @@ and `packages/agentvault/` in the CLI repo. Frontend: `frontend/src/pages/agent-
   `My first project` when the user picks Agent Vault; a migration renamed every existing project from `Agent Vault`
   to `My first project` (slug kept).
 - There is no limit on how many Agent Vault projects an org holds. The projects stay out of the workspace count
-  (`UNCOUNTED_WORKSPACE_TYPES` in `domains/platform/organizations-projects/ce/data-access/organization-store.ts`);
+  (`UNCOUNTED_WORKSPACE_TYPES` in `domains/platform/projects/ce/data-access/project-store.ts`);
   break the exclusion and every org loses a workspace slot.
 - Each handler resolves its project after zod validation: `resolveRequestedProjectId(req, projectId, "query" | "body")`
   (`ee/routes/v1/agent-vault-routers/agent-vault-router-fns.ts`) for lists, creates, project-level routes and lookups
@@ -151,13 +152,15 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - Audit events name actors through `agent-vault-actor-name-fns.ts`. Resolve names before the write, so a
   failed lookup can't leave a committed change unaudited, and attach a name only to an actor already proven
   to be in the org: the lookup isn't org-scoped.
-- Reachability has one implementation, `findReachableAccessBundleIds` over the platform's
-  `findResourceMembershipsForActor`, and mint, member-facing reads and resolve all call it. A group's grants
-  count only while the group confers a live role (`liveGroupIdsFrom`). Write no group-expansion SQL here.
+- Reachability has one implementation, `accessBundlePermissionService.getAccessBundlePermission` (and
+  `getGrantedAccessBundlePermission`, `findReachableAccessBundleIds`, `intersectAccessBundleIds`), and mint,
+  member-facing reads and resolve all call it. A group's grants count only while the group confers a live role.
+  Write no group-expansion SQL here. To check an actor other than the request's (a session's owner, an on-behalf-of
+  user, a member a delegation covers), build its context with `agentVaultActorContext`, never by hand.
 - Reachability is a service-layer filter (`whereIn` on ids, `null` for a role that reaches every bundle), not a CASL
   condition: conditions can interpolate only `identity.id`, `username` and `metadata`.
 - **The roles that reach every bundle are `AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE`** (admin alone), checked through
-  `hasRoleReachingEveryBundle`. A personal value save locks those role rows, the cleanup after a revoke keeps the values
+  `reachesEveryBundle` on the access bundle permission service, which keeps its own copy of the list in step. A personal value save locks those role rows, the cleanup after a revoke keeps the values
   of anyone holding one, and a delegation reads a group's reach from them, all filtering by that list, so a role added
   to it is added everywhere at once. Granting a role that reach is a decision about bundles, never a side effect of a
   permission.
@@ -185,7 +188,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - Grants are read fresh on every resolve. The actor's role comes through the platform's permission cache
   (10 second marker), so a promotion or demotion can lag by that much on top of the proxy's poll.
 - Resolve requires a live session-read permission, not a membership row: a lapsed time-limited role leaves
-  its row behind, and `hasRoleReachingEveryBundle` alone would fall through as member. An actor removed from the project
+  its row behind, and a role row alone would fall through as member. An actor removed from the project
   surfaces as `ProjectMembershipNotFound`, which resolve turns into a 401 so the proxy drops the session on
   the next poll instead of riding its grace window.
 - Removing an actor from an Agent Vault project does not revoke their sessions. The sessions resolve to nothing while
@@ -274,13 +277,14 @@ is one `agent_vault_delegations` row per identity and project, with a scope of `
   member can send without a grant. Only a machine identity may send `onBehalfOf`. The user must be an active, accepted
   org member, as resolve requires.
 - **The delegation read and write return `missingAccessBundles`**, per user and group and in total: the bundles they
-  can use and the identity can't. Users and the identity go through `getAgentVaultReachability`, the function mint
+  can use and the identity can't. Users and the identity go through `accessBundlePermissionService.getAccessBundlePermission`, the call mint
   uses, so the view can't disagree with mint; a group's reach is its own live role and grants, read directly since a
   group never holds a session. The list leaves it out, because it reads every covered user's access. The write works
   it out after its transaction commits and after the router writes the audit event, so a failure there can't leave a
   committed save unaudited.
-- **Mint runs `getProjectPermission` for the user, then once more for the caller.** The permission service leaves
-  the last actor it ran for in the request context, where the audit log reads the caller's permission metadata. The
+- **Mint checks the user's access, then the caller's once more.** The permission functions, through
+  `recordProjectAccess` in `server/lib/project-audit-context.ts`, leave the last actor they ran for in the request context,
+  where the audit log reads the caller's permission metadata. The
   second call is memoized, so it costs no query; dropping it attributes the user's metadata to the identity.
 - **The user's Read on sessions is checked with `can()`, not thrown through CASL**, at mint as on every resolve: the
   identity starts the session, so the user only needs a live Agent Vault role. A CASL denial would be recorded against
@@ -935,7 +939,7 @@ an installed copy.
   response. The dashboard doesn't show the built-in skill; the docs point readers to this endpoint and to the copy
   `agent-vault run` installs.
 - Skills use the `agent-vault-skills` CASL subject. Members keep CASL `Read`, narrowed by reachability
-  (`getAgentVaultReachability`): they see only skills in a bundle they can reach, each with only those
+  (`getAccessBundlePermission`): they see only skills in a bundle they can reach, each with only those
   bundles, and only the latest version's files. Anything else, an unreachable bundle's skill list included, is a 404.
   Listing versions checks `Edit`, so it is admin only. Creating, updating, restoring and deleting are admin only. Adding a skill to a bundle or removing it needs `Edit` on access bundles and `Read` on skills, and a
   bundle holds at most 25 skills (`AGENT_VAULT_MAX_SKILLS_PER_BUNDLE`, checked under the bundle lock). A project
@@ -1139,7 +1143,7 @@ from `POST /variables/:variableId/authorizations` that the customer's own callba
 
 HTTP and MCP records are metadata only (method, host, path, status, decision). Bodies, headers and the query string
 are never stored; for an MCP service the proxy reads only the JSON-RPC method and tool name of each call from the
-body. Database and SSH records are not metadata only: they hold the SQL statements, the SSH commands, piped input (up
+body, and for an Anthropic or OpenAI request only the model and token counts from the provider's response. Database and SSH records are not metadata only: they hold the SQL statements, the SSH commands, piped input (up
 to 8 KiB) and output (up to 64 KiB), and any of these can carry a secret, such as a password typed into a statement.
 Treat session logs as sensitive data when widening who can read them or adding an export. The agent is hostile
 input: nothing it sends may erase or hide its own records, so the proxy logs every request it drops.
@@ -1213,7 +1217,27 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   link adds the proxy's own unchecked `recordCount` (and `brokered` when its split adds up) through `addChunkCounts`,
   and a write to `agent_vault_sessions` would move the `updatedAt` that retires an orphaned session. `brokered` goes
   null for good once a chunk comes without a split (CLIs before 0.45.5). A link asked for again counts its chunk again;
-  fine for a display number, not for billing. Token and spend counts belong in the same table.
+  fine for a display number, not for billing.
+- **LLM usage rides the same upload link, into its own tables** (`agent_vault_session_llm_usage` per provider, model,
+  speed, service tier, region and prompt band, `agent_vault_session_llm_unknown_usage` per reason). The proxy reads usage from Anthropic and OpenAI
+  responses and sums it per chunk; `priceChunkLlmUsage` prices each call when it arrives, from the list prices in
+  `agent-vault-llm-pricing.ts`, so a price change never rewrites a session's history and air-gapped installs estimate
+  the same way. Rows keep every pricing input, so a wrong price can be fixed by recomputing the rows it priced; keep
+  any new pricing input in the key for the same reason. Change prices by pull request, copied from the providers' pricing pages, never from memory. The
+  estimate is list price only; every surface that shows it says so (`ESTIMATED_COST_NOTE` in the frontend).
+- **Usage never costs a chunk.** `AgentVaultSessionLogLlmUsageSchema` drops usage that fails validation instead of
+  refusing the upload, and takes providers, prompt bands and reasons this server doesn't know yet as plain bounded
+  strings, which then read as unpriced. A request whose tokens the proxy couldn't read is never counted as zero: it is
+  stored with its reason, and the UI says what each reason means and how to fix it.
+- **A chunk's counts and LLM usage are added once, in one transaction.** `agentVaultSessionStatsDAL.claimChunk` takes
+  the `AgentVaultSessionChunkCounts` lock and records `(sessionId, proxyId, chunkId)`; it returns false for a chunk
+  already counted, because the proxy asks for a new upload link with the same chunk ID when the bucket refuses one.
+  It keeps only a session's latest `AGENT_VAULT_SESSION_COUNTED_CHUNKS_KEPT` claims, so the table stays bounded.
+  Write any new per-chunk total inside that transaction, after the claim.
+- **A session keeps at most 100 usage rows and 16 reason rows** (`capSessionLlmUsageRows`, under that lock), since the
+  proxy names them and a hostile one could grow them without bound. Past the cap, new rows fold into one `other` row
+  that keeps their tokens, cost and counts. Counters stop at `AGENT_VAULT_LLM_USAGE_MAX_COUNTER` rather than overflow,
+  since a stored counter past bigint would fail every later write for the session.
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**

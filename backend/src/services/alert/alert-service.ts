@@ -2,12 +2,13 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { TableName, TAlertChannels, TAlerts, TAlertsInsert } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Event as TAuditEvent, EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { TGenericPermission } from "@app/lib/types";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { encryptChannelConfig, getAlertChannelCipher } from "./alert-channel-crypto-fns";
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
@@ -43,6 +44,7 @@ import {
   TPrepareDefaultAlertDTO,
   TUpdateAlertDTO
 } from "./alert-service-types";
+import { TAlertSlackMessageDALFactory } from "./alert-slack-message-dal";
 import {
   AlertAuditAction,
   AlertPermissionAction,
@@ -50,12 +52,12 @@ import {
   AlertRunStatus,
   AlertTelemetryAction,
   IResourceAlertProvider,
+  MAX_ALERTS_PER_RESOURCE,
   MAX_CHANNELS_PER_ALERT,
   MAX_RECIPIENTS_PER_CHANNEL,
   TAlertAuditInput,
   TAlertEventDefinition,
-  TAlertFilters,
-  toAlertActor
+  TAlertFilters
 } from "./alert-types";
 
 export type TAlertServiceFactoryDep = {
@@ -74,6 +76,7 @@ export type TAlertServiceFactoryDep = {
     | "filterRecipientsInScope"
   >;
   kmsDataKeyService: TKmsDataKeyService;
+  alertSlackMessageDAL: Pick<TAlertSlackMessageDALFactory, "detachFromAlerts">;
   alertProviderRegistry: TAlertProviderRegistry;
   alertHistoryDAL: Pick<TAlertHistoryDALFactory, "findLatestByAlertIds">;
 };
@@ -86,6 +89,8 @@ type TAlertWritePlan =
       kind: "create";
       alert: TAlertsInsert;
       channels: TPreparedChannelCreate[];
+      // Read before the transaction so refusing a create over the limit doesn't take a second connection.
+      resourceName?: string | null;
     }
   | {
       kind: "update";
@@ -140,7 +145,8 @@ export const alertServiceFactory = ({
   alertChannelService,
   kmsDataKeyService,
   alertProviderRegistry,
-  alertHistoryDAL
+  alertHistoryDAL,
+  alertSlackMessageDAL
 }: TAlertServiceFactoryDep) => {
   const $getProvider = (resourceType: string): IResourceAlertProvider => {
     const provider = alertProviderRegistry.get(resourceType);
@@ -150,18 +156,31 @@ export const alertServiceFactory = ({
     return provider;
   };
 
+  const $findAlertForActor = async (
+    alertId: string,
+    actor: TActorContext,
+    options?: { readFromPrimary?: boolean }
+  ): Promise<{ alert: TAlerts; provider: IResourceAlertProvider }> => {
+    const notFound = new NotFoundError({ message: `Alert with ID '${alertId}' not found` });
+    const alert = await alertDAL.findActiveById(alertId, options);
+    if (!alert) throw notFound;
+    // An alert in another org answers exactly like an unknown one, so a caller can't tell that the ID exists.
+    if (alert.orgId !== actor.org.id) throw notFound;
+    return { alert, provider: $getProvider(alert.resourceType) };
+  };
+
   const $assertAlertPermission = (
     provider: IResourceAlertProvider,
     action: AlertPermissionAction,
     scope: { orgId: string; projectId?: string | null; resourceId?: string | null },
-    dto: TGenericPermission
+    actor: TActorContext
   ) =>
     provider.assertPermission({
       action,
       orgId: scope.orgId,
       projectId: scope.projectId,
       resourceId: scope.resourceId,
-      actor: toAlertActor(dto)
+      actor
     });
 
   const $parseCondition = (event: TAlertEventDefinition, condition: unknown): unknown => {
@@ -259,11 +278,11 @@ export const alertServiceFactory = ({
     $assertChannelCount(dto.channels.length);
 
     await provider.assertChannelTypesAllowed?.({
-      orgId: dto.actorOrgId,
+      orgId: dto.actor.org.id,
       channelTypes: dto.channels.map((channel) => channel.channelType)
     });
 
-    const cipher = await getAlertChannelCipher(kmsDataKeyService, { orgId: dto.actorOrgId, projectId });
+    const cipher = await getAlertChannelCipher(kmsDataKeyService, { orgId: dto.actor.org.id, projectId });
     const recipientScope = getRecipientScope(provider, projectId);
 
     const channels: TPreparedChannelCreate[] = [];
@@ -276,12 +295,12 @@ export const alertServiceFactory = ({
           config: channelInput.config ?? {},
           enabled: channelInput.enabled,
           recipients: channelInput.recipients,
-          orgId: dto.actorOrgId,
+          orgId: dto.actor.org.id,
           projectId,
           recipientScope,
-          actor: toAlertActor(dto),
-          createdByActorId: dto.actorId,
-          createdByActorType: dto.actor
+          actor: dto.actor,
+          createdByActorId: dto.actor.principal.id,
+          createdByActorType: dto.actor.principal.type
         },
         cipher.encryptor
       );
@@ -299,10 +318,10 @@ export const alertServiceFactory = ({
         triggerType: event.triggerType,
         condition: condition != null ? JSON.stringify(condition) : null,
         enabled: dto.enabled ?? true,
-        orgId: dto.actorOrgId,
+        orgId: dto.actor.org.id,
         projectId,
-        createdByActorId: dto.actorId,
-        createdByActorType: dto.actor
+        createdByActorId: dto.actor.principal.id,
+        createdByActorType: dto.actor.principal.type
       },
       channels
     };
@@ -318,7 +337,7 @@ export const alertServiceFactory = ({
     }
 
     const projectId = await resolveAlertProjectId(provider, {
-      orgId: dto.actorOrgId,
+      orgId: dto.actor.org.id,
       projectId: dto.projectId,
       resourceId: dto.resourceId
     });
@@ -329,21 +348,21 @@ export const alertServiceFactory = ({
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Create,
-      { orgId: dto.actorOrgId, projectId, resourceId: dto.resourceId },
-      dto
+      { orgId: dto.actor.org.id, projectId, resourceId: dto.resourceId },
+      dto.actor
     );
 
     await provider.assertResourceInScope({
-      orgId: dto.actorOrgId,
+      orgId: dto.actor.org.id,
       projectId,
       resourceId: dto.resourceId
     });
 
     await provider.assertConditionInScope?.({ projectId, resourceId: dto.resourceId, condition });
 
-    if (dto.resourceId) {
+    if (dto.resourceId && !provider.supportsMultipleAlertsPerEvent) {
       const duplicate = await alertDAL.findScopedDuplicate({
-        orgId: dto.actorOrgId,
+        orgId: dto.actor.org.id,
         projectId,
         resourceType: dto.resourceType,
         resourceId: dto.resourceId,
@@ -355,16 +374,18 @@ export const alertServiceFactory = ({
     }
 
     const { plan, cipher } = await $planCreate(provider, event, condition, projectId, dto);
+    if (plan.kind === "create" && dto.resourceId && provider.supportsMultipleAlertsPerEvent) {
+      plan.resourceName = await getAlertResourceName(provider, dto.actor.org.id, dto.resourceId);
+    }
     return { plan, provider, cipher };
   };
 
-  const $prepareUpdate = async (alert: TAlerts, dto: TUpdateAlertDTO) => {
-    const provider = $getProvider(alert.resourceType);
+  const $prepareUpdate = async (alert: TAlerts, provider: IResourceAlertProvider, dto: TUpdateAlertDTO) => {
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Edit,
       { orgId: alert.orgId, projectId: alert.projectId, resourceId: alert.resourceId },
-      dto
+      dto.actor
     );
 
     let condition: unknown;
@@ -433,7 +454,7 @@ export const alertServiceFactory = ({
               enabled: channelInput.enabled,
               recipients: channelInput.recipients,
               recipientScope,
-              actor: toAlertActor(dto)
+              actor: dto.actor
             },
             existingById.get(channelInput.id) as TAlertChannels,
             cipher
@@ -451,7 +472,7 @@ export const alertServiceFactory = ({
               orgId: alert.orgId,
               projectId: alert.projectId,
               recipientScope,
-              actor: toAlertActor(dto),
+              actor: dto.actor,
               createdByActorId: alert.createdByActorId ?? null,
               createdByActorType: alert.createdByActorType
             },
@@ -475,12 +496,40 @@ export const alertServiceFactory = ({
       channelUpdates,
       channelCreates
     };
-    return { plan, provider, cipher };
+    return { plan, cipher };
   };
 
-  // Everything that can be refused was checked while preparing, so this only writes.
+  // Counted under a lock in the insert's transaction, since the unique index doesn't cover these resources and two
+  // creates that each counted before the other committed would both get through.
+  const $assertAlertCapacity = async (
+    { alert, resourceName }: Extract<TAlertWritePlan, { kind: "create" }>,
+    tx: Knex
+  ) => {
+    const provider = $getProvider(alert.resourceType);
+    if (!alert.resourceId || !provider.supportsMultipleAlertsPerEvent) return;
+
+    await tx.raw("SELECT pg_advisory_xact_lock(?)", [
+      PgSqlLock.AlertsPerResource(alert.resourceType, alert.resourceId)
+    ]);
+    const alertCount = await alertDAL.countForResource(
+      {
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        resourceType: alert.resourceType,
+        resourceId: alert.resourceId
+      },
+      tx
+    );
+    if (alertCount < MAX_ALERTS_PER_RESOURCE) return;
+
+    throw new BadRequestError({
+      message: `${resourceName ? `'${resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
+    });
+  };
+
   const $applyPlan = async (plan: TAlertWritePlan, tx: Knex): Promise<TAlerts> => {
     if (plan.kind === "create") {
+      await $assertAlertCapacity(plan, tx);
       let createdAlert: TAlerts;
       try {
         createdAlert = await alertDAL.create(plan.alert, tx);
@@ -568,13 +617,18 @@ export const alertServiceFactory = ({
   // updates it, with every check the alert API runs, and returns it ready for applyPreparedAlert inside the
   // caller's transaction. Nothing is written here.
   const prepareAlertForResource = async (dto: TPrepareAlertForResourceDTO): Promise<TPreparedAlert> => {
-    const { resourceType, resourceId, projectId, eventType, name, channels, ...actor } = dto;
+    const { resourceType, resourceId, projectId, eventType, name, channels, actor } = dto;
     const [existing] = await alertDAL.findWithChannelsForResources({ resourceType, resourceIds: [resourceId] });
     const alertChannels =
       "replaceAll" in channels ? channels.replaceAll : $channelsWithRecipients(existing, channels.replaceRecipients);
 
     const { plan } = existing
-      ? await $prepareUpdate(existing, { alertId: existing.id, name, channels: alertChannels, ...actor })
+      ? await $prepareUpdate(existing, $getProvider(resourceType), {
+          alertId: existing.id,
+          name,
+          channels: alertChannels,
+          actor
+        })
       : await $prepareCreate({
           name,
           resourceType,
@@ -583,7 +637,7 @@ export const alertServiceFactory = ({
           condition: null,
           projectId,
           channels: alertChannels,
-          ...actor
+          actor
         });
     return { [PREPARED_ALERT]: plan };
   };
@@ -598,7 +652,7 @@ export const alertServiceFactory = ({
     eventType,
     name,
     channels,
-    ...actor
+    actor
   }: TPrepareAlertForNewResourceDTO): Promise<TPreparedAlert> => {
     const provider = $getProvider(resourceType);
     const event = getAlertEvent(provider, eventType);
@@ -610,7 +664,7 @@ export const alertServiceFactory = ({
       eventType,
       projectId,
       channels,
-      ...actor
+      actor
     });
     return { [PREPARED_ALERT]: plan };
   };
@@ -689,15 +743,13 @@ export const alertServiceFactory = ({
   };
 
   const getAlertById = async (dto: TGetAlertDTO): Promise<TAlertResponse> => {
-    const alert = await alertDAL.findActiveById(dto.alertId);
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor);
 
-    const provider = $getProvider(alert.resourceType);
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Read,
       { orgId: alert.orgId, projectId: alert.projectId, resourceId: alert.resourceId },
-      dto
+      dto.actor
     );
 
     const channels = await alertChannelDAL.findByAlertId(alert.id);
@@ -715,19 +767,19 @@ export const alertServiceFactory = ({
   const listAlerts = async (dto: TListAlertsDTO): Promise<TAlertResponse[]> => {
     const provider = $getProvider(dto.resourceType);
     const projectId = await resolveAlertProjectId(provider, {
-      orgId: dto.actorOrgId,
+      orgId: dto.actor.org.id,
       projectId: dto.projectId,
       resourceId: dto.resourceId
     });
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Read,
-      { orgId: dto.actorOrgId, projectId, resourceId: dto.resourceId },
-      dto
+      { orgId: dto.actor.org.id, projectId, resourceId: dto.resourceId },
+      dto.actor
     );
 
     const alerts = await alertDAL.findActiveByScope({
-      orgId: dto.actorOrgId,
+      orgId: dto.actor.org.id,
       resourceType: dto.resourceType,
       resourceId: dto.resourceId ?? (provider.supportsScopeWideAlerts ? null : undefined),
       projectId,
@@ -736,17 +788,17 @@ export const alertServiceFactory = ({
     if (alerts.length === 0) return [];
 
     const channels = await alertChannelDAL.findByAlertIds(alerts.map((alert) => alert.id));
-    const cipher = await getAlertChannelCipher(kmsDataKeyService, { orgId: dto.actorOrgId, projectId });
+    const cipher = await getAlertChannelCipher(kmsDataKeyService, { orgId: dto.actor.org.id, projectId });
     const details = await alertChannelService.getDetailsForChannels(channels, cipher);
 
     const lastRuns = await $getLastRuns(
       provider,
       alerts.map((alert) => alert.id)
     );
-    const filters = await $getFilters(provider, { orgId: dto.actorOrgId, projectId }, alerts);
+    const filters = await $getFilters(provider, { orgId: dto.actor.org.id, projectId }, alerts);
     const resourceNames = await $getResourceNames(
       provider,
-      dto.actorOrgId,
+      dto.actor.org.id,
       alerts.map((alert) => alert.resourceId)
     );
 
@@ -776,9 +828,8 @@ export const alertServiceFactory = ({
 
   const updateAlert = async (dto: TUpdateAlertDTO): Promise<TAlertResponse> => {
     // Read from the primary: the update plan is built from this row and its channels.
-    const alert = await alertDAL.findActiveById(dto.alertId, { readFromPrimary: true });
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
-    const { plan, provider, cipher } = await $prepareUpdate(alert, dto);
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor, { readFromPrimary: true });
+    const { plan, cipher } = await $prepareUpdate(alert, provider, dto);
 
     const { updated, channels } = await alertDAL.transaction(async (tx) => {
       const updatedAlert = await $applyPlan(plan, tx);
@@ -798,8 +849,19 @@ export const alertServiceFactory = ({
     });
   };
 
-  const $deleteAlertsByFilter = async (filter: Parameters<typeof alertDAL.delete>[0], tx: Knex): Promise<number> => {
+  const $deleteAlertsByFilter = async (
+    filter: Parameters<typeof alertDAL.delete>[0],
+    tx: Knex,
+    { keepSlackMessages = false }: { keepSlackMessages?: boolean } = {}
+  ): Promise<number> => {
     const alerts = await alertDAL.find(filter, { tx });
+    // Deleting a resource closes its open requests, and their Slack messages still need that update.
+    if (keepSlackMessages) {
+      await alertSlackMessageDAL.detachFromAlerts(
+        alerts.map((alert) => alert.id),
+        tx
+      );
+    }
     const channels = await alertChannelDAL.findByAlertIds(
       alerts.map((alert) => alert.id),
       tx
@@ -826,15 +888,13 @@ export const alertServiceFactory = ({
     orgId: string;
     projectId: string | null;
   }> => {
-    const alert = await alertDAL.findActiveById(dto.alertId);
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor);
 
-    const provider = $getProvider(alert.resourceType);
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Delete,
       { orgId: alert.orgId, projectId: alert.projectId, resourceId: alert.resourceId },
-      dto
+      dto.actor
     );
 
     const resourceName = await $getResourceName(provider, alert);
@@ -859,7 +919,7 @@ export const alertServiceFactory = ({
     filter: { orgId?: string; projectId?: string; resourceType: string; resourceId: string },
     tx?: Knex
   ): Promise<number> => {
-    const run = (trx: Knex) => $deleteAlertsByFilter(filter, trx);
+    const run = (trx: Knex) => $deleteAlertsByFilter(filter, trx, { keepSlackMessages: true });
 
     return tx ? run(tx) : alertDAL.transaction(run);
   };
@@ -884,8 +944,16 @@ export const alertServiceFactory = ({
     tx?: Knex
   ): Promise<number> => {
     if (resourceIds.length === 0) return 0;
-    const run = (trx: Knex) => $deleteAlertsByFilter({ resourceType, $in: { resourceId: resourceIds } }, trx);
+    const run = (trx: Knex) =>
+      $deleteAlertsByFilter({ resourceType, $in: { resourceId: resourceIds } }, trx, { keepSlackMessages: true });
     return tx ? run(tx) : alertDAL.transaction(run);
+  };
+
+  // For alerts that name a deleted resource inside their condition rather than in resourceId; the owning provider's
+  // DAL selects them.
+  const deleteAlertsByIds = async (alertIds: string[], tx: Knex): Promise<number> => {
+    if (alertIds.length === 0) return 0;
+    return $deleteAlertsByFilter({ $in: { id: alertIds } }, tx);
   };
 
   // For a resource that is recreated under a new id (eg a secret moved between folders), so its alerts
@@ -1020,6 +1088,7 @@ export const alertServiceFactory = ({
     deleteAlertsForResource,
     deleteAlertsForDeletedResource,
     deleteAlertsForDeletedResources,
+    deleteAlertsByIds,
     moveAlertsToResource,
     copyAlertsToResource,
     findRecipientsForResources,

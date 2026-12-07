@@ -4,10 +4,10 @@ import knex from "knex";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, type Mocked, test, vi } from "vitest";
 
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseError, ForbiddenRequestError, GatewayTimeoutError, UnauthorizedError } from "@app/lib/errors";
 
-import { AuthTokenType } from "../auth/auth-type";
 import { tokenServiceFactory } from "./auth-token-service";
 import { TEmailSignupOtpPayload } from "./auth-token-types";
 
@@ -60,6 +60,7 @@ const createService = (keyStore: MockedKeyStore) => {
     tokenDAL: {} as never,
     userDAL: {} as never,
     orgDAL: {} as never,
+    actorContextService: {} as never,
     membershipUserDAL: {} as never,
     keyStore: keyStore as never
   });
@@ -275,9 +276,20 @@ describe("tokenServiceFactory — org scope of user tokens", () => {
       boolean | { isActive: boolean; status: string } | undefined
     >
   } = {}) => {
+    const findActorOrg = vi.fn(async (id: string) => {
+      const org = orgs[id];
+      if (!org) return null;
+      return {
+        id: org.id,
+        name: org.name,
+        rootOrgId: org.rootOrgId ?? org.id,
+        parentOrgId: org.parentOrgId ?? org.id,
+        shouldUseNewPrivilegeSystem: true,
+        ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false }
+      };
+    });
     const orgDAL = {
       findOne: vi.fn(async ({ id }: { id: string }) => orgs[id]),
-      findById: vi.fn(async (id: string) => orgs[id]),
       // Mirrors the DAL: a status filter hides rows in any other status unless acceptAnyStatus is set.
       findEffectiveOrgMembership: vi.fn(
         async ({ orgId, status, acceptAnyStatus }: { orgId: string; status?: string; acceptAnyStatus?: boolean }) => {
@@ -293,10 +305,11 @@ describe("tokenServiceFactory — org scope of user tokens", () => {
       tokenDAL: { findOneTokenSession: vi.fn().mockResolvedValue(SESSION) } as never,
       userDAL: { findById: vi.fn().mockResolvedValue(user) } as never,
       orgDAL: orgDAL as never,
+      actorContextService: { findActorOrg },
       membershipUserDAL: {} as never,
       keyStore: makeKeyStore() as never
     });
-    return { service, orgDAL };
+    return { service, orgDAL, findActorOrg };
   };
 
   const accessToken = (claims: { organizationId?: string; subOrganizationId?: string }) =>
@@ -382,10 +395,10 @@ describe("tokenServiceFactory — org scope of user tokens", () => {
   });
 
   test("a token with no org claims stays valid and unscoped", async () => {
-    const { service, orgDAL } = build();
+    const { service, findActorOrg } = build();
     const identity = await service.fnValidateJwtIdentity(accessToken({}));
-    expect(identity).toMatchObject({ orgId: "", rootOrgId: "" });
-    expect(orgDAL.findById).not.toHaveBeenCalled();
+    expect(identity).toMatchObject({ orgId: "", rootOrgId: "", org: null });
+    expect(findActorOrg).not.toHaveBeenCalled();
   });
 
   test("a token for an org that no longer exists is refused with 401, not a 500", async () => {
@@ -557,6 +570,7 @@ describe("tokenServiceFactory — refresh token rotation", () => {
       tokenDAL: tokenDAL as never,
       userDAL: {} as never,
       orgDAL: {} as never,
+      actorContextService: {} as never,
       membershipUserDAL: {} as never,
       keyStore: keyStore as never
     });
@@ -797,5 +811,71 @@ describe("tokenServiceFactory — refresh token rotation", () => {
     expect(err.message).toBe("Refreshing your session took too long. Try again.");
     expect(row()?.refreshVersion).toBe(1);
     expect(await refresh(original)).toBeDefined();
+  });
+});
+
+describe("tokenServiceFactory — marking a session used", () => {
+  const build = () => {
+    const tokenDAL = { updateTokenSessionLastUsed: vi.fn().mockResolvedValue(undefined) };
+    const service = tokenServiceFactory({
+      tokenDAL: tokenDAL as never,
+      userDAL: {} as never,
+      orgDAL: {} as never,
+      actorContextService: {} as never,
+      membershipUserDAL: {} as never,
+      keyStore: {} as never
+    });
+    return { service, tokenDAL };
+  };
+
+  test("a session used in the last 5 minutes isn't written again", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).not.toHaveBeenCalled();
+  });
+
+  test("a session last used more than 5 minutes ago is written", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 10 * 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).toHaveBeenCalledWith("session-id", expect.any(Date));
+  });
+});
+
+describe("tokenServiceFactory — reusing a session", () => {
+  const build = () => {
+    const tokenDAL = {
+      findOneTokenSession: vi.fn().mockResolvedValue({ id: "session-id" }),
+      insertTokenSession: vi.fn()
+    };
+    const service = tokenServiceFactory({
+      tokenDAL: tokenDAL as never,
+      userDAL: {} as never,
+      orgDAL: {} as never,
+      actorContextService: {} as never,
+      membershipUserDAL: {} as never,
+      keyStore: {} as never
+    });
+    return { service, tokenDAL };
+  };
+  const details = { userId: "user-id", ip: "203.0.113.1", userAgent: "Infisical OAuth - registered-client" };
+
+  test("the lookup can be told to skip MCP connections' sessions", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.getUserTokenSession(details, undefined, { skipMcpSessions: true });
+
+    expect(tokenDAL.findOneTokenSession).toHaveBeenCalledWith(details, undefined, { skipMcpSessions: true });
+  });
+
+  test("other logins look up sessions as before", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.getUserTokenSession(details);
+
+    expect(tokenDAL.findOneTokenSession).toHaveBeenCalledWith(details, undefined, { skipMcpSessions: false });
   });
 });

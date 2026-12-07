@@ -3,9 +3,11 @@ import picomatch from "picomatch";
 import { z } from "zod";
 
 import { TApprovalPolicies, TProjectEnvironments } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath, canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { containsGlobPatterns } from "@app/lib/picomatch";
+import { TResourceLimits } from "@app/lib/resource-limits";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -13,7 +15,9 @@ import {
   TApprovalPolicyStepApproversDALFactory,
   TApprovalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
-import { ActorType } from "@app/services/auth/auth-type";
+import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import { TAutoApprovalConfig } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -34,11 +38,12 @@ type TSecretChangePolicyFnsFactoryDep = {
   approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
   approvalPolicySecretEnvironmentDAL: Pick<
     TApprovalPolicySecretEnvironmentDALFactory,
-    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete"
+    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete" | "countPoliciesByEnvIds"
   >;
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
+  autoApprovalService: Pick<TAutoApprovalServiceFactory, "replaceConfig" | "findByPolicyIds" | "toPolicyResponse">;
 };
 
 type TUpdatePolicyInput = Pick<
@@ -52,12 +57,15 @@ type TUpdatePolicyInput = Pick<
   | "bypassForMachineIdentities"
 > & {
   policy: Pick<TApprovalPolicies, "id">;
+  resourceLimits: TResourceLimits;
   requestedEnvs?: TSecretChangePolicyEnvironment[];
   approverCount: number;
   userApproverIds: string[];
   groupApprovers: string[];
   bypasserUserIds: string[];
   groupBypassers: string[];
+  // Left out keeps the stored rules
+  autoApproval?: TAutoApprovalConfig;
 };
 
 type TSecretChangePolicyConstraints = { allowedSelfApprovals?: boolean; enforceOnSecretImports?: boolean };
@@ -193,9 +201,22 @@ export const secretChangePolicyFnsFactory = ({
   approvalPolicySecretEnvironmentDAL,
   secretChangePolicyDAL,
   projectDAL,
-  userDAL
+  userDAL,
+  autoApprovalService
 }: TSecretChangePolicyFnsFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
+
+  const withAutoApproval = async (policies: TSecretChangePolicy[], tx?: Knex): Promise<TSecretChangePolicy[]> => {
+    if (!policies.length) return policies;
+    const stored = await autoApprovalService.findByPolicyIds(
+      policies.map((policy) => policy.id),
+      tx
+    );
+    return policies.map((policy) => ({
+      ...policy,
+      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+    }));
+  };
 
   const findSecretChangePolicyById = async (policyId: string, tx?: Knex) => {
     const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId }, tx);
@@ -367,6 +388,7 @@ export const secretChangePolicyFnsFactory = ({
 
   const updatePolicy = ({
     policy,
+    resourceLimits,
     name,
     approvals,
     secretPath,
@@ -379,7 +401,8 @@ export const secretChangePolicyFnsFactory = ({
     userApproverIds,
     groupApprovers,
     bypasserUserIds,
-    groupBypassers
+    groupBypassers,
+    autoApproval
   }: TUpdatePolicyInput) =>
     approvalPolicyDAL.transaction(async (tx) => {
       // Lock the policy row so concurrent updates serialize; the collision check and the
@@ -430,6 +453,17 @@ export const secretChangePolicyFnsFactory = ({
       );
 
       if (requestedEnvs || secretPath !== undefined) {
+        await assertApprovalPolicyEnvironmentCapacity(
+          {
+            approvalPolicySecretEnvironmentDAL,
+            resourceLimits,
+            envs,
+            currentEnvIds: current.envs.map((env) => env.id),
+            describe: (envSlug, max) =>
+              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+          },
+          tx
+        );
         await approvalPolicySecretEnvironmentDAL.delete({ policyId: policy.id }, tx);
         await approvalPolicySecretEnvironmentDAL.insertMany(
           envs.map((env) => ({ policyId: policy.id, envId: env.id, secretPath: nextSecretPath })),
@@ -446,11 +480,17 @@ export const secretChangePolicyFnsFactory = ({
         tx
       );
 
+      if (autoApproval) {
+        await autoApprovalService.replaceConfig(policy.id, autoApproval, tx);
+      }
+
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: policy.id }, tx);
-      return toSecretChangePolicy(row);
+      const [updated] = await withAutoApproval([toSecretChangePolicy(row)], tx);
+      return updated;
     });
 
   return {
+    withAutoApproval,
     findSecretChangePolicyById,
     findSecretChangePoliciesByEnvId,
     findSecretChangePoliciesByProjectId,

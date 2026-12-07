@@ -1,10 +1,14 @@
-import { TOrganizationsProjectsService } from "@app/domains/platform/organizations-projects/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TLicenseServer, TUsageReportCache, TUsageSource } from "../dependencies";
+import {
+  TLicenseOrgDirectory,
+  TLicenseServer,
+  TUsageCounterRegistry,
+  TUsageReportCache,
+  TUsageSource
+} from "../dependencies";
 import { SELF_HOSTED_LICENSE_ORG_ID } from "../helpers/license-server-types";
-import { CounterRegistry } from "../helpers/usage-counters";
 import { TMeteringEventPayload, UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
 
@@ -17,12 +21,12 @@ export type TUsageReportService = {
 // Only LicenseModule.start() registers these.
 export class UsageReportService implements TUsageReportService {
   constructor(
-    private readonly counterRegistry: CounterRegistry,
+    private readonly counterRegistry: TUsageCounterRegistry,
     private readonly usageReportCache: TUsageReportCache,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
     private readonly licenseServer: TLicenseServer,
-    private readonly organizationsProjectsService: TOrganizationsProjectsService
+    private readonly orgDirectory: TLicenseOrgDirectory
   ) {}
 
   // Skips unpaid cloud orgs: they have no license on the server, so a report would 404. observedAt is stamped at
@@ -43,8 +47,7 @@ export class UsageReportService implements TUsageReportService {
 
     let reportOrgId = SELF_HOSTED_LICENSE_ORG_ID;
     if (cloud) {
-      reportOrgId =
-        counter.meter.scope === "org-tree" ? await this.organizationsProjectsService.resolveRootOrgId(orgId) : orgId;
+      reportOrgId = counter.meter.scope === "org-tree" ? await this.orgDirectory.resolveRootOrgId(orgId) : orgId;
     }
 
     try {
@@ -79,7 +82,7 @@ export class UsageReportService implements TUsageReportService {
     }
   }
 
-  // No paid-plan check here (unlike handleUsageEvent): during an outage the plan is the slugless fallback,
+  // No paid-plan check here (unlike handleUsageEvent): during an outage the plan can be the slugless free plan,
   // and these events never get resent.
   async handleMeteringEvents(orgId: string, events: TMeteringEventPayload): Promise<void> {
     if (!this.licenseServer.canReportUsage() || !events.length) return;
@@ -90,8 +93,7 @@ export class UsageReportService implements TUsageReportService {
 
     try {
       if (this.isCloud()) {
-        reportOrgId =
-          meter?.scope === "org-tree" ? await this.organizationsProjectsService.resolveRootOrgId(orgId) : orgId;
+        reportOrgId = meter?.scope === "org-tree" ? await this.orgDirectory.resolveRootOrgId(orgId) : orgId;
       }
 
       const outcome = await this.licenseServer.reportEvents(reportOrgId, events, this.source);

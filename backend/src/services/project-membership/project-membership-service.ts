@@ -1,13 +1,20 @@
 /* eslint-disable no-await-in-loop */
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
-import { AccessScope, ActionProjectType, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { assertRoleSetBoundary } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import {
+  ProjectMemberKind,
+  ProjectMemberRules,
+  TProjectMembershipService
+} from "@app/domains/platform/project-management/ce/module";
+import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
@@ -15,22 +22,14 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
-import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 
 import { TUserGroupMembershipDALFactory } from "../../ee/services/group/user-group-membership-dal";
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
-import { ActorType } from "../auth/auth-type";
 import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { lockMembershipsById } from "../membership/membership-dal";
-import { assertProductWillRetainAdmin, resolveMembershipRoleSlugs } from "../membership/membership-fns";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectKeyDALFactory } from "../project-key/project-key-dal";
@@ -50,24 +49,23 @@ import {
 } from "./project-membership-types";
 
 type TProjectMembershipServiceFactoryDep = {
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getProjectPermissionByRoles">;
+  secretsPermissionService: TSecretsPermissionService;
   smtpService: TSmtpService;
   projectMembershipDAL: TProjectMembershipDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "find" | "delete" | "findRolesByMembershipIds">;
   userDAL: Pick<TUserDALFactory, "find">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
-  orgDAL: Pick<TOrgDALFactory, "findById" | "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess">;
+  orgDAL: Pick<TOrgDALFactory, "findById">;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectGhostUser" | "transaction" | "findProjectById">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "findLatestProjectKey" | "delete" | "insertMany">;
   usageMeteringService: TUsageMeteringService;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
+  projectMembershipService: Pick<TProjectMembershipService, "authorizeAdd" | "authorizeRemovals" | "within">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findPoliciesWhereSubjectIsApprover">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
   secretReminderRecipientsDAL: Pick<TSecretReminderRecipientsDALFactory, "delete">;
   groupProjectDAL: TGroupProjectDALFactory;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorApplicationMemberships" | "cleanupUsersApplicationMemberships"
@@ -79,7 +77,7 @@ type TProjectMembershipServiceFactoryDep = {
 export type TProjectMembershipServiceFactory = ReturnType<typeof projectMembershipServiceFactory>;
 
 export const projectMembershipServiceFactory = ({
-  permissionService,
+  secretsPermissionService,
   projectMembershipDAL,
   smtpService,
   userGroupMembershipDAL,
@@ -87,15 +85,14 @@ export const projectMembershipServiceFactory = ({
   projectDAL,
   projectKeyDAL,
   secretReminderRecipientsDAL,
-  notificationService,
-  additionalPrivilegeDAL,
+  inAppNotificationService,
+  projectMembershipService,
   approvalPolicyDAL,
   approvalRequestDAL,
   membershipUserDAL,
   userDAL,
   userAliasDAL,
   orgDAL,
-  membershipRoleDAL,
   applicationMembershipCleanupService,
   usageMeteringService,
   keyStore,
@@ -142,24 +139,9 @@ export const projectMembershipServiceFactory = ({
     }
   };
 
-  const getProjectMemberships = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    includeGroupMembers,
-    projectId,
-    roles
-  }: TGetProjectMembershipDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+  const getProjectMemberships = async ({ actor, includeGroupMembers, projectId, roles }: TGetProjectMembershipDTO) => {
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
+    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
 
     const projectMembers = await projectMembershipDAL.findAllProjectMembers(projectId, { roles });
 
@@ -224,23 +206,9 @@ export const projectMembershipServiceFactory = ({
     return unique(deduped.map((identifier) => resolved.get(identifier)?.username ?? identifier));
   };
 
-  const getProjectMembershipByUsername = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    projectId,
-    username
-  }: TGetProjectMembershipByUsernameDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+  const getProjectMembershipByUsername = async ({ actor, projectId, username }: TGetProjectMembershipByUsernameDTO) => {
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
+    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
 
     const [canonicalUsername] = await $toCanonicalUsernames([username], projectId);
     const [membership] = await projectMembershipDAL.findAllProjectMembers(projectId, {
@@ -250,79 +218,58 @@ export const projectMembershipServiceFactory = ({
     return membership;
   };
 
-  const addUsersToProject = async ({
-    projectId,
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    members,
-    sendEmails = true
-  }: TAddUsersToWorkspaceDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const addUsersToProject = async ({ projectId, actor, members, sendEmails = true }: TAddUsersToWorkspaceDTO) => {
+    let orgMembers: Awaited<ReturnType<typeof membershipUserDAL.find>> = [];
+    let orgMembershipUsernames: Awaited<ReturnType<typeof userDAL.find>> = [];
+    const addition = await projectMembershipService.authorizeAdd({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
+      kind: ProjectMemberKind.User,
+      roles: [{ role: ProjectMembershipRole.Member, isTemporary: false }],
+      checkTargets: async () => {
+        orgMembers = await membershipUserDAL.find({
+          [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: actor.org.id,
+          scope: AccessScope.Organization,
+          $in: {
+            [`${TableName.Membership}.id` as "id"]: members.map(({ orgMembershipId }) => orgMembershipId)
+          }
+        });
+
+        if (orgMembers.length !== members.length)
+          throw new BadRequestError({ message: "Some users are not part of org" });
+
+        const existingMembers = await membershipUserDAL.find({
+          [`${TableName.Membership}.scopeProjectId` as "scopeProjectId"]: projectId,
+          scope: AccessScope.Project,
+          $in: { actorUserId: orgMembers.map(({ actorUserId }) => actorUserId).filter(Boolean) }
+        });
+        if (existingMembers.length) throw new BadRequestError({ message: "Some users are already part of project" });
+
+        orgMembershipUsernames = await userDAL.find({
+          $in: {
+            id: orgMembers.filter((el) => Boolean(el.actorUserId)).map((el) => el.actorUserId as string)
+          }
+        });
+
+        const deactivatedUserIds = new Set(orgMembers.filter((el) => !el.isActive).map((el) => el.actorUserId));
+        if (deactivatedUserIds.size) {
+          const deactivatedUsers = orgMembershipUsernames.filter((el) => deactivatedUserIds.has(el.id));
+          throw new BadRequestError({
+            message: `${deactivatedUsers.map((el) => `'${el.email || el.username}'`).join(", ")} ${
+              deactivatedUsers.length === 1 ? "is" : "are"
+            } deactivated in this organization. Reactivate them before adding them to this project.`
+          });
+        }
+        return orgMembershipUsernames.map((addedUser) => ({
+          member: Actor.user(addedUser.id),
+          fields: { userEmail: addedUser.email || undefined }
+        }));
+      }
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Create, ProjectPermissionSub.Member);
 
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
     );
-    const orgMembers = await membershipUserDAL.find({
-      [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: actorOrgId,
-      scope: AccessScope.Organization,
-      $in: {
-        [`${TableName.Membership}.id` as "id"]: members.map(({ orgMembershipId }) => orgMembershipId)
-      }
-    });
-
-    if (orgMembers.length !== members.length) throw new BadRequestError({ message: "Some users are not part of org" });
-
-    const existingMembers = await membershipUserDAL.find({
-      [`${TableName.Membership}.scopeProjectId` as "scopeProjectId"]: projectId,
-      scope: AccessScope.Project,
-      $in: { actorUserId: orgMembers.map(({ actorUserId }) => actorUserId).filter(Boolean) }
-    });
-    if (existingMembers.length) throw new BadRequestError({ message: "Some users are already part of project" });
-
-    const orgMembershipUsernames = await userDAL.find({
-      $in: {
-        id: orgMembers.filter((el) => Boolean(el.actorUserId)).map((el) => el.actorUserId as string)
-      }
-    });
-
-    const deactivatedUserIds = new Set(orgMembers.filter((el) => !el.isActive).map((el) => el.actorUserId));
-    if (deactivatedUserIds.size) {
-      const deactivatedUsers = orgMembershipUsernames.filter((el) => deactivatedUserIds.has(el.id));
-      throw new BadRequestError({
-        message: `${deactivatedUsers.map((el) => `'${el.email || el.username}'`).join(", ")} ${
-          deactivatedUsers.length === 1 ? "is" : "are"
-        } deactivated in this organization. Reactivate them before adding them to this project.`
-      });
-    }
-
-    const memberRolePermissions = await permissionService.getProjectPermissionByRoles(
-      [ProjectMembershipRole.Member],
-      projectId
-    );
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(requestMemoKeys.orgFindById(actorOrgId), () =>
-      orgDAL.findById(actorOrgId)
-    );
-    for (const addedUser of orgMembershipUsernames) {
-      assertRoleSetBoundary({
-        shouldUseNewPrivilegeSystem,
-        opActions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
-        opSubject: ProjectPermissionSub.Member,
-        actorPermission: permission,
-        targetPermissions: memberRolePermissions,
-        baseMessage: "Failed to add a member with a role exceeding your own privileges",
-        subjectFields: { userEmail: addedUser.email || undefined }
-      });
-    }
 
     const userIdsToExcludeForProjectKeyAddition = new Set(
       await userGroupMembershipDAL.findUserGroupMembershipsInProject(
@@ -332,23 +279,10 @@ export const projectMembershipServiceFactory = ({
     );
 
     await membershipUserDAL.transaction(async (tx) => {
-      await lockAndAssertActiveOrgAccess(
-        { orgDAL, orgId: actorOrgId, userIds: orgMembers.map(({ actorUserId }) => actorUserId as string) },
-        tx
-      );
-      const projectMemberships = await membershipUserDAL.insertMany(
-        orgMembers.map(({ actorUserId }) => ({
-          scopeProjectId: projectId,
-          actorUserId,
-          scope: AccessScope.Project,
-          scopeOrgId: actorOrgId
-        })),
-        tx
-      );
-      await membershipRoleDAL.insertMany(
-        projectMemberships.map(({ id }) => ({ membershipId: id, role: ProjectMembershipRole.Member })),
-        tx
-      );
+      await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
+        addition,
+        ifAlreadyMember: "refuse"
+      });
       const encKeyGroupByOrgMembId = groupBy(members, (i) => i.orgMembershipId);
       await projectKeyDAL.insertMany(
         orgMembers
@@ -356,7 +290,7 @@ export const projectMembershipServiceFactory = ({
           .map(({ actorUserId, id }) => ({
             encryptedKey: encKeyGroupByOrgMembId[id][0].workspaceEncryptedKey,
             nonce: encKeyGroupByOrgMembId[id][0].workspaceEncryptedNonce,
-            senderId: actorId,
+            senderId: actor.principal.id,
             receiverId: actorUserId as string,
             projectId
           })),
@@ -365,10 +299,10 @@ export const projectMembershipServiceFactory = ({
     });
 
     if (sendEmails) {
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         orgMembershipUsernames.map((member) => ({
           userId: member.id,
-          orgId: actorOrgId,
+          orgId: actor.org.id,
           type: NotificationType.PROJECT_INVITATION,
           title: "Project Invitation",
           body: `You've been invited to join the project **${project.name}**.`
@@ -392,71 +326,41 @@ export const projectMembershipServiceFactory = ({
   };
 
   const deleteProjectMemberships = async (
-    { actorId, actor, actorOrgId, actorAuthMethod, projectId, emails, usernames }: TDeleteProjectMembershipsDTO,
+    { actor, projectId, emails, usernames }: TDeleteProjectMembershipsDTO,
     externalTx?: Knex
   ) => {
-    const { permission } = await permissionService.getProjectPermission({
+    let usernamesAndEmails: string[] = [];
+    let projectMembers: Awaited<ReturnType<typeof projectMembershipDAL.findMembershipsByUsername>> = [];
+    const removal = await projectMembershipService.authorizeRemovals({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
+      kind: ProjectMemberKind.User,
+      resolveTargets: async () => {
+        usernamesAndEmails = await $toCanonicalUsernames([...emails, ...usernames], projectId);
+        projectMembers = await projectMembershipDAL.findMembershipsByUsername(projectId, usernamesAndEmails);
+
+        if (projectMembers.length !== usernamesAndEmails.length) {
+          throw new BadRequestError({
+            message: "Some users are not part of project",
+            name: "Delete project membership"
+          });
+        }
+
+        if (
+          actor.principal.type === ActorType.USER &&
+          projectMembers.some(({ user }) => user.id === actor.principal.id)
+        ) {
+          throw new BadRequestError({
+            message: "Cannot remove yourself from project",
+            name: "Delete project membership"
+          });
+        }
+        return projectMembers.map(({ user }) => ({
+          member: Actor.user(user.id),
+          fields: { userEmail: user.email || undefined }
+        }));
+      }
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Delete, ProjectPermissionSub.Member);
-
-    const usernamesAndEmails = await $toCanonicalUsernames([...emails, ...usernames], projectId);
-
-    const projectMembers = await projectMembershipDAL.findMembershipsByUsername(projectId, usernamesAndEmails);
-
-    if (projectMembers.length !== usernamesAndEmails.length) {
-      throw new BadRequestError({
-        message: "Some users are not part of project",
-        name: "Delete project membership"
-      });
-    }
-
-    if (actor === ActorType.USER && projectMembers.some(({ user }) => user.id === actorId)) {
-      throw new BadRequestError({
-        message: "Cannot remove yourself from project",
-        name: "Delete project membership"
-      });
-    }
-
-    const targetRoleRows = await membershipRoleDAL.findRolesByMembershipIds(projectMembers.map(({ id }) => id));
-    const targetRoles = resolveMembershipRoleSlugs(targetRoleRows);
-    const resolvedRoles = await permissionService.getProjectPermissionByRoles(targetRoles, projectId, {
-      ignoreUnresolvedRoles: true
-    });
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(requestMemoKeys.orgFindById(actorOrgId), () =>
-      orgDAL.findById(actorOrgId)
-    );
-
-    const resolvedRoleBySlug: Record<string, (typeof resolvedRoles)[number]> = {};
-    const unattributableRoles: typeof resolvedRoles = [];
-    for (const resolved of resolvedRoles) {
-      if (resolved.role) resolvedRoleBySlug[resolved.role.slug] = resolved;
-      else unattributableRoles.push(resolved);
-    }
-    const roleRowsByMembershipId = groupBy(targetRoleRows, (el) => el.membershipId);
-
-    for (const projectMember of projectMembers) {
-      const targetPermissions = [
-        ...resolveMembershipRoleSlugs(roleRowsByMembershipId[projectMember.id] || [])
-          .map((slug) => resolvedRoleBySlug[slug])
-          .filter(Boolean),
-        ...unattributableRoles
-      ];
-      assertRoleSetBoundary({
-        shouldUseNewPrivilegeSystem,
-        opActions: ProjectPermissionMemberActions.Delete,
-        opSubject: ProjectPermissionSub.Member,
-        actorPermission: permission,
-        targetPermissions,
-        baseMessage: "Failed to remove a more privileged member from the project",
-        subjectFields: { userEmail: projectMember.user.email || undefined }
-      });
-    }
 
     await checkUserApproverPolicies(
       projectMembers.map((m) => m.user.id),
@@ -468,42 +372,11 @@ export const projectMembershipServiceFactory = ({
     );
 
     const performDelete = async (tx: Knex) => {
-      await assertProductWillRetainAdmin({
-        project: await projectDAL.findById(projectId, tx),
-        excludeMembershipIds: projectMembers.map(({ id }) => id),
-        tx
+      const removed = await projectMembershipService.within(sealKnexTransaction(tx)).removeMembers(removal);
+      const deletedMemberships = removed.map((membership) => {
+        const { roles: _roles, ...row } = membership.toJSON();
+        return row;
       });
-
-      const lockedMemberships = await lockMembershipsById(
-        projectMembers.map(({ id }) => id),
-        tx
-      );
-      const lockedMembershipIds = new Set(lockedMemberships.map(({ id }) => id));
-      const actorUserIds = projectMembers
-        .filter(({ id }) => lockedMembershipIds.has(id))
-        .map((membership) => membership.user.id);
-      if (actorUserIds.length) {
-        await additionalPrivilegeDAL.delete(
-          {
-            projectId,
-            $in: {
-              actorUserId: actorUserIds
-            }
-          },
-          tx
-        );
-      }
-
-      const deletedMemberships = await membershipUserDAL.delete(
-        {
-          scopeProjectId: projectId,
-          scope: AccessScope.Project,
-          $in: {
-            id: projectMembers.map(({ id }) => id)
-          }
-        },
-        tx
-      );
 
       await applicationMembershipCleanupService.cleanupUsersApplicationMemberships(
         {
@@ -549,14 +422,14 @@ export const projectMembershipServiceFactory = ({
       ? await performDelete(externalTx)
       : await membershipUserDAL.transaction(performDelete);
 
-    usageMeteringService.emit(actorOrgId, Meter.SecretIdentities);
-    usageMeteringService.emit(actorOrgId, Meter.PamIdentities);
+    usageMeteringService.emit(actor.org.id, Meter.SecretIdentities);
+    usageMeteringService.emit(actor.org.id, Meter.PamIdentities);
     await invalidateFolderAccessCache(keyStore, projectId);
     return memberships;
   };
 
-  const leaveProject = async ({ projectId, actorId, actor }: TLeaveProjectDTO) => {
-    if (actor !== ActorType.USER) {
+  const leaveProject = async ({ projectId, actor }: TLeaveProjectDTO) => {
+    if (actor.principal.type !== ActorType.USER) {
       throw new BadRequestError({ message: "Only users can leave projects" });
     }
 
@@ -577,10 +450,10 @@ export const projectMembershipServiceFactory = ({
       throw new NotFoundError({ message: `Project members not found for project with ID '${projectId}'` });
     }
 
-    const actorMembership = projectMembers.find((member) => member.userId === actorId);
+    const actorMembership = projectMembers.find((member) => member.userId === actor.principal.id);
     if (!actorMembership) {
       const [groupMembership] = await userGroupMembershipDAL.findUserGroupMembershipsInProjectByUserIds(
-        [actorId],
+        [actor.principal.id],
         project.id
       );
       if (groupMembership) {
@@ -592,50 +465,45 @@ export const projectMembershipServiceFactory = ({
     }
 
     await checkUserApproverPolicies(
-      [actorId],
+      [actor.principal.id],
       project.id,
       "Cannot leave project. Please ask a project admin to remove you from the following policies first"
     );
 
     const deletedMembership = await membershipUserDAL.transaction(async (tx) => {
-      await assertProductWillRetainAdmin({ project, excludeMembershipIds: [actorMembership.id], tx });
-
-      const [lockedMembership] = await lockMembershipsById([actorMembership.id], tx);
-      if (!lockedMembership) {
+      const memberships = projectMembershipService.within(sealKnexTransaction(tx));
+      const [removed] = await memberships.removeMembers({
+        scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+        membershipIds: [actorMembership.id],
+        retainAdmin: ProjectMemberRules.retainAdminIn(project)
+      });
+      if (!removed) {
         throw new BadRequestError({
           message:
             "Your membership in this project changed before the leave completed. Leave the project again if you still want to remove it."
         });
       }
 
-      await additionalPrivilegeDAL.delete(
-        {
-          projectId: project.id,
-          actorUserId: actorId
-        },
-        tx
-      );
-
       await secretReminderRecipientsDAL.delete(
         {
           projectId,
-          userId: actorId
+          userId: actor.principal.id
         },
         tx
       );
 
-      const membership = await membershipUserDAL.deleteById(lockedMembership.id, tx);
+      const { roles: _roles, ...membership } = removed.toJSON();
 
       await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
         {
           projectId: project.id,
           actorKind: ApplicationMemberKind.User,
-          actorId
+          actorId: actor.principal.id
         },
         tx
       );
 
-      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [actorId] }, tx);
+      await alertChannelRecipientDAL.pruneOutOfScopeRecipients({ userIds: [actor.principal.id] }, tx);
 
       return membership;
     });

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole, TableName } from "@app/db/schemas";
-import { AuthMethod, AuthTokenType } from "@app/services/auth/auth-type";
+import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 
 // Writes the rows directly rather than going through signup, which needs SRP. The user can be named
 // in memberships and reminders but cannot log in.
@@ -76,6 +76,21 @@ export const createUserAccessToken = async ({ userId, orgId }: { userId: string;
     process.env.AUTH_SECRET as string,
     { expiresIn: "1h" }
   );
+};
+
+// A Product Member of the project who can log in to the org through the returned token. Pushes the user's id onto
+// createdUserIds for the spec's deleteUsers.
+export const createProjectMemberUser = async (dto: {
+  label: string;
+  orgId: string;
+  projectId: string;
+  createdUserIds: string[];
+}) => {
+  const { userId, username } = await createUser(dto.label);
+  dto.createdUserIds.push(userId);
+  const orgMembershipId = await addUserMembership({ userId, orgId: dto.orgId, role: OrgMembershipRole.Member });
+  await addUserMembership({ userId, orgId: dto.orgId, projectId: dto.projectId, role: ProjectMembershipRole.Member });
+  return { userId, username, orgMembershipId, token: await createUserAccessToken({ userId, orgId: dto.orgId }) };
 };
 
 // Goes through the route an org admin uses, so whatever deactivation does to the member's access happens here too.

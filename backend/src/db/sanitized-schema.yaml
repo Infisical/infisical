@@ -170,6 +170,44 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_session_llm_usage
+    source: public.agent_vault_session_llm_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - model
+      - speed
+      - serviceTier
+      - inferenceGeo
+      - promptBand
+      - requests
+      - inputTokens
+      - outputTokens
+      - cacheReadInputTokens
+      - cacheWrite5mInputTokens
+      - cacheWrite1hInputTokens
+      - cacheWrite30mInputTokens
+      - cacheWrite12hInputTokens
+      - calls
+      - unpricedCalls
+      - webSearchRequests
+      - estimatedCostNanoUsd
+      - unpricedRequests
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_llm_unknown_usage
+    source: public.agent_vault_session_llm_unknown_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - reason
+      - requests
+      - createdAt
+      - updatedAt
+
   - name: agent_vault_variables
     source: public.agent_vault_variables
     columns:
@@ -216,6 +254,16 @@ tables:
       - scopeType
       - scopeId
 
+  - name: approval_policy_secret_environments
+    source: public.approval_policy_secret_environments
+    columns:
+      - id
+      - policyId
+      - envId
+      - secretPath
+      - createdAt
+      - updatedAt
+
   - name: approval_requests
     source: public.approval_requests
     columns:
@@ -233,6 +281,7 @@ tables:
       - expiresAt
       - createdAt
       - updatedAt
+      - autoApprovedAt
 
   - name: certificate_authorities
     source: public.certificate_authorities
@@ -923,6 +972,7 @@ tables:
       - requireGatewayPools
       - aiConnectionId
       - aiModel
+      - mcpEnabled
 
   - name: pam_accounts
     source: public.pam_accounts
@@ -1030,6 +1080,17 @@ tables:
       - lastRemoveMessage
       - lastRemovedAt
 
+  - name: project_bots
+    source: public.project_bots
+    columns:
+      - id
+      - name
+      - projectId
+      - isActive
+      - senderId
+      - createdAt
+      - updatedAt
+
   - name: project_environments
     source: public.project_environments
     columns:
@@ -1048,6 +1109,16 @@ tables:
       - id
       - projectId
       - gatewayId
+      - createdAt
+      - updatedAt
+
+  - name: project_keys
+    source: public.project_keys
+    columns:
+      - id
+      - projectId
+      - receiverId
+      - senderId
       - createdAt
       - updatedAt
 
@@ -1217,6 +1288,14 @@ tables:
       - statusChangedByUserId
       - bypassReason
 
+  - name: secret_blind_indexes
+    source: public.secret_blind_indexes
+    columns:
+      - id
+      - projectId
+      - createdAt
+      - updatedAt
+
   - name: secret_folder_versions
     source: public.secret_folder_versions
     columns:
@@ -1259,6 +1338,16 @@ tables:
       - replicationStatus
       - lastReplicated
       - isReserved
+
+  - name: secret_references_v2
+    source: public.secret_references_v2
+    columns:
+      - id
+      - environment
+      - secretPath
+      - secretKey
+      - secretId
+      - targetProjectSlug
 
   - name: secret_rotations
     source: public.secret_rotations
@@ -1453,6 +1542,18 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: secret_versions
+    source: public.secret_versions
+    columns:
+      - id
+      - version
+      - type
+      - folderId
+      - secretId
+      - envId
+      - createdAt
+      - updatedAt
+
   - name: secret_versions_v2
     source: public.secret_versions_v2
     columns:
@@ -1533,6 +1634,14 @@ tables:
       - isVerified
       - createdAt
       - updatedAt
+
+  - name: user_encryption_keys
+    source: public.user_encryption_keys
+    columns:
+      - id
+      - userId
+      - encryptionVersion
+      - serverEncryptedPrivateKeyEncoding
 
   - name: user_group_membership
     source: public.user_group_membership

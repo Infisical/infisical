@@ -1,21 +1,16 @@
 /* eslint-disable no-await-in-loop */
 import { posix as posixPath } from "node:path";
 
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 
-import {
-  ActionProjectType,
-  TSecretFolders,
-  TSecretFolderVersions,
-  TSecretV2TagJunctionInsert,
-  TSecretVersionsV2
-} from "@app/db/schemas";
+import { TSecretFolders, TSecretFolderVersions, TSecretV2TagJunctionInsert, TSecretVersionsV2 } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { DomainError } from "@app/domains/lib/errors";
 import { EventModificationType, TEventInput } from "@app/domains/platform/events/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
@@ -23,7 +18,6 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { logger } from "@app/lib/logger";
 
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
 import { TFolderCheckpointResourcesDALFactory } from "../folder-checkpoint-resources/folder-checkpoint-resources-dal";
 import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpoint-dal";
 import { TFolderCommitChangesDALFactory } from "../folder-commit-changes/folder-commit-changes-dal";
@@ -37,6 +31,12 @@ import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
+import {
+  assertFolderBytesWithinLimit,
+  assertRestoredValueWithinSizeLimit,
+  folderBytesGrew,
+  isSecretSizeLimitActive
+} from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-cipher-fns";
@@ -181,7 +181,7 @@ type TFolderCommitServiceFactoryDep = {
     TFolderCommitQueueServiceFactory,
     "scheduleTreeCheckpoint" | "createFolderTreeCheckpoint"
   >;
-  permissionService?: TPermissionServiceFactory;
+  secretsPermissionService: TSecretsPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   secretTagDAL: Pick<
     TSecretTagDALFactory,
@@ -245,7 +245,7 @@ export const folderCommitServiceFactory = ({
   secretV2BridgeDAL,
   folderTreeCheckpointResourcesDAL,
   folderCommitQueueService,
-  permissionService,
+  secretsPermissionService,
   kmsDataKeyService,
   secretTagDAL,
   resourceMetadataDAL,
@@ -255,37 +255,22 @@ export const folderCommitServiceFactory = ({
 
   const checkProjectCommitReadPermission = async ({
     actor,
-    actorId,
     projectId,
-    actorAuthMethod,
-    actorOrgId,
     environment,
     secretPath
   }: {
-    actor: ActorType;
-    actorId: string;
+    actor: TActorContext;
     projectId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
     environment: string;
     secretPath: string;
   }) => {
-    if (!permissionService) {
-      throw new Error("Permission service not initialized");
-    }
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCommitsActions.Read,
-      subject(ProjectPermissionSub.Commits, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionCommitsActions.Read,
+      subject: ProjectPermissionSub.Commits,
+      fields: { environment, secretPath }
+    });
   };
 
   /**
@@ -1081,6 +1066,11 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
+    const folderBytesBefore =
+      secretChanges.length && isSecretSizeLimitActive()
+        ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
+        : undefined;
+
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
       // eslint-disable-next-line no-continue
@@ -1091,6 +1081,14 @@ export const folderCommitServiceFactory = ({
       // Get the latest version from our batch result
       const latestVersion = latestVersionsMap[secretVersion.secretId];
       const nextVersion = latestVersion ? latestVersion.version + 1 : 1;
+
+      if (change.changeType === "create" || change.changeType === "update") {
+        assertRestoredValueWithinSizeLimit({
+          key: secretVersion.key,
+          restored: secretVersion.encryptedValue,
+          current: change.changeType === "update" ? latestVersion?.encryptedValue : undefined
+        });
+      }
 
       switch (change.changeType) {
         case "create":
@@ -1298,6 +1296,19 @@ export const folderCommitServiceFactory = ({
 
         default:
           throw new BadRequestError({ message: `Unknown change type: ${change.changeType}` });
+      }
+    }
+
+    // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
+    if (folderBytesBefore) {
+      const folderBytesAfter = await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx);
+      if (folderBytesGrew(folderBytesBefore, folderBytesAfter)) {
+        const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
+        assertFolderBytesWithinLimit({
+          before: folderBytesBefore,
+          after: folderBytesAfter,
+          scope: { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" }
+        });
       }
     }
 
@@ -1625,17 +1636,11 @@ export const folderCommitServiceFactory = ({
   const getCommitById = async ({
     commitId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     tx
   }: {
     commitId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     tx?: Knex;
   }) => {
@@ -1651,9 +1656,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -1671,9 +1673,6 @@ export const folderCommitServiceFactory = ({
 
   const getCommitsForFolder = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path,
@@ -1683,10 +1682,7 @@ export const folderCommitServiceFactory = ({
     sort = "desc",
     authorFilter
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
@@ -1698,9 +1694,6 @@ export const folderCommitServiceFactory = ({
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1727,26 +1720,17 @@ export const folderCommitServiceFactory = ({
    */
   const getCommitAuthorsForFolder = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1762,26 +1746,17 @@ export const folderCommitServiceFactory = ({
 
   const getCommitsCount = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1802,16 +1777,10 @@ export const folderCommitServiceFactory = ({
    */
   const getCommitChanges = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     commitId
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     commitId: string;
   }) => {
@@ -1827,9 +1796,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -2309,16 +2275,10 @@ export const folderCommitServiceFactory = ({
   const getLatestCommit = async ({
     folderId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId
   }: {
     folderId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
   }) => {
     const [folderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId]);
@@ -2328,9 +2288,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -2345,24 +2302,14 @@ export const folderCommitServiceFactory = ({
   const revertCommitChanges = async ({
     commitId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     message = "Revert commit changes"
   }: {
     commitId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     message?: string;
   }) => {
-    if (!permissionService) {
-      throw new Error("Permission service not initialized");
-    }
-
     // Get the commit to revert first to get folder info for permission check
     const commitToRevert = await folderCommitDAL.findById(commitId, undefined, projectId);
     if (!commitToRevert) {
@@ -2374,30 +2321,21 @@ export const folderCommitServiceFactory = ({
       throw new NotFoundError({ message: `Folder for commit ${commitId} not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCommitsActions.PerformRollback,
-      subject(ProjectPermissionSub.Commits, {
+    permission.assert({
+      action: ProjectPermissionCommitsActions.PerformRollback,
+      subject: ProjectPermissionSub.Commits,
+      fields: {
         environment: folderWithPath.environmentSlug,
         secretPath: folderWithPath.path
-      })
-    );
+      }
+    });
 
     // Check read permissions
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
     });
@@ -2440,8 +2378,8 @@ export const folderCommitServiceFactory = ({
     const revertResult = await applyFolderStateDifferences({
       differences: filteredChanges,
       actorInfo: {
-        actorType: actor,
-        actorId,
+        actorType: actor.principal.type,
+        actorId: actor.principal.id,
         message: message || `Reverted changes from commit ${commitId}`
       },
       folderId: commitToRevert.folderId,

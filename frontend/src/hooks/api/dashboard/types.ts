@@ -146,12 +146,13 @@ export type TGetDashboardProjectSecretsOverviewDTO = {
   includeSecretRotations?: boolean;
   includeHoneyTokens?: boolean;
   includeProxiedServices?: boolean;
+  includeImportDetails?: boolean;
   environments: string[];
 };
 
 export type TGetDashboardProjectSecretsDetailsDTO = Omit<
   TGetDashboardProjectSecretsOverviewDTO,
-  "environments" | "orderBy" | "sortEnvironment"
+  "environments" | "orderBy" | "sortEnvironment" | "includeImportDetails"
 > & {
   environment: string;
   orderBy?: DashboardSecretsOrderBy.Name;

@@ -2,7 +2,7 @@ import * as x509 from "@peculiar/x509";
 
 import { BadRequestError } from "@app/lib/errors";
 import { pick } from "@app/lib/fn";
-import { ms } from "@app/lib/ms";
+import { toExactDurationString } from "@app/lib/ms";
 import {
   CertExtendedKeyUsage,
   CertKeyUsage,
@@ -12,6 +12,8 @@ import {
   toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 
+import { AWS_ACM_CERTIFICATE_VALIDITY_DAYS } from "../certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
+import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { createDistinguishedName } from "../certificate-authority/certificate-authority-fns";
 import {
   ACME_SAN_TYPES,
@@ -28,6 +30,7 @@ import {
   includesSan,
   isRequestReference,
   isValidSanValue,
+  parsePolicyTtl,
   RequestReference
 } from "../certificate-policy/certificate-policy-fns";
 import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
@@ -51,15 +54,61 @@ export const calculateRenewalThreshold = (
 };
 
 /**
+ * Tells a caller whose request carried notBefore or notAfter how to retry on the profile's external CA, naming only
+ * that CA's own limit.
+ */
+export const describeExternalCaValidityRetry = ({
+  caType,
+  profileDefaultTtlDays
+}: {
+  caType: CaType;
+  profileDefaultTtlDays?: number;
+}): string => {
+  const useDefault = ", or leave ttl out to use the profile's default TTL";
+  if (caType === CaType.AWS_ACM_PUBLIC_CA) {
+    const days = AWS_ACM_CERTIFICATE_VALIDITY_DAYS;
+    return `Remove them and pass ttl "${days}d"${profileDefaultTtlDays === days ? useDefault : ""}. AWS Certificate Manager issues every certificate for ${days} days.`;
+  }
+  if (caType === CaType.ADCS) {
+    return profileDefaultTtlDays
+      ? `Remove them. Microsoft ADCS takes the validity from its certificate template.`
+      : `Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl.`;
+  }
+  return `Remove them and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
+};
+
+/**
+ * The TTL that spans a certificate's requested validity, from notBefore (or now) to notAfter, rounded up to whole
+ * seconds so "30 days from now", measured a few milliseconds after the request was made, stays 30d rather than 29d.
+ */
+export const ttlFromValidityDates = ({ notBefore, notAfter }: { notBefore?: Date | null; notAfter: Date }): string => {
+  const now = new Date();
+  if (notAfter.getTime() <= now.getTime()) {
+    throw new BadRequestError({
+      message: `notAfter (${notAfter.toISOString()}) must be in the future. The server's current time is ${now.toISOString()}.`
+    });
+  }
+  const spanMs = notAfter.getTime() - (notBefore ?? now).getTime();
+  if (spanMs <= 0) {
+    throw new BadRequestError({
+      message: `notAfter (${notAfter.toISOString()}) must be after notBefore (${notBefore?.toISOString()}).`
+    });
+  }
+  return toExactDurationString(Math.ceil(spanMs / 1000));
+};
+
+/**
  * Resolves the effective TTL to use for certificate issuance.
  *
  * Priority order:
  * 1. Request TTL (user explicitly passed)
- * 2. Profile's defaults.ttlDays (validates against policy max)
- * 3. Flow-specific default (for ACME, EST, etc.)
- * 4. Error - throws if no TTL source is available
+ * 2. The span of the request's validity dates, when it gives notAfter
+ * 3. Profile's defaults.ttlDays (validates against policy max)
+ * 4. Flow-specific default (for ACME, EST, etc.)
+ * 5. Error - throws if no TTL source is available
  *
  * @param requestTtl - TTL from the certificate request
+ * @param validityDates - The request's notBefore/notAfter, passed only by flows that accept them
  * @param profileDefaultTtlDays - Profile's default TTL in days
  * @param policyMaxValidity - Policy's maximum validity (e.g., "365d", "1y")
  * @param flowDefaultTtl - Default TTL for the enrollment flow (e.g., "47d" for ACME, "90d" for EST)
@@ -69,11 +118,13 @@ export const calculateRenewalThreshold = (
  */
 export const resolveEffectiveTtl = ({
   requestTtl,
+  validityDates,
   profileDefaultTtlDays,
   policyMaxValidity,
   flowDefaultTtl
 }: {
   requestTtl?: string;
+  validityDates?: { notBefore?: Date | null; notAfter?: Date | null };
   profileDefaultTtlDays?: number | null;
   policyMaxValidity?: string | null;
   flowDefaultTtl: string;
@@ -83,12 +134,18 @@ export const resolveEffectiveTtl = ({
     return requestTtl;
   }
 
-  // Priority 2: Profile's defaults.ttlDays
+  // Priority 2: ranked above the profile default because the certificate is signed with the request's notAfter
+  // either way, so the recorded TTL and renewal threshold must match those dates.
+  if (validityDates?.notAfter) {
+    return ttlFromValidityDates({ notBefore: validityDates.notBefore, notAfter: validityDates.notAfter });
+  }
+
+  // Priority 3: Profile's defaults.ttlDays
   if (profileDefaultTtlDays) {
     // Validate against policy's maxValidity (catch config drift)
     if (policyMaxValidity) {
       const profileTtlMs = profileDefaultTtlDays * 24 * 60 * 60 * 1000;
-      const policyMaxMs = ms(policyMaxValidity);
+      const policyMaxMs = parsePolicyTtl(policyMaxValidity);
 
       if (profileTtlMs > policyMaxMs) {
         throw new BadRequestError({
@@ -99,14 +156,21 @@ export const resolveEffectiveTtl = ({
     return `${profileDefaultTtlDays}d`;
   }
 
-  // Priority 3: Flow default (for ACME, EST, etc.)
+  // Priority 4: Flow default (for ACME, EST, etc.)
   if (flowDefaultTtl) {
     return flowDefaultTtl;
   }
 
-  // No TTL source available - throw error for API flows
+  if (!validityDates) {
+    throw new BadRequestError({
+      message:
+        "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+    });
+  }
   throw new BadRequestError({
-    message: "Certificate issuance requires a valid TTL"
+    message: validityDates.notBefore
+      ? "Certificate issuance requires a validity period. Add notAfter, replace notBefore with ttl, or set a default TTL on the certificate profile."
+      : "Certificate issuance requires a validity period. Pass ttl or notAfter, or set a default TTL on the certificate profile."
   });
 };
 

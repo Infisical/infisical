@@ -13,6 +13,7 @@ import {
   validateOCIConnectionCredentials
 } from "@app/ee/services/app-connections/oci";
 import { getOracleDBConnectionListItem, OracleDBConnectionMethod } from "@app/ee/services/app-connections/oracledb";
+import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { getSecretRotationConnectionApps } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
@@ -38,7 +39,12 @@ import {
   OnePassConnectionMethod,
   validateOnePassConnectionCredentials
 } from "./1password";
-import { ADCSConnectionMethod, getADCSConnectionListItem, validateADCSConnectionCredentials } from "./adcs";
+import {
+  ADCS_KERBEROS_GATEWAY_POOL_FILTER,
+  ADCSConnectionMethod,
+  getADCSConnectionListItem,
+  validateADCSConnectionCredentials
+} from "./adcs";
 import {
   AnthropicConnectionMethod,
   getAnthropicConnectionListItem,
@@ -72,6 +78,11 @@ import {
   TAzureAppConfigurationConnectionConfig,
   validateAzureAppConfigurationConnectionCredentials
 } from "./azure-app-configuration";
+import {
+  AzureBlobStorageConnectionMethod,
+  getAzureBlobStorageConnectionListItem,
+  validateAzureBlobStorageConnectionCredentials
+} from "./azure-blob-storage";
 import { AzureClientSecretsConnectionMethod, TAzureClientSecretsConnectionConfig } from "./azure-client-secrets";
 import {
   getAzureClientSecretsConnectionListItem,
@@ -88,18 +99,15 @@ import {
   getAzureDnsConnectionListItem,
   validateAzureDnsConnectionCredentials
 } from "./azure-dns/azure-dns-connection-fns";
+import { TAzureDnsConnectionConfig } from "./azure-dns/azure-dns-connection-types";
 import {
   AzureEntraIdConnectionMethod,
   getAzureEntraIdConnectionListItem,
+  TAzureEntraIdConnectionConfig,
   validateAzureEntraIdConnectionCredentials
 } from "./azure-entra-id";
+import { AzureKeyVaultConnectionMethod, TAzureKeyVaultConnectionConfig } from "./azure-key-vault";
 import {
-  AzureKeyVaultConnectionMethod,
-  TAzureKeyVaultConnectionConfig,
-  TAzureKeyVaultConnectionFederatedCredential
-} from "./azure-key-vault";
-import {
-  getAzureKeyVaultConnectionFederatedCredential,
   getAzureKeyVaultConnectionListItem,
   validateAzureKeyVaultConnectionCredentials
 } from "./azure-key-vault/azure-key-vault-connection-fns";
@@ -108,6 +116,11 @@ import {
   getBitbucketConnectionListItem,
   validateBitbucketConnectionCredentials
 } from "./bitbucket";
+import {
+  BuildkiteConnectionMethod,
+  getBuildkiteConnectionListItem,
+  validateBuildkiteConnectionCredentials
+} from "./buildkite";
 import { CamundaConnectionMethod } from "./camunda";
 import { getCamundaConnectionListItem, validateCamundaConnectionCredentials } from "./camunda/camunda-connection-fns";
 import { ChecklyConnectionMethod, getChecklyConnectionListItem, validateChecklyConnectionCredentials } from "./checkly";
@@ -212,7 +225,6 @@ import {
 } from "./hc-vault";
 import { HerokuConnectionMethod, THerokuConnectionConfig } from "./heroku";
 import { getHerokuConnectionListItem, validateHerokuConnectionCredentials } from "./heroku/heroku-connection-fns";
-import { getHpeIloConnectionListItem, HpeIloConnectionMethod, validateHpeIloConnectionCredentials } from "./hpe-ilo";
 import {
   getHumanitecConnectionListItem,
   HumanitecConnectionMethod,
@@ -238,6 +250,7 @@ import {
   validateLaravelForgeConnectionCredentials
 } from "./laravel-forge";
 import { getLdapConnectionListItem, LdapConnectionMethod, validateLdapConnectionCredentials } from "./ldap";
+import { getLinearConnectionListItem, LinearConnectionMethod, validateLinearConnectionCredentials } from "./linear";
 import { getLiteLLMConnectionListItem, LiteLLMConnectionMethod, validateLiteLLMConnectionCredentials } from "./litellm";
 import {
   getMicrosoftIntuneConnectionListItem,
@@ -296,9 +309,11 @@ import {
 } from "./powerdns";
 import { getQoveryConnectionListItem, QoveryConnectionMethod, validateQoveryConnectionCredentials } from "./qovery";
 import { getRailwayConnectionListItem, validateRailwayConnectionCredentials } from "./railway";
+import { getRedfishConnectionListItem, RedfishConnectionMethod, validateRedfishConnectionCredentials } from "./redfish";
 import { getRedisConnectionListItem, RedisConnectionMethod, validateRedisConnectionCredentials } from "./redis";
 import { RenderConnectionMethod } from "./render/render-connection-enums";
 import { getRenderConnectionListItem, validateRenderConnectionCredentials } from "./render/render-connection-fns";
+import { getRfc2136ConnectionListItem, Rfc2136ConnectionMethod, validateRfc2136ConnectionCredentials } from "./rfc2136";
 import { getRundeckConnectionListItem, RundeckConnectionMethod, validateRundeckConnectionCredentials } from "./rundeck";
 import {
   getS3CompatibleConnectionListItem,
@@ -312,10 +327,16 @@ import {
   validateSalesforceConnectionCredentials
 } from "./salesforce";
 import {
+  getSentinelOneConnectionListItem,
+  SentinelOneConnectionMethod,
+  validateSentinelOneConnectionCredentials
+} from "./sentinelone";
+import {
   getServiceNowConnectionListItem,
   ServiceNowConnectionMethod,
   validateServiceNowConnectionCredentials
 } from "./servicenow";
+import { getAzureConnectionFederatedCredential } from "./shared/azure/azure-managed-identity-fns";
 import { getSmbConnectionListItem, SmbConnectionMethod, validateSmbConnectionCredentials } from "./smb";
 import {
   getSnowflakeConnectionListItem,
@@ -403,6 +424,7 @@ const PKI_APP_CONNECTIONS = [
   AppConnection.UltraDNS,
   AppConnection.AzureDNS,
   AppConnection.PowerDns,
+  AppConnection.Rfc2136,
   AppConnection.Venafi,
   AppConnection.VenafiTpp,
   AppConnection.NetScaler,
@@ -425,7 +447,12 @@ const DELEGATED_APPROVAL_POLICY_APP_CONNECTION_MAP = Object.fromEntries(
 
 const AGENT_VAULT_APP_CONNECTIONS = [AppConnection.AWS];
 
-const PAM_APP_CONNECTIONS = [AppConnection.Jira, AppConnection.IncidentIo];
+const PAM_APP_CONNECTIONS = [
+  AppConnection.Jira,
+  AppConnection.IncidentIo,
+  AppConnection.SentinelOne,
+  AppConnection.Linear
+];
 
 export const isAppConnectionAllowedInProject = (app: AppConnection, projectType?: ProjectType) => {
   switch (projectType) {
@@ -559,6 +586,7 @@ export const listAppConnectionOptions = async (
     getPortainerConnectionListItem(),
     getJenkinsConnectionListItem(),
     getCoolifyConnectionListItem(),
+    getBuildkiteConnectionListItem(),
     getQoveryConnectionListItem(),
     getLiteLLMConnectionListItem(),
     getFireworksConnectionListItem(),
@@ -571,12 +599,16 @@ export const listAppConnectionOptions = async (
       INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL
     }),
     getKeeperConnectionListItem(),
-    getHpeIloConnectionListItem(),
+    getRedfishConnectionListItem(),
     getServiceNowConnectionListItem(),
     getS3CompatibleConnectionListItem(),
+    getAzureBlobStorageConnectionListItem(),
     getJiraConnectionListItem(),
     getClickHouseConnectionListItem(),
-    getIncidentIoConnectionListItem()
+    getIncidentIoConnectionListItem(),
+    getSentinelOneConnectionListItem(),
+    getLinearConnectionListItem(),
+    getRfc2136ConnectionListItem()
   ]
     .filter((option) => isAppConnectionAllowedInProject(option.app, projectType))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -702,7 +734,7 @@ export const decryptAppConnectionConfiguration = async ({
 
 export const validateAppConnectionCredentials = async (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">,
   deps: {
     identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
@@ -746,17 +778,20 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.AzureAppConfiguration]: ((config: TAppConnectionConfig) =>
       validateAzureAppConfigurationConnectionCredentials(
         config as TAzureAppConfigurationConnectionConfig,
-        deps.instanceConfigService
+        deps.instanceConfigService,
+        deps.oidcIssuerService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.AzureClientSecrets]: ((config: TAppConnectionConfig) =>
       validateAzureClientSecretsConnectionCredentials(
         config as TAzureClientSecretsConnectionConfig,
-        deps.instanceConfigService
+        deps.instanceConfigService,
+        deps.oidcIssuerService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.AzureDevOps]: ((config: TAppConnectionConfig) =>
       validateAzureDevOpsConnectionCredentials(
         config as TAzureDevOpsConnectionConfig,
-        deps.instanceConfigService
+        deps.instanceConfigService,
+        deps.oidcIssuerService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.AzureADCS]: validateAzureADCSConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.ADCS]: validateADCSConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -794,7 +829,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Cloudflare]: validateCloudflareConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.DNSMadeEasy]: validateDNSMadeEasyConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.UltraDNS]: validateUltraDNSConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.AzureDNS]: validateAzureDnsConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.AzureDNS]: ((config: TAppConnectionConfig) =>
+      validateAzureDnsConnectionCredentials(
+        config as TAzureDnsConnectionConfig,
+        deps.oidcIssuerService
+      )) as TAppConnectionCredentialsValidator,
     [AppConnection.Zabbix]: validateZabbixConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Railway]: validateRailwayConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Bitbucket]: validateBitbucketConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -817,7 +856,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Devin]: validateDevinConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.CircleCI]: validateCircleCIConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Cloud66]: validateCloud66ConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.AzureEntraId]: validateAzureEntraIdConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.AzureEntraId]: ((config: TAppConnectionConfig) =>
+      validateAzureEntraIdConnectionCredentials(
+        config as TAzureEntraIdConnectionConfig,
+        deps.oidcIssuerService
+      )) as TAppConnectionCredentialsValidator,
     [AppConnection.MicrosoftIntune]: validateMicrosoftIntuneConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Venafi]: validateVenafiConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.VenafiTpp]: ((config: TAppConnectionConfig) =>
@@ -850,6 +893,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Portainer]: validatePortainerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Jenkins]: validateJenkinsConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Coolify]: validateCoolifyConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Buildkite]: validateBuildkiteConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Qovery]: validateQoveryConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.LiteLLM]: validateLiteLLMConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Fireworks]: validateFireworksConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -864,22 +908,30 @@ export const validateAppConnectionCredentials = async (
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.Keeper]: validateKeeperConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.HpeIloRedFish]: validateHpeIloConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Redfish]: validateRedfishConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.ServiceNow]: validateServiceNowConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.S3Compatible]: ((config: TAppConnectionConfig) =>
       validateS3CompatibleConnectionCredentials(
         config as TS3CompatibleConnectionConfig,
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
+    [AppConnection.AzureBlobStorage]:
+      validateAzureBlobStorageConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Jira]: validateJiraConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.ClickHouse]: validateClickHouseConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator
+    [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.SentinelOne]: validateSentinelOneConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Linear]: validateLinearConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator
   };
 
   return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
 };
 
-export const getAppConnectionMethodName = (method: TAppConnection["method"]) => {
+export const getAppConnectionMethodName = (method: TAppConnection["method"], app?: AppConnection) => {
+  // ADCS shares the "username-password" value with other apps, but that method signs in with NTLM.
+  if (app === AppConnection.ADCS && method === ADCSConnectionMethod.UsernamePassword) return "NTLM";
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
@@ -904,6 +956,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case AwsConnectionMethod.AccessKey:
     case OCIConnectionMethod.AccessKey:
     case S3CompatibleConnectionMethod.AccessKey:
+    case AzureBlobStorageConnectionMethod.AccessKey:
       return "Access Key";
     case AwsConnectionMethod.AssumeRole:
       return "Assume Role";
@@ -933,8 +986,10 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case PortainerConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
     case DatadogConnectionMethod.Token:
     case JiraConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
       return "API Token";
     case JiraConnectionMethod.PersonalAccessToken:
       return "Personal Access Token";
@@ -944,6 +999,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case AzureDnsConnectionMethod.ClientSecret:
     case AzureEntraIdConnectionMethod.ClientSecret:
     case MicrosoftIntuneConnectionMethod.ClientSecret:
+    case AzureBlobStorageConnectionMethod.ClientSecret:
       return "Client Secret";
     case PostgresConnectionMethod.UsernameAndPassword:
     case MsSqlConnectionMethod.UsernameAndPassword:
@@ -951,7 +1007,6 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case OracleDBConnectionMethod.UsernameAndPassword:
     case UltraDNSConnectionMethod.UsernamePassword:
     case AzureADCSConnectionMethod.UsernamePassword:
-    case ADCSConnectionMethod.UsernamePassword:
     case WinRMConnectionMethod.UsernamePassword:
     case RedisConnectionMethod.UsernameAndPassword:
     case MongoDBConnectionMethod.UsernameAndPassword:
@@ -999,9 +1054,12 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case ImpervaConnectionMethod.ApiKey:
     case KeeperConnectionMethod.ApiKey:
     case IncidentIoConnectionMethod.ApiKey:
+    case LinearConnectionMethod.ApiKey:
       return "API Key";
     case ChefConnectionMethod.UserKey:
       return "User Key";
+    case Rfc2136ConnectionMethod.TsigKey:
+      return "TSIG Key";
     case QoveryConnectionMethod.AccessToken:
     case SupabaseConnectionMethod.AccessToken:
       return "Access Token";
@@ -1010,7 +1068,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case KempLoadMasterConnectionMethod.BasicAuth:
     case F5BigIpConnectionMethod.BasicAuth:
     case NutanixPrismCentralConnectionMethod.BasicAuth:
-    case HpeIloConnectionMethod.BasicAuth:
+    case RedfishConnectionMethod.BasicAuth:
     case ServiceNowConnectionMethod.BasicAuth:
       return "Basic Auth";
     case ExternalInfisicalConnectionMethod.MachineIdentityUniversalAuth:
@@ -1020,9 +1078,16 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"]) => 
     case OVHConnectionMethod.Certificate:
       return "Certificate";
     case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDnsConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
       return "Managed Identity";
     case OVHConnectionMethod.Token:
       return "Token";
+    case ADCSConnectionMethod.Kerberos:
+      return "Kerberos";
     default:
       // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
       throw new Error(`Unhandled App Connection Method: ${method}`);
@@ -1075,10 +1140,22 @@ export const decryptAppConnection = async (
   } as TAppConnection;
 };
 
-type TAzureKeyVaultManagedIdentityConnection = Extract<
+type TAzureManagedIdentityConnection = Extract<
   TAppConnection,
-  { app: AppConnection.AzureKeyVault; method: AzureKeyVaultConnectionMethod.ManagedIdentity }
+  {
+    method:
+      | AzureKeyVaultConnectionMethod.ManagedIdentity
+      | AzureAppConfigurationConnectionMethod.ManagedIdentity
+      | AzureClientSecretsConnectionMethod.ManagedIdentity
+      | AzureDevOpsConnectionMethod.ManagedIdentity
+      | AzureDnsConnectionMethod.ManagedIdentity
+      | AzureEntraIdConnectionMethod.ManagedIdentity;
+  }
 >;
+
+type TAzureManagedIdentityConnectionWithFederatedCredential = TAzureManagedIdentityConnection & {
+  credentials: { federatedCredential: ReturnType<typeof getAzureConnectionFederatedCredential> };
+};
 
 type TGcpWorkloadIdentityFederationConnection = Extract<
   TAppConnection,
@@ -1089,26 +1166,11 @@ type TGcpWorkloadIdentityFederationConnection = Extract<
 export const addAppConnectionFederatedCredential = (
   appConnection: TAppConnection
 ):
-  | Exclude<TAppConnection, TAzureKeyVaultManagedIdentityConnection | TGcpWorkloadIdentityFederationConnection>
-  | (TAzureKeyVaultManagedIdentityConnection & {
-      credentials: { federatedCredential: TAzureKeyVaultConnectionFederatedCredential };
-    })
+  | Exclude<TAppConnection, TAzureManagedIdentityConnection | TGcpWorkloadIdentityFederationConnection>
+  | TAzureManagedIdentityConnectionWithFederatedCredential
   | (TGcpWorkloadIdentityFederationConnection & {
       credentials: { federatedCredential: TGcpConnectionFederatedCredential };
     }) => {
-  if (
-    appConnection.app === AppConnection.AzureKeyVault &&
-    appConnection.method === AzureKeyVaultConnectionMethod.ManagedIdentity
-  ) {
-    return {
-      ...appConnection,
-      credentials: {
-        ...appConnection.credentials,
-        federatedCredential: getAzureKeyVaultConnectionFederatedCredential(appConnection)
-      }
-    };
-  }
-
   if (
     appConnection.app === AppConnection.GCP &&
     appConnection.method === GcpConnectionMethod.WorkloadIdentityFederation
@@ -1126,10 +1188,27 @@ export const addAppConnectionFederatedCredential = (
     };
   }
 
-  return appConnection as Exclude<
-    TAppConnection,
-    TAzureKeyVaultManagedIdentityConnection | TGcpWorkloadIdentityFederationConnection
-  >;
+  switch (appConnection.method) {
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDnsConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
+      // TS cannot tie the spread credentials back to each connection's method, so the result is asserted
+      return {
+        ...appConnection,
+        credentials: {
+          ...appConnection.credentials,
+          federatedCredential: getAzureConnectionFederatedCredential(appConnection)
+        }
+      } as TAzureManagedIdentityConnectionWithFederatedCredential;
+    default:
+      return appConnection as Exclude<
+        TAppConnection,
+        TAzureManagedIdentityConnection | TGcpWorkloadIdentityFederationConnection
+      >;
+  }
 };
 
 const platformManagedCredentialsNotSupported: TAppConnectionTransitionCredentialsToPlatform = ({ app }) => {
@@ -1226,6 +1305,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Portainer]: platformManagedCredentialsNotSupported,
   [AppConnection.Jenkins]: platformManagedCredentialsNotSupported,
   [AppConnection.Coolify]: platformManagedCredentialsNotSupported,
+  [AppConnection.Buildkite]: platformManagedCredentialsNotSupported,
   [AppConnection.Qovery]: platformManagedCredentialsNotSupported,
   [AppConnection.LiteLLM]: platformManagedCredentialsNotSupported,
   [AppConnection.Fireworks]: platformManagedCredentialsNotSupported,
@@ -1235,12 +1315,25 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Daytona]: platformManagedCredentialsNotSupported,
   [AppConnection.Stripe]: platformManagedCredentialsNotSupported,
   [AppConnection.Keeper]: platformManagedCredentialsNotSupported,
-  [AppConnection.HpeIloRedFish]: platformManagedCredentialsNotSupported,
+  [AppConnection.Redfish]: platformManagedCredentialsNotSupported,
   [AppConnection.ServiceNow]: platformManagedCredentialsNotSupported,
   [AppConnection.S3Compatible]: platformManagedCredentialsNotSupported,
+  [AppConnection.AzureBlobStorage]: platformManagedCredentialsNotSupported,
   [AppConnection.Jira]: platformManagedCredentialsNotSupported,
   [AppConnection.ClickHouse]: platformManagedCredentialsNotSupported,
-  [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported
+  [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported,
+  [AppConnection.SentinelOne]: platformManagedCredentialsNotSupported,
+  [AppConnection.Linear]: platformManagedCredentialsNotSupported,
+  [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported
+};
+
+/** Narrows the pool members a connection's create or update validation may run on. */
+export const getAppConnectionGatewayPoolFilter = (
+  app: AppConnection,
+  method: TAppConnection["method"]
+): { filter: TGatewayPoolMemberFilter; unavailableMessage: string } | undefined => {
+  if (app === AppConnection.ADCS && method === ADCSConnectionMethod.Kerberos) return ADCS_KERBEROS_GATEWAY_POOL_FILTER;
+  return undefined;
 };
 
 export const enterpriseAppCheck = async (

@@ -1,13 +1,13 @@
 package certificates_test
 
 import (
-	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
@@ -66,6 +66,16 @@ func csrRequest(csr string) api.CreateCertificateJSONRequestBody {
 	return body
 }
 
+// datedRequest asks for the given validity dates instead of a TTL.
+func datedRequest(body api.CreateCertificateJSONRequestBody, notBefore *time.Time, notAfter time.Time) api.CreateCertificateJSONRequestBody {
+	body.Attributes.Ttl = nil
+	if notBefore != nil {
+		body.Attributes.NotBefore = new(notBefore.Format(time.RFC3339))
+	}
+	body.Attributes.NotAfter = new(notAfter.Format(time.RFC3339))
+	return body
+}
+
 func readCert(t *testing.T, as *harness.Principal, id uuid.UUID) *api.GetCertificateResponse {
 	t.Helper()
 	res, err := as.API.GetCertificateWithResponse(t.Context(), id, nil)
@@ -89,17 +99,5 @@ func withSAN(body api.CreateCertificateJSONRequestBody, names ...string) api.Cre
 	return body
 }
 
-func publicKeyOf(t *testing.T, privatePEM string) interface{ Equal(crypto.PublicKey) bool } {
-	t.Helper()
-	block, _ := pem.Decode([]byte(privatePEM))
-	require.NotNil(t, block, "no private key PEM: %q", privatePEM)
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
-	}
-	require.NoError(t, err)
-	return key.(crypto.Signer).Public().(interface{ Equal(crypto.PublicKey) bool })
-}
-
-const crossOrgWhy = `[BUG?] An unknown id answers 404 and another organization's id 403 naming the
-	project, which tells a caller the id exists.`
+const crossOrgWhy = `Another organization's id answers exactly like an unknown one, so a caller can't
+	tell that the id exists.`

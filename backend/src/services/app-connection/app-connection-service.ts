@@ -1,11 +1,23 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 
-import { ActionProjectType, OrganizationActionScope, ProjectType, TAppConnections } from "@app/db/schemas";
+import { ProjectType, TAppConnections } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermission,
+  OrgPermissionAppConnectionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  ProjectPermissionAppConnectionActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { ValidateChefConnectionCredentialsSchema } from "@app/ee/services/app-connections/chef";
 import { chefConnectionService } from "@app/ee/services/app-connections/chef/chef-connection-service";
 import { ValidateOCIConnectionCredentialsSchema } from "@app/ee/services/app-connections/oci";
@@ -15,22 +27,12 @@ import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/ga
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import {
-  OrgPermissionAppConnectionActions,
-  OrgPermissionGatewayActions,
-  OrgPermissionSubjects
-} from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ProjectPermissionAppConnectionActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { DiscriminativePick, OrgServiceActor } from "@app/lib/types";
+import { DiscriminativePick } from "@app/lib/types";
 import {
   addAppConnectionFederatedCredential,
   decryptAppConnection,
@@ -38,6 +40,7 @@ import {
   encryptAppConnectionConfiguration,
   encryptAppConnectionCredentials,
   enterpriseAppCheck,
+  getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
   listAppConnectionOptions,
@@ -45,6 +48,7 @@ import {
   TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM,
   validateAppConnectionCredentials
 } from "@app/services/app-connection/app-connection-fns";
+import { TExternalCertificateAuthorityDALFactory } from "@app/services/certificate-authority/external-certificate-authority-dal";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -78,6 +82,7 @@ import { awsConnectionService } from "./aws/aws-connection-service";
 import { ValidateAzureADCSConnectionCredentialsSchema } from "./azure-adcs/azure-adcs-connection-schemas";
 import { azureAdcsConnectionService } from "./azure-adcs/azure-adcs-connection-service";
 import { ValidateAzureAppConfigurationConnectionCredentialsSchema } from "./azure-app-configuration";
+import { ValidateAzureBlobStorageConnectionCredentialsSchema } from "./azure-blob-storage";
 import { ValidateAzureClientSecretsConnectionCredentialsSchema } from "./azure-client-secrets";
 import { azureClientSecretsConnectionService } from "./azure-client-secrets/azure-client-secrets-service";
 import { ValidateAzureDevOpsConnectionCredentialsSchema } from "./azure-devops/azure-devops-schemas";
@@ -89,6 +94,8 @@ import { azureEntraIdConnectionService } from "./azure-entra-id/azure-entra-id-c
 import { ValidateAzureKeyVaultConnectionCredentialsSchema } from "./azure-key-vault";
 import { ValidateBitbucketConnectionCredentialsSchema } from "./bitbucket";
 import { bitbucketConnectionService } from "./bitbucket/bitbucket-connection-service";
+import { ValidateBuildkiteConnectionCredentialsSchema } from "./buildkite";
+import { buildkiteConnectionService } from "./buildkite/buildkite-connection-service";
 import { ValidateCamundaConnectionCredentialsSchema } from "./camunda";
 import { camundaConnectionService } from "./camunda/camunda-connection-service";
 import { ValidateChecklyConnectionCredentialsSchema } from "./checkly";
@@ -143,7 +150,6 @@ import { ValidateHCVaultConnectionCredentialsSchema } from "./hc-vault";
 import { hcVaultConnectionService } from "./hc-vault/hc-vault-connection-service";
 import { ValidateHerokuConnectionCredentialsSchema } from "./heroku";
 import { herokuConnectionService } from "./heroku/heroku-connection-service";
-import { ValidateHpeIloConnectionCredentialsSchema } from "./hpe-ilo";
 import { ValidateHumanitecConnectionCredentialsSchema } from "./humanitec";
 import { humanitecConnectionService } from "./humanitec/humanitec-connection-service";
 import { ValidateImpervaConnectionCredentialsSchema } from "./imperva";
@@ -160,6 +166,7 @@ import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge
 import { laravelForgeConnectionService } from "./laravel-forge/laravel-forge-connection-service";
 import { ValidateLdapConnectionCredentialsSchema } from "./ldap";
 import { ldapConnectionService } from "./ldap/ldap-connection-service";
+import { ValidateLinearConnectionCredentialsSchema } from "./linear";
 import { ValidateLiteLLMConnectionCredentialsSchema } from "./litellm";
 import { liteLLMConnectionService } from "./litellm/litellm-connection-service";
 import { ValidateMicrosoftIntuneConnectionCredentialsSchema } from "./microsoft-intune";
@@ -198,14 +205,17 @@ import { ValidateQoveryConnectionCredentialsSchema } from "./qovery";
 import { qoveryConnectionService } from "./qovery/qovery-connection-service";
 import { ValidateRailwayConnectionCredentialsSchema } from "./railway";
 import { railwayConnectionService } from "./railway/railway-connection-service";
+import { ValidateRedfishConnectionCredentialsSchema } from "./redfish";
 import { ValidateRedisConnectionCredentialsSchema } from "./redis";
 import { ValidateRenderConnectionCredentialsSchema } from "./render/render-connection-schema";
 import { renderConnectionService } from "./render/render-connection-service";
+import { ValidateRfc2136ConnectionCredentialsSchema } from "./rfc2136";
 import { ValidateRundeckConnectionCredentialsSchema } from "./rundeck";
 import { rundeckConnectionService } from "./rundeck/rundeck-connection-service";
 import { ValidateS3CompatibleConnectionCredentialsSchema } from "./s3-compatible";
 import { ValidateSalesforceConnectionCredentialsSchema } from "./salesforce";
 import { salesforceConnectionService } from "./salesforce/salesforce-connection-service";
+import { ValidateSentinelOneConnectionCredentialsSchema } from "./sentinelone";
 import { ValidateServiceNowConnectionCredentialsSchema } from "./servicenow";
 import { ValidateSmbConnectionCredentialsSchema } from "./smb";
 import { ValidateSnowflakeConnectionCredentialsSchema } from "./snowflake";
@@ -239,11 +249,12 @@ import { zabbixConnectionService } from "./zabbix/zabbix-connection-service";
 
 export type TAppConnectionServiceFactoryDep = {
   appConnectionDAL: TAppConnectionDALFactory;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission" | "getProjectPermission">;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
@@ -254,6 +265,10 @@ export type TAppConnectionServiceFactoryDep = {
   appConnectionCredentialRotationService: TAppConnectionCredentialRotationServiceFactory;
   identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne" | "upsertConnectionLink">;
+  externalCertificateAuthorityDAL: Pick<
+    TExternalCertificateAuthorityDALFactory,
+    "hasDigiCertCaLinkingDnsZoneConnection"
+  >;
   keyStore: Pick<
     TKeyStoreFactory,
     "setItemWithExpiryNX" | "deleteItem" | "getItem" | "setItemWithExpiry" | "acquireLock"
@@ -348,6 +363,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Portainer]: ValidatePortainerConnectionCredentialsSchema,
   [AppConnection.Jenkins]: ValidateJenkinsConnectionCredentialsSchema,
   [AppConnection.Coolify]: ValidateCoolifyConnectionCredentialsSchema,
+  [AppConnection.Buildkite]: ValidateBuildkiteConnectionCredentialsSchema,
   [AppConnection.Qovery]: ValidateQoveryConnectionCredentialsSchema,
   [AppConnection.LiteLLM]: ValidateLiteLLMConnectionCredentialsSchema,
   [AppConnection.Fireworks]: ValidateFireworksConnectionCredentialsSchema,
@@ -357,17 +373,22 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Daytona]: ValidateDaytonaConnectionCredentialsSchema,
   [AppConnection.Stripe]: ValidateStripeConnectionCredentialsSchema,
   [AppConnection.Keeper]: ValidateKeeperConnectionCredentialsSchema,
-  [AppConnection.HpeIloRedFish]: ValidateHpeIloConnectionCredentialsSchema,
+  [AppConnection.Redfish]: ValidateRedfishConnectionCredentialsSchema,
   [AppConnection.ServiceNow]: ValidateServiceNowConnectionCredentialsSchema,
   [AppConnection.S3Compatible]: ValidateS3CompatibleConnectionCredentialsSchema,
+  [AppConnection.AzureBlobStorage]: ValidateAzureBlobStorageConnectionCredentialsSchema,
   [AppConnection.Jira]: ValidateJiraConnectionCredentialsSchema,
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
-  [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema
+  [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
+  [AppConnection.SentinelOne]: ValidateSentinelOneConnectionCredentialsSchema,
+  [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
+  [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
 };
 
 export const appConnectionServiceFactory = ({
   appConnectionDAL,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
   kmsDataKeyService,
   instanceConfigService,
   licenseService,
@@ -379,26 +400,20 @@ export const appConnectionServiceFactory = ({
   appConnectionCredentialRotationService,
   identityUaDAL,
   gitHubAppDAL,
+  externalCertificateAuthorityDAL,
   keyStore,
   oidcIssuerService
 }: TAppConnectionServiceFactoryDep) => {
-  const listAppConnections = async (actor: OrgServiceActor, app?: AppConnection, projectId?: string) => {
+  const listAppConnections = async (actor: TActorContext, app?: AppConnection, projectId?: string) => {
     let appConnections: TAppConnections[];
 
     if (projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Read,
-        ProjectPermissionSub.AppConnections
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Read,
+        subject: ProjectPermissionSub.AppConnections
+      });
 
       appConnections = (
         await appConnectionDAL.findWithProjectDetails({
@@ -406,36 +421,31 @@ export const appConnectionServiceFactory = ({
           ...(app ? { app } : {})
         })
       ).filter((appConnection) =>
-        permission.can(
-          ProjectPermissionAppConnectionActions.Read,
-          subject(ProjectPermissionSub.AppConnections, { connectionId: appConnection.id })
-        )
+        permission.can({
+          action: ProjectPermissionAppConnectionActions.Read,
+          subject: ProjectPermissionSub.AppConnections,
+          fields: { connectionId: appConnection.id }
+        })
       );
     } else {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: actor.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Read,
-        OrgPermissionSubjects.AppConnections
-      );
+      permission.assert({
+        action: OrgPermissionAppConnectionActions.Read,
+        subject: OrgPermissionSubjects.AppConnections
+      });
 
       appConnections = (
         await appConnectionDAL.findWithProjectDetails({
-          orgId: actor.orgId,
+          orgId: actor.org.id,
           ...(app ? { app } : {})
         })
       ).filter((appConnection) =>
-        permission.can(
-          OrgPermissionAppConnectionActions.Read,
-          subject(OrgPermissionSubjects.AppConnections, { connectionId: appConnection.id })
-        )
+        permission.can({
+          action: OrgPermissionAppConnectionActions.Read,
+          subject: OrgPermissionSubjects.AppConnections,
+          fields: { connectionId: appConnection.id }
+        })
       );
     }
 
@@ -451,43 +461,38 @@ export const appConnectionServiceFactory = ({
   const findAppConnectionById = async (
     app: AppConnection,
     connectionId: string,
-    actor: OrgServiceActor,
+    actor: TActorContext,
     scope?: TAppConnectionScope
   ) => {
     const appConnection = await appConnectionDAL.findById(connectionId);
 
     // Checked before any permission or app check, so a connection outside the scope reads exactly like a missing one.
-    if (!appConnection || appConnection.orgId !== actor.orgId || (scope && appConnection.projectId !== scope.projectId))
+    if (
+      !appConnection ||
+      appConnection.orgId !== actor.org.id ||
+      (scope && appConnection.projectId !== scope.projectId)
+    )
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Read,
-        subject(ProjectPermissionSub.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Read,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId }
+      });
     } else {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: appConnection.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Read,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: OrgPermissionAppConnectionActions.Read,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId }
+      });
     }
 
     if (appConnection.app !== app)
@@ -499,11 +504,11 @@ export const appConnectionServiceFactory = ({
   const findAppConnectionByName = async (
     app: AppConnection,
     { connectionName, projectId }: TGetAppConnectionByNameDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const appConnection = await appConnectionDAL.findOne({
       name: connectionName,
-      ...(projectId ? { projectId } : { orgId: actor.orgId, projectId: null })
+      ...(projectId ? { projectId } : { orgId: actor.org.id, projectId: null })
     });
 
     if (!appConnection)
@@ -512,33 +517,24 @@ export const appConnectionServiceFactory = ({
       });
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Read,
-        subject(ProjectPermissionSub.AppConnections, { connectionId: appConnection.id })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Read,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId: appConnection.id }
+      });
     } else {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: appConnection.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Read,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId: appConnection.id })
-      );
+      permission.assert({
+        action: OrgPermissionAppConnectionActions.Read,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId: appConnection.id }
+      });
     }
 
     if (appConnection.app !== app)
@@ -550,17 +546,13 @@ export const appConnectionServiceFactory = ({
   // In project scope, an org-managed GitHub App can only be referenced by actors who can also
   // connect org-level app connections — everyone else is limited to the project's own apps and
   // the shared instance app.
-  const checkGitHubAppScopeAccess = async (
-    gitHubAppId: string,
-    orgId: string,
-    orgPermission: Awaited<ReturnType<TPermissionServiceFactory["getOrgPermission"]>>["permission"]
-  ) => {
+  const checkGitHubAppScopeAccess = async (gitHubAppId: string, orgId: string, orgPermission: OrgPermission) => {
     const gitHubApp = await gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
     if (gitHubApp && !gitHubApp.projectId) {
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Connect,
-        OrgPermissionSubjects.AppConnections
-      );
+      orgPermission.assert({
+        action: OrgPermissionAppConnectionActions.Connect,
+        subject: OrgPermissionSubjects.AppConnections
+      });
     }
   };
 
@@ -577,39 +569,25 @@ export const appConnectionServiceFactory = ({
       isAutoRotationEnabled,
       ...params
     }: TCreateAppConnectionDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     if (gatewayId && gatewayPoolId) {
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
     }
 
-    const { permission: orgPermission } = await permissionService.getOrgPermission({
-      actorId: actor.id,
-      actor: actor.type,
-      orgId: actor.orgId,
-      actorOrgId: actor.orgId,
-      actorAuthMethod: actor.authMethod,
-      scope: OrganizationActionScope.Any
-    });
+    const orgPermission = await orgPermissionService.getOrgPermission({ actor });
 
     const project = projectId ? await projectDAL.findProjectById(projectId) : null;
 
     if (projectId) {
       if (!project) throw new BadRequestError({ message: `Could not find project with ID ${projectId}` });
 
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Create,
-        ProjectPermissionSub.AppConnections
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Create,
+        subject: ProjectPermissionSub.AppConnections
+      });
 
       if (
         PROJECT_TYPES_ENFORCING_APP_CONNECTION_TYPES.includes(project.type as ProjectType) &&
@@ -623,14 +601,14 @@ export const appConnectionServiceFactory = ({
         });
       }
     } else {
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Create,
-        OrgPermissionSubjects.AppConnections
-      );
+      orgPermission.assert({
+        action: OrgPermissionAppConnectionActions.Create,
+        subject: OrgPermissionSubjects.AppConnections
+      });
     }
 
     if (gatewayId) {
-      const plan = await licenseService.getPlan(actor.orgId);
+      const plan = await licenseService.getPlan(actor.org.id);
       if (!plan.has(PlanFeature.Gateway)) {
         throw new BadRequestError({
           message:
@@ -638,23 +616,23 @@ export const appConnectionServiceFactory = ({
         });
       }
 
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionGatewayActions.AttachGateways,
-        OrgPermissionSubjects.Gateway
-      );
+      orgPermission.assert({
+        action: OrgPermissionGatewayActions.AttachGateways,
+        subject: OrgPermissionSubjects.Gateway
+      });
 
-      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.orgId });
+      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.org.id });
       if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
 
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.orgId, gatewayId });
+      await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
     }
 
     if (gatewayPoolId) {
       await gatewayPoolService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
-        orgId: actor.orgId,
+        orgId: actor.org.id,
         actor
       });
     }
@@ -662,14 +640,14 @@ export const appConnectionServiceFactory = ({
     await enterpriseAppCheck(
       licenseService,
       app,
-      actor.orgId,
+      actor.org.id,
       "Failed to create app connection due to plan restriction. Upgrade plan to access enterprise app connections."
     );
 
     if (app === AppConnection.GitHub && method === GitHubConnectionMethod.App && projectId) {
       const { gitHubAppId } = credentials as { gitHubAppId?: string | null };
       if (gitHubAppId) {
-        await checkGitHubAppScopeAccess(gitHubAppId, actor.orgId, orgPermission);
+        await checkGitHubAppScopeAccess(gitHubAppId, actor.org.id, orgPermission);
       }
     }
 
@@ -679,7 +657,7 @@ export const appConnectionServiceFactory = ({
           app,
           credentials,
           method,
-          orgId: actor.orgId,
+          orgId: actor.org.id,
           projectId,
           version: 2,
           gatewayId: validationGatewayId,
@@ -693,7 +671,7 @@ export const appConnectionServiceFactory = ({
           instanceConfigService,
           keyStore,
           oidcIssuerService,
-          actorId: actor.id
+          actorId: actor.principal.id
         }
       );
 
@@ -701,7 +679,10 @@ export const appConnectionServiceFactory = ({
     let validationGatewayId: string | null | undefined = gatewayId;
     let validatedCredentials: Awaited<ReturnType<typeof runValidation>>;
     if (gatewayPoolId) {
-      const outcome = await gatewayPoolService.runWithPoolFailover({ poolId: gatewayPoolId }, runValidation);
+      const outcome = await gatewayPoolService.runWithPoolFailover(
+        { poolId: gatewayPoolId, ...getAppConnectionGatewayPoolFilter(app, method) },
+        runValidation
+      );
       validatedCredentials = outcome.result;
       validationGatewayId = outcome.gatewayId;
     } else {
@@ -717,7 +698,7 @@ export const appConnectionServiceFactory = ({
       await kmsDataKeyService.createCipherPairWithDataKey(
         projectId
           ? { type: KmsDataKey.SecretManager, projectId }
-          : { type: KmsDataKey.Organization, orgId: actor.orgId }
+          : { type: KmsDataKey.Organization, orgId: actor.org.id }
       );
     }
 
@@ -728,21 +709,21 @@ export const appConnectionServiceFactory = ({
 
           const encryptedCredentials = await encryptAppConnectionCredentials({
             credentials: connectionCredentials,
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             kmsDataKeyService: txDataKeyService,
             projectId
           });
 
           const encryptedConfiguration = await encryptAppConnectionConfiguration({
             configuration,
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             kmsDataKeyService: txDataKeyService,
             projectId
           });
 
           const appConnection = await appConnectionDAL.create(
             {
-              orgId: actor.orgId,
+              orgId: actor.org.id,
               encryptedCredentials,
               encryptedConfiguration,
               method,
@@ -791,7 +772,7 @@ export const appConnectionServiceFactory = ({
         connection = await TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM[app](
           {
             app,
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             credentials: validatedCredentials,
             method,
             gatewayId: validationGatewayId
@@ -840,7 +821,7 @@ export const appConnectionServiceFactory = ({
       rotation,
       ...params
     }: TUpdateAppConnectionDTO,
-    actor: OrgServiceActor,
+    actor: TActorContext,
     scope?: TAppConnectionScope
   ) => {
     if (gatewayId && gatewayPoolId) {
@@ -849,57 +830,52 @@ export const appConnectionServiceFactory = ({
 
     const appConnection = await appConnectionDAL.findById(connectionId);
 
-    if (!appConnection || appConnection.orgId !== actor.orgId || (scope && appConnection.projectId !== scope.projectId))
+    if (
+      !appConnection ||
+      appConnection.orgId !== actor.org.id ||
+      (scope && appConnection.projectId !== scope.projectId)
+    )
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
     await enterpriseAppCheck(
       licenseService,
       appConnection.app as AppConnection,
-      actor.orgId,
+      actor.org.id,
       "Failed to update app connection due to plan restriction. Upgrade plan to access enterprise app connections."
     );
 
-    const { permission: orgPermission } = await permissionService.getOrgPermission({
-      actorId: actor.id,
-      actor: actor.type,
-      orgId: appConnection.orgId,
-      actorOrgId: actor.orgId,
-      actorAuthMethod: actor.authMethod,
-      scope: OrganizationActionScope.Any
-    });
+    const orgPermission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Edit,
-        subject(ProjectPermissionSub.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Edit,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId }
+      });
     } else {
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Edit,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId })
-      );
+      orgPermission.assert({
+        action: OrgPermissionAppConnectionActions.Edit,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId }
+      });
     }
 
     if (appConnection.app !== app)
       throw new BadRequestError({ message: `App Connection with ID ${connectionId} is not for App "${app}"` });
 
     if (gatewayId !== undefined && gatewayId !== appConnection.gatewayId) {
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionGatewayActions.AttachGateways,
-        OrgPermissionSubjects.Gateway
-      );
+      orgPermission.assert({
+        action: OrgPermissionGatewayActions.AttachGateways,
+        subject: OrgPermissionSubjects.Gateway
+      });
 
       if (gatewayId) {
-        const plan = await licenseService.getPlan(actor.orgId);
+        const plan = await licenseService.getPlan(actor.org.id);
         if (!plan.has(PlanFeature.Gateway)) {
           throw new BadRequestError({
             message:
@@ -907,12 +883,12 @@ export const appConnectionServiceFactory = ({
           });
         }
 
-        const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.orgId });
+        const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.org.id });
         if (!gatewayV2) {
           throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
         }
 
-        await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.orgId, gatewayId });
+        await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
       }
     }
 
@@ -940,7 +916,7 @@ export const appConnectionServiceFactory = ({
       if (isNewPoolAttachment) {
         await gatewayPoolService.resolveAttachableGatewayFromPool({
           poolId: effectiveGatewayPoolIdForUpdate,
-          orgId: actor.orgId,
+          orgId: actor.org.id,
           actor
         });
       }
@@ -964,7 +940,7 @@ export const appConnectionServiceFactory = ({
       if (app === AppConnection.GitHub && method === GitHubConnectionMethod.App && appConnection.projectId) {
         const requestedGitHubAppId = (credentials as { gitHubAppId?: string | null }).gitHubAppId;
         if (requestedGitHubAppId) {
-          await checkGitHubAppScopeAccess(requestedGitHubAppId, actor.orgId, orgPermission);
+          await checkGitHubAppScopeAccess(requestedGitHubAppId, actor.org.id, orgPermission);
         }
       }
 
@@ -996,7 +972,7 @@ export const appConnectionServiceFactory = ({
         throw new BadRequestError({
           message: `Invalid credential format for ${
             APP_CONNECTION_NAME_MAP[app]
-          } Connection with method ${getAppConnectionMethodName(method)}`
+          } Connection with method ${getAppConnectionMethodName(method, app)}`
         });
 
       const updateProject = appConnection.projectId ? await projectDAL.findProjectById(appConnection.projectId) : null;
@@ -1005,7 +981,7 @@ export const appConnectionServiceFactory = ({
         validateAppConnectionCredentials(
           {
             app,
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             projectId: appConnection.projectId,
             connection: { id: appConnection.id, name: appConnection.name },
             version: appConnection.version,
@@ -1022,14 +998,14 @@ export const appConnectionServiceFactory = ({
             instanceConfigService,
             keyStore,
             oidcIssuerService,
-            actorId: actor.id
+            actorId: actor.principal.id
           }
         );
 
       // Validation only dials the target and reads back, so retrying it on another member is safe.
       if (effectiveGatewayPoolIdForUpdate) {
         const outcome = await gatewayPoolService.runWithPoolFailover(
-          { poolId: effectiveGatewayPoolIdForUpdate },
+          { poolId: effectiveGatewayPoolIdForUpdate, ...getAppConnectionGatewayPoolFilter(app, method) },
           runUpdateValidation
         );
         updatedCredentials = outcome.result;
@@ -1062,6 +1038,25 @@ export const appConnectionServiceFactory = ({
           });
         }
       }
+
+      // Rules store this workspace's team keys and statuses, so a key from another workspace would quietly stop matching
+      if (app === AppConnection.Linear) {
+        const existingCredentials = await decryptAppConnectionCredentials({
+          orgId: appConnection.orgId,
+          projectId: appConnection.projectId,
+          encryptedCredentials: appConnection.encryptedCredentials,
+          kmsDataKeyService
+        });
+
+        const existing = existingCredentials as { workspaceId?: string; workspaceUrlKey?: string };
+        const updated = updatedCredentials as { workspaceId?: string; workspaceUrlKey?: string };
+
+        if (existing.workspaceId && updated.workspaceId !== existing.workspaceId) {
+          throw new BadRequestError({
+            message: `This connection is for the Linear workspace ${existing.workspaceUrlKey ?? existing.workspaceId}, but the new API key belongs to ${updated.workspaceUrlKey ?? "another workspace"}. Use a key from the same workspace, or create a new connection for the other one.`
+          });
+        }
+      }
     }
 
     try {
@@ -1074,7 +1069,7 @@ export const appConnectionServiceFactory = ({
         const encryptedCredentials = connectionCredentials
           ? await encryptAppConnectionCredentials({
               credentials: connectionCredentials,
-              orgId: actor.orgId,
+              orgId: actor.org.id,
               kmsDataKeyService: txDataKeyService,
               projectId: appConnection.projectId
             })
@@ -1084,7 +1079,7 @@ export const appConnectionServiceFactory = ({
           configuration !== undefined
             ? await encryptAppConnectionConfiguration({
                 configuration,
-                orgId: actor.orgId,
+                orgId: actor.org.id,
                 kmsDataKeyService: txDataKeyService,
                 projectId: appConnection.projectId
               })
@@ -1093,7 +1088,7 @@ export const appConnectionServiceFactory = ({
         return appConnectionDAL.updateById(
           connectionId,
           {
-            orgId: actor.orgId,
+            orgId: actor.org.id,
             encryptedCredentials,
             ...(encryptedConfiguration !== undefined && { encryptedConfiguration }),
             ...(gatewayIdValue !== undefined && { gatewayId: gatewayIdValue }),
@@ -1127,7 +1122,7 @@ export const appConnectionServiceFactory = ({
           connection = await TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM[app](
             {
               app,
-              orgId: actor.orgId,
+              orgId: actor.org.id,
               credentials: updatedCredentials,
               method,
               gatewayId: validationGatewayIdForUpdate
@@ -1235,42 +1230,37 @@ export const appConnectionServiceFactory = ({
   const deleteAppConnection = async (
     app: AppConnection,
     connectionId: string,
-    actor: OrgServiceActor,
+    actor: TActorContext,
     scope?: TAppConnectionScope
   ) => {
     const appConnection = await appConnectionDAL.findById(connectionId);
 
-    if (!appConnection || appConnection.orgId !== actor.orgId || (scope && appConnection.projectId !== scope.projectId))
+    if (
+      !appConnection ||
+      appConnection.orgId !== actor.org.id ||
+      (scope && appConnection.projectId !== scope.projectId)
+    )
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Delete,
-        subject(ProjectPermissionSub.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Delete,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId }
+      });
     } else {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: appConnection.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Delete,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: OrgPermissionAppConnectionActions.Delete,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId }
+      });
     }
 
     if (appConnection.app !== app)
@@ -1283,7 +1273,28 @@ export const appConnectionServiceFactory = ({
     // managed separately (the app via the GitHub Apps settings page, the installation on GitHub).
 
     try {
-      const deletedAppConnection = await appConnectionDAL.deleteById(connectionId);
+      const deletedAppConnection = await appConnectionDAL.transaction(async (tx) => {
+        await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+
+        if (app === AppConnection.SentinelOne) {
+          const templateNames = await appConnectionDAL.findDevicePostureUsage(connectionId, tx);
+          if (templateNames.length) {
+            throw new BadRequestError({
+              message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
+            });
+          }
+        }
+
+        if (await externalCertificateAuthorityDAL.hasDigiCertCaLinkingDnsZoneConnection(appConnection.id, tx)) {
+          throw new BadRequestError({
+            message:
+              "Cannot delete this App Connection because one or more DigiCert certificate authorities validate domains in DNS zones linked through it. Remove those DNS zones from the certificate authorities first."
+          });
+        }
+
+        await tx.raw("SET CONSTRAINTS ALL IMMEDIATE");
+        return appConnectionDAL.deleteById(connectionId, tx);
+      });
 
       return addAppConnectionFederatedCredential(await decryptAppConnection(deletedAppConnection, kmsDataKeyService));
     } catch (err) {
@@ -1333,44 +1344,35 @@ export const appConnectionServiceFactory = ({
   const connectAppConnectionById = async <T extends TAppConnection>(
     app: AppConnection | AppConnection[],
     connectionId: string,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const allowedApps = Array.isArray(app) ? app : [app];
     const appConnection = await appConnectionDAL.findById(connectionId);
 
-    if (!appConnection || appConnection.orgId !== actor.orgId)
+    if (!appConnection || appConnection.orgId !== actor.org.id)
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
     const connectionApp = appConnection.app as AppConnection;
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Connect,
-        subject(ProjectPermissionSub.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.Connect,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId }
+      });
     } else {
-      const { permission: orgPermission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: appConnection.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const orgPermission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.Connect,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId })
-      );
+      orgPermission.assert({
+        action: OrgPermissionAppConnectionActions.Connect,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId }
+      });
     }
 
     if (!allowedApps.includes(connectionApp))
@@ -1385,7 +1387,7 @@ export const appConnectionServiceFactory = ({
     await enterpriseAppCheck(
       licenseService,
       connectionApp,
-      actor.orgId,
+      actor.org.id,
       "Failed to connect app due to plan restriction. Upgrade plan to access enterprise app connections."
     );
 
@@ -1401,7 +1403,7 @@ export const appConnectionServiceFactory = ({
   const validateAppConnectionUsageById = async (
     app: AppConnection | AppConnection[],
     { connectionId, projectId }: TValidateAppConnectionUsageByIdDTO,
-    actor: OrgServiceActor
+    actor: TActorContext
   ) => {
     const appConnection = await connectAppConnectionById(app, connectionId, actor);
 
@@ -1414,15 +1416,8 @@ export const appConnectionServiceFactory = ({
     return appConnection;
   };
 
-  const listAvailableAppConnectionsForUser = async (app: AppConnection, actor: OrgServiceActor, projectId?: string) => {
-    const { permission: orgPermission } = await permissionService.getOrgPermission({
-      actorId: actor.id,
-      actor: actor.type,
-      orgId: actor.orgId,
-      actorOrgId: actor.orgId,
-      actorAuthMethod: actor.authMethod,
-      scope: OrganizationActionScope.Any
-    });
+  const listAvailableAppConnectionsForUser = async (app: AppConnection, actor: TActorContext, projectId?: string) => {
+    const orgPermission = await orgPermissionService.getOrgPermission({ actor });
 
     let availableProjectConnections: TAppConnections[] = [];
 
@@ -1431,37 +1426,32 @@ export const appConnectionServiceFactory = ({
 
       if (!project) throw new BadRequestError({ message: `Could not find project with ID ${projectId}` });
 
-      const { permission: projectPermission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const projectPermission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-      ForbiddenError.from(projectPermission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.Connect,
-        ProjectPermissionSub.AppConnections
-      );
+      projectPermission.assert({
+        action: ProjectPermissionAppConnectionActions.Connect,
+        subject: ProjectPermissionSub.AppConnections
+      });
 
       const projectAppConnections = await appConnectionDAL.find({ app, projectId });
 
       availableProjectConnections = projectAppConnections.filter((connection) =>
-        projectPermission.can(
-          ProjectPermissionAppConnectionActions.Connect,
-          subject(ProjectPermissionSub.AppConnections, { connectionId: connection.id })
-        )
+        projectPermission.can({
+          action: ProjectPermissionAppConnectionActions.Connect,
+          subject: ProjectPermissionSub.AppConnections,
+          fields: { connectionId: connection.id }
+        })
       );
     }
 
-    const orgAppConnections = await appConnectionDAL.find({ app, orgId: actor.orgId, projectId: null });
+    const orgAppConnections = await appConnectionDAL.find({ app, orgId: actor.org.id, projectId: null });
 
     const availableOrgConnections = orgAppConnections.filter((connection) =>
-      orgPermission.can(
-        OrgPermissionAppConnectionActions.Connect,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId: connection.id })
-      )
+      orgPermission.can({
+        action: OrgPermissionAppConnectionActions.Connect,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId: connection.id }
+      })
     );
 
     return [...availableOrgConnections, ...availableProjectConnections].sort((a, b) =>
@@ -1469,25 +1459,18 @@ export const appConnectionServiceFactory = ({
     ) as Omit<TAppConnection, "credentials">[];
   };
 
-  const findAppConnectionUsageById = async (app: AppConnection, connectionId: string, actor: OrgServiceActor) => {
+  const findAppConnectionUsageById = async (app: AppConnection, connectionId: string, actor: TActorContext) => {
     const appConnection = await appConnectionDAL.findById(connectionId);
 
-    if (!appConnection || appConnection.orgId !== actor.orgId)
+    if (!appConnection || appConnection.orgId !== actor.org.id)
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
-    const { permission } = await permissionService.getOrgPermission({
-      actorId: actor.id,
-      actor: actor.type,
-      orgId: appConnection.orgId,
-      actorOrgId: actor.orgId,
-      actorAuthMethod: actor.authMethod,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionAppConnectionActions.Read,
-      OrgPermissionSubjects.AppConnections
-    );
+    permission.assert({
+      action: OrgPermissionAppConnectionActions.Read,
+      subject: OrgPermissionSubjects.AppConnections
+    });
 
     if (appConnection.app !== app)
       throw new BadRequestError({ message: `App Connection with ID ${connectionId} is not for App "${app}"` });
@@ -1499,45 +1482,40 @@ export const appConnectionServiceFactory = ({
 
   const triggerCredentialRotation = async (
     { app, connectionId }: { app: AppConnection; connectionId: string },
-    actor: OrgServiceActor,
+    actor: TActorContext,
     scope?: TAppConnectionScope
   ) => {
     const appConnection = await appConnectionDAL.findById(connectionId);
 
-    if (!appConnection || appConnection.orgId !== actor.orgId || (scope && appConnection.projectId !== scope.projectId))
+    if (
+      !appConnection ||
+      appConnection.orgId !== actor.org.id ||
+      (scope && appConnection.projectId !== scope.projectId)
+    )
       throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
 
     if (appConnection.app !== app)
       throw new BadRequestError({ message: `App Connection with ID ${connectionId} is not for App "${app}"` });
 
     if (appConnection.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorId: actor.id,
-        projectId: appConnection.projectId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({
+        actor,
+        projectId: appConnection.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAppConnectionActions.RotateCredentials,
-        subject(ProjectPermissionSub.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: ProjectPermissionAppConnectionActions.RotateCredentials,
+        subject: ProjectPermissionSub.AppConnections,
+        fields: { connectionId }
+      });
     } else {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: actor.id,
-        actor: actor.type,
-        orgId: appConnection.orgId,
-        actorOrgId: actor.orgId,
-        actorAuthMethod: actor.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor, orgId: appConnection.orgId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAppConnectionActions.RotateCredentials,
-        subject(OrgPermissionSubjects.AppConnections, { connectionId })
-      );
+      permission.assert({
+        action: OrgPermissionAppConnectionActions.RotateCredentials,
+        subject: OrgPermissionSubjects.AppConnections,
+        fields: { connectionId }
+      });
     }
 
     return appConnectionCredentialRotationService.triggerRotation({ connectionId });
@@ -1589,13 +1567,15 @@ export const appConnectionServiceFactory = ({
       connectAppConnectionById,
       appConnectionDAL,
       kmsDataKeyService,
-      instanceConfigService
+      instanceConfigService,
+      oidcIssuerService
     ),
     azureDevOps: azureDevOpsConnectionService(
       connectAppConnectionById,
       appConnectionDAL,
       kmsDataKeyService,
-      instanceConfigService
+      instanceConfigService,
+      oidcIssuerService
     ),
     auth0: auth0ConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
     salesforce: salesforceConnectionService(connectAppConnectionById),
@@ -1629,7 +1609,7 @@ export const appConnectionServiceFactory = ({
     ldap: ldapConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService, keyStore),
     dnsMadeEasy: dnsMadeEasyConnectionService(connectAppConnectionById),
     ultraDNS: ultraDNSConnectionService(connectAppConnectionById),
-    azureDns: azureDnsConnectionService(connectAppConnectionById),
+    azureDns: azureDnsConnectionService(connectAppConnectionById, oidcIssuerService),
     zabbix: zabbixConnectionService(connectAppConnectionById),
     railway: railwayConnectionService(connectAppConnectionById),
     hasuraCloud: hasuraCloudConnectionService(connectAppConnectionById),
@@ -1640,6 +1620,7 @@ export const appConnectionServiceFactory = ({
     portainer: portainerConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     jenkins: jenkinsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     coolify: coolifyConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    buildkite: buildkiteConnectionService(connectAppConnectionById),
     digitalOcean: digitalOceanAppPlatformConnectionService(connectAppConnectionById),
     netlify: netlifyConnectionService(connectAppConnectionById),
     northflank: northflankConnectionService(connectAppConnectionById),
@@ -1654,7 +1635,12 @@ export const appConnectionServiceFactory = ({
     octopusDeploy: octopusDeployConnectionService(connectAppConnectionById),
     dbt: dbtConnectionService(connectAppConnectionById),
     circleci: circleciConnectionService(connectAppConnectionById),
-    azureEntraId: azureEntraIdConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
+    azureEntraId: azureEntraIdConnectionService(
+      connectAppConnectionById,
+      appConnectionDAL,
+      kmsDataKeyService,
+      oidcIssuerService
+    ),
     doppler: dopplerConnectionService(connectAppConnectionById),
     digicert: digicertConnectionService(connectAppConnectionById),
     travisCI: travisCIConnectionService(connectAppConnectionById),

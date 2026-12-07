@@ -43,7 +43,7 @@ const LANGUAGES: Record<CodeLanguage, Language> = {
 
 export const codeLanguageForFile = (fileName: string) => {
   if (fileName.split("/").pop()?.startsWith("Dockerfile")) return CodeLanguage.Dockerfile;
-  if (fileName.endsWith(".ts")) return CodeLanguage.TypeScript;
+  if (fileName.endsWith(".ts") || fileName.endsWith(".mts")) return CodeLanguage.TypeScript;
   if (fileName.endsWith(".py")) return CodeLanguage.Python;
   if (fileName.endsWith(".go")) return CodeLanguage.Go;
   if (fileName.endsWith(".yaml") || fileName.endsWith(".yml")) return CodeLanguage.Yaml;

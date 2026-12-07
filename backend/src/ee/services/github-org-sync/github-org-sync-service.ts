@@ -1,19 +1,25 @@
 /* eslint-disable @typescript-eslint/return-await */
 /* eslint-disable no-await-in-loop */
-import { ForbiddenError } from "@casl/ability";
 import { Octokit } from "@octokit/core";
 import { paginateGraphql } from "@octokit/plugin-paginate-graphql";
 import { Octokit as OctokitRest } from "@octokit/rest";
 import { Knex } from "knex";
 
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
+import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
@@ -25,7 +31,6 @@ import { logger } from "@app/lib/logger";
 import { retryWithBackoff } from "@app/lib/retry";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -37,8 +42,6 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TGroupDALFactory } from "../group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
-import { OrgPermissionActions, OrgPermissionSubjects } from "../permission/org-permission";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
 import { TGithubOrgSyncDALFactory } from "./github-org-sync-dal";
 import {
   TCreateGithubOrgSyncDTO,
@@ -375,14 +378,14 @@ export const assertGithubGroupMembersLinked = ({
 
 type TGithubOrgSyncServiceFactoryDep = {
   githubOrgSyncDAL: TGithubOrgSyncDALFactory;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
     "find" | "findGroupMembershipsByUserIdInOrg" | "findGroupMembershipsByGroupIdInOrg" | "insertMany" | "delete"
   >;
   groupDAL: Pick<TGroupDALFactory, "insertMany" | "transaction" | "find" | "findGroupOrgIds">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "find">;
+  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "insertMany" | "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
@@ -394,18 +397,19 @@ type TGithubOrgSyncServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess">;
   eventEmitter: TEventEmitter;
-  membershipDAL: Pick<TMembershipDALFactory, "findResourceMembershipsForActors">;
+  pamPermissionService: Pick<TPamPermissionService, "within">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TGithubOrgSyncServiceFactory = ReturnType<typeof githubOrgSyncServiceFactory>;
 
 export const githubOrgSyncServiceFactory = ({
   githubOrgSyncDAL,
-  permissionService,
+  orgPermissionService,
   kmsDataKeyService,
   userGroupMembershipDAL,
   groupDAL,
@@ -419,15 +423,23 @@ export const githubOrgSyncServiceFactory = ({
   auditLogService,
   orgDAL,
   eventEmitter,
-  membershipDAL,
+  pamPermissionService,
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   identityGroupMembershipDAL,
   agentVaultPersonalValueDAL
 }: TGithubOrgSyncServiceFactoryDep) => {
-  const pamSessionDeps = { membershipDAL, membershipRoleDAL, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
+  const pamSessionDeps = {
+    pamPermissionService,
+    pamAccountDAL,
+    pamSessionDAL,
+    userDAL,
+    gatewayV2Service,
+    eventBusService
+  };
 
   // Run after the users' group rows are deleted in `tx`, so the clear keeps only the values of users who still hold
   // the bundle another way.
@@ -456,17 +468,13 @@ export const githubOrgSyncServiceFactory = ({
     githubOrgAccessToken,
     isActive
   }: TCreateGithubOrgSyncDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
+      scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.GithubOrgSync);
-    const plan = await licenseService.getPlan(orgPermission.orgId);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.GithubOrgSync });
+    const plan = await licenseService.getPlan(orgPermission.org.id);
     if (!plan.has(PlanFeature.GithubOrgSync)) {
       throw new BadRequestError({
         message:
@@ -474,10 +482,10 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (existingConfig)
       throw new BadRequestError({
-        message: `Organization ${orgPermission.orgId} already has GitHub Organization sync config.`
+        message: `Organization ${orgPermission.org.id} already has GitHub Organization sync config.`
       });
 
     const octokit = new OctokitRest({
@@ -494,11 +502,11 @@ export const githubOrgSyncServiceFactory = ({
 
     const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: orgPermission.orgId
+      orgId: orgPermission.org.id
     });
 
     const config = await githubOrgSyncDAL.create({
-      orgId: orgPermission.orgId,
+      orgId: orgPermission.org.id,
       githubOrgName,
       isActive,
       encryptedGithubOrgAccessToken: githubOrgAccessToken
@@ -515,17 +523,13 @@ export const githubOrgSyncServiceFactory = ({
     githubOrgAccessToken,
     isActive
   }: TUpdateGithubOrgSyncDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      scope: OrganizationActionScope.ParentOrganization,
-      actorId: orgPermission.id,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
+      scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Edit, OrgPermissionSubjects.GithubOrgSync);
-    const plan = await licenseService.getPlan(orgPermission.orgId);
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.GithubOrgSync });
+    const plan = await licenseService.getPlan(orgPermission.org.id);
     if (!plan.has(PlanFeature.GithubOrgSync)) {
       throw new BadRequestError({
         message:
@@ -533,15 +537,15 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (!existingConfig)
       throw new BadRequestError({
-        message: `Organization ${orgPermission.orgId} GitHub organization sync config missing.`
+        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
       });
 
     const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: orgPermission.orgId
+      orgId: orgPermission.org.id
     });
     const newData = {
       githubOrgName: githubOrgName || existingConfig.githubOrgName,
@@ -568,7 +572,7 @@ export const githubOrgSyncServiceFactory = ({
     }
 
     const config = await githubOrgSyncDAL.updateById(existingConfig.id, {
-      orgId: orgPermission.orgId,
+      orgId: orgPermission.org.id,
       githubOrgName: newData.githubOrgName,
       isActive,
       encryptedGithubOrgAccessToken: newData.githubOrgAccessToken
@@ -580,18 +584,14 @@ export const githubOrgSyncServiceFactory = ({
   };
 
   const deleteGithubOrgSync = async ({ orgPermission }: TDeleteGithubOrgSyncDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
       scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Delete, OrgPermissionSubjects.GithubOrgSync);
+    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.GithubOrgSync });
 
-    const plan = await licenseService.getPlan(orgPermission.orgId);
+    const plan = await licenseService.getPlan(orgPermission.org.id);
     if (!plan.has(PlanFeature.GithubOrgSync)) {
       throw new BadRequestError({
         message:
@@ -599,10 +599,10 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (!existingConfig)
       throw new BadRequestError({
-        message: `Organization ${orgPermission.orgId} GitHub organization sync config missing.`
+        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
       });
 
     const config = await githubOrgSyncDAL.deleteById(existingConfig.id);
@@ -611,21 +611,17 @@ export const githubOrgSyncServiceFactory = ({
   };
 
   const getGithubOrgSync = async ({ orgPermission }: TDeleteGithubOrgSyncDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actorId: orgPermission.id,
-      actor: orgPermission.type,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
       scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.GithubOrgSync);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.GithubOrgSync });
 
-    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const existingConfig = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (!existingConfig)
       throw new NotFoundError({
-        message: `Organization ${orgPermission.orgId} GitHub organization sync config missing.`
+        message: `Organization ${orgPermission.org.id} GitHub organization sync config missing.`
       });
 
     return existingConfig;
@@ -859,18 +855,14 @@ export const githubOrgSyncServiceFactory = ({
   };
 
   const validateGithubToken = async ({ orgPermission, githubOrgAccessToken }: TValidateGithubTokenDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actorId: orgPermission.id,
-      actor: orgPermission.type,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
       scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.GithubOrgSync);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.GithubOrgSync });
 
-    const plan = await licenseService.getPlan(orgPermission.orgId);
+    const plan = await licenseService.getPlan(orgPermission.org.id);
     if (!plan.has(PlanFeature.GithubOrgSync)) {
       throw new BadRequestError({
         message:
@@ -878,7 +870,7 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const config = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const config = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (!config) {
       throw new BadRequestError({ message: "GitHub organization sync is not configured" });
     }
@@ -946,21 +938,14 @@ export const githubOrgSyncServiceFactory = ({
   };
 
   const syncAllTeams = async ({ orgPermission, auditLogInfo }: TSyncAllTeamsDTO): Promise<TSyncResult> => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
-      actor: orgPermission.type,
-      orgId: orgPermission.orgId,
-      actorId: orgPermission.id,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId
+    const permission = await orgPermissionService.getOrgPermission({
+      actor: orgPermission,
+      scope: OrganizationActionScope.ParentOrganization
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionActions.Edit,
-      OrgPermissionSubjects.GithubOrgSyncManual
-    );
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.GithubOrgSyncManual });
 
-    const plan = await licenseService.getPlan(orgPermission.orgId);
+    const plan = await licenseService.getPlan(orgPermission.org.id);
     if (!plan.has(PlanFeature.GithubOrgSync)) {
       throw new BadRequestError({
         message:
@@ -968,14 +953,14 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const config = await githubOrgSyncDAL.findOne({ orgId: orgPermission.orgId });
+    const config = await githubOrgSyncDAL.findOne({ orgId: orgPermission.org.id });
     if (!config || !config?.isActive) {
       throw new BadRequestError({ message: "GitHub organization sync is not configured or not active" });
     }
 
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
-      orgId: orgPermission.orgId
+      orgId: orgPermission.org.id
     });
 
     if (!config.encryptedGithubOrgAccessToken) {
@@ -1005,7 +990,7 @@ export const githubOrgSyncServiceFactory = ({
       });
     }
 
-    const allMembers = await orgMembershipDAL.findOrgMembershipsWithUsersByOrgId(orgPermission.orgId);
+    const allMembers = await orgMembershipDAL.findOrgMembershipsWithUsersByOrgId(orgPermission.org.id);
     const activeMembers = allMembers.filter(
       (member) => member.status === "accepted" && member.isActive
     ) as OrgMembershipWithUser[];
@@ -1074,7 +1059,7 @@ export const githubOrgSyncServiceFactory = ({
     const allGithubTeamNames = Array.from(githubTeamMembersByName.keys());
 
     const existingTeamsOnInfisical = await groupDAL.find({
-      orgId: orgPermission.orgId,
+      orgId: orgPermission.org.id,
       $in: { name: allGithubTeamNames }
     });
     const existingTeamsMap = groupBy(existingTeamsOnInfisical, (i) => i.name);
@@ -1104,7 +1089,7 @@ export const githubOrgSyncServiceFactory = ({
           teamsToCreate.map((teamName) => ({
             name: teamName,
             slug: teamName,
-            orgId: orgPermission.orgId
+            orgId: orgPermission.org.id
           })),
           tx
         );
@@ -1113,7 +1098,7 @@ export const githubOrgSyncServiceFactory = ({
           newGroups.map((el) => ({
             actorGroupId: el.id,
             scope: AccessScope.Organization,
-            scopeOrgId: orgPermission.orgId
+            scopeOrgId: orgPermission.org.id
           })),
           tx
         );
@@ -1187,7 +1172,7 @@ export const githubOrgSyncServiceFactory = ({
 
       const currentMemberships = (await userGroupMembershipDAL.findGroupMembershipsByGroupIdInOrg(
         team.id,
-        orgPermission.orgId
+        orgPermission.org.id
       )) as GroupMembership[];
       const pendingChanges = resolveMembershipChanges(currentMemberships);
       const hasPendingChanges =
@@ -1196,7 +1181,7 @@ export const githubOrgSyncServiceFactory = ({
         const membershipChanges = await groupDAL.transaction(async (tx) => {
           const latestMemberships = (await userGroupMembershipDAL.findGroupMembershipsByGroupIdInOrg(
             team.id,
-            orgPermission.orgId,
+            orgPermission.org.id,
             tx
           )) as GroupMembership[];
           const latestChanges = resolveMembershipChanges(latestMemberships);
@@ -1204,7 +1189,7 @@ export const githubOrgSyncServiceFactory = ({
           const membershipsToRemove = phase === "remove" ? latestChanges.membershipsToRemove : [];
 
           if (usersToAdd.length > 0) {
-            await orgDAL.lockActorsForOrgAccess({ orgId: orgPermission.orgId, actorIds: usersToAdd }, tx);
+            await orgDAL.lockActorsForOrgAccess({ orgId: orgPermission.org.id, actorIds: usersToAdd }, tx);
             await userGroupMembershipDAL.insertMany(
               usersToAdd.map((userId) => ({
                 userId,
@@ -1253,7 +1238,7 @@ export const githubOrgSyncServiceFactory = ({
             removedMembershipCount: membershipsToRemove.length,
             sendPamCancellations: await terminatePamSessionsLosingGroupAccess({
               userIds: removedUserIds,
-              actorId: orgPermission.id,
+              actorId: orgPermission.principal.id,
               ...pamSessionDeps,
               tx
             })
@@ -1265,7 +1250,7 @@ export const githubOrgSyncServiceFactory = ({
         await createGithubOrgSyncAuditLogs({
           auditLogService,
           auditLogInfo,
-          orgId: orgPermission.orgId,
+          orgId: orgPermission.org.id,
           githubOrgName: config.githubOrgName,
           syncTrigger: "manual",
           changes: [
@@ -1311,8 +1296,8 @@ export const githubOrgSyncServiceFactory = ({
 
     if (createdTeams.size || updatedTeams.size) {
       // Team membership changes cascade into the group-expanded project identity meters.
-      usageMeteringService.emit(orgPermission.orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(orgPermission.orgId, Meter.PamIdentities);
+      usageMeteringService.emit(orgPermission.org.id, Meter.SecretIdentities);
+      usageMeteringService.emit(orgPermission.org.id, Meter.PamIdentities);
     }
 
     if (unmatchedGithubUsers.size) {
@@ -1325,7 +1310,7 @@ export const githubOrgSyncServiceFactory = ({
         `Skipped ${unmatchedLogins.length} GitHub team member${unmatchedLogins.length === 1 ? "" : "s"} without a verified Infisical GitHub link (${listedLogins.join(", ")}${remainingMessage}). Ask them to sign in with GitHub, then run the sync again.`
       );
       logger.info(
-        { orgId: orgPermission.orgId, count: unmatchedGithubUsers.size },
+        { orgId: orgPermission.org.id, count: unmatchedGithubUsers.size },
         "GitHub org sync skipped team members without a verified GitHub login"
       );
     }
@@ -1334,7 +1319,7 @@ export const githubOrgSyncServiceFactory = ({
 
     logger.info(
       {
-        orgId: orgPermission.orgId,
+        orgId: orgPermission.org.id,
         createdTeams: createdTeams.size,
         syncDuration
       },

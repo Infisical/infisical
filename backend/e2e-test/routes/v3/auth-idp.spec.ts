@@ -5,7 +5,11 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import { ActorType, AuthMethod, ProviderAuthResult } from "@app/services/auth/auth-type";
+import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
+import { OIDCConfigurationType, OIDCJWTSignatureAlgorithm } from "@app/ee/services/oidc/oidc-config-types";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { ProviderAuthResult } from "@app/services/auth/auth-type";
+import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
 
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
@@ -127,10 +131,17 @@ describe("Auth IdP Service-Level Tests", () => {
 
   describe("SSO config updates", () => {
     const actor = {
-      actor: ActorType.USER,
-      actorId: seedData1.id,
-      actorOrgId: TEST_ORG_ID,
-      actorAuthMethod: AuthMethod.OKTA_SAML
+      actor: {
+        principal: {
+          type: ActorType.USER,
+          id: seedData1.id,
+          username: seedData1.username,
+          email: seedData1.email,
+          authMethod: AuthMethod.OKTA_SAML,
+          isSuperAdmin: false
+        },
+        org: { id: TEST_ORG_ID, rootOrgId: TEST_ORG_ID, parentOrgId: TEST_ORG_ID, shouldUseNewPrivilegeSystem: true }
+      }
     };
 
     const enforceSsoAndScim = () =>
@@ -138,6 +149,15 @@ describe("Auth IdP Service-Level Tests", () => {
 
     const orgFlags = () =>
       getDb()(TableName.Organization).where({ id: TEST_ORG_ID }).first("authEnforced", "scimEnabled");
+
+    // Stored config secrets must be encrypted with the org's data key, as the services write them.
+    const encryptForOrg = async (...values: string[]) => {
+      const { encryptor } = await getServices().kmsDataKeyService.createCipherPairWithDataKey({
+        type: KmsDataKey.Organization,
+        orgId: TEST_ORG_ID
+      });
+      return values.map((value) => encryptor({ plainText: Buffer.from(value) }).cipherTextBlob as Buffer);
+    };
 
     afterEach(async () => {
       await getDb()(TableName.SamlConfig).where({ orgId: TEST_ORG_ID }).del();
@@ -148,14 +168,15 @@ describe("Auth IdP Service-Level Tests", () => {
     });
 
     test("editing only the SAML MFA signal keeps SSO enforcement, SCIM and the active config", async () => {
+      const [entryPoint, issuer, cert] = await encryptForOrg("entry-point", "issuer", "cert");
       await getDb()(TableName.SamlConfig).insert({
         orgId: TEST_ORG_ID,
         authProvider: AuthMethod.OKTA_SAML,
         isActive: true,
         lastUsed: new Date(),
-        encryptedSamlEntryPoint: Buffer.from("entry-point"),
-        encryptedSamlIssuer: Buffer.from("issuer"),
-        encryptedSamlCertificate: Buffer.from("cert")
+        encryptedSamlEntryPoint: entryPoint,
+        encryptedSamlIssuer: issuer,
+        encryptedSamlCertificate: cert
       });
       await enforceSsoAndScim();
 
@@ -176,14 +197,49 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(await orgFlags()).toEqual({ authEnforced: false, scimEnabled: false });
     });
 
+    test("a saved SAML MFA attribute value decides the login verdict, and adding or removing it keeps SSO enforcement and SCIM", async () => {
+      await getServices().saml.createSamlCfg({
+        ...actor,
+        orgId: TEST_ORG_ID,
+        authProvider: AuthMethod.OKTA_SAML,
+        isActive: true,
+        entryPoint: "https://idp.example.com/sso/saml",
+        issuer: "https://idp.example.com",
+        idpCert: "cert",
+        mfaAttributeValues: ["swk"]
+      });
+      await enforceSsoAndScim();
+
+      const isPasskeyLoginTrusted = async () => {
+        const config = await getServices().saml.getSaml({ ...actor, type: "org", orgId: TEST_ORG_ID });
+        return matchIdpMfaSignal({
+          kind: "saml",
+          authnContextClassRefs: ["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"],
+          attributes: { amr: ["pwd", "swk"] },
+          config
+        }).verified;
+      };
+
+      expect(await isPasskeyLoginTrusted()).toBe(true);
+
+      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, mfaAttributeValues: null });
+      expect(await isPasskeyLoginTrusted()).toBe(false);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+
+      await getServices().saml.updateSamlCfg({ ...actor, orgId: TEST_ORG_ID, mfaAttributeValues: ["swk"] });
+      expect(await isPasskeyLoginTrusted()).toBe(true);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+    });
+
     test("editing only the OIDC MFA signal keeps SSO enforcement and SCIM", async () => {
+      const [clientId, clientSecret] = await encryptForOrg("client-id", "client-secret");
       await getDb()(TableName.OidcConfig).insert({
         orgId: TEST_ORG_ID,
         configurationType: "discoveryURL",
         isActive: true,
         lastUsed: new Date(),
-        encryptedOidcClientId: Buffer.from("client-id"),
-        encryptedOidcClientSecret: Buffer.from("client-secret")
+        encryptedOidcClientId: clientId,
+        encryptedOidcClientSecret: clientSecret
       });
       await enforceSsoAndScim();
 
@@ -199,9 +255,47 @@ describe("Auth IdP Service-Level Tests", () => {
       expect(cfg).toMatchObject({ isActive: true, mfaClaimName: "acr", mfaAmrValues: ["phr"] });
       expect(cfg?.lastUsed).not.toBeNull();
 
-      await getServices().oidc.updateOidcCfg({ ...actor, organizationId: TEST_ORG_ID, allowedEmailDomains: "" });
+      await getServices().oidc.updateOidcCfg({
+        ...actor,
+        organizationId: TEST_ORG_ID,
+        allowedEmailDomains: "example.com"
+      });
 
       expect(await orgFlags()).toEqual({ authEnforced: false, scimEnabled: false });
+      const updatedCfg = await getDb()(TableName.OidcConfig).where({ orgId: TEST_ORG_ID }).first();
+      expect(updatedCfg?.lastUsed).toBeNull();
+    });
+
+    test("resending unchanged OIDC connection fields keeps SSO enforcement, SCIM and lastUsed", async () => {
+      const [clientId, clientSecret] = await encryptForOrg("client-id", "client-secret");
+      await getDb()(TableName.OidcConfig).insert({
+        orgId: TEST_ORG_ID,
+        configurationType: "custom",
+        issuer: "https://idp.example.com",
+        allowedEmailDomains: "example.com,example.org",
+        jwtSignatureAlgorithm: "RS256",
+        isActive: true,
+        lastUsed: new Date(),
+        encryptedOidcClientId: clientId,
+        encryptedOidcClientSecret: clientSecret
+      });
+      await enforceSsoAndScim();
+
+      const result = await getServices().oidc.updateOidcCfg({
+        ...actor,
+        organizationId: TEST_ORG_ID,
+        configurationType: OIDCConfigurationType.CUSTOM,
+        issuer: "https://idp.example.com",
+        allowedEmailDomains: "example.org, example.com",
+        jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm.RS256,
+        mfaClaimName: "acr"
+      });
+
+      expect(result.ssoEnforcementDisabled).toBe(false);
+      expect(await orgFlags()).toEqual({ authEnforced: true, scimEnabled: true });
+      const cfg = await getDb()(TableName.OidcConfig).where({ orgId: TEST_ORG_ID }).first();
+      expect(cfg).toMatchObject({ mfaClaimName: "acr" });
+      expect(cfg?.lastUsed).not.toBeNull();
     });
   });
 

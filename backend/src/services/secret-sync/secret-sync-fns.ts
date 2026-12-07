@@ -28,6 +28,7 @@ import {
 import { SecretSync, SecretSyncPlanType } from "@app/services/secret-sync/secret-sync-enums";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import {
+  TExtendSyncLockForWait,
   TPreSaveTransformDeps,
   TPreSaveTransformDestinationConfigFn,
   TPreSaveTransformDestinationConfigParams,
@@ -44,6 +45,7 @@ import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TOidcIssuerServiceFactory } from "../oidc-issuer/oidc-issuer-service";
 import { ONEPASS_SYNC_LIST_OPTION, OnePassSyncFns } from "./1password";
 import { AwsSecretsManagerSyncMappingBehavior } from "./aws-secrets-manager/aws-secrets-manager-sync-enums";
+import { PRESERVE_FOLDER_STRUCTURE_MANY_TO_ONE_MESSAGE } from "./aws-secrets-manager/aws-secrets-manager-sync-schemas";
 import { AZURE_APP_CONFIGURATION_SYNC_LIST_OPTION, azureAppConfigurationSyncFactory } from "./azure-app-configuration";
 import { AZURE_DEVOPS_SYNC_LIST_OPTION, azureDevOpsSyncFactory } from "./azure-devops";
 import {
@@ -54,6 +56,12 @@ import {
 } from "./azure-entra-id-scim";
 import { AZURE_KEY_VAULT_SYNC_LIST_OPTION, azureKeyVaultSyncFactory } from "./azure-key-vault";
 import { BITBUCKET_SYNC_LIST_OPTION, BitbucketSyncFns } from "./bitbucket";
+import {
+  BUILDKITE_SECRET_KEY_RULE,
+  BUILDKITE_SYNC_LIST_OPTION,
+  BuildkiteSyncFns,
+  isValidBuildkiteSecretKey
+} from "./buildkite";
 import { CAMUNDA_SYNC_LIST_OPTION, camundaSyncFactory } from "./camunda";
 import { CHECKLY_SYNC_LIST_OPTION } from "./checkly/checkly-sync-constants";
 import { ChecklySyncFns } from "./checkly/checkly-sync-fns";
@@ -102,7 +110,7 @@ import { RailwaySyncFns } from "./railway/railway-sync-fns";
 import { RENDER_SYNC_LIST_OPTION, RenderSyncFns } from "./render";
 import { RUNDECK_SYNC_LIST_OPTION, RundeckSyncFns } from "./rundeck";
 import { SECRET_SYNC_NAME_MAP, SECRET_SYNC_PLAN_MAP } from "./secret-sync-maps";
-import { getKeyWithSchema, TSecretSyncPayload } from "./secret-sync-payload";
+import { getKeyWithSchema, getMirroredFolder, TSecretSyncPayload } from "./secret-sync-payload";
 import { SNOWFLAKE_SYNC_LIST_OPTION, SnowflakeSyncFns } from "./snowflake";
 import { SPACELIFT_SYNC_LIST_OPTION, SpaceliftSyncFns } from "./spacelift";
 import { SUPABASE_SYNC_LIST_OPTION, SupabaseSyncFns } from "./supabase";
@@ -169,7 +177,8 @@ const SECRET_SYNC_LIST_OPTIONS: Record<SecretSync, TSecretSyncListItem> = {
   [SecretSync.Daytona]: DAYTONA_SYNC_LIST_OPTION,
   [SecretSync.Keeper]: KEEPER_SYNC_LIST_OPTION,
   [SecretSync.Jenkins]: JENKINS_SYNC_LIST_OPTION,
-  [SecretSync.Coolify]: COOLIFY_SYNC_LIST_OPTION
+  [SecretSync.Coolify]: COOLIFY_SYNC_LIST_OPTION,
+  [SecretSync.Buildkite]: BUILDKITE_SYNC_LIST_OPTION
 };
 
 export const listSecretSyncOptions = () => {
@@ -193,7 +202,8 @@ const SECRET_SYNC_KEY_NAME_RULES: Partial<
   Record<SecretSync, { isValidName: (name: string) => boolean; rule: string }>
 > = {
   [SecretSync.Convex]: { isValidName: isValidConvexEnvVarName, rule: CONVEX_ENV_VAR_NAME_RULE },
-  [SecretSync.Coolify]: { isValidName: isValidCoolifyEnvVarName, rule: COOLIFY_ENV_VAR_NAME_RULE }
+  [SecretSync.Coolify]: { isValidName: isValidCoolifyEnvVarName, rule: COOLIFY_ENV_VAR_NAME_RULE },
+  [SecretSync.Buildkite]: { isValidName: isValidBuildkiteSecretKey, rule: BUILDKITE_SECRET_KEY_RULE }
 };
 
 export const assertKeySchemaProducesValidNames = ({
@@ -245,6 +255,7 @@ type TSyncSecretDeps = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  extendLockForWait?: TExtendSyncLockForWait;
 };
 
 // Strip schema from secret keys
@@ -275,8 +286,59 @@ const stripSchema = (unprocessedSecretMap: TSecretMap, environment: string, sche
   return strippedMap;
 };
 
+// Destinations that can write each secret under its folder. Each entry returns why its destination
+// config can't, or undefined when it can: Secrets Manager's many-to-one mapping writes every secret
+// into one AWS secret.
+const FOLDER_STRUCTURE_DESTINATION_MAP: Partial<
+  Record<SecretSync, (destinationConfig: Record<string, unknown>) => string | undefined>
+> = {
+  [SecretSync.AWSParameterStore]: () => undefined,
+  [SecretSync.AWSSecretsManager]: (destinationConfig) =>
+    destinationConfig.mappingBehavior === AwsSecretsManagerSyncMappingBehavior.OneToOne
+      ? undefined
+      : PRESERVE_FOLDER_STRUCTURE_MANY_TO_ONE_MESSAGE
+};
+
+export const getFolderStructureUnsupportedReason = (destination: SecretSync, destinationConfig: unknown) => {
+  const getReason = FOLDER_STRUCTURE_DESTINATION_MAP[destination];
+  if (!getReason) return `Preserving folder structure is not supported for ${SECRET_SYNC_NAME_MAP[destination]} syncs.`;
+
+  return getReason(destinationConfig as Record<string, unknown>);
+};
+
+// The save-time duplicate check and the sync jobs both ask this, so they agree on whether a sync
+// flattens its folders.
+export const preservesFolderStructure = ({
+  destination,
+  destinationConfig,
+  includeAllSubFolders,
+  syncOptions
+}: {
+  destination: SecretSync;
+  destinationConfig: unknown;
+  includeAllSubFolders: boolean;
+  syncOptions?: Record<string, unknown>;
+}) =>
+  includeAllSubFolders &&
+  Boolean(syncOptions?.preserveFolderStructure) &&
+  !getFolderStructureUnsupportedReason(destination, destinationConfig);
+
 // Checks if a key matches a schema
-export const matchesSchema = (key: string, environment: string, schema?: string): boolean => {
+export const matchesSchema = (
+  key: string,
+  environment: string,
+  schema?: string,
+  { mirroredFolders }: { mirroredFolders?: Set<string> } = {}
+): boolean => {
+  // With folders preserved, a name belongs to the sync only in a folder it mirrors (see
+  // mirroredFolders() in secret-sync-payload.ts), and the key schema only names the last segment.
+  if (mirroredFolders) {
+    return (
+      mirroredFolders.has(getMirroredFolder(key)) &&
+      matchesSchema(key.substring(key.lastIndexOf("/") + 1), environment, schema)
+    );
+  }
+
   if (!schema) return true;
 
   const compiledSchemaPattern = handlebars.compile(schema)({
@@ -343,7 +405,8 @@ export const SecretSyncFns = {
       gatewayV2Service,
       gatewayPoolService,
       oidcIssuerService,
-      keyStore
+      keyStore,
+      extendLockForWait
     }: TSyncSecretDeps & { keyStore: Pick<TKeyStoreFactory, "acquireLock"> }
   ): Promise<TSyncSecretsResult | void> => {
     switch (secretSync.destination) {
@@ -384,7 +447,8 @@ export const SecretSyncFns = {
         return azureDevOpsSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          instanceConfigService
+          instanceConfigService,
+          oidcIssuerService
         }).syncSecrets(secretSync, payload);
       case SecretSync.Databricks:
         return databricksSyncFactory({
@@ -458,6 +522,8 @@ export const SecretSyncFns = {
         return JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Coolify:
         return CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+      case SecretSync.Buildkite:
+        return BuildkiteSyncFns.syncSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Netlify:
@@ -475,7 +541,11 @@ export const SecretSyncFns = {
       case SecretSync.CircleCI:
         return CircleCISyncFns.syncSecrets(secretSync, payload);
       case SecretSync.AzureEntraIdScim:
-        return AzureEntraIdScimSyncFns.syncSecrets(secretSync, payload, { appConnectionDAL, kmsDataKeyService });
+        return AzureEntraIdScimSyncFns.syncSecrets(secretSync, payload, {
+          appConnectionDAL,
+          kmsDataKeyService,
+          oidcIssuerService
+        });
       case SecretSync.ExternalInfisical:
         return ExternalInfisicalSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.OVH:
@@ -559,7 +629,8 @@ export const SecretSyncFns = {
         secretMap = await azureDevOpsSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          instanceConfigService
+          instanceConfigService,
+          oidcIssuerService
         }).getSecrets(secretSync);
         break;
       case SecretSync.Databricks:
@@ -657,6 +728,9 @@ export const SecretSyncFns = {
       case SecretSync.Coolify:
         secretMap = await CoolifySyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
         break;
+      case SecretSync.Buildkite:
+        secretMap = await BuildkiteSyncFns.getSecrets(secretSync);
+        break;
       case SecretSync.DigitalOceanAppPlatform:
         secretMap = await DigitalOceanAppPlatformSyncFns.getSecrets(secretSync);
         break;
@@ -737,7 +811,8 @@ export const SecretSyncFns = {
       instanceConfigService,
       gatewayV2Service,
       gatewayPoolService,
-      oidcIssuerService
+      oidcIssuerService,
+      extendLockForWait
     }: TSyncSecretDeps
   ): Promise<void> => {
     switch (secretSync.destination) {
@@ -778,7 +853,8 @@ export const SecretSyncFns = {
         return azureDevOpsSyncFactory({
           appConnectionDAL,
           kmsDataKeyService,
-          instanceConfigService
+          instanceConfigService,
+          oidcIssuerService
         }).removeSecrets(secretSync);
       case SecretSync.Databricks:
         return databricksSyncFactory({
@@ -852,6 +928,8 @@ export const SecretSyncFns = {
         return JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Coolify:
         return CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+      case SecretSync.Buildkite:
+        return BuildkiteSyncFns.removeSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Netlify:

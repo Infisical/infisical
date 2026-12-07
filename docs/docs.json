@@ -147,6 +147,7 @@
                     "pages": [
                       "documentation/platform/secret-validation-rules",
                       "documentation/platform/pr-workflows",
+                      "documentation/platform/secrets-mgmt/auto-approval",
                       "documentation/platform/access-controls/access-requests",
                       "documentation/platform/access-controls/folder-rbac"
                     ]
@@ -162,6 +163,13 @@
                     ]
                   },
                   "documentation/platform/secret-sharing",
+                  {
+                    "group": "Secret syncs",
+                    "root": "integrations/secret-syncs/overview",
+                    "pages": [
+                      "integrations/secret-syncs/native-integrations-migration"
+                    ]
+                  },
                   {
                     "group": "Secret rotation",
                     "root": "documentation/platform/secret-rotation/overview",
@@ -179,6 +187,8 @@
                       "documentation/platform/secret-rotation/dbt-service-token",
                       "documentation/platform/secret-rotation/fireworks-api-key",
                       "documentation/platform/secret-rotation/gcp-service-account-key",
+                      "documentation/platform/secret-rotation/gitlab-group-access-token",
+                      "documentation/platform/secret-rotation/gitlab-service-account-token",
                       "documentation/platform/secret-rotation/hp-ilo-local-account",
                       "documentation/platform/secret-rotation/ldap-password",
                       "documentation/platform/secret-rotation/litellm-api-key",
@@ -227,6 +237,7 @@
                       "documentation/platform/dynamic-secrets/oauth2",
                       "documentation/platform/dynamic-secrets/openrouter",
                       "documentation/platform/dynamic-secrets/oracle",
+                      "documentation/platform/dynamic-secrets/planetscale",
                       "documentation/platform/dynamic-secrets/postgresql",
                       "documentation/platform/dynamic-secrets/rabbit-mq",
                       "documentation/platform/dynamic-secrets/redis",
@@ -253,151 +264,203 @@
                 "group": "Integrations",
                 "pages": [
                   "integrations/overview",
+                  "integrations/frameworks/dotnet",
+                  "integrations/secret-syncs/1password",
+                  "integrations/frameworks/ab-initio",
+                  "integrations/platforms/ansible",
+                  "integrations/platforms/apache-airflow",
                   {
-                    "group": "Frameworks",
-                    "pages": [
-                      "integrations/frameworks/dotnet",
-                      "integrations/frameworks/ab-initio",
-                      "integrations/frameworks/django",
-                      "integrations/frameworks/express",
-                      "integrations/frameworks/fiber",
-                      "integrations/frameworks/flask",
-                      "integrations/frameworks/gatsby",
-                      "integrations/build-tools/gradle",
-                      "integrations/frameworks/laravel",
-                      "integrations/frameworks/nestjs",
-                      "integrations/frameworks/nextjs",
-                      "documentation/guides/nextjs-vercel",
-                      "documentation/guides/node",
-                      "integrations/frameworks/nuxt",
-                      "integrations/platforms/pm2",
-                      "documentation/guides/python",
-                      "integrations/frameworks/react",
-                      "integrations/frameworks/remix",
-                      "integrations/frameworks/rails",
-                      "integrations/frameworks/spring-boot-maven",
-                      "integrations/frameworks/sveltekit",
-                      "integrations/frameworks/vite",
-                      "integrations/frameworks/vue"
-                    ]
-                  },
-                  {
-                    "group": "Infrastructure",
+                    "group": "AWS",
+                    "icon": "/images/integrations/logos/aws-mono.png",
                     "pages": [
                       "integrations/platforms/ecs-with-agent",
-                      "integrations/platforms/ansible",
-                      "integrations/platforms/apache-airflow",
                       "integrations/cicd/aws-amplify",
                       "integrations/platforms/aws/lambda",
-                      "integrations/external/backstage",
-                      "integrations/cicd/bitbucket",
-                      "integrations/platforms/docker",
-                      "integrations/cicd/githubactions",
-                      "integrations/cicd/gitlab",
-                      "integrations/platforms/infisical-agent",
-                      "integrations/platforms/infisical-proxy",
-                      "integrations/cicd/jenkins",
-                      {
-                        "group": "Kubernetes",
-                        "root": "integrations/platforms/kubernetes",
-                        "pages": [
-                          {
-                            "group": "Operator",
-                            "root": "integrations/platforms/kubernetes/overview",
-                            "pages": [
-                              "documentation/guides/kubernetes-operator",
-                              {
-                                "group": "V2",
-                                "tag": "RECOMMENDED",
-                                "pages": [
-                                  "integrations/platforms/kubernetes/infisical-connection-crd",
-                                  "integrations/platforms/kubernetes/infisical-auth-crd",
-                                  "integrations/platforms/kubernetes/infisical-static-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
-                                ]
-                              },
-                              {
-                                "group": "V1",
-                                "pages": [
-                                  "integrations/platforms/kubernetes/infisical-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-push-secret-crd",
-                                  "integrations/platforms/kubernetes/infisical-dynamic-secret-crd"
-                                ]
-                              }
-                            ]
-                          },
-                          "integrations/platforms/kubernetes-injector",
-                          "integrations/platforms/kubernetes-csi"
-                        ]
-                      },
-                      "integrations/external/microsoft-power-apps",
-                      "integrations/frameworks/packer",
-                      "integrations/frameworks/pulumi",
-                      "integrations/frameworks/terraform"
+                      "integrations/secret-syncs/aws-parameter-store",
+                      "integrations/secret-syncs/aws-secrets-manager"
                     ]
                   },
                   {
-                    "group": "Secret Syncs",
-                    "root": "integrations/secret-syncs/overview",
+                    "group": "Azure",
+                    "icon": "/images/integrations/logos/azure.png",
                     "pages": [
-                      "integrations/secret-syncs/native-integrations-migration",
-                      "integrations/secret-syncs/1password",
-                      "integrations/secret-syncs/aws-parameter-store",
-                      "integrations/secret-syncs/aws-secrets-manager",
                       "integrations/secret-syncs/azure-app-configuration",
                       "integrations/secret-syncs/azure-devops",
                       "integrations/secret-syncs/azure-entra-id-scim",
-                      "integrations/secret-syncs/azure-key-vault",
-                      "integrations/secret-syncs/bitbucket",
-                      "integrations/secret-syncs/camunda",
-                      "integrations/secret-syncs/checkly",
-                      "integrations/secret-syncs/chef",
-                      "integrations/secret-syncs/circleci",
-                      "integrations/secret-syncs/cloud-66",
+                      "integrations/secret-syncs/azure-key-vault"
+                    ]
+                  },
+                  "integrations/external/backstage",
+                  {
+                    "group": "Bitbucket",
+                    "icon": "/images/integrations/logos/bitbucket.png",
+                    "pages": [
+                      "integrations/cicd/bitbucket",
+                      "integrations/secret-syncs/bitbucket"
+                    ]
+                  },
+                  "integrations/secret-syncs/buildkite",
+                  "integrations/secret-syncs/camunda",
+                  "integrations/secret-syncs/checkly",
+                  "integrations/secret-syncs/chef",
+                  "integrations/secret-syncs/circleci",
+                  "integrations/secret-syncs/cloud-66",
+                  {
+                    "group": "Cloudflare",
+                    "icon": "/images/integrations/logos/cloudflare.png",
+                    "pages": [
                       "integrations/secret-syncs/cloudflare-pages",
                       "integrations/secret-syncs/cloudflare-secrets-store",
-                      "integrations/secret-syncs/cloudflare-workers",
-                      "integrations/secret-syncs/convex",
-                      "integrations/secret-syncs/coolify",
-                      "integrations/secret-syncs/databricks",
-                      "integrations/secret-syncs/daytona",
-                      "integrations/secret-syncs/devin",
-                      "integrations/secret-syncs/digital-ocean-app-platform",
-                      "integrations/secret-syncs/flyio",
-                      "integrations/secret-syncs/gcp-secret-manager",
-                      "integrations/secret-syncs/github",
-                      "integrations/secret-syncs/gitlab",
-                      "integrations/secret-syncs/hashicorp-vault",
-                      "integrations/secret-syncs/hasura-cloud",
-                      "integrations/secret-syncs/heroku",
-                      "integrations/secret-syncs/humanitec",
-                      "integrations/secret-syncs/external-infisical",
-                      "integrations/secret-syncs/jenkins",
-                      "integrations/secret-syncs/keeper-password-manager",
-                      "integrations/secret-syncs/laravel-forge",
-                      "integrations/secret-syncs/netlify",
-                      "integrations/secret-syncs/northflank",
-                      "integrations/secret-syncs/oci-vault",
-                      "integrations/secret-syncs/octopus-deploy",
-                      "integrations/secret-syncs/ona",
-                      "integrations/secret-syncs/ovh",
-                      "integrations/secret-syncs/portainer",
-                      "integrations/secret-syncs/qovery",
-                      "integrations/secret-syncs/railway",
-                      "integrations/secret-syncs/render",
-                      "integrations/secret-syncs/rundeck",
-                      "integrations/secret-syncs/snowflake",
-                      "integrations/secret-syncs/spacelift",
-                      "integrations/secret-syncs/supabase",
-                      "integrations/secret-syncs/teamcity",
-                      "integrations/secret-syncs/terraform-cloud",
-                      "integrations/secret-syncs/travis-ci",
-                      "integrations/secret-syncs/trigger-dev",
-                      "integrations/secret-syncs/vercel",
-                      "integrations/secret-syncs/windmill",
-                      "integrations/secret-syncs/zabbix"
+                      "integrations/secret-syncs/cloudflare-workers"
                     ]
-                  }
+                  },
+                  "integrations/secret-syncs/convex",
+                  "integrations/secret-syncs/coolify",
+                  "integrations/secret-syncs/databricks",
+                  "integrations/secret-syncs/daytona",
+                  "integrations/secret-syncs/devin",
+                  "integrations/secret-syncs/digital-ocean-app-platform",
+                  "integrations/frameworks/django",
+                  "integrations/platforms/docker",
+                  "integrations/frameworks/express",
+                  "integrations/frameworks/fiber",
+                  "integrations/frameworks/flask",
+                  "integrations/secret-syncs/flyio",
+                  "integrations/frameworks/gatsby",
+                  "integrations/secret-syncs/gcp-secret-manager",
+                  {
+                    "group": "GitHub",
+                    "icon": "/images/integrations/logos/github-mono.png",
+                    "pages": [
+                      "integrations/cicd/githubactions",
+                      "integrations/secret-syncs/github"
+                    ]
+                  },
+                  {
+                    "group": "GitLab",
+                    "icon": "/images/integrations/logos/gitlab.png",
+                    "pages": [
+                      "integrations/cicd/gitlab",
+                      "integrations/secret-syncs/gitlab"
+                    ]
+                  },
+                  "integrations/build-tools/gradle",
+                  "integrations/secret-syncs/hashicorp-vault",
+                  "integrations/secret-syncs/hasura-cloud",
+                  "integrations/secret-syncs/heroku",
+                  "integrations/secret-syncs/humanitec",
+                  {
+                    "group": "Infisical",
+                    "icon": "/images/integrations/logos/infisical-mono.svg",
+                    "pages": [
+                      "integrations/platforms/infisical-agent",
+                      "integrations/platforms/infisical-proxy",
+                      "integrations/secret-syncs/external-infisical"
+                    ]
+                  },
+                  {
+                    "group": "Jenkins",
+                    "icon": "/images/integrations/logos/jenkins.png",
+                    "pages": [
+                      "integrations/cicd/jenkins",
+                      "integrations/secret-syncs/jenkins"
+                    ]
+                  },
+                  "integrations/secret-syncs/keeper-password-manager",
+                  {
+                    "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
+                    "root": "integrations/platforms/kubernetes",
+                    "pages": [
+                      {
+                        "group": "Operator",
+                        "root": "integrations/platforms/kubernetes/overview",
+                        "pages": [
+                          "documentation/guides/kubernetes-operator",
+                          {
+                            "group": "V2",
+                            "tag": "RECOMMENDED",
+                            "pages": [
+                              "integrations/platforms/kubernetes/infisical-connection-crd",
+                              "integrations/platforms/kubernetes/infisical-auth-crd",
+                              "integrations/platforms/kubernetes/infisical-static-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
+                            ]
+                          },
+                          {
+                            "group": "V1",
+                            "pages": [
+                              "integrations/platforms/kubernetes/infisical-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-push-secret-crd",
+                              "integrations/platforms/kubernetes/infisical-dynamic-secret-crd"
+                            ]
+                          }
+                        ]
+                      },
+                      "integrations/platforms/kubernetes-injector",
+                      "integrations/platforms/kubernetes-csi"
+                    ]
+                  },
+                  {
+                    "group": "Laravel",
+                    "icon": "/images/integrations/logos/laravel.png",
+                    "pages": [
+                      "integrations/frameworks/laravel",
+                      "integrations/secret-syncs/laravel-forge"
+                    ]
+                  },
+                  "documentation/platform/mcp-server",
+                  "integrations/external/microsoft-power-apps",
+                  "integrations/frameworks/nestjs",
+                  "integrations/secret-syncs/netlify",
+                  {
+                    "group": "Next.js",
+                    "icon": "/images/integrations/logos/nextjs-mono.png",
+                    "pages": [
+                      "integrations/frameworks/nextjs",
+                      "documentation/guides/nextjs-vercel"
+                    ]
+                  },
+                  "documentation/guides/node",
+                  "integrations/secret-syncs/northflank",
+                  "integrations/frameworks/nuxt",
+                  "integrations/secret-syncs/oci-vault",
+                  "integrations/secret-syncs/octopus-deploy",
+                  "integrations/secret-syncs/ona",
+                  "integrations/secret-syncs/ovh",
+                  "integrations/frameworks/packer",
+                  "integrations/platforms/pm2",
+                  "integrations/secret-syncs/portainer",
+                  "integrations/frameworks/pulumi",
+                  "documentation/guides/python",
+                  "integrations/secret-syncs/qovery",
+                  "integrations/secret-syncs/railway",
+                  "integrations/frameworks/react",
+                  "integrations/frameworks/remix",
+                  "integrations/secret-syncs/render",
+                  "integrations/frameworks/rails",
+                  "integrations/secret-syncs/rundeck",
+                  "integrations/secret-syncs/snowflake",
+                  "integrations/secret-syncs/spacelift",
+                  "integrations/frameworks/spring-boot-maven",
+                  "integrations/secret-syncs/supabase",
+                  "integrations/frameworks/sveltekit",
+                  "integrations/secret-syncs/teamcity",
+                  {
+                    "group": "Terraform",
+                    "icon": "/images/integrations/logos/terraform.png",
+                    "pages": [
+                      "integrations/frameworks/terraform",
+                      "integrations/secret-syncs/terraform-cloud"
+                    ]
+                  },
+                  "integrations/secret-syncs/travis-ci",
+                  "integrations/secret-syncs/trigger-dev",
+                  "integrations/secret-syncs/vercel",
+                  "integrations/frameworks/vite",
+                  "integrations/frameworks/vue",
+                  "integrations/secret-syncs/windmill",
+                  "integrations/secret-syncs/zabbix"
                 ]
               }
             ]
@@ -650,6 +713,7 @@
                   "documentation/platform/pam/concepts/access-control",
                   "documentation/platform/pam/folders/overview",
                   "documentation/platform/pam/templates/overview",
+                  "documentation/platform/pam/templates/device-posture",
                   "documentation/platform/pam/access-requests/overview",
                   "documentation/platform/pam/access-requests/auto-approval",
                   "documentation/platform/pam/access-requests/break-glass"
@@ -713,19 +777,64 @@
               {
                 "group": "Guides",
                 "pages": [
-                  "documentation/platform/agent-vault/guides/modal",
-                  "documentation/platform/agent-vault/guides/daytona",
-                  "documentation/platform/agent-vault/guides/e2b",
+                  "documentation/platform/agent-vault/guides/overview",
                   {
-                    "group": "Kubernetes",
-                    "icon": "/images/stack/kubernetes.png",
-                    "root": "documentation/platform/agent-vault/guides/kubernetes",
+                    "group": "Agents",
+                    "icon": "/images/agent-vault-agents/stack-agents.svg",
                     "pages": [
-                      "documentation/platform/agent-vault/guides/kubernetes-setup"
+                      "documentation/platform/agent-vault/guides/claude-code",
+                      "documentation/platform/agent-vault/guides/codex",
+                      "documentation/platform/agent-vault/guides/opencode",
+                      {
+                        "group": "OpenClaw",
+                        "icon": "/images/agent-vault-agents/openclaw.svg",
+                        "root": "documentation/platform/agent-vault/guides/openclaw",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/openclaw-gateway",
+                          "documentation/platform/agent-vault/guides/openclaw-droplet"
+                        ]
+                      },
+                      {
+                        "group": "Hermes Agent",
+                        "icon": "/images/agent-vault-agents/hermes.png",
+                        "root": "documentation/platform/agent-vault/guides/hermes",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/hermes-gateway",
+                          "documentation/platform/agent-vault/guides/hermes-droplet"
+                        ]
+                      },
+                      "documentation/platform/agent-vault/guides/cursor"
                     ]
                   },
-                  "documentation/platform/agent-vault/guides/docker",
-                  "documentation/platform/agent-vault/guides/cursor"
+                  {
+                    "group": "Compute",
+                    "icon": "/images/agent-vault-agents/stack-compute.svg",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/docker",
+                      {
+                        "group": "Kubernetes",
+                        "icon": "/images/stack/kubernetes.png",
+                        "root": "documentation/platform/agent-vault/guides/kubernetes",
+                        "pages": [
+                          "documentation/platform/agent-vault/guides/kubernetes-setup"
+                        ]
+                      },
+                      "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
+                      "documentation/platform/agent-vault/guides/modal",
+                      "documentation/platform/agent-vault/guides/daytona",
+                      "documentation/platform/agent-vault/guides/e2b"
+                    ]
+                  },
+                  {
+                    "group": "Use cases",
+                    "icon": "/images/agent-vault-agents/stack-use-cases.svg",
+                    "pages": [
+                      "documentation/platform/agent-vault/guides/team-assistant",
+                      "documentation/platform/agent-vault/guides/on-call-slack-agent",
+                      "documentation/platform/agent-vault/guides/coding-slack-agent",
+                      "documentation/platform/agent-vault/guides/recruiting-slack-agent"
+                    ]
+                  }
                 ]
               },
               {
@@ -1102,12 +1211,14 @@
                   "integrations/app-connections/aws",
                   "integrations/app-connections/azure-adcs",
                   "integrations/app-connections/azure-app-configuration",
+                  "integrations/app-connections/azure-blob-storage",
                   "integrations/app-connections/azure-client-secrets",
                   "integrations/app-connections/azure-devops",
                   "integrations/app-connections/azure-dns",
                   "integrations/app-connections/azure-entra-id",
                   "integrations/app-connections/azure-key-vault",
                   "integrations/app-connections/bitbucket",
+                  "integrations/app-connections/buildkite",
                   "integrations/app-connections/camunda",
                   "integrations/app-connections/checkly",
                   "integrations/app-connections/circleci",
@@ -1126,6 +1237,7 @@
                   "integrations/app-connections/digital-ocean",
                   "integrations/app-connections/doppler",
                   "integrations/app-connections/dns-made-easy",
+                  "integrations/app-connections/rfc2136",
                   "integrations/app-connections/f5-big-ip",
                   "integrations/app-connections/fireworks",
                   "integrations/app-connections/flyio",
@@ -1137,7 +1249,7 @@
                   "integrations/app-connections/hashicorp-vault",
                   "integrations/app-connections/hasura-cloud",
                   "integrations/app-connections/heroku",
-                  "integrations/app-connections/hpe-ilo",
+                  "integrations/app-connections/redfish",
                   "integrations/app-connections/humanitec",
                   "integrations/app-connections/imperva",
                   "integrations/app-connections/incident-io",
@@ -1148,6 +1260,7 @@
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
+                  "integrations/app-connections/linear",
                   "integrations/app-connections/litellm",
                   "integrations/app-connections/ssh",
                   "integrations/app-connections/mssql",
@@ -1174,6 +1287,7 @@
                   "integrations/app-connections/railway",
                   "integrations/app-connections/redis",
                   "integrations/app-connections/render",
+                  "integrations/app-connections/sentinelone",
                   "integrations/app-connections/rundeck",
                   "integrations/app-connections/salesforce",
                   "integrations/app-connections/servicenow",
@@ -1318,7 +1432,8 @@
                 "pages": [
                   "internals/architecture/components",
                   "internals/architecture/cloud",
-                  "internals/security"
+                  "internals/security",
+                  "internals/post-quantum"
                 ]
               },
               {
@@ -1523,7 +1638,8 @@
                     "pages": [
                       "api-reference/endpoints/organizations/oidc-sso/get-oidc-config",
                       "api-reference/endpoints/organizations/oidc-sso/update-oidc-config",
-                      "api-reference/endpoints/organizations/oidc-sso/create-oidc-config"
+                      "api-reference/endpoints/organizations/oidc-sso/create-oidc-config",
+                      "api-reference/endpoints/organizations/oidc-sso/delete-oidc-config"
                     ]
                   },
                   {
@@ -1531,7 +1647,19 @@
                     "pages": [
                       "api-reference/endpoints/organizations/ldap-sso/get-ldap-config",
                       "api-reference/endpoints/organizations/ldap-sso/update-ldap-config",
-                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config"
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/list-ldap-group-maps",
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-group-map",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-group-map",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/ldap-sso/get-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/update-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/create-ldap-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1539,7 +1667,32 @@
                     "pages": [
                       "api-reference/endpoints/organizations/saml-sso/get-saml-config",
                       "api-reference/endpoints/organizations/saml-sso/update-saml-config",
-                      "api-reference/endpoints/organizations/saml-sso/create-saml-config"
+                      "api-reference/endpoints/organizations/saml-sso/create-saml-config",
+                      "api-reference/endpoints/organizations/saml-sso/delete-saml-config",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/saml-sso/get-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/update-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/create-saml-config"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "group": "Email Domains",
+                    "pages": [
+                      "api-reference/endpoints/organizations/email-domains/list",
+                      "api-reference/endpoints/organizations/email-domains/create",
+                      "api-reference/endpoints/organizations/email-domains/verify",
+                      "api-reference/endpoints/organizations/email-domains/delete"
+                    ]
+                  },
+                  {
+                    "group": "SSO Settings",
+                    "pages": [
+                      "api-reference/endpoints/organizations/sso-settings/get",
+                      "api-reference/endpoints/organizations/sso-settings/update"
                     ]
                   },
                   {
@@ -1850,6 +2003,18 @@
                         ]
                       },
                       {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/buildkite/list",
+                          "api-reference/endpoints/app-connections/buildkite/available",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-id",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-name",
+                          "api-reference/endpoints/app-connections/buildkite/create",
+                          "api-reference/endpoints/app-connections/buildkite/update",
+                          "api-reference/endpoints/app-connections/buildkite/delete"
+                        ]
+                      },
+                      {
                         "group": "Camunda",
                         "pages": [
                           "api-reference/endpoints/app-connections/camunda/list",
@@ -2022,6 +2187,18 @@
                         ]
                       },
                       {
+                        "group": "DNS Server (RFC 2136)",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/rfc2136/list",
+                          "api-reference/endpoints/app-connections/rfc2136/available",
+                          "api-reference/endpoints/app-connections/rfc2136/get-by-id",
+                          "api-reference/endpoints/app-connections/rfc2136/get-by-name",
+                          "api-reference/endpoints/app-connections/rfc2136/create",
+                          "api-reference/endpoints/app-connections/rfc2136/update",
+                          "api-reference/endpoints/app-connections/rfc2136/delete"
+                        ]
+                      },
+                      {
                         "group": "Doppler",
                         "pages": [
                           "api-reference/endpoints/app-connections/doppler/list",
@@ -2172,15 +2349,15 @@
                         ]
                       },
                       {
-                        "group": "HPE iLO",
+                        "group": "Redfish",
                         "pages": [
-                          "api-reference/endpoints/app-connections/hpe-ilo/list",
-                          "api-reference/endpoints/app-connections/hpe-ilo/available",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-id",
-                          "api-reference/endpoints/app-connections/hpe-ilo/get-by-name",
-                          "api-reference/endpoints/app-connections/hpe-ilo/create",
-                          "api-reference/endpoints/app-connections/hpe-ilo/update",
-                          "api-reference/endpoints/app-connections/hpe-ilo/delete"
+                          "api-reference/endpoints/app-connections/redfish/list",
+                          "api-reference/endpoints/app-connections/redfish/available",
+                          "api-reference/endpoints/app-connections/redfish/get-by-id",
+                          "api-reference/endpoints/app-connections/redfish/get-by-name",
+                          "api-reference/endpoints/app-connections/redfish/create",
+                          "api-reference/endpoints/app-connections/redfish/update",
+                          "api-reference/endpoints/app-connections/redfish/delete"
                         ]
                       },
                       {
@@ -2290,6 +2467,18 @@
                           "api-reference/endpoints/app-connections/ldap/update",
                           "api-reference/endpoints/app-connections/ldap/delete",
                           "api-reference/endpoints/app-connections/ldap/list-groups"
+                        ]
+                      },
+                      {
+                        "group": "Linear",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/linear/list",
+                          "api-reference/endpoints/app-connections/linear/available",
+                          "api-reference/endpoints/app-connections/linear/get-by-id",
+                          "api-reference/endpoints/app-connections/linear/get-by-name",
+                          "api-reference/endpoints/app-connections/linear/create",
+                          "api-reference/endpoints/app-connections/linear/update",
+                          "api-reference/endpoints/app-connections/linear/delete"
                         ]
                       },
                       {
@@ -2572,6 +2761,18 @@
                           "api-reference/endpoints/app-connections/render/create",
                           "api-reference/endpoints/app-connections/render/update",
                           "api-reference/endpoints/app-connections/render/delete"
+                        ]
+                      },
+                      {
+                        "group": "SentinelOne",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/sentinelone/list",
+                          "api-reference/endpoints/app-connections/sentinelone/available",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-id",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-name",
+                          "api-reference/endpoints/app-connections/sentinelone/create",
+                          "api-reference/endpoints/app-connections/sentinelone/update",
+                          "api-reference/endpoints/app-connections/sentinelone/delete"
                         ]
                       },
                       {
@@ -3192,6 +3393,32 @@
                         ]
                       },
                       {
+                        "group": "GitLab group access token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-group-access-token/update"
+                        ]
+                      },
+                      {
+                        "group": "GitLab service account token",
+                        "pages": [
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/create",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/delete",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-by-name",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/get-generated-credentials-by-id",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/list",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/rotate-secrets",
+                          "api-reference/endpoints/secret-rotations/gitlab-service-account-token/update"
+                        ]
+                      },
+                      {
                         "group": "LDAP password",
                         "pages": [
                           "api-reference/endpoints/secret-rotations/ldap-password/create",
@@ -3543,6 +3770,19 @@
                           "api-reference/endpoints/secret-syncs/bitbucket/sync-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/import-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/remove-secrets"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/secret-syncs/buildkite/list",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-id",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-name",
+                          "api-reference/endpoints/secret-syncs/buildkite/create",
+                          "api-reference/endpoints/secret-syncs/buildkite/update",
+                          "api-reference/endpoints/secret-syncs/buildkite/delete",
+                          "api-reference/endpoints/secret-syncs/buildkite/sync-secrets",
+                          "api-reference/endpoints/secret-syncs/buildkite/remove-secrets"
                         ]
                       },
                       {
@@ -4949,24 +5189,562 @@
           {
             "item": "SDKs",
             "icon": "boxes",
-            "pages": [
-              "sdks/overview",
+            "dropdowns": [
               {
-                "group": "Overview",
-                "pages": []
+                "dropdown": "Choose an SDK",
+                "icon": "boxes",
+                "pages": [
+                  "sdks/overview"
+                ]
               },
               {
-                "group": "SDK's",
-                "pages": [
-                  "sdks/languages/node",
-                  "sdks/languages/python",
-                  "sdks/languages/java",
-                  "sdks/languages/dotnet",
-                  "sdks/languages/cpp",
-                  "sdks/languages/rust",
-                  "sdks/languages/go",
-                  "sdks/languages/php",
-                  "sdks/languages/ruby"
+                "dropdown": "Python",
+                "icon": "/images/sdks/languages/python.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/python",
+                      "sdks/languages/python/client",
+                      "sdks/languages/python/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/python/secrets/list-secrets",
+                      "sdks/languages/python/secrets/get-secret",
+                      "sdks/languages/python/secrets/create-secret",
+                      "sdks/languages/python/secrets/update-secret",
+                      "sdks/languages/python/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/python/folders/list-folders",
+                      "sdks/languages/python/folders/get-folder",
+                      "sdks/languages/python/folders/create-folder",
+                      "sdks/languages/python/folders/update-folder",
+                      "sdks/languages/python/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/python/dynamic-secrets/create-lease",
+                      "sdks/languages/python/dynamic-secrets/get-lease",
+                      "sdks/languages/python/dynamic-secrets/renew-lease",
+                      "sdks/languages/python/dynamic-secrets/revoke-lease",
+                      "sdks/languages/python/dynamic-secrets/create-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/get-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/update-dynamic-secret",
+                      "sdks/languages/python/dynamic-secrets/delete-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/python/kms/list-keys",
+                      "sdks/languages/python/kms/get-key",
+                      "sdks/languages/python/kms/get-key-by-name",
+                      "sdks/languages/python/kms/create-key",
+                      "sdks/languages/python/kms/update-key",
+                      "sdks/languages/python/kms/delete-key",
+                      "sdks/languages/python/kms/encrypt",
+                      "sdks/languages/python/kms/decrypt"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/python/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-sessions",
+                          "sdks/languages/python/agent-vault/get-session",
+                          "sdks/languages/python/agent-vault/create-session",
+                          "sdks/languages/python/agent-vault/update-session",
+                          "sdks/languages/python/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-proxies",
+                          "sdks/languages/python/agent-vault/create-proxy",
+                          "sdks/languages/python/agent-vault/update-proxy",
+                          "sdks/languages/python/agent-vault/delete-proxy",
+                          "sdks/languages/python/agent-vault/rotate-proxy-token",
+                          "sdks/languages/python/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-access-bundles",
+                          "sdks/languages/python/agent-vault/get-access-bundle",
+                          "sdks/languages/python/agent-vault/create-access-bundle",
+                          "sdks/languages/python/agent-vault/update-access-bundle",
+                          "sdks/languages/python/agent-vault/delete-access-bundle",
+                          "sdks/languages/python/agent-vault/list-grantees",
+                          "sdks/languages/python/agent-vault/list-available-grantees",
+                          "sdks/languages/python/agent-vault/grant-access",
+                          "sdks/languages/python/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/python/agent-vault/list-delegations",
+                          "sdks/languages/python/agent-vault/get-delegation",
+                          "sdks/languages/python/agent-vault/set-delegation",
+                          "sdks/languages/python/agent-vault/list-available-subjects",
+                          "sdks/languages/python/agent-vault/add-subjects",
+                          "sdks/languages/python/agent-vault/remove-subjects",
+                          "sdks/languages/python/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Node.js",
+                "icon": "/images/sdks/languages/node.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/node",
+                      "sdks/languages/node/client",
+                      "sdks/languages/node/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/node/secrets/list-secrets",
+                      "sdks/languages/node/secrets/list-secrets-with-imports",
+                      "sdks/languages/node/secrets/get-secret",
+                      "sdks/languages/node/secrets/create-secret",
+                      "sdks/languages/node/secrets/update-secret",
+                      "sdks/languages/node/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/node/folders/list-folders",
+                      "sdks/languages/node/folders/create-folder"
+                    ]
+                  },
+                  {
+                    "group": "Projects",
+                    "pages": [
+                      "sdks/languages/node/projects/create-project",
+                      "sdks/languages/node/projects/invite-members",
+                      "sdks/languages/node/projects/create-environment"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/node/dynamic-secrets/create-lease",
+                      "sdks/languages/node/dynamic-secrets/renew-lease",
+                      "sdks/languages/node/dynamic-secrets/delete-lease",
+                      "sdks/languages/node/dynamic-secrets/create-dynamic-secret",
+                      "sdks/languages/node/dynamic-secrets/delete-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/node/kms/create-key",
+                      "sdks/languages/node/kms/get-key-by-name",
+                      "sdks/languages/node/kms/delete-key",
+                      "sdks/languages/node/kms/encrypt",
+                      "sdks/languages/node/kms/decrypt",
+                      "sdks/languages/node/kms/sign",
+                      "sdks/languages/node/kms/verify",
+                      "sdks/languages/node/kms/list-signing-algorithms",
+                      "sdks/languages/node/kms/get-public-key"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/node/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-sessions",
+                          "sdks/languages/node/agent-vault/get-session",
+                          "sdks/languages/node/agent-vault/create-session",
+                          "sdks/languages/node/agent-vault/update-session",
+                          "sdks/languages/node/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-proxies",
+                          "sdks/languages/node/agent-vault/create-proxy",
+                          "sdks/languages/node/agent-vault/update-proxy",
+                          "sdks/languages/node/agent-vault/delete-proxy",
+                          "sdks/languages/node/agent-vault/rotate-proxy-token",
+                          "sdks/languages/node/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-access-bundles",
+                          "sdks/languages/node/agent-vault/get-access-bundle",
+                          "sdks/languages/node/agent-vault/create-access-bundle",
+                          "sdks/languages/node/agent-vault/update-access-bundle",
+                          "sdks/languages/node/agent-vault/delete-access-bundle",
+                          "sdks/languages/node/agent-vault/list-grantees",
+                          "sdks/languages/node/agent-vault/list-available-grantees",
+                          "sdks/languages/node/agent-vault/grant-access",
+                          "sdks/languages/node/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/node/agent-vault/list-delegations",
+                          "sdks/languages/node/agent-vault/get-delegation",
+                          "sdks/languages/node/agent-vault/set-delegation",
+                          "sdks/languages/node/agent-vault/list-available-subjects",
+                          "sdks/languages/node/agent-vault/add-subjects",
+                          "sdks/languages/node/agent-vault/remove-subjects",
+                          "sdks/languages/node/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Go",
+                "icon": "/images/sdks/languages/go.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/go",
+                      "sdks/languages/go/client",
+                      "sdks/languages/go/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/go/secrets/list-secrets",
+                      "sdks/languages/go/secrets/get-secret",
+                      "sdks/languages/go/secrets/create-secret",
+                      "sdks/languages/go/secrets/create-secrets",
+                      "sdks/languages/go/secrets/update-secret",
+                      "sdks/languages/go/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/go/folders/list-folders",
+                      "sdks/languages/go/folders/create-folder",
+                      "sdks/languages/go/folders/update-folder",
+                      "sdks/languages/go/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Dynamic secrets",
+                    "pages": [
+                      "sdks/languages/go/dynamic-secrets/create-lease",
+                      "sdks/languages/go/dynamic-secrets/list-leases",
+                      "sdks/languages/go/dynamic-secrets/get-lease",
+                      "sdks/languages/go/dynamic-secrets/renew-lease",
+                      "sdks/languages/go/dynamic-secrets/delete-lease",
+                      "sdks/languages/go/dynamic-secrets/list-dynamic-secrets",
+                      "sdks/languages/go/dynamic-secrets/get-dynamic-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/go/kms/create-key",
+                      "sdks/languages/go/kms/get-key-by-name",
+                      "sdks/languages/go/kms/delete-key",
+                      "sdks/languages/go/kms/encrypt",
+                      "sdks/languages/go/kms/decrypt",
+                      "sdks/languages/go/kms/sign",
+                      "sdks/languages/go/kms/verify",
+                      "sdks/languages/go/kms/list-signing-algorithms",
+                      "sdks/languages/go/kms/get-public-key"
+                    ]
+                  },
+                  {
+                    "group": "Agent Vault",
+                    "pages": [
+                      "sdks/languages/go/agent-vault/overview",
+                      {
+                        "group": "Sessions",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-sessions",
+                          "sdks/languages/go/agent-vault/get-session",
+                          "sdks/languages/go/agent-vault/create-session",
+                          "sdks/languages/go/agent-vault/update-session",
+                          "sdks/languages/go/agent-vault/revoke-session"
+                        ]
+                      },
+                      {
+                        "group": "Proxies",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-proxies",
+                          "sdks/languages/go/agent-vault/create-proxy",
+                          "sdks/languages/go/agent-vault/update-proxy",
+                          "sdks/languages/go/agent-vault/delete-proxy",
+                          "sdks/languages/go/agent-vault/rotate-proxy-token",
+                          "sdks/languages/go/agent-vault/revoke-proxy"
+                        ]
+                      },
+                      {
+                        "group": "Access bundles",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-access-bundles",
+                          "sdks/languages/go/agent-vault/get-access-bundle",
+                          "sdks/languages/go/agent-vault/create-access-bundle",
+                          "sdks/languages/go/agent-vault/update-access-bundle",
+                          "sdks/languages/go/agent-vault/delete-access-bundle",
+                          "sdks/languages/go/agent-vault/list-grantees",
+                          "sdks/languages/go/agent-vault/list-available-grantees",
+                          "sdks/languages/go/agent-vault/grant-access",
+                          "sdks/languages/go/agent-vault/revoke-access"
+                        ]
+                      },
+                      {
+                        "group": "Delegations",
+                        "pages": [
+                          "sdks/languages/go/agent-vault/list-delegations",
+                          "sdks/languages/go/agent-vault/get-delegation",
+                          "sdks/languages/go/agent-vault/set-delegation",
+                          "sdks/languages/go/agent-vault/list-available-subjects",
+                          "sdks/languages/go/agent-vault/add-subjects",
+                          "sdks/languages/go/agent-vault/remove-subjects",
+                          "sdks/languages/go/agent-vault/delete-delegation"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": ".NET",
+                "icon": "/images/sdks/languages/dotnet.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/dotnet",
+                      "sdks/languages/dotnet/client",
+                      "sdks/languages/dotnet/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/dotnet/secrets/list-secrets",
+                      "sdks/languages/dotnet/secrets/get-secret",
+                      "sdks/languages/dotnet/secrets/create-secret",
+                      "sdks/languages/dotnet/secrets/update-secret",
+                      "sdks/languages/dotnet/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "PKI subscribers",
+                    "pages": [
+                      "sdks/languages/dotnet/pki/issue-certificate",
+                      "sdks/languages/dotnet/pki/get-latest-certificate-bundle"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Rust",
+                "icon": "/images/sdks/languages/rust.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/rust",
+                      "sdks/languages/rust/client",
+                      "sdks/languages/rust/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/rust/secrets/list-secrets",
+                      "sdks/languages/rust/secrets/get-secret",
+                      "sdks/languages/rust/secrets/create-secret",
+                      "sdks/languages/rust/secrets/update-secret",
+                      "sdks/languages/rust/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "KMS",
+                    "pages": [
+                      "sdks/languages/rust/kms/list-keys",
+                      "sdks/languages/rust/kms/get-key",
+                      "sdks/languages/rust/kms/create-key",
+                      "sdks/languages/rust/kms/update-key",
+                      "sdks/languages/rust/kms/delete-key",
+                      "sdks/languages/rust/kms/encrypt",
+                      "sdks/languages/rust/kms/decrypt",
+                      "sdks/languages/rust/kms/sign",
+                      "sdks/languages/rust/kms/verify",
+                      "sdks/languages/rust/kms/list-signing-algorithms",
+                      "sdks/languages/rust/kms/get-public-key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Java",
+                "icon": "/images/sdks/languages/java.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/java",
+                      "sdks/languages/java/client",
+                      "sdks/languages/java/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/java/secrets/list-secrets",
+                      "sdks/languages/java/secrets/get-secret",
+                      "sdks/languages/java/secrets/create-secret",
+                      "sdks/languages/java/secrets/update-secret",
+                      "sdks/languages/java/secrets/delete-secret"
+                    ]
+                  },
+                  {
+                    "group": "Folders",
+                    "pages": [
+                      "sdks/languages/java/folders/list-folders",
+                      "sdks/languages/java/folders/get-folder",
+                      "sdks/languages/java/folders/create-folder",
+                      "sdks/languages/java/folders/update-folder",
+                      "sdks/languages/java/folders/delete-folder"
+                    ]
+                  },
+                  {
+                    "group": "Projects",
+                    "pages": [
+                      "sdks/languages/java/projects/get-project-by-slug"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "C++",
+                "icon": "/images/sdks/languages/cpp.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/cpp",
+                      "sdks/languages/cpp/client",
+                      "sdks/languages/cpp/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/cpp/secrets/list-secrets",
+                      "sdks/languages/cpp/secrets/get-secret",
+                      "sdks/languages/cpp/secrets/create-secret",
+                      "sdks/languages/cpp/secrets/update-secret",
+                      "sdks/languages/cpp/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "PHP",
+                "icon": "/images/sdks/languages/php.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/php",
+                      "sdks/languages/php/client",
+                      "sdks/languages/php/errors"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/php/secrets/list-secrets",
+                      "sdks/languages/php/secrets/get-secret",
+                      "sdks/languages/php/secrets/create-secret",
+                      "sdks/languages/php/secrets/update-secret",
+                      "sdks/languages/php/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Ruby",
+                "icon": "/images/sdks/languages/ruby.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/ruby",
+                      "sdks/languages/ruby/client",
+                      "sdks/languages/ruby/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/ruby/secrets/list-secrets",
+                      "sdks/languages/ruby/secrets/get-secret",
+                      "sdks/languages/ruby/secrets/create-secret",
+                      "sdks/languages/ruby/secrets/update-secret",
+                      "sdks/languages/ruby/secrets/delete-secret"
+                    ]
+                  }
+                ]
+              },
+              {
+                "dropdown": "Perl",
+                "icon": "/images/sdks/languages/perl.svg",
+                "groups": [
+                  {
+                    "group": "Get started",
+                    "pages": [
+                      "sdks/languages/perl",
+                      "sdks/languages/perl/client",
+                      "sdks/languages/perl/errors-and-retries"
+                    ]
+                  },
+                  {
+                    "group": "Secrets",
+                    "pages": [
+                      "sdks/languages/perl/secrets/list-secrets",
+                      "sdks/languages/perl/secrets/get-secret",
+                      "sdks/languages/perl/secrets/create-secret",
+                      "sdks/languages/perl/secrets/update-secret",
+                      "sdks/languages/perl/secrets/delete-secret"
+                    ]
+                  }
                 ]
               }
             ]
@@ -5210,6 +5988,14 @@
     }
   },
   "redirects": [
+    {
+      "source": "/integrations/app-connections/hpe-ilo",
+      "destination": "/integrations/app-connections/redfish"
+    },
+    {
+      "source": "/api-reference/endpoints/app-connections/hpe-ilo/:slug*",
+      "destination": "/api-reference/endpoints/app-connections/redfish/:slug*"
+    },
     {
       "source": "/api-reference/endpoints/agent-vault-skills/add",
       "destination": "/api-reference/endpoints/agent-vault-access-bundles/add-skills"
@@ -5592,7 +6378,7 @@
     },
     {
       "source": "/documentation/platform/pam/ai-agents/unattended",
-      "destination": "/documentation/platform/pam/ai-agents/overview#run-an-agent-as-a-machine-identity"
+      "destination": "/documentation/platform/pam/ai-agents/overview"
     },
     {
       "source": "/documentation/platform/pam/ai-agents/review",

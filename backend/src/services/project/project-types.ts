@@ -1,15 +1,14 @@
 import { Knex } from "knex";
 
-import { ProjectType, SortDirection, TProjectKeys } from "@app/db/schemas";
-import { OrgServiceActor, TProjectPermission } from "@app/lib/types";
+import { ProjectType, TProjectKeys } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { Plan } from "@app/domains/platform/license/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { TActorInput } from "@app/lib/types";
 
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
 import { WorkflowIntegration } from "../workflow-integration/workflow-integration-types";
 
-enum KmsType {
-  External = "external",
-  Internal = "internal"
-}
+type TProjectActorInput = { projectId: string } & TActorInput;
 
 enum CaStatus {
   ACTIVE = "active",
@@ -34,10 +33,7 @@ export type Filter =
     };
 
 export type TCreateProjectDTO = {
-  actor: ActorType;
-  actorAuthMethod: ActorAuthMethod;
-  actorId: string;
-  actorOrgId: string;
+  actor: TActorContext;
   projectName: string;
   projectDescription?: string;
   slug?: string;
@@ -46,6 +42,7 @@ export type TCreateProjectDTO = {
   template?: string;
   pitVersionLimit?: number;
   tx?: Knex;
+  plan?: Plan;
   type?: ProjectType;
   hasDeleteProtection?: boolean;
 };
@@ -57,33 +54,12 @@ export type TDeleteProjectBySlugDTO = {
   actorOrgId: string | undefined;
 };
 
-export type TGetProjectDTO = {
-  filter: Filter;
-} & Omit<TProjectPermission, "projectId">;
-
-export type TToggleProjectAutoCapitalizationDTO = {
-  autoCapitalization: boolean;
-} & TProjectPermission;
-
-export type TToggleProjectDeleteProtectionDTO = {
-  hasDeleteProtection: boolean;
-} & TProjectPermission;
-
-export type TEnableSecretBlindIndexDTO = TProjectPermission;
-
-export type TUpdateProjectVersionLimitDTO = {
-  pitVersionLimit: number;
-  workspaceSlug: string;
-} & Omit<TProjectPermission, "projectId">;
+export type TEnableSecretBlindIndexDTO = TProjectActorInput;
 
 export type TUpdateAuditLogsRetentionDTO = {
   auditLogsRetentionDays: number;
   filter: Filter;
-} & Omit<TProjectPermission, "projectId">;
-
-export type TUpdateProjectNameDTO = {
-  name: string;
-} & TProjectPermission;
+} & TActorInput;
 
 export type TUpdateProjectDTO = {
   filter: Filter;
@@ -101,30 +77,16 @@ export type TUpdateProjectDTO = {
     enforceEncryptedSecretManagerSecretMetadata?: boolean;
     auditLogsRetentionDays?: number;
   };
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TDeleteProjectDTO = {
   filter: Filter;
-  actor: ActorType;
-  actorId: string;
-  actorOrgId: string | undefined;
   hardDelete?: boolean;
-} & Omit<TProjectPermission, "projectId">;
-
-export type TListDeletedProjectsDTO = {
-  type?: ProjectType;
-} & Omit<TProjectPermission, "projectId">;
-
-export type TListProjectsDTO = {
-  includeRoles: boolean;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TUpgradeProjectDTO = {
   userPrivateKey: string;
-} & TProjectPermission;
+} & TProjectActorInput;
 
 export type AddUserToWsDTO = {
   decryptKey: TProjectKeys & { sender: { publicKey?: string } };
@@ -142,7 +104,7 @@ export type TListProjectCasDTO = {
   limit?: number;
   commonName?: string;
   filter: Filter;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TListProjectCertsDTO = {
   filter: Filter;
@@ -176,34 +138,24 @@ export type TListProjectCertsDTO = {
   sortByCurrentStatus?: boolean;
   statusAt?: Date;
   excludeFriendlyNameFromSearch?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetDashboardStatsDTO = {
   filter: Filter;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetActivityTrendDTO = {
   filter: Filter;
   range?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
-export type TListProjectAlertsDTO = TProjectPermission;
+export type TListProjectAlertsDTO = TProjectActorInput;
 
-export type TUpdateProjectKmsDTO = {
-  kms: { type: KmsType.Internal } | { type: KmsType.External; kmsId: string };
-} & TProjectPermission;
+export type TListProjectCertificateTemplatesDTO = TProjectActorInput;
 
-export type TLoadProjectKmsBackupDTO = {
-  backup: string;
-} & TProjectPermission;
+export type TListProjectPkiSubscribersDTO = TProjectActorInput;
 
-export type TGetProjectKmsKey = TProjectPermission;
-
-export type TListProjectCertificateTemplatesDTO = TProjectPermission;
-
-export type TListProjectPkiSubscribersDTO = TProjectPermission;
-
-export type TGetProjectWorkflowIntegrationConfig = TProjectPermission & {
+export type TGetProjectWorkflowIntegrationConfig = TProjectActorInput & {
   integration: WorkflowIntegration;
 };
 
@@ -227,12 +179,12 @@ export type TUpdateProjectWorkflowIntegration = (
       secretRequestChannels?: { teamId: string; channelIds: string[] };
     }
 ) &
-  TProjectPermission;
+  TProjectActorInput;
 
 export type TDeleteProjectWorkflowIntegration = {
   integrationId: string;
   integration: WorkflowIntegration;
-} & TProjectPermission;
+} & TProjectActorInput;
 
 export enum SearchProjectSortBy {
   NAME = "name",
@@ -240,19 +192,8 @@ export enum SearchProjectSortBy {
   CREATED_AT = "createdAt"
 }
 
-export type TSearchProjectsDTO = {
-  permission: OrgServiceActor;
-  name?: string;
-  type?: ProjectType;
-  limit?: number;
-  offset?: number;
-  orderBy?: SearchProjectSortBy;
-  projectIds?: string[];
-  orderDirection?: SortDirection;
-};
-
 export type TProjectAccessRequestDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   projectId: string;
   comment?: string;
 };

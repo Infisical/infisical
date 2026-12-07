@@ -10,6 +10,7 @@ import type { Knex } from "knex";
 
 import { classifyError } from "@app/lib/errors/classify";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { SsoProvider } from "@app/lib/types";
 import { getAgentPoolStats } from "@app/lib/validator/agent-pool";
 
 import { getConfig } from "../config/env";
@@ -357,9 +358,9 @@ export const recordLocalRefreshRunMetric = (params: {
   });
 };
 
-// Audit log lifecycle metrics. Wired in audit-log-queue.ts: enqueued when an event is appended to
-// the Redis ingest stream, dropped when the request-path push fails, persist duration around the
-// batch insert in the unified consumer.
+// Audit log lifecycle metrics, wired in the audit log domain (domains/platform/audit-log): enqueued when
+// an event is appended to the Redis ingest stream, dropped when recording fails, persist duration around
+// the batch insert in ingestion.
 export const auditLogEnqueuedCounter = infisicalCoreMeter.createCounter("infisical.audit_log.enqueued.count", {
   description: "Audit log events appended to the ingest stream for persistence, by event type and actor type.",
   unit: "{event}"
@@ -565,6 +566,221 @@ export const rateLimitExceededCounter = infisicalCoreMeter.createCounter("infisi
   unit: "{request}"
 });
 
+export enum SecretRateLimitBucket {
+  OrgBudget = "org_budget",
+  ReadBudget = "read_budget",
+  ReadBudgetOrgShare = "read_budget_org_share"
+}
+
+export enum SecretRateLimitOutcome {
+  Refused = "refused",
+  WouldRefuse = "would_refuse"
+}
+
+const planSlugAttribute = (planSlug?: string | null) => planSlug || "none";
+
+export const secretRateLimitExceededCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.rate_limit.exceeded.count",
+  {
+    description:
+      "Secret requests a rate limit bucket refused, or would have refused while the bucket only observes, by bucket, plan and outcome.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretRateLimitExceededMetric = (params: {
+  bucket: SecretRateLimitBucket;
+  outcome: SecretRateLimitOutcome;
+  planSlug?: string | null;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretRateLimitExceededCounter.add(1, {
+    "rate_limit.bucket": params.bucket,
+    outcome: params.outcome,
+    "plan.slug": planSlugAttribute(params.planSlug)
+  });
+};
+
+export const secretReadOversizedOrgShareCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.read_budget.org_share.oversized.count",
+  {
+    description:
+      "Secret list requests an organization's share of the read budget refused, or would have refused while the limit only observes, that are larger than the whole share, so they run only when their organization holds no other read on the instance, by plan and outcome.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretReadOversizedOrgShareMetric = (params: {
+  outcome: SecretRateLimitOutcome;
+  planSlug?: string | null;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretReadOversizedOrgShareCounter.add(1, {
+    outcome: params.outcome,
+    "plan.slug": planSlugAttribute(params.planSlug)
+  });
+};
+
+export const secretOrgBudgetUsageHistogram = infisicalCoreMeter.createHistogram("infisical.secret.org_budget.usage", {
+  description:
+    "Credits an organization has spent from its secret read budget in the current window, recorded after each read that costs credits, by plan.",
+  unit: "{credit}"
+});
+
+export const recordSecretOrgBudgetUsageMetric = (params: { usedCredits: number; planSlug?: string | null }) => {
+  if (!isTelemetryEnabled()) return;
+  secretOrgBudgetUsageHistogram.record(params.usedCredits, { "plan.slug": planSlugAttribute(params.planSlug) });
+};
+
+export const secretOrgBudgetExceededHistogram = infisicalCoreMeter.createHistogram(
+  "infisical.secret.org_budget.exceeded",
+  {
+    description:
+      "Credits by which the read that spent the last of an organization's secret read budget went past it, recorded once per organization per window, by plan. 0 when the read landed exactly on the budget.",
+    unit: "{credit}"
+  }
+);
+
+export const recordSecretOrgBudgetExceededMetric = (params: { exceededCredits: number; planSlug?: string | null }) => {
+  if (!isTelemetryEnabled()) return;
+  secretOrgBudgetExceededHistogram.record(params.exceededCredits, {
+    "plan.slug": planSlugAttribute(params.planSlug)
+  });
+};
+
+export const registerSecretReadBudgetGauges = (budget: {
+  getCapacity: () => number;
+  getUsed: () => number;
+  takePeakUsed: () => number;
+}) => {
+  const meter = resolveCoreMeter();
+  const gauges = [
+    {
+      name: "infisical.secret.read_budget.capacity",
+      description:
+        "Secrets this instance lets list requests hold in memory at once, computed at boot from the container memory limit, or from the host memory when the container has none.",
+      read: budget.getCapacity
+    },
+    {
+      name: "infisical.secret.read_budget.used",
+      description:
+        "Secrets held by list requests running on this instance. Above the capacity when a request turned out larger than its estimate, or while the limit only observes and refuses nothing.",
+      read: budget.getUsed
+    },
+    {
+      name: "infisical.secret.read_budget.peak_used",
+      description:
+        "Most secrets held by list requests on this instance at any moment since the previous export, so a burst that fills the budget between exports still shows.",
+      read: budget.takePeakUsed
+    }
+  ];
+
+  gauges.forEach(({ name, description, read }) => {
+    meter.createObservableGauge(name, { description, unit: "{secret}" }).addCallback((observableResult) => {
+      if (!isTelemetryEnabled()) return;
+      observableResult.observe(read());
+    });
+  });
+};
+
+export enum SecretReadEstimateSource {
+  LastKnown = "last_known",
+  Default = "default"
+}
+
+const SECRET_COUNT_BUCKET_BOUNDARIES = [0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000];
+
+export const secretReadSizeHistogram = infisicalCoreMeter.createHistogram("infisical.secret.read.size", {
+  description:
+    "Secrets a list request held in memory, recorded once per request from its last known count, by where its admission estimate came from.",
+  unit: "{secret}",
+  advice: { explicitBucketBoundaries: SECRET_COUNT_BUCKET_BOUNDARIES }
+});
+
+export const secretReadEstimateErrorHistogram = infisicalCoreMeter.createHistogram(
+  "infisical.secret.read.estimate.error",
+  {
+    description:
+      "Secrets a list request held beyond the estimate it was admitted on, 0 when the estimate covered it, by where the estimate came from.",
+    unit: "{secret}",
+    advice: { explicitBucketBoundaries: SECRET_COUNT_BUCKET_BOUNDARIES }
+  }
+);
+
+export const recordSecretReadSizeMetric = (params: {
+  secretCount: number;
+  estimate: number;
+  estimateSource: SecretReadEstimateSource;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  const attributes = { "estimate.source": params.estimateSource };
+  secretReadSizeHistogram.record(params.secretCount, attributes);
+  secretReadEstimateErrorHistogram.record(Math.max(0, params.secretCount - params.estimate), attributes);
+};
+
+const MIB = 1024 * 1024;
+const SECRET_READ_BYTES_BUCKET_BOUNDARIES = [
+  16 * 1024,
+  128 * 1024,
+  MIB,
+  4 * MIB,
+  8 * MIB,
+  16 * MIB,
+  32 * MIB,
+  64 * MIB,
+  128 * MIB,
+  256 * MIB,
+  512 * MIB
+];
+
+export const secretReadBytesHistogram = infisicalCoreMeter.createHistogram("infisical.secret.read.bytes", {
+  description:
+    "Size of the secrets a request to list secrets returned, serialized and before compression, recorded once per request.",
+  unit: "By",
+  advice: { explicitBucketBoundaries: SECRET_READ_BYTES_BUCKET_BOUNDARIES }
+});
+
+export const secretReadLargeResponseCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.read.large_response.count",
+  {
+    description: "Requests to list secrets whose response was larger than SECRET_READ_LARGE_RESPONSE_BYTES.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretReadBytesMetric = (params: {
+  bytes: number;
+  cacheResult: SecretCacheAccessResult;
+  isLarge: boolean;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  const attributes = { "cache.result": params.cacheResult };
+  secretReadBytesHistogram.record(params.bytes, attributes);
+  if (params.isLarge) secretReadLargeResponseCounter.add(1, attributes);
+};
+
+export enum SecretSizeLimit {
+  Value = "value",
+  Folder = "folder"
+}
+
+export const secretSizeLimitExceededCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.size_limit.exceeded.count",
+  {
+    description:
+      "Secret writes a size limit refused, or would have refused while SECRET_SIZE_LIMIT_MODE only observes, by limit and outcome.",
+    unit: "{write}"
+  }
+);
+
+export const recordSecretSizeLimitExceededMetric = (params: {
+  limit: SecretSizeLimit;
+  outcome: SecretRateLimitOutcome;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretSizeLimitExceededCounter.add(1, { "size_limit.name": params.limit, outcome: params.outcome });
+};
+
 // -- Authentication latency (InfisicalCore meter) ---------------------------------------------------
 export const authAttemptDurationHistogram = infisicalCoreMeter.createHistogram("infisical.auth.attempt.duration", {
   description:
@@ -640,19 +856,14 @@ export const recordScimOperationMetric = (params: {
 };
 
 // -- SSO config lifecycle (InfisicalCore meter) -----------------------------------------------------
-export enum SsoProvider {
-  Saml = "saml",
-  Oidc = "oidc",
-  Ldap = "ldap"
-}
-
 export enum SsoConfigAction {
   Create = "create",
-  Update = "update"
+  Update = "update",
+  Delete = "delete"
 }
 
 export const ssoConfigChangeCounter = infisicalCoreMeter.createCounter("infisical.sso.config.change.count", {
-  description: "SSO configuration changes (create/update) by provider. Detects unexpected SSO reconfiguration.",
+  description: "SSO configuration changes (create/update/delete) by provider. Detects unexpected SSO reconfiguration.",
   unit: "{change}"
 });
 
@@ -1130,7 +1341,6 @@ export type LegacyRootKeySurface =
   | "user_private_key"
   | "blind_index"
   | "external_migration"
-  | "org_bot"
   | "project_ghost_user";
 
 export const recordLegacyRootKeyUsageMetric = (params: {
@@ -1150,9 +1360,18 @@ export type TOcspStatusLabel = "successful" | "malformed_request" | "internal_er
 
 export type TOcspCertStatusLabel = "good" | "revoked" | "unknown" | "none";
 
+export type TOcspShedReasonLabel =
+  | "none"
+  | "total_in_flight"
+  | "ca_queue_full"
+  | "ca_wait_timeout"
+  | "global_queue_full"
+  | "global_wait_timeout"
+  | "rate_limited";
+
 export const ocspResponseCounter = infisicalCoreMeter.createCounter("infisical.ocsp.response.count", {
   description:
-    "OCSP responses by response status, certificate status and cache outcome. cert_status is 'none' when the response carries no certificate status, which is every status other than successful. A rising try_later means the signing budget is saturated.",
+    "OCSP responses by response status, certificate status and cache outcome. cert_status is 'none' when the response carries no certificate status, which is every status other than successful. A rising try_later means the signing budget is saturated; shed_reason names the cap that refused it (total_in_flight, ca_queue_full, ca_wait_timeout, global_queue_full, global_wait_timeout, rate_limited) and is 'none' for every other status.",
   unit: "{response}"
 });
 
@@ -1165,13 +1384,15 @@ export const recordOcspResponseMetric = (params: {
   status: TOcspStatusLabel;
   certStatus: TOcspCertStatusLabel;
   cache: "hit" | "miss" | "skipped" | "coalesced";
+  shedReason?: TOcspShedReasonLabel;
 }) => {
   safely(() => {
     if (!isTelemetryEnabled()) return;
     ocspResponseCounter.add(1, {
       "ocsp.status": params.status,
       "ocsp.cert_status": params.certStatus,
-      "ocsp.cache": params.cache
+      "ocsp.cache": params.cache,
+      "ocsp.shed_reason": params.shedReason ?? "none"
     });
   });
 };

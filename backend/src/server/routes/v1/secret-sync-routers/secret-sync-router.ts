@@ -4,9 +4,9 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ChefSyncListItemSchema, ChefSyncSchema } from "@app/ee/services/secret-sync/chef";
 import { OCIVaultSyncListItemSchema, OCIVaultSyncSchema } from "@app/ee/services/secret-sync/oci-vault";
 import { ApiDocsTags, SecretSyncs } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { OnePassSyncListItemSchema, OnePassSyncSchema } from "@app/services/secret-sync/1password";
 import {
   AwsParameterStoreSyncListItemSchema,
@@ -27,6 +27,7 @@ import {
 } from "@app/services/secret-sync/azure-entra-id-scim";
 import { AzureKeyVaultSyncListItemSchema, AzureKeyVaultSyncSchema } from "@app/services/secret-sync/azure-key-vault";
 import { BitbucketSyncListItemSchema, BitbucketSyncSchema } from "@app/services/secret-sync/bitbucket";
+import { BuildkiteSyncListItemSchema, BuildkiteSyncSchema } from "@app/services/secret-sync/buildkite";
 import { CamundaSyncListItemSchema, CamundaSyncSchema } from "@app/services/secret-sync/camunda";
 import { ChecklySyncListItemSchema, ChecklySyncSchema } from "@app/services/secret-sync/checkly/checkly-sync-schemas";
 import { CircleCISyncListItemSchema, CircleCISyncSchema } from "@app/services/secret-sync/circleci";
@@ -123,6 +124,7 @@ const SecretSyncSchema = z.discriminatedUnion("destination", [
   PortainerSyncSchema,
   JenkinsSyncSchema,
   CoolifySyncSchema,
+  BuildkiteSyncSchema,
   ZabbixSyncSchema,
   RailwaySyncSchema,
   ChecklySyncSchema,
@@ -185,6 +187,7 @@ const SecretSyncOptionsSchema = z.discriminatedUnion("destination", [
   PortainerSyncListItemSchema,
   JenkinsSyncListItemSchema,
   CoolifySyncListItemSchema,
+  BuildkiteSyncListItemSchema,
   NetlifySyncListItemSchema,
   NorthflankSyncListItemSchema,
   BitbucketSyncListItemSchema,
@@ -254,10 +257,10 @@ export const registerSecretSyncRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const {
         query: { projectId },
-        permission
+        actor
       } = req;
 
-      const secretSyncs = await server.services.secretSync.listSecretSyncsByProjectId({ projectId }, permission);
+      const secretSyncs = await server.services.secretSync.listSecretSyncsByProjectId({ projectId }, actor);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

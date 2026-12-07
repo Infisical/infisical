@@ -1,32 +1,23 @@
 import path from "node:path";
 
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 import RE2 from "re2";
 
-import {
-  ActionProjectType,
-  SecretType,
-  TableName,
-  TSecretFolders,
-  TSecretImports,
-  TSecretsV2,
-  TSecretVersionsV2
-} from "@app/db/schemas";
+import { SecretType, TableName, TSecretFolders, TSecretImports, TSecretsV2, TSecretVersionsV2 } from "@app/db/schemas";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
-import { throwIfMissingSecretReadValueOrDescribePermission } from "@app/ee/services/permission/permission-fns";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import {
   InternalMetadataType,
   TInternalMetadata
 } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, throwIfAnySettledClientClosed } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 
-import { ActorType } from "../auth/auth-type";
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TReminderMove } from "../reminder/reminder-types";
@@ -41,7 +32,22 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretBlindIndexer, TSecretValueBlindIndexes } from "./secret-blind-index-fns";
 import { emitSecretsModified, secretModifiedEvents } from "./secret-events";
-import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
+import {
+  expandSecretReferencesFactory,
+  getAllSecretReferences,
+  throwIfAnySettledExpansionTooLarge
+} from "./secret-reference-fns";
+import {
+  addSecretFolderBytes,
+  assertFolderBytesWithinLimit,
+  assertRewrittenSecretsWithinSizeLimits,
+  assertSecretValuesWithinSizeLimit,
+  isSecretSizeLimitActive,
+  recordRewrittenSecret,
+  secretFolderBytes,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "./secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import {
   SecretOperations,
@@ -54,8 +60,6 @@ import {
 } from "./secret-v2-bridge-types";
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
-
-export const shouldUseSecretV2Bridge = (version: number) => version === 3;
 
 const BULK_BATCH_SIZE = 500;
 
@@ -78,7 +82,10 @@ export const fnSecretBulkInsert = async ({
   eventEmitter,
   eventScope,
   actor,
-  tx
+  tx,
+  providerGeneratedValues,
+  deferFolderSizeCheck,
+  replicatedValues
 }: TFnSecretBulkInsert) => {
   const sanitizedInputSecrets = inputSecrets.map(
     ({
@@ -110,6 +117,27 @@ export const fnSecretBulkInsert = async ({
   const userActorId = actor && actor.type === ActorType.USER ? actor.actorId : undefined;
   const identityActorId = actor && actor.type === ActorType.IDENTITY ? actor.actorId : undefined;
   const actorType = actor?.type || ActorType.PLATFORM;
+
+  if (!replicatedValues) {
+    assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, {
+      providerGenerated: providerGeneratedValues,
+      scope: eventScope
+    });
+  }
+  if (
+    !providerGeneratedValues &&
+    !replicatedValues &&
+    !deferFolderSizeCheck &&
+    inputSecrets.length &&
+    isSecretSizeLimitActive()
+  ) {
+    const folderBytesBefore = await secretDAL.sumSecretBytesInFolder(folderId, tx);
+    assertFolderBytesWithinLimit({
+      before: folderBytesBefore,
+      after: addSecretFolderBytes(folderBytesBefore, inputSecrets),
+      scope: eventScope
+    });
+  }
 
   const insertData = sanitizedInputSecrets.map((el) => ({ ...el, folderId }));
   const newSecrets: TSecretsV2[] = [];
@@ -251,7 +279,10 @@ export const fnSecretBulkUpdate = async ({
   resourceMetadataDAL,
   eventEmitter,
   eventScope,
-  actor
+  actor,
+  providerGeneratedValues,
+  deferFolderSizeCheck,
+  replicatedValues
 }: TFnSecretBulkUpdate) => {
   const userActorId = actor && actor?.type === ActorType.USER ? actor?.actorId : undefined;
   const identityActorId = actor && actor?.type === ActorType.IDENTITY ? actor?.actorId : undefined;
@@ -282,8 +313,34 @@ export const fnSecretBulkUpdate = async ({
     })
   );
 
+  if (!replicatedValues) {
+    assertSecretValuesWithinSizeLimit(
+      sanitizedInputSecrets.map(({ filter, data }) => ({
+        key: data.key ?? filter.key,
+        encryptedValue: data.encryptedValue
+      })),
+      { providerGenerated: providerGeneratedValues, scope: eventScope }
+    );
+  }
+  // Which row a filter matches is only known after the update, so compare the folder's size before and after it
+  // and let the transaction roll the update back.
+  const changesFolderSize =
+    !providerGeneratedValues &&
+    !replicatedValues &&
+    !deferFolderSizeCheck &&
+    isSecretSizeLimitActive() &&
+    inputSecrets.some(
+      ({ data }) =>
+        data.encryptedValue !== undefined ||
+        data.encryptedComment !== undefined ||
+        data.key !== undefined ||
+        data.secretMetadata !== undefined
+    );
+  const folderBytesBefore = changesFolderSize ? await secretDAL.sumSecretBytesInFolder(folderId, tx) : undefined;
+
   // const allHaveIds = sanitizedInputSecrets.every((s): s is typeof s & { filter: { id: string } } => !!s.filter.id);
   const newSecrets = await secretDAL.bulkUpdate(sanitizedInputSecrets, tx);
+
   const versionData = newSecrets.map(
     (
       {
@@ -396,6 +453,15 @@ export const fnSecretBulkUpdate = async ({
     }),
     tx
   );
+
+  // After the metadata is replaced too, since it counts toward the folder.
+  if (folderBytesBefore) {
+    assertFolderBytesWithinLimit({
+      before: folderBytesBefore,
+      after: await secretDAL.sumSecretBytesInFolder(folderId, tx),
+      scope: eventScope
+    });
+  }
 
   const secretsWithTags = await secretDAL.find(
     {
@@ -604,7 +670,8 @@ export type TSecretReferenceExpansionError = { path: string; error: string };
 
 // Expands every secret's value in place and returns one entry per failed expansion, tagged with the
 // secret's path. Throws ClientClosedRequestError instead when any expansion stopped on a client
-// disconnect, since those would otherwise be reported as reference errors.
+// disconnect, since those would otherwise be reported as reference errors, and rethrows a secret
+// too large to expand so the caller does not report it as denied access.
 export const expandSecretReferencesGroupedByPath = async <T extends TExpandableSecret>({
   secrets,
   environment,
@@ -642,9 +709,11 @@ export const expandSecretReferencesGroupedByPath = async <T extends TExpandableS
     )
   );
 
-  throwIfAnySettledClientClosed(
-    settledPromises.flatMap((outerResult) => (outerResult.status === "fulfilled" ? outerResult.value : [outerResult]))
+  const settledResults = settledPromises.flatMap((outerResult) =>
+    outerResult.status === "fulfilled" ? outerResult.value : [outerResult]
   );
+  throwIfAnySettledClientClosed(settledResults);
+  throwIfAnySettledExpansionTooLarge(settledResults);
 
   const errors: TSecretReferenceExpansionError[] = [];
   settledPromises.forEach((outerResult, outerIndex) => {
@@ -844,6 +913,7 @@ type TFnUpdateSecretLinkedReferences = {
     | "upsertSecretReferences"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceSecretKey"
+    | "sumSecretBytesInFolder"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
@@ -853,8 +923,13 @@ type TFnUpdateSecretLinkedReferences = {
   encryptor: (data: { plainText: Buffer }) => { cipherTextBlob: Buffer };
   decryptor: (data: { cipherTextBlob: Buffer }) => Buffer;
   blindIndexer: TSecretBlindIndexer;
-  tx?: Knex;
+  // Required because the size check runs after the rewrites and relies on the rollback to undo them.
+  tx: Knex;
   deferredSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+  // Set by a caller that rewrites references more than once in one operation (a batch of renames, a move of several
+  // secrets): the rewrites are recorded here instead of checked, and the caller checks their final sizes once with
+  // assertRewrittenSecretsWithinSizeLimits, so one rewrite growing a value that a later one shrinks is not refused.
+  collectRewrites?: Map<string, TRewrittenSecret>;
 };
 
 /**
@@ -880,7 +955,8 @@ export const fnUpdateSecretLinkedReferences = async ({
   decryptor,
   blindIndexer,
   tx,
-  deferredSyncs
+  deferredSyncs,
+  collectRewrites
 }: TFnUpdateSecretLinkedReferences) => {
   // case: nested references, can be inferred directly from the secret references table
   const nestedSecretReferences = await secretDAL.findReferencedSecretReferencesBySecretKey(
@@ -917,6 +993,7 @@ export const fnUpdateSecretLinkedReferences = async ({
     string,
     { secret: TSecretsV2; newEncryptedValue: Buffer; newVersion: number; newBlindIndexes: TSecretValueBlindIndexes }
   > = new Map();
+  const rewrites = collectRewrites ?? new Map<string, TRewrittenSecret>();
 
   for await (const secretToUpdate of allSecretsToUpdate) {
     if (!secretToUpdate.encryptedValue) {
@@ -965,6 +1042,14 @@ export const fnUpdateSecretLinkedReferences = async ({
         tx
       );
 
+      recordRewrittenSecret(rewrites, secretToUpdate.id, {
+        folderId: secretToUpdate.folderId,
+        key: secretToUpdate.key,
+        personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
+        bytesBefore: Buffer.byteLength(originalValue),
+        bytesAfter: newValueBuffer.length
+      });
+
       // Track updated secret by ID to avoid duplicates
       updatedSecretsMap.set(secretToUpdate.id, {
         secret: updatedSecret,
@@ -973,6 +1058,13 @@ export const fnUpdateSecretLinkedReferences = async ({
         newBlindIndexes
       });
     }
+  }
+
+  if (!collectRewrites) {
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: rewrites.values(),
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+    });
   }
 
   // Group updated secrets by folder for commit creation
@@ -1062,6 +1154,26 @@ export const fnUpdateSecretLinkedReferences = async ({
   }
 };
 
+// Sends the syncs a reference rewrite collected in deferredSyncs. Runs after the commit, so a sync that fails to queue
+// is logged rather than thrown: the change is already saved, and the caller still has its own post-commit work to do.
+export const queueDeferredReferenceSyncs = async (
+  secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">,
+  syncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][]
+) => {
+  await Promise.all(
+    syncs.map(async (syncPayload) => {
+      try {
+        await secretQueueService.syncSecrets(syncPayload);
+      } catch (error) {
+        logger.error(
+          error,
+          `Failed to queue secret sync for rewritten secret references [projectId=${syncPayload.projectId}] [secretPath=${syncPayload.secretPath}]`
+        );
+      }
+    })
+  );
+};
+
 type TFnUpdateMovedSecretReferences = {
   orgId: string;
   projectId: string;
@@ -1081,6 +1193,7 @@ type TFnUpdateMovedSecretReferences = {
     | "upsertSecretReferences"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"
+    | "sumSecretBytesInFolder"
   >;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
@@ -1090,7 +1203,14 @@ type TFnUpdateMovedSecretReferences = {
   encryptor: (data: { plainText: Buffer }) => { cipherTextBlob: Buffer };
   decryptor: (data: { cipherTextBlob: Buffer }) => Buffer;
   blindIndexer: TSecretBlindIndexer;
-  tx?: Knex;
+  // Required because the size check runs after the rewrites and relies on the rollback to undo them.
+  tx: Knex;
+  // Collects the syncs for the rewritten folders so the caller sends them after its transaction commits.
+  deferredSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+  // Set by a caller that rewrites references more than once in one operation (a batch of renames, a move of several
+  // secrets): the rewrites are recorded here instead of checked, and the caller checks their final sizes once with
+  // assertRewrittenSecretsWithinSizeLimits, so one rewrite growing a value that a later one shrinks is not refused.
+  collectRewrites?: Map<string, TRewrittenSecret>;
 };
 
 /**
@@ -1120,13 +1240,16 @@ export const fnUpdateMovedSecretReferences = async ({
   encryptor,
   decryptor,
   blindIndexer,
-  tx
+  tx,
+  deferredSyncs,
+  collectRewrites
 }: TFnUpdateMovedSecretReferences) => {
   // Use Map with secretId as key to avoid duplicates when a secret references multiple moved secrets
   const updatedSecretsMap: Map<
     string,
     { secret: TSecretsV2; newEncryptedValue: Buffer; newVersion: number; newBlindIndexes: TSecretValueBlindIndexes }
   > = new Map();
+  const rewrites = collectRewrites ?? new Map<string, TRewrittenSecret>();
 
   const destPathPart = destinationSecretPath === "/" ? "" : `.${destinationSecretPath.slice(1).replaceAll("/", ".")}`;
   const newNestedRef = `\${${destinationEnvironment}${destPathPart}.${secretKey}}`;
@@ -1171,6 +1294,14 @@ export const fnUpdateMovedSecretReferences = async ({
         { encryptedValue: newEncryptedValue, ...newBlindIndexes, $incr: { version: 1 } },
         tx
       );
+
+      recordRewrittenSecret(rewrites, secretToUpdate.id, {
+        folderId: secretToUpdate.folderId,
+        key: secretToUpdate.key,
+        personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
+        bytesBefore: Buffer.byteLength(originalValue),
+        bytesAfter: newValueBuffer.length
+      });
 
       // Track updated secret by ID to avoid duplicates
       updatedSecretsMap.set(secretToUpdate.id, {
@@ -1240,6 +1371,14 @@ export const fnUpdateMovedSecretReferences = async ({
             tx
           );
 
+          recordRewrittenSecret(rewrites, secretToUpdate.id, {
+            folderId: secretToUpdate.folderId,
+            key: secretToUpdate.key,
+            personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
+            bytesBefore: Buffer.byteLength(originalValue),
+            bytesAfter: newValueBuffer.length
+          });
+
           // Track updated secret by ID to avoid duplicates
           updatedSecretsMap.set(secretToUpdate.id, {
             secret: updatedSecret,
@@ -1293,6 +1432,14 @@ export const fnUpdateMovedSecretReferences = async ({
             { encryptedValue: newEncryptedValue, ...newBlindIndexes, $incr: { version: 1 } },
             tx
           );
+
+          recordRewrittenSecret(rewrites, secretToUpdate.id, {
+            folderId: secretToUpdate.folderId,
+            key: secretToUpdate.key,
+            personalUserId: secretToUpdate.type === SecretType.Personal ? (secretToUpdate.userId ?? null) : null,
+            bytesBefore: Buffer.byteLength(originalValue),
+            bytesAfter: newValueBuffer.length
+          });
 
           // Track updated secret by ID to avoid duplicates
           updatedSecretsMap.set(secretToUpdate.id, {
@@ -1375,6 +1522,15 @@ export const fnUpdateMovedSecretReferences = async ({
         tx
       );
 
+      recordRewrittenSecret(rewrites, destinationMovedSecret.id, {
+        folderId: destinationMovedSecret.folderId,
+        key: destinationMovedSecret.key,
+        personalUserId:
+          destinationMovedSecret.type === SecretType.Personal ? (destinationMovedSecret.userId ?? null) : null,
+        bytesBefore: Buffer.byteLength(movedSecretValue),
+        bytesAfter: newValueBuffer.length
+      });
+
       // Track updated secret by ID to avoid duplicates
       updatedSecretsMap.set(destinationMovedSecret.id, {
         secret: updatedSecret,
@@ -1389,6 +1545,13 @@ export const fnUpdateMovedSecretReferences = async ({
         tx
       );
     }
+  }
+
+  if (!collectRewrites) {
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: rewrites.values(),
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+    });
   }
 
   // Group updated secrets by folder for commit creation
@@ -1458,7 +1621,7 @@ export const fnUpdateMovedSecretReferences = async ({
     await Promise.all(
       folderPaths.map(async (folder) => {
         if (folder) {
-          await secretQueueService.syncSecrets({
+          const syncPayload = {
             projectId,
             orgId,
             environmentSlug: folder.environmentSlug,
@@ -1466,7 +1629,9 @@ export const fnUpdateMovedSecretReferences = async ({
             secretPath: folder.path,
             actor: ActorType.PLATFORM,
             actorId: ""
-          });
+          };
+          if (deferredSyncs) deferredSyncs.push(syncPayload);
+          else await secretQueueService.syncSecrets(syncPayload);
         }
       })
     );
@@ -1752,27 +1917,20 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
       throw new BadRequestError({ message: `Cannot move honey token secret: ${secret.key}` });
     }
 
+    const secretFields = {
+      environment: sourceEnvironment,
+      secretPath: sourceSecretPath,
+      secretName: secret.key,
+      secretTags: secret.tags.map((el) => el.slug)
+    };
     for (const sourceAction of sourceActions) {
       if (
         sourceAction === ProjectPermissionSecretActions.DescribeSecret ||
         sourceAction === ProjectPermissionSecretActions.ReadValue
       ) {
-        throwIfMissingSecretReadValueOrDescribePermission(permission, sourceAction, {
-          environment: sourceEnvironment,
-          secretPath: sourceSecretPath,
-          secretName: secret.key,
-          secretTags: secret.tags.map((el) => el.slug)
-        });
+        SecretReadAccess.assert(permission, sourceAction, secretFields);
       } else {
-        ForbiddenError.from(permission).throwUnlessCan(
-          sourceAction,
-          subject(ProjectPermissionSub.Secrets, {
-            environment: sourceEnvironment,
-            secretPath: sourceSecretPath,
-            secretName: secret.key,
-            secretTags: secret.tags.map((el) => el.slug)
-          })
-        );
+        permission.assert({ action: sourceAction, subject: ProjectPermissionSub.Secrets, fields: secretFields });
       }
     }
   });
@@ -1875,15 +2033,16 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   for (const secret of secretsToApplyAtDestination) {
     for (const destinationAction of destinationActions) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        destinationAction,
-        subject(ProjectPermissionSub.Secrets, {
+      permission.assert({
+        action: destinationAction,
+        subject: ProjectPermissionSub.Secrets,
+        fields: {
           environment: destinationEnvironment,
           secretPath: destinationFolder.path,
           secretName: secret.key,
           secretTags: secret.tags.map((el) => el.slug)
-        })
-      );
+        }
+      });
     }
   }
 
@@ -1914,10 +2073,11 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     // message is resolved against their permission rather than formatted inside validation.
     throw new BadRequestError({
       message: describeSecretValidationFailures(error.failures, (environment, secretPath) =>
-        permission.can(
-          ProjectPermissionSecretActions.DescribeSecret,
-          subject(ProjectPermissionSub.Secrets, { environment, secretPath })
-        )
+        permission.can({
+          action: ProjectPermissionSecretActions.DescribeSecret,
+          subject: ProjectPermissionSub.Secrets,
+          fields: { environment, secretPath }
+        })
       )
     });
   }
@@ -1930,6 +2090,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
   );
 
   let destinationSecretIdByKey: Record<string, string | undefined> = {};
+  let finishDestinationFolderSizeCheck: (() => Promise<void>) | undefined;
 
   if (shouldApplyPolicy(destinationFolderPolicy, actor)) {
     // if secret approval policy exists for destination, we create the secret approval request
@@ -1977,6 +2138,10 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     );
   } else {
     // apply changes directly
+    finishDestinationFolderSizeCheck = await startDeferredFolderSizeCheck(
+      () => secretDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+      { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path }
+    );
     let createdSecrets: { id: string; key: string }[] = [];
 
     if (locallyCreatedSecrets.length) {
@@ -2017,7 +2182,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
           type: actor,
           actorId
         },
-        inputSecrets: inputSecretsForCreate
+        inputSecrets: inputSecretsForCreate,
+        deferFolderSizeCheck: true
       });
     }
     if (locallyUpdatedSecrets.length) {
@@ -2068,7 +2234,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
           type: actor,
           actorId
         },
-        inputSecrets: inputSecretsForUpdate
+        inputSecrets: inputSecretsForUpdate,
+        deferFolderSizeCheck: true
       });
     }
 
@@ -2096,6 +2263,23 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
     isDestinationUpdated = true;
   }
+
+  // The move takes its secrets out of the source folder before it rewrites the references left there, so the source is
+  // checked by its size after both, and a move out of a folder already over the cap is not refused for shrinking it.
+  // A source held by a change policy keeps the moved secrets until the request merges, so they are left out of its
+  // size: the references are rewritten now, and the folder is judged by what it holds once the merge deletes them.
+  const pendingSourceDeletionBytes = shouldApplyPolicy(sourceFolderPolicy, actor)
+    ? sourceSecrets.reduce((total, secret) => total + secretFolderBytes(secret), 0)
+    : 0;
+  const finishSourceFolderSizeCheck = await startDeferredFolderSizeCheck(
+    async () => {
+      const bytes = await secretDAL.sumSecretBytesInFolder(sourceFolder.id, tx);
+      return { ...bytes, shared: bytes.shared - pendingSourceDeletionBytes };
+    },
+    { projectId, environment: sourceEnvironment, secretPath: sourceFolder.path }
+  );
+  const referenceRewrites = new Map<string, TRewrittenSecret>();
+  const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
 
   // Next step is to delete the secrets from the source folder:
   const sourceSecretsGroupByKey = groupBy(sourceSecrets, (i) => i.key);
@@ -2183,16 +2367,27 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
         encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
-        tx
+        tx,
+        deferredSyncs: referenceSyncs,
+        collectRewrites: referenceRewrites
       });
     }
   }
+
+  await assertRewrittenSecretsWithinSizeLimits({
+    rewrites: referenceRewrites.values(),
+    deferredFolderIds: [sourceFolder.id, ...(finishDestinationFolderSizeCheck ? [destinationFolder.id] : [])],
+    sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+  });
+  await finishSourceFolderSizeCheck();
+  if (finishDestinationFolderSizeCheck) await finishDestinationFolderSizeCheck();
 
   return {
     isSourceUpdated,
     isDestinationUpdated,
     sourceFolder,
-    destinationFolder
+    destinationFolder,
+    referenceSyncs
   };
 };
 
@@ -2200,16 +2395,15 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 // external callers (e.g. folder move) use this to run several moves inside one transaction, then call
 // dispatchSecretMoveSideEffects + invalidateSecretCacheByProjectId afterwards.
 export const fnSecretMoveInTransaction = async (dto: TFnSecretMoveInTransaction): Promise<TFnSecretMoveResult> => {
-  const { actorAuthMethod, permissionService, ...fnSecretMoveDTO } = dto;
+  const { actor, secretsPermissionService, ...fnSecretMoveDTO } = dto;
 
-  const { permission } = await permissionService.getProjectPermission({
-    actor: dto.actor,
-    actorId: dto.actorId,
-    projectId: dto.projectId,
-    actorAuthMethod,
-    actorOrgId: dto.actorOrgId,
-    actionProjectType: ActionProjectType.SecretManager
+  const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: dto.projectId });
+
+  return fnSecretMove({
+    ...fnSecretMoveDTO,
+    actor: actor.principal.type,
+    actorId: actor.principal.id,
+    actorOrgId: actor.org.id,
+    permission
   });
-
-  return fnSecretMove({ ...fnSecretMoveDTO, permission });
 };

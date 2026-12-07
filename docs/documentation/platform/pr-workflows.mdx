@@ -42,9 +42,13 @@ This guide shows you how to create approval policies that require changes to sec
 
     A bypass can only be performed by the person who created the change request. Bypassers cannot bypass requests submitted by others.
 
+    #### Configure auto-approval
+
+    Enable the **Auto-Approval** toggle to approve change requests that pass one of the policy's [auto-approval rules](/documentation/platform/secrets-mgmt/auto-approval) without a review. For example, a rule can require a Jira ticket that's assigned to the requester and approved in Jira, or require that the requester is on call in incident.io. If no rule passes, the request waits for the approvers.
+
     #### Require approval for imported secrets
 
-    By default, a [secret import](/documentation/platform/secret-reference#secret-imports) into a folder the policy covers can read the source folder directly, so a change in the source skips approval.
+    By default, when someone adds a [secret import](/documentation/platform/secret-reference#secret-imports) to a folder the policy covers, they choose whether the import respects the policy. If the import ignores the policy, it reads the source folder directly, so a change in the source skips approval.
 
     Enable the **Require Approval for Imported Secrets** toggle to make every new import from the same project into the covered folders respect the policy, so each change that reaches them goes through a change request. Existing imports that ignore the policy aren't changed. When you save the policy, Infisical lists them so you can recreate them. For the steps and for what still takes effect without approval, see [Require approval for imported secrets](/documentation/platform/secret-reference#require-approval-for-imported-secrets).
 
@@ -53,6 +57,8 @@ This guide shows you how to create approval policies that require changes to sec
     When a user modifies secrets in an environment that has an active change policy, a change request is automatically created and sent to the assigned approvers.
 
     ![Change request submitted](../../images/platform/pr-workflows/secret-update-request.png)
+
+    If the policy has auto-approval rules, the requester can [request auto-approval on the change request](/documentation/platform/secrets-mgmt/auto-approval#request-auto-approval-for-a-change) to have the request approved without a review.
   </Step>
   <Step title="Review and act on a change request">
     Approvers are notified by email, [Slack](/documentation/platform/workflow-integrations/slack-integration), or [Microsoft Teams](/documentation/platform/workflow-integrations/microsoft-teams-integration) when a new change request is submitted.
@@ -62,6 +68,8 @@ This guide shows you how to create approval policies that require changes to sec
     1. **Approve** — Submit an approval vote for the change request. The request must meet the minimum approval threshold defined in the policy before it can be merged.
     2. **Merge** — Apply the approved changes to the target environment. This is a separate action from approving and can be performed by an admin, the request creator, or an approver once sufficient approvals are met.
     3. **Reject** — Decline the change request.
+
+    If an [auto-approval rule](/documentation/platform/secrets-mgmt/auto-approval#merge-an-auto-approved-request) approved the request, the request can be merged without any approvals.
 
     ![Review a change request](../../images/platform/pr-workflows/secret-update-pr.png)
 
@@ -81,6 +89,7 @@ To confirm the workflow is working end-to-end:
 ## Related resources
 
 - [How approval workflows work](/documentation/platform/secrets-mgmt/concepts/approval-workflows)
+- [Change request auto-approval](/documentation/platform/secrets-mgmt/auto-approval)
 - [Access Requests](/documentation/platform/access-controls/access-requests)
 - [Slack Integration](/documentation/platform/workflow-integrations/slack-integration)
 - [Microsoft Teams Integration](/documentation/platform/workflow-integrations/microsoft-teams-integration)

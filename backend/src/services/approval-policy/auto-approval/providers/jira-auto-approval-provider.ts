@@ -17,26 +17,22 @@ import {
   TJiraIssue
 } from "@app/services/app-connection/jira";
 
-import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
+import {
+  anyOf,
+  AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
+  createOptionsErrorWrapper,
+  includesIgnoreCase,
+  testValueIsOneOf
+} from "../auto-approval-fns";
 import {
   AutoApprovalConstraintValue,
   TAutoApprovalContext,
   TAutoApprovalOption,
   TAutoApprovalProvider,
-  TAutoApprovalProviderDeps,
-  TAutoApprovalTestResult
+  TAutoApprovalProviderDeps
 } from "../auto-approval-types";
-
-export const JIRA_SUBMITTED_TICKET_SUBJECT = "submitted-ticket";
-
-export enum JiraTicketConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Approved = "approved",
-  Status = "status",
-  Project = "project",
-  Type = "type",
-  Label = "label"
-}
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
 
 export type TJiraTicketFacts = {
   // Stays the same when the ticket moves to another project and gets a new key
@@ -46,20 +42,18 @@ export type TJiraTicketFacts = {
   projectKey: string | null;
   issueType: string | null;
   labels: string[];
+  createdAt: string | null;
   // Only fetched when a condition in use needs them
   assignee: { matchesRequester: boolean; reason: string | null } | null;
   approval: { approved: boolean; reason: string | null } | null;
 };
 
-const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee"];
+const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee", "created"];
 const MAX_TICKET_INPUT_LENGTH = 2048;
 const MAX_STORED_LABELS = 100;
 const MAX_SIBLING_PROJECTS = 5;
 
 const TICKET_FORMAT_MESSAGE = "Enter a Jira ticket key like PAY-123, or a link to the ticket";
-
-const includesIgnoreCase = (values: string[], value: string | null) =>
-  value !== null && values.some((candidate) => candidate.toLowerCase() === value.toLowerCase());
 
 const matchesSearch = (search: string | undefined, ...values: string[]) =>
   !search || values.some((value) => value.toLowerCase().includes(search.toLowerCase()));
@@ -70,13 +64,7 @@ const toNameOptions = (names: { name: string }[], search?: string): TAutoApprova
     .slice(0, MAX_OPTIONS)
     .map(({ name }) => ({ value: name, label: name }));
 
-const withOptionsError = async <T>(what: string, fetch: () => Promise<T>) => {
-  try {
-    return await fetch();
-  } catch (error) {
-    throw new BadRequestError({ message: `Couldn't load ${what} from Jira: ${getJiraErrorMessage(error)}` });
-  }
-};
+const withOptionsError = createOptionsErrorWrapper("Jira", getJiraErrorMessage);
 
 export const parseJiraTicket = (userInput: string, conn: Pick<TJiraConnection, "credentials">) => {
   const trimmed = userInput.trim();
@@ -172,8 +160,11 @@ const readLatestApproval = async (
   }
 };
 
-const testValue = (actual: string | null, values: string[], noun: string): TAutoApprovalTestResult =>
-  includesIgnoreCase(values, actual) ? { pass: true } : { pass: false, reason: `${noun} isn't ${anyOf(values)}` };
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TJiraTicketFacts>({
+  appName: "Jira",
+  noun: "ticket",
+  getRecord: ({ key, createdAt }) => ({ id: key, createdAt })
+});
 
 export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection> = {
   app: AppConnection.Jira,
@@ -218,6 +209,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           projectKey: issue.fields?.project?.key ?? null,
           issueType: issue.fields?.issuetype?.name ?? null,
           labels: (issue.fields?.labels ?? []).slice(0, MAX_STORED_LABELS),
+          createdAt: issue.fields?.created ?? null,
           assignee,
           approval
         };
@@ -248,7 +240,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             const statuses = await withOptionsError("statuses", () => listJiraStatuses(conn, { projectKeys }, deps));
             return toNameOptions(statuses, search);
           },
-          test: (facts: TJiraTicketFacts, values) => testValue(facts.status, values, "status")
+          test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.status, values, "status")
         },
         [JiraTicketConstraint.Project]: {
           label: "is in project",
@@ -257,7 +249,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             const projects = await withOptionsError("projects", () => listJiraProjects(conn, { search }, deps));
             return projects.slice(0, MAX_OPTIONS).map(({ key, name }) => ({ value: key, label: `${name} (${key})` }));
           },
-          test: (facts: TJiraTicketFacts, values) => testValue(facts.projectKey, values, "project")
+          test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.projectKey, values, "project")
         },
         [JiraTicketConstraint.Type]: {
           label: "is of type",
@@ -269,7 +261,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             );
             return toNameOptions(issueTypes, search);
           },
-          test: (facts: TJiraTicketFacts, values) => testValue(facts.issueType, values, "type")
+          test: (facts: TJiraTicketFacts, values) => testValueIsOneOf(facts.issueType, values, "type")
         },
         [JiraTicketConstraint.Label]: {
           label: "has label",
@@ -282,7 +274,9 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             if (facts.labels.some((label) => includesIgnoreCase(values, label))) return { pass: true };
             return { pass: false, reason: `doesn't have label ${anyOf(values)}` };
           }
-        }
+        },
+        [JiraTicketConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [JiraTicketConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

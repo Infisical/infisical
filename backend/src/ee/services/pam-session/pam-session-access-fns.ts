@@ -1,32 +1,38 @@
 import { Knex } from "knex";
 
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { Actor, TPrincipalActor } from "@app/domains/platform/access-control/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { PamSessionStatus } from "../pam/pam-enums";
-import { getResourceIdsWithActionsForActors, pamActorKey } from "../pam/pam-permission";
-import { ResourcePermissionPamResourceActions } from "../permission/resource-permission";
 import { TPamSessionDALFactory } from "./pam-session-dal";
-import { LIVE_PAM_SESSION_STATUSES, sendPamSessionCancellationSignal, terminatePamSessions } from "./pam-session-fns";
+import {
+  LIVE_PAM_SESSION_STATUSES,
+  publishPamSessionTerminated,
+  sendPamSessionCancellationSignal,
+  terminatePamSessions
+} from "./pam-session-fns";
 
 // Users and machine identities can both hold PAM sessions, and the two are tracked in separate columns
 // (`userId` / `identityId` on the session, `actorUserId` / `actorIdentityId` on the membership). Carrying
 // the kind alongside the id is what keeps a lookup from silently crossing the two.
-export type TPamSessionActor = { type: ActorType.USER | ActorType.IDENTITY; id: string };
+export type TPamSessionActor = TPrincipalActor;
 
 // Exactly one actor column is set per session row.
 export const resolveSessionActor = (session: {
   userId?: string | null;
   identityId?: string | null;
 }): TPamSessionActor | null => {
-  if (session.identityId) return { type: ActorType.IDENTITY, id: session.identityId };
-  if (session.userId) return { type: ActorType.USER, id: session.userId };
+  if (session.identityId) return Actor.identity(session.identityId);
+  if (session.userId) return Actor.user(session.userId);
   return null;
 };
 
@@ -50,12 +56,12 @@ type TTerminatePamSessionsWithoutLaunchAccessDTO = {
   // The admin who made the access change; named as the terminating actor on the gateway signal. Absent when
   // SCIM or an IdP group sync made it.
   actorId?: string;
-  membershipDAL: Pick<TMembershipDALFactory, "findResourceMembershipsForActors">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
+  pamPermissionService: Pick<TPamPermissionService, "within">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   tx: Knex;
 };
 
@@ -86,12 +92,12 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
   projectId,
   actors,
   actorId,
-  membershipDAL,
-  membershipRoleDAL,
+  pamPermissionService,
   pamAccountDAL,
   pamSessionDAL,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   tx
 }: TTerminatePamSessionsWithoutLaunchAccessDTO): Promise<() => void> => {
   const noop = () => {};
@@ -129,20 +135,19 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
   const accountById = new Map(accounts.map((account) => [account.id, account]));
 
   // Resolved per actor rather than per session, since an actor's grants cover every account.
-  const launchableByActor = await getResourceIdsWithActionsForActors(
-    membershipDAL,
-    membershipRoleDAL,
-    projectId,
-    { allOf: [ResourcePermissionPamResourceActions.LaunchSessions] },
-    [...new Map(sessions.map((s) => [pamActorKey(s.sessionActor), s.sessionActor])).values()],
-    tx
-  );
+  const launchableByActor = await pamPermissionService
+    .within(sealKnexTransaction(tx))
+    .getResourceIdsWithActionsForActors({
+      actors: [...new Map(sessions.map((s) => [s.sessionActor.key, s.sessionActor])).values()],
+      projectId,
+      actions: { allOf: [PamResourcePermissionActions.LaunchSessions] }
+    });
 
   const revoked = sessions.filter((session) => {
     const account = accountById.get(session.accountId);
     // The account is gone from under the session; its own delete path owns closing it.
     if (!account) return false;
-    return !hasLaunchAccessToAccount(launchableByActor.get(pamActorKey(session.sessionActor)), account);
+    return !hasLaunchAccessToAccount(launchableByActor.get(session.sessionActor.key), account);
   });
   if (revoked.length === 0) return noop;
 
@@ -153,6 +158,7 @@ export const terminatePamSessionsWithoutLaunchAccess = async ({
     actorEmail: actor?.email ?? "",
     pamSessionDAL,
     gatewayV2Service,
+    eventBusService,
     tx
   });
 };
@@ -186,7 +192,7 @@ export const terminatePamSessionsLosingGroupAccess = async ({
     const sessionActor = resolveSessionActor(session);
     if (sessionActor) {
       const projectActors = actorsByProject.get(session.projectId) ?? new Map<string, TPamSessionActor>();
-      projectActors.set(pamActorKey(sessionActor), sessionActor);
+      projectActors.set(sessionActor.key, sessionActor);
       actorsByProject.set(session.projectId, projectActors);
     }
   }
@@ -213,6 +219,7 @@ type TTerminatePamSessionsForUsersDTO = {
   userIds: string[];
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   tx?: Knex;
 };
 
@@ -223,6 +230,7 @@ export const terminatePamSessionsForUsers = async ({
   userIds,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   tx
 }: TTerminatePamSessionsForUsersDTO): Promise<() => void> => {
   const noop = () => {};
@@ -239,6 +247,7 @@ export const terminatePamSessionsForUsers = async ({
 
   return () => {
     for (const session of sessions) {
+      publishPamSessionTerminated(eventBusService, session.id);
       // Gateway-less types (AWS IAM) hand STS credentials straight to the user; AWS has no per-session
       // revocation, so those stay valid until they expire.
       if (session.gatewayId) {

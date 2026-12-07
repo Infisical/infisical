@@ -17,6 +17,7 @@ import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/m
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -24,7 +25,6 @@ import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaCapability, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
@@ -48,6 +48,7 @@ import {
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
+import { joinPolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import {
@@ -90,6 +91,7 @@ import {
   AcmeMalformedError,
   AcmeOrderNotReadyError,
   AcmeServerInternalError,
+  AcmeUnauthorizedError,
   AcmeUnsupportedIdentifierError
 } from "./pki-acme-errors";
 import { buildUrl, extractAccountIdFromKid, validateDnsIdentifier, validateIpIdentifier } from "./pki-acme-fns";
@@ -195,7 +197,7 @@ type TPkiAcmeServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "create" | "updateById" | "transitionFromPending">;
-  pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
+  pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile" | "primaryNode">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   acmeEnrollmentConfigDAL: Pick<TAcmeEnrollmentConfigDALFactory, "findById">;
 };
@@ -254,6 +256,27 @@ export const pkiAcmeServiceFactory = ({
     }
     const applicationId = await acmeAccountDAL.findApplicationIdByJunctionId(accountApplicationProfileId);
     return applicationId ?? undefined;
+  };
+
+  const findApplicationAcmeConfig = async (applicationId: string, profileId: string, tx?: Knex) => {
+    const junctionRow = await pkiApplicationProfileDAL.findOneByApplicationAndProfile(applicationId, profileId, tx);
+    const acmeConfig = junctionRow?.acmeConfigId
+      ? await acmeEnrollmentConfigDAL.findById(junctionRow.acmeConfigId, tx)
+      : null;
+    return { junctionRow, acmeConfig };
+  };
+
+  // Reads the primary, so a request right after an admin clears enrollment can't pass on a lagging replica.
+  const getEnabledApplicationAcmeConfig = async (applicationId: string, profileId: string) => {
+    const { acmeConfig } = await findApplicationAcmeConfig(
+      applicationId,
+      profileId,
+      pkiApplicationProfileDAL.primaryNode()
+    );
+    if (!acmeConfig) {
+      throw new AcmeUnauthorizedError({ message: "ACME enrollment is not enabled for this application" });
+    }
+    return acmeConfig;
   };
 
   const validateJwsPayload = async <
@@ -541,10 +564,7 @@ export const pkiAcmeServiceFactory = ({
     const profile = await validateAcmeProfile(profileId, applicationId);
     let skipEabBinding = profile.acmeConfig?.skipEabBinding ?? false;
     if (applicationId) {
-      const junctionRow = await pkiApplicationProfileDAL.findOneByApplicationAndProfile(applicationId, profile.id);
-      const junctionAcmeConfig = junctionRow?.acmeConfigId
-        ? await acmeEnrollmentConfigDAL.findById(junctionRow.acmeConfigId)
-        : null;
+      const { acmeConfig: junctionAcmeConfig } = await findApplicationAcmeConfig(applicationId, profile.id);
       skipEabBinding = junctionAcmeConfig?.skipEabBinding ?? false;
     }
     return {
@@ -590,12 +610,9 @@ export const pkiAcmeServiceFactory = ({
     const profile = await validateAcmeProfile(profileId, applicationId);
     const publicKeyThumbprint = await calculateJwkThumbprint(jwk, "sha256");
 
-    const junctionRow = applicationId
-      ? await pkiApplicationProfileDAL.findOneByApplicationAndProfile(applicationId, profile.id)
-      : null;
-    const junctionAcmeConfig = junctionRow?.acmeConfigId
-      ? await acmeEnrollmentConfigDAL.findById(junctionRow.acmeConfigId)
-      : null;
+    const { junctionRow, acmeConfig: junctionAcmeConfig } = applicationId
+      ? await findApplicationAcmeConfig(applicationId, profile.id)
+      : { junctionRow: null, acmeConfig: null };
     const effectiveAcmeConfig = applicationId ? junctionAcmeConfig : (profile.acmeConfig ?? null);
     const expectedEabKid = applicationId ? junctionAcmeConfig?.id : profile.id;
 
@@ -813,16 +830,8 @@ export const pkiAcmeServiceFactory = ({
     const profile = await validateAcmeProfile(profileId, accountApplicationId ?? undefined);
     let skipDnsOwnershipVerification = profile.acmeConfig?.skipDnsOwnershipVerification ?? false;
     if (accountApplicationId) {
-      const junctionRow = await pkiApplicationProfileDAL.findOneByApplicationAndProfile(
-        accountApplicationId,
-        profileId
-      );
-      const junctionAcmeConfig = junctionRow?.acmeConfigId
-        ? await acmeEnrollmentConfigDAL.findById(junctionRow.acmeConfigId)
-        : null;
-      if (junctionAcmeConfig) {
-        skipDnsOwnershipVerification = junctionAcmeConfig.skipDnsOwnershipVerification ?? false;
-      }
+      const junctionAcmeConfig = await getEnabledApplicationAcmeConfig(accountApplicationId, profileId);
+      skipDnsOwnershipVerification = junctionAcmeConfig.skipDnsOwnershipVerification ?? false;
     }
     // TODO: check and see if we have existing orders for this account that meet the criteria
     //       if we do, return the existing order
@@ -1041,10 +1050,7 @@ export const pkiAcmeServiceFactory = ({
       const internalPolicy = await certificatePolicyDAL.findById(profile.certificatePolicyId);
 
       const result = await certificateV3Service.signCertificateFromProfile({
-        actor: ActorType.ACME_ACCOUNT,
-        actorId: accountId,
-        actorAuthMethod: null,
-        actorOrgId,
+        enrollment: { type: ActorType.ACME_ACCOUNT, id: accountId, orgId: actorOrgId },
         profileId,
         csr,
         notBefore: finalizingOrder.notBefore ? new Date(finalizingOrder.notBefore) : undefined,
@@ -1111,7 +1117,7 @@ export const pkiAcmeServiceFactory = ({
       { profileCustomExtensions: profile.defaults?.customExtensions }
     );
     if (!validationResult.isValid) {
-      throw new AcmeBadCSRError({ message: `Invalid CSR: ${validationResult.errors.join(", ")}` });
+      throw new AcmeBadCSRError({ message: `Invalid CSR: ${joinPolicyViolations(validationResult.errors)}` });
     }
     assertAcmeCaSupportsCustomExtensions(caType, validationResult.resolvedCustomExtensions?.length ?? 0);
 
@@ -1125,10 +1131,7 @@ export const pkiAcmeServiceFactory = ({
     });
 
     const certRequest = await certificateRequestService.createCertificateRequest({
-      actor: ActorType.ACME_ACCOUNT,
-      actorId: accountId,
-      actorAuthMethod: null,
-      actorOrgId,
+      enrollment: { type: ActorType.ACME_ACCOUNT, id: accountId, orgId: actorOrgId },
       projectId: profile.projectId,
       caId: ca.id,
       profileId: profile.id,
@@ -1204,6 +1207,11 @@ export const pkiAcmeServiceFactory = ({
       });
     }
 
+    const accountApplicationId = (await resolveApplicationIdFromAccount(profileId, accountId)) ?? null;
+    if (accountApplicationId) {
+      await getEnabledApplicationAcmeConfig(accountApplicationId, profileId);
+    }
+
     let order = await acmeOrderDAL.findByAccountAndOrderIdWithAuthorizations(accountId, orderId);
     if (!order) {
       throw new NotFoundError({ message: "ACME order not found" });
@@ -1220,13 +1228,6 @@ export const pkiAcmeServiceFactory = ({
         throw new NotFoundError({ message: "Certificate Authority not found" });
       }
       const finalizeCaType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
-
-      const finalizeAccount = await acmeAccountDAL.findByProjectIdAndAccountId(profile.id, accountId);
-      const accountApplicationProfileId = (finalizeAccount as { applicationProfileId?: string | null } | null)
-        ?.applicationProfileId;
-      const accountApplicationId = accountApplicationProfileId
-        ? await acmeAccountDAL.findApplicationIdByJunctionId(accountApplicationProfileId)
-        : null;
 
       let csrCommonName: string | undefined;
       const $recordFinalizeFailure = (error: unknown) =>
@@ -1351,7 +1352,7 @@ export const pkiAcmeServiceFactory = ({
               { profileCustomExtensions: profile.defaults?.customExtensions }
             );
             if (!validationResult.isValid) {
-              throw new AcmeBadCSRError({ message: `Invalid CSR: ${validationResult.errors.join(", ")}` });
+              throw new AcmeBadCSRError({ message: `Invalid CSR: ${joinPolicyViolations(validationResult.errors)}` });
             }
             assertAcmeCaSupportsCustomExtensions(
               finalizeCaType,
@@ -1780,6 +1781,9 @@ export const pkiAcmeServiceFactory = ({
   }): Promise<TAcmeResponse<TRespondToAcmeChallengeResponse>> => {
     const accountApplicationId = await resolveApplicationIdFromAccount(profileId, accountId);
     const profile = await validateAcmeProfile(profileId, accountApplicationId);
+    if (accountApplicationId) {
+      await getEnabledApplicationAcmeConfig(accountApplicationId, profileId);
+    }
     const result = await acmeChallengeDAL.findByAccountAuthAndChallengeId(accountId, authzId, challengeId);
     if (!result) {
       throw new NotFoundError({ message: "ACME challenge not found" });

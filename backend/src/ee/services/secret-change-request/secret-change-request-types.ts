@@ -8,11 +8,14 @@ import {
   TSecretApprovalRequestsSecretsV2Insert,
   TSecretFolders
 } from "@app/db/schemas";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { Actor, Event } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { OrderByDirection, TProjectPermission } from "@app/lib/types";
+import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
@@ -21,13 +24,16 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
-import { ActorType } from "@app/services/auth/auth-type";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import {
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -47,7 +53,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
 import { TSecretChangePolicyServiceFactory } from "../secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestDALFactory } from "./secret-change-request-dal";
 import { TFormattedSecretApprovalCommitV2Bridge } from "./secret-change-request-details-fns";
@@ -102,7 +107,8 @@ export type TGenerateSecretApprovalRequestV2BridgeDTO = {
     [SecretOperations.Update]?: TApprovalUpdateSecretV2Bridge[];
     [SecretOperations.Delete]?: { secretKey: string }[];
   };
-} & TProjectPermission;
+  projectId: string;
+} & TActorInput;
 
 export type TSecretApprovalRequestCommitV2 = Omit<
   TSecretApprovalRequestsSecretsV2Insert,
@@ -133,20 +139,25 @@ export type TMergeSecretApprovalRequestDTO = {
   approvalId: string;
   bypassReason?: string;
   requireApprovals?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TStatusChangeDTO = {
   approvalId: string;
   status: RequestState;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TReviewRequestDTO = {
   approvalId: string;
   status: ApprovalStatus;
   comment?: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
-export type TApprovalRequestCountDTO = TProjectPermission & { policyId?: string };
+export type TSubmitAutoApprovalDTO = {
+  approvalId: string;
+  autoApprovalInputs: TAutoApprovalInputValue[];
+} & TActorInput;
+
+export type TApprovalRequestCountDTO = { projectId: string; policyId?: string } & TActorInput;
 
 export type TListApprovalsDTO = {
   projectId: string;
@@ -158,11 +169,11 @@ export type TListApprovalsDTO = {
   search?: string;
   orderBy?: SecretApprovalRequestOrderBy;
   orderDirection?: OrderByDirection;
-} & TProjectPermission;
+} & TActorInput;
 
 export type TSecretApprovalDetailsDTO = {
   id: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TSecretApprovalRequestListFilter = {
   projectId: string;
@@ -217,6 +228,27 @@ export type TSecretChangeRequestMergeResult = {
   requestedByActor?: Actor;
 };
 
+export type TSecretChangeRequestAutoApprovalAuditMetadata = {
+  secretApprovalRequestId: string;
+  secretApprovalRequestSlug: string;
+  isApproved: boolean;
+  ruleId: string | null;
+  ruleName?: string;
+  linkedRecords: { label: string; value: string }[];
+  conditions: string[];
+  closestFailedRuleName?: string;
+  closestFailedRuleReason?: string;
+};
+
+export type TSecretChangeRequestAutoApprovalResult = {
+  approval: Omit<TSecretChangeRequest, "commits">;
+  projectId: string;
+  orgId: string;
+  isApproved: boolean;
+  autoApprovedAt: Date | null;
+  auditMetadata: TSecretChangeRequestAutoApprovalAuditMetadata;
+};
+
 export type TSecretChangeRequestStatusResult = Omit<TSecretChangeRequest, "commits"> & { projectId: string };
 
 export type TApprovalRequestUser = {
@@ -250,6 +282,8 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     policy: TSecretChangeRequestPolicySummary & {
       approvers: (TApprovalRequestUser & { isOrgMembershipActive: boolean | null })[];
       bypassers: TApprovalRequestUser[];
+      isAutoApprovalInputRequired: boolean;
+      autoApprovalInputsRequiredTogether: boolean;
     };
     statusChangedByUser?: TApprovalRequestUser;
     reviewers: (TApprovalRequestUser & {
@@ -259,6 +293,10 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
       isOrgMembershipActive: boolean | null;
     })[];
     commits: TFormattedSecretApprovalCommitV2Bridge[];
+    autoApproval?: TAutoApprovalOutcome;
+    canSubmitAutoApproval: boolean;
+    hasFailedAutoApproval: boolean;
+    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -271,6 +309,8 @@ export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
     commits: { op: string; secretId: string | null }[];
     approvers: { userId: string }[];
     bypassers: { userId: string }[];
+    canSubmitAutoApproval: boolean;
+    autoApprovedAt: Date | null;
   };
 
 export type TSecretChangeRequestListResult = { approvals: TSecretChangeRequestListItem[]; totalCount: number };
@@ -291,8 +331,11 @@ export type TSecretChangeRequestMethods = {
   mergeSecretApprovalRequest: (dto: TMergeSecretApprovalRequestDTO) => Promise<TSecretChangeRequestMergeResult>;
   reviewApproval: (dto: TReviewRequestDTO) => Promise<TSecretChangeRequestReview>;
   updateApprovalStatus: (dto: TStatusChangeDTO) => Promise<TSecretChangeRequestStatusResult>;
+  submitAutoApproval: (dto: TSubmitAutoApprovalDTO) => Promise<TSecretChangeRequestAutoApprovalResult>;
   getSecretApprovalDetails: (dto: TSecretApprovalDetailsDTO) => Promise<TSecretChangeRequestDetails>;
-  listSecretChangeRequests: (filter: TSecretApprovalRequestListFilter) => Promise<TSecretChangeRequestListResult>;
+  listSecretChangeRequests: (
+    filter: TSecretApprovalRequestListFilter & { viewerUserId?: string }
+  ) => Promise<TSecretChangeRequestListResult>;
   countSecretChangeRequests: (dto: TCountSecretChangeRequestsDTO) => Promise<TSecretChangeRequestCount>;
 };
 
@@ -307,6 +350,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "create"
     | "updateById"
     | "transaction"
+    | "hasAutoApprovedRequestLinkingRecord"
   >;
   approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
   approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
@@ -329,13 +373,24 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "updateV2ById"
     | "findBySecretChangeIdBridgeSecretV2"
     | "findCommitsBySecretChangeIds"
+    | "findCommitSummariesBySecretChangeId"
+    | "primaryNode"
   >;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
   secretChangePolicyService: Pick<
     TSecretChangePolicyServiceFactory,
     "findSecretChangePolicyById" | "getSecretApprovalPolicy"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  autoApprovalService: Pick<
+    TAutoApprovalServiceFactory,
+    | "findByPolicyIds"
+    | "hasRuleWithoutInputs"
+    | "areInputsRequiredTogether"
+    | "getInputDetails"
+    | "parseInputValues"
+    | "evaluate"
+  >;
+  secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg" | "find">;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate">;
@@ -346,6 +401,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -371,7 +427,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
   projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };

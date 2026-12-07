@@ -1,10 +1,11 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Clock,
   GitBranch,
   KeyRound,
+  Laptop,
   ListChecks,
   Rocket,
   Send,
@@ -54,24 +55,15 @@ import {
   useGetPamAccountApprovers
 } from "@app/hooks/api/pam";
 
+import { formatAccessDurationLimit, getAccessDurationOptions } from "./accessDuration";
 import { AccessTypeBadge } from "./AccessTypeBadge";
 import { useAccountSheetDetails } from "./accountSheetDetails";
 import {
   AutoApprovalRequestInputs,
   toAutoApprovalInputValues
 } from "./auto-approval/AutoApprovalRequestInputs";
+import { DeviceVerification } from "./DeviceVerification";
 import { PamDetailSheet } from "./PamDetailSheet";
-
-// Mirrors the membership expiry picker options, capped at the default 7d policy maximum and
-// without "No expiry" since every approved access must be time-boxed.
-const DURATION_OPTIONS = [
-  { value: "15m", label: "15 minutes" },
-  { value: "1h", label: "1 hour" },
-  { value: "4h", label: "4 hours" },
-  { value: "1d", label: "1 day" },
-  { value: "3d", label: "3 days" },
-  { value: "7d", label: "1 week" }
-];
 
 // Reason requiredness follows the template's Require Reason policy, same as the API and CLI
 const makeSchema = (requireReason: boolean, breakGlass: boolean) => {
@@ -209,7 +201,11 @@ export const RequestAccessSheet = ({
     !approverData.steps.some((step) => step.approvers.length > 0)
   );
   const [breakGlassChosen, setBreakGlassChosen] = useState(false);
+  const requireDevicePosture = Boolean(account?.requireDevicePosture);
+  const [deviceVerificationId, setDeviceVerificationId] = useState<string>();
+  const isDeviceBlocking = requireDevicePosture && !deviceVerificationId;
   const breakGlassOnSubmit = breakGlassChosen || isBreakGlassOnly;
+
   const requestLabel = isCredentialRequest ? "Request credentials" : "Request session access";
   const submitLabel = breakGlassOnSubmit ? "Break glass" : requestLabel;
   const schema = useMemo(
@@ -217,25 +213,46 @@ export const RequestAccessSheet = ({
     [requireReason, breakGlassOnSubmit]
   );
 
+  const maxAccessDurationSeconds = account?.maxAccessDurationSeconds ?? null;
+  const durationOptions = useMemo(
+    () => getAccessDurationOptions(maxAccessDurationSeconds),
+    [maxAccessDurationSeconds]
+  );
+  const defaultDuration = durationOptions.some((opt) => opt.value === "1h")
+    ? "1h"
+    : durationOptions[durationOptions.length - 1].value;
+
   const {
     control,
     handleSubmit,
     reset,
+    getValues,
     formState: { isDirty }
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { duration: "1h", reason: "" }
+    defaultValues: { duration: defaultDuration, reason: "" }
   });
+
+  useEffect(() => {
+    reset({ duration: defaultDuration, reason: "" });
+  }, [account?.id]);
+
+  useEffect(() => {
+    if (!durationOptions.some((opt) => opt.value === getValues("duration"))) {
+      reset({ duration: defaultDuration, reason: getValues("reason") });
+    }
+  }, [durationOptions, defaultDuration]);
 
   const autoApprovalInputDetails = approverData?.autoApprovalInputs ?? [];
   const hasAutoApprovalValues = Object.values(autoApprovalValues).some((value) => value.trim());
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {
-      reset();
+      reset({ duration: defaultDuration, reason: "" });
       setBypassReason("");
       setBreakGlassChosen(false);
       setAutoApprovalValues({});
+      setDeviceVerificationId(undefined);
     }
     onOpenChange(open);
   };
@@ -287,7 +304,8 @@ export const RequestAccessSheet = ({
         reason: data.reason || undefined,
         accessType,
         breakGlass: breakGlassOnSubmit || undefined,
-        autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined
+        autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined,
+        deviceVerificationId
       },
       {
         onSuccess: ({ request }) => {
@@ -321,8 +339,9 @@ export const RequestAccessSheet = ({
           }
 
           createNotification({ text, type });
-          reset();
+          reset({ duration: defaultDuration, reason: "" });
           setAutoApprovalValues({});
+          setDeviceVerificationId(undefined);
           onOpenChange(false);
           if ((breakGlassOnSubmit || request?.autoApprovedAt) && account) {
             onGranted?.(account, accessType);
@@ -366,6 +385,7 @@ export const RequestAccessSheet = ({
               form={formId}
               variant={breakGlassOnSubmit ? "danger" : "pam"}
               isPending={createRequest.isPending}
+              isDisabled={isDeviceBlocking}
             >
               {!breakGlassOnSubmit && <Send className="mr-1.5 size-4" />}
               {submitLabel}
@@ -496,7 +516,7 @@ export const RequestAccessSheet = ({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent position="popper">
-                          {DURATION_OPTIONS.map((opt) => (
+                          {durationOptions.map((opt) => (
                             <SelectItem key={opt.value} value={opt.value}>
                               {opt.label}
                             </SelectItem>
@@ -507,6 +527,8 @@ export const RequestAccessSheet = ({
                         {isCredentialRequest
                           ? "How long you can reveal the credential for."
                           : "How long you can launch sessions for once approved."}
+                        {maxAccessDurationSeconds !== null &&
+                          ` This account allows up to ${formatAccessDurationLimit(maxAccessDurationSeconds)}.`}
                       </FieldDescription>
                     </FieldContent>
                   </Field>
@@ -529,6 +551,29 @@ export const RequestAccessSheet = ({
                   onChange={setAutoApprovalValues}
                 />
               )}
+              {requireDevicePosture && account && (
+                <Card className="p-4">
+                  <Field>
+                    <FieldContent>
+                      <FieldTitle className="flex items-center gap-2">
+                        <Laptop className="size-4 shrink-0 text-product-pam" />
+                        Device Check
+                      </FieldTitle>
+                      <FieldDescription>
+                        Requests for this account must come from a device that passes the posture
+                        checks.
+                      </FieldDescription>
+                    </FieldContent>
+                    <DeviceVerification
+                      accountId={account.id}
+                      accessType={accessType}
+                      forRequest
+                      onVerified={setDeviceVerificationId}
+                      onExpired={() => setDeviceVerificationId(undefined)}
+                    />
+                  </Field>
+                </Card>
+              )}
               <ApprovalWorkflow accountId={account?.id} isPending={false} accessType={accessType} />
               {account?.canBreakGlass && (
                 <Card
@@ -538,7 +583,7 @@ export const RequestAccessSheet = ({
                     <FieldContent>
                       <FieldTitle className="flex items-center gap-2">
                         <ShieldAlert className="size-4 shrink-0 text-danger" />
-                        Break glass
+                        Break Glass
                       </FieldTitle>
                       <FieldDescription>
                         {isBreakGlassOnly

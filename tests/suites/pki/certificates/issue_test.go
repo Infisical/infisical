@@ -11,6 +11,7 @@ import (
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,7 +37,7 @@ func TestCertificate_Issue(t *testing.T) {
 		require.Equal(t, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, leaf.ExtKeyUsage)
 		require.WithinDuration(t, time.Now().Add(30*24*time.Hour), leaf.NotAfter, time.Hour)
 		verifyChain(t, leaf, got.Chain)
-		require.True(t, publicKeyOf(t, got.PrivateKey).Equal(leaf.PublicKey), "the returned key is not the leaf's")
+		require.Equal(t, leaf.PublicKey, pki.ParsePrivateKey(t, got.PrivateKey).Public(), "the returned key is not the leaf's")
 	})
 
 	t.Run("should issue on the CSR's key and return no private key when a CSR is sent", func(t *testing.T) {
@@ -97,6 +98,45 @@ func TestCertificate_Issue(t *testing.T) {
 		require.Equal(t, 1, pki.Requests(t, g.Project, g.Profile))
 	})
 
+	t.Run("should issue for exactly the requested dates when the request gives notBefore and notAfter and no ttl", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "The profile has no default TTL, so the TTL has to come from the dates.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		notBefore := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+		notAfter := notBefore.Add(30 * 24 * time.Hour)
+
+		// Action
+		got := g.Issue(t, datedRequest(pki.ServerCertificate(id.Short()+".dated.test"), &notBefore, notAfter))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, got.Certificate)
+		require.True(t, notBefore.Equal(leaf.NotBefore), "notBefore: want %s, got %s", notBefore, leaf.NotBefore)
+		require.True(t, notAfter.Equal(leaf.NotAfter), "notAfter: want %s, got %s", notAfter, leaf.NotAfter)
+	})
+
+	t.Run("should issue on the CSR's key until the requested notAfter when a CSR gives only notAfter", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		name := id.Short() + ".dated-csr.test"
+		csr, pub := newCSR(t, name, name)
+		notAfter := time.Now().Add(10 * 24 * time.Hour).UTC().Truncate(time.Second)
+
+		// Action
+		got := g.Issue(t, datedRequest(csrRequest(csr), nil, notAfter))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, got.Certificate)
+		require.True(t, pub.Equal(leaf.PublicKey))
+		require.True(t, notAfter.Equal(leaf.NotAfter), "notAfter: want %s, got %s", notAfter, leaf.NotAfter)
+		require.WithinDuration(t, time.Now(), leaf.NotBefore, 5*time.Minute)
+	})
+
 	t.Run("should refuse an application whose profile has no API enrollment", func(t *testing.T) {
 		t.Parallel()
 
@@ -119,9 +159,25 @@ func TestCertificate_Issue(t *testing.T) {
 		require.Zero(t, pki.Requests(t, p, profile))
 	})
 
-	t.Run("should refuse another organization issuing through the profile", func(t *testing.T) {
+	t.Run("should answer 404 naming the profile ID when the profile does not exist", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, crossOrgWhy)
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		missing := pki.Profile{ID: uuid.New()}
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, missing, pki.ServerCertificate(id.Short()+".missing.test"))
+
+		// Assert
+		require.Equalf(t, http.StatusNotFound, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate profile with ID '"+missing.ID.String()+"' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
+	})
+
+	t.Run("should answer another organization's profile like a missing one", func(t *testing.T) {
+		t.Parallel()
 
 		// Setup
 		owner, other := h.NewTenant(t), h.NewTenant(t)
@@ -131,8 +187,8 @@ func TestCertificate_Issue(t *testing.T) {
 		res := pki.Request(t, other.Admin, g.App, g.Profile, pki.ServerCertificate(id.Short()+".cross.test"))
 
 		// Assert
-		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "This project does not belong to your selected organization.", apierr.Message(res.Body))
+		require.Equalf(t, http.StatusNotFound, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate profile with ID '"+g.Profile.ID.String()+"' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
 	})
 }

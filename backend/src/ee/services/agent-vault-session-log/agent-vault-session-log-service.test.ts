@@ -1,15 +1,17 @@
 import { S3ServiceException } from "@aws-sdk/client-s3";
-import { createMongoAbility } from "@casl/ability";
 import { v7 as uuidv7 } from "uuid";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { TPermissionRule, Permission } from "@app/domains/platform/access-control/ce/module";
 import { TPlanFeatures as TLicensePlan } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
-  agentVaultProjectAdminPermissions,
-  agentVaultProjectMemberPermissions
-} from "@app/ee/services/permission/default-roles";
+  ProjectPermissionActions,
+  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionSet,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, DailyQuotaExceededError, InternalServerError } from "@app/lib/errors";
 import { ObjectStorageError, toObjectStorageError } from "@app/services/object-storage/object-storage-errors";
 import { ObjectStorageErrorReason, ObjectStorageType } from "@app/services/object-storage/object-storage-types";
@@ -32,6 +34,17 @@ import { buildSessionLogObjectName, toRev } from "./agent-vault-session-log-fns"
 import { unwrapSessionLogKey } from "./agent-vault-session-log-secrets";
 import { agentVaultSessionLogServiceFactory } from "./agent-vault-session-log-service";
 import { TCreateChunkUploadUrlDTO, TUpdateSessionLogSettingsDTO } from "./agent-vault-session-log-types";
+
+// Agent Vault's real role rules are EE-only, so these stub just what the service reads: any member reads its own
+// sessions; admin reads every session and the project settings.
+const agentVaultMemberRules: TPermissionRule<ProjectPermissionSet>[] = [
+  { action: [ProjectPermissionAgentVaultSessionActions.Read], subject: ProjectPermissionSub.AgentVaultSessions }
+];
+const agentVaultAdminRules: TPermissionRule<ProjectPermissionSet>[] = [
+  ...agentVaultMemberRules,
+  { action: [ProjectPermissionAgentVaultSessionActions.ReadAny], subject: ProjectPermissionSub.AgentVaultSessions },
+  { action: [ProjectPermissionActions.Read, ProjectPermissionActions.Edit], subject: ProjectPermissionSub.Settings }
+];
 
 const PROJECT_ID = "c4a1e0d2-5b7f-4c1e-9a3d-2f6b8e0c7a11";
 const SESSION_ID = "5d2e9b41-0c3a-4f8e-b7d2-91a4c6e8f035";
@@ -142,9 +155,8 @@ type TOverrides = {
   feedAddHangs?: boolean;
   isAdmin?: boolean;
   plan?: TPlanFeatures;
-  planFallback?: boolean;
-  lastKnownPlan?: { plan: TPlanFeatures; ageMs: number } | null;
   statsFail?: boolean;
+  llmUsageFail?: boolean;
 };
 
 const toPlan = ({ hasExternal = true, hasDefault = true, retentionDays = null }: TPlanFeatures = {}) =>
@@ -154,6 +166,14 @@ const toPlan = ({ hasExternal = true, hasDefault = true, retentionDays = null }:
     agentVaultManagedStorage: hasDefault,
     agentVaultSessionLogRetentionDays: retentionDays
   }) as TLicensePlan;
+
+const TX = { tx: true };
+
+// Counts and usage are written after the upload link is handed out, so let that settle before checking.
+const settle = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
 const build = (overrides: TOverrides = {}) => {
   const validateConnection = vi.fn(async () => ({ name: "prod-logs" }));
@@ -166,16 +186,20 @@ const build = (overrides: TOverrides = {}) => {
   const findSession = vi.fn(async () => ("session" in overrides ? overrides.session : liveSession()));
   const streamRange = vi.fn(async () => overrides.feed ?? []);
   const licenseService = new FakeLicenseService().setPlan("org-1", toPlan(overrides.plan));
-  if (overrides.planFallback) licenseService.fallbackOrgs.add("org-1");
-  if (overrides.lastKnownPlan) {
-    licenseService.lastKnown.set("org-1", {
-      plan: toPlan(overrides.lastKnownPlan.plan),
-      fetchedAt: Date.now() - overrides.lastKnownPlan.ageMs
-    });
-  }
   const addChunkCounts = vi.fn(async () => {
     if (overrides.statsFail) throw new Error("db is down");
   });
+  const addChunkUsage = vi.fn(async () => {
+    if (overrides.llmUsageFail) throw new Error("db is down");
+  });
+  const claimedChunks = new Set<string>();
+  const claimChunk = vi.fn(async (sessionId: string, proxyId: string, chunkId: string) => {
+    const key = `${sessionId}/${proxyId}/${chunkId}`;
+    if (claimedChunks.has(key)) return false;
+    claimedChunks.add(key);
+    return true;
+  });
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(TX));
 
   const service = agentVaultSessionLogServiceFactory({
     agentVaultSessionLogConfigDAL: {
@@ -184,18 +208,18 @@ const build = (overrides: TOverrides = {}) => {
       upsert: upsertConfig
     } as never,
     agentVaultSessionDAL: { findOne: findSession } as never,
-    agentVaultSessionStatsDAL: { addChunkCounts } as never,
+    agentVaultSessionStatsDAL: { transaction, claimChunk, addChunkCounts } as never,
+    agentVaultLlmUsageDAL: { addChunkUsage } as never,
     agentVaultProxyDAL: {
       findByIdWithOrg: vi.fn(async () => ("proxy" in overrides ? overrides.proxy : PROXY))
     } as never,
     appConnectionDAL: { findById: vi.fn(async () => ({ name: "prod-logs" })) } as never,
     appConnectionService: { validateAppConnectionUsageById: validateConnection } as never,
-    permissionService: {
-      getProjectPermission: vi.fn(async () => ({
-        permission: createMongoAbility(
-          (overrides.isAdmin ?? true) ? agentVaultProjectAdminPermissions : agentVaultProjectMemberPermissions
-        ),
-        hasRole: () => overrides.isAdmin ?? true
+    accessBundlePermissionService: {
+      getAgentVaultPermission: vi.fn(async () => ({
+        permission: Permission.fromRules({
+          rules: (overrides.isAdmin ?? true) ? agentVaultAdminRules : agentVaultMemberRules
+        })
       }))
     } as never,
     kmsDataKeyService: {} as never,
@@ -204,7 +228,16 @@ const build = (overrides: TOverrides = {}) => {
     objectStorage: { at } as never
   });
 
-  return { service, validateConnection, upsertConfig, streamAdd, streamRange, findSession, addChunkCounts };
+  return {
+    service,
+    validateConnection,
+    upsertConfig,
+    streamAdd,
+    streamRange,
+    findSession,
+    addChunkCounts,
+    addChunkUsage
+  };
 };
 
 const record = (
@@ -212,8 +245,7 @@ const record = (
   chunk: TCreateChunkUploadUrlDTO["chunk"] = validChunk()
 ) => service.createChunkUploadUrl({ proxyId: PROXY_ID, sessionId: SESSION_ID, chunk });
 
-const ctx = { actor: "user", actorId: "user-1", actorOrgId: "org-1", actorAuthMethod: null } as never;
-const actor = { type: "user", id: "user-1", orgId: "org-1", authMethod: null } as never;
+const ctx = { principal: { type: "user", id: "user-1" }, org: { id: "org-1" } } as never;
 const scope = { projectId: PROJECT_ID, ctx, sessionId: SESSION_ID };
 
 // The route's schema already shapes the body, so tests pass plain objects.
@@ -221,7 +253,6 @@ const save = (service: ReturnType<typeof build>["service"], patch: Record<string
   service.updateSessionLogSettings({
     projectId: PROJECT_ID,
     ctx,
-    actor,
     ...patch
   } as unknown as TUpdateSessionLogSettingsDTO);
 
@@ -452,36 +483,120 @@ describe("createChunkUploadUrl: the session's request counts", () => {
   test("adds the chunk's total and brokered count to the session", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted({ brokered: 7, passthrough: 2, blocked: 1, error: 0 }));
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: 7 });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: 7 }, TX);
   });
 
   test("a chunk without the split counts its total and leaves brokered unknown", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted());
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null }, TX);
   });
 
   test("a split that doesn't add up to the total leaves brokered unknown", async () => {
     const { service, addChunkCounts } = build();
     await record(service, counted({ brokered: 7, passthrough: 0, blocked: 0, error: 0 }));
-    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null });
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledWith(SESSION_ID, { requests: 10, brokered: null }, TX);
   });
 
   test("a chunk without a total counts nothing", async () => {
     const { service, addChunkCounts } = build();
     await record(service);
+    await settle();
     expect(addChunkCounts).not.toHaveBeenCalled();
   });
 
   test("a chunk that is refused counts nothing", async () => {
     const { service, addChunkCounts } = build({ plan: { hasExternal: false } });
     await expect(record(service, counted())).rejects.toThrow();
+    await settle();
     expect(addChunkCounts).not.toHaveBeenCalled();
   });
 
   test("counts that can't be saved still hand out the upload url", async () => {
     const { service } = build({ statsFail: true });
     await expect(record(service, counted())).resolves.toMatchObject({
+      uploadUrl: "https://bucket.s3.amazonaws.com/signed-put"
+    });
+  });
+});
+
+describe("createChunkUploadUrl: the session's LLM usage", () => {
+  const withUsage = () => ({
+    ...validChunk(),
+    recordCount: 3,
+    llmUsage: {
+      calls: [
+        {
+          provider: "anthropic",
+          model: "claude-sonnet-5-5",
+          promptBand: "up_to_100k",
+          requests: 2,
+          inputTokens: 1_000_000,
+          outputTokens: 100_000,
+          cacheReadInputTokens: 0,
+          cacheWrite5mInputTokens: 0,
+          cacheWrite1hInputTokens: 0,
+          cacheWrite30mInputTokens: 0,
+          cacheWrite12hInputTokens: 0,
+          webSearchRequests: 0
+        }
+      ],
+      unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+    }
+  });
+
+  test("adds the chunk's priced usage and unknown requests to the session", async () => {
+    const { service, addChunkUsage } = build();
+    await record(service, withUsage());
+    await settle();
+    expect(addChunkUsage).toHaveBeenCalledWith(
+      SESSION_ID,
+      {
+        rows: [
+          expect.objectContaining({
+            provider: "anthropic",
+            model: "claude-sonnet-5-5",
+            requests: 2,
+            estimatedCostNanoUsd: 3_000_000_000,
+            unpricedRequests: 0
+          })
+        ],
+        unknownRows: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+      },
+      TX
+    );
+  });
+
+  test("a chunk sent again for a new upload link adds its counts and usage once", async () => {
+    const { service, addChunkCounts, addChunkUsage } = build();
+    const chunk = withUsage();
+    await record(service, chunk);
+    await record(service, chunk);
+    await settle();
+    expect(addChunkCounts).toHaveBeenCalledTimes(1);
+    expect(addChunkUsage).toHaveBeenCalledTimes(1);
+  });
+
+  test("a chunk without usage adds none", async () => {
+    const { service, addChunkUsage } = build();
+    await record(service);
+    await settle();
+    expect(addChunkUsage).not.toHaveBeenCalled();
+  });
+
+  test("a chunk that is refused adds no usage", async () => {
+    const { service, addChunkUsage } = build({ plan: { hasExternal: false } });
+    await expect(record(service, withUsage())).rejects.toThrow();
+    await settle();
+    expect(addChunkUsage).not.toHaveBeenCalled();
+  });
+
+  test("usage that can't be saved still hands out the upload url", async () => {
+    const { service } = build({ llmUsageFail: true });
+    await expect(record(service, withUsage())).resolves.toMatchObject({
       uploadUrl: "https://bucket.s3.amazonaws.com/signed-put"
     });
   });
@@ -533,37 +648,6 @@ describe("createChunkUploadUrl: the plan for the storage in use", () => {
       name: AgentVaultSessionLogErrorName.Disabled,
       message: AGENT_VAULT_SESSION_LOG_DEFAULT_STORAGE_NOT_ON_PLAN
     });
-  });
-
-  test("while the License Server is down, a chunk from a paid org is accepted on its last known plan", async () => {
-    const { service } = build({
-      plan: { hasExternal: false },
-      planFallback: true,
-      lastKnownPlan: { plan: { hasExternal: true }, ageMs: 10 * 60_000 }
-    });
-    await record(service);
-    expect(presignPut).toHaveBeenCalledTimes(1);
-  });
-
-  test("while the License Server is down, default storage keeps the retention of the last real plan", async () => {
-    defaultStorage.configured = true;
-    const { service } = build({
-      config: undefined,
-      planFallback: true,
-      lastKnownPlan: { plan: { retentionDays: 365 }, ageMs: 10 * 60_000 }
-    });
-    await record(service);
-    expect(presignPut).toHaveBeenCalledWith(expect.objectContaining({ retentionDays: 365 }));
-  });
-
-  test("a chunk is held, not refused, when there is no recent real answer", async () => {
-    const { service } = build({
-      plan: { hasExternal: false },
-      planFallback: true,
-      lastKnownPlan: { plan: { hasExternal: true }, ageMs: 2 * 60 * 60_000 }
-    });
-    await expect(record(service)).rejects.toMatchObject({ name: "InternalServerError" });
-    expect(presignPut).not.toHaveBeenCalled();
   });
 });
 
@@ -674,13 +758,6 @@ describe("reading logs that are off or not on the plan", () => {
     expect(page.chunks).toEqual([]);
     expect(page.sessionLogs).toMatchObject({ enabled: false, disabledReason: "not-on-plan" });
     expect(forOrg).not.toHaveBeenCalled();
-  });
-
-  test("while the License Server is down with no recent answer, logs can still be read", async () => {
-    const { service } = build({ plan: { hasExternal: false }, planFallback: true });
-    const page = await service.listSessionLogs(scope);
-    expect(page.sessionLogs).toMatchObject({ enabled: true, disabledReason: null });
-    expect(list).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1076,18 +1153,6 @@ describe("updateSessionLogSettings: the plan", () => {
     expect(settings?.enabled).toBe(false);
     expect(upsertConfig).toHaveBeenCalledTimes(1);
   });
-
-  test("a save that needs the plan says when it couldn't be confirmed", async () => {
-    const { service, upsertConfig } = build({
-      plan: { hasExternal: false },
-      planFallback: true,
-      config: { ...enabledConfig(), enabled: false }
-    });
-    await expect(save(service, { enabled: true, storage: externalStorage() })).rejects.toThrow(
-      "Infisical couldn't confirm your plan right now. Try again in a few minutes."
-    );
-    expect(upsertConfig).not.toHaveBeenCalled();
-  });
 });
 
 describe("updateSessionLogSettings: turning off", () => {
@@ -1195,12 +1260,6 @@ describe("getSessionLogHealth", () => {
     const { health } = await service.getSessionLogHealth({ projectId: PROJECT_ID, ctx });
     expect(health.connectionError).toBeNull();
     expect(listAccess).not.toHaveBeenCalled();
-  });
-
-  test("still checks while the plan can't be confirmed", async () => {
-    const { service } = build({ plan: { hasExternal: false }, planFallback: true });
-    await service.getSessionLogHealth({ projectId: PROJECT_ID, ctx });
-    expect(listAccess).toHaveBeenCalledTimes(1);
   });
 
   test("a failure that isn't from storage still answers, so health never becomes a 500", async () => {

@@ -7,29 +7,27 @@ import {
   PkiCollectionsSchema,
   ProjectEnvironmentsSchema,
   ProjectMembershipsSchema,
-  ProjectRolesSchema,
   ProjectSlackConfigsSchema,
   ProjectType,
-  SecretFoldersSchema,
-  SortDirection
+  SecretFoldersSchema
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
+import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import {
   AuditLogSettingsResponseSchema,
   updateAuditLogSettingsBodySchema
 } from "@app/ee/services/audit-log/audit-log-settings-schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { InfisicalProjectTemplate } from "@app/ee/services/project-template/project-template-types";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, FOLDERS, PROJECTS } from "@app/lib/api-docs";
-import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { re2Validator } from "@app/lib/zod";
 import { JobState } from "@app/queue/queue-service";
 import { projectCreationLimit, readLimit, requestAccessLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { sanitizedCertificateTemplate } from "@app/services/certificate-template/certificate-template-schema";
 import {
@@ -38,7 +36,7 @@ import {
 } from "@app/services/certificate/certificate-schemas";
 import { validateMicrosoftTeamsChannelsSchema } from "@app/services/microsoft-teams/microsoft-teams-fns";
 import { sanitizedPkiSubscriber } from "@app/services/pki-subscriber/pki-subscriber-schema";
-import { ProjectFilterType, SearchProjectSortBy } from "@app/services/project/project-types";
+import { ProjectFilterType } from "@app/services/project/project-types";
 import { validateSlackChannelsField } from "@app/services/slack/slack-auth-validators";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
@@ -52,67 +50,7 @@ import {
 import { sanitizedServiceTokenSchema } from "../v2/service-token-router";
 import { ProjectAccessRequestCommentSchema } from "./project-access-request-schema";
 
-const deletedBySchema = z
-  .discriminatedUnion("type", [
-    z.object({
-      type: z.literal("user"),
-      id: z.string(),
-      email: z.string().nullable(),
-      username: z.string().nullable(),
-      firstName: z.string().nullable(),
-      lastName: z.string().nullable()
-    }),
-    z.object({
-      type: z.literal("identity"),
-      id: z.string(),
-      name: z.string()
-    })
-  ])
-  .nullable();
-
-const projectWithEnv = SanitizedProjectSchema.merge(
-  z.object({
-    _id: z.string(),
-    environments: z.object({ name: z.string(), slug: z.string(), id: z.string() }).array(),
-    deletedEnvironments: z
-      .object({
-        id: z.string(),
-        name: z.string(),
-        slug: z.string(),
-        deleteAfter: z.date(),
-        softDeletedAt: z.date(),
-        deletedBy: deletedBySchema
-      })
-      .array()
-  })
-);
-
 export const registerProjectRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    method: "GET",
-    url: "/accessible-with-sub-orgs",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: true,
-      operationId: "listAccessibleProjectsWithSubOrgs",
-      response: {
-        200: z.object({
-          projects: SanitizedProjectSchema.pick({ id: true, orgId: true, name: true, slug: true, type: true }).array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const projects = await server.services.project.getAccessibleProjectsWithSubOrgs({
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId
-      });
-      return { projects };
-    }
-  });
-
   server.route({
     method: "GET",
     url: "/me/project-access-requests",
@@ -135,7 +73,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       return server.services.project.getMyPendingProjectAccessRequests({
-        permission: req.permission
+        permission: req.actor
       });
     }
   });
@@ -207,12 +145,9 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const roles = (req.query.roles?.split(",") || []).filter(Boolean);
       const users = await server.services.projectMembership.getProjectMemberships({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         includeGroupMembers: req.query.includeGroupMembers,
         projectId: req.params.projectId,
-        actorOrgId: req.permission.orgId,
         roles
       });
 
@@ -267,10 +202,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const project = await server.services.project.createProject({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         projectName: req.body.projectName,
         projectDescription: req.body.projectDescription,
         slug: req.body.slug,
@@ -284,7 +216,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.ProjectCreated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           orgId: project.orgId,
           name: project.name,
@@ -295,7 +227,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: project.id,
         event: {
           type: EventType.CREATE_PROJECT,
@@ -307,141 +239,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       });
 
       return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "listProjects",
-      tags: [ApiDocsTags.Projects],
-      description: "List projects",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      querystring: z.object({
-        includeRoles: z
-          .enum(["true", "false"])
-          .default("false")
-          .transform((value) => value === "true")
-          .describe(PROJECTS.LIST.includeRoles),
-        type: z.nativeEnum(ProjectType).optional().describe(PROJECTS.LIST.type),
-        limit: z.coerce.number().int().min(1).max(100).optional().describe(PROJECTS.LIST.limit),
-        offset: z.coerce.number().int().min(0).default(0).describe(PROJECTS.LIST.offset)
-      }),
-      response: {
-        200: z.object({
-          projects: projectWithEnv
-            .extend({
-              roles: ProjectRolesSchema.array().optional()
-            })
-            .array(),
-          totalCount: z.number().describe(PROJECTS.LIST.totalCount)
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { projects, totalCount } = await server.services.project.getProjects({
-        includeRoles: req.query.includeRoles,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        type: req.query.type,
-        limit: req.query.limit,
-        offset: req.query.offset
-      });
-      return { projects, totalCount };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/:projectId",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectById",
-      tags: [ApiDocsTags.Projects],
-      description: "Get project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      params: z.object({
-        projectId: z.string().trim().describe(PROJECTS.GET.projectId)
-      }),
-      response: {
-        200: z.object({
-          project: projectWithEnv.optional()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const project = await server.services.project.getAProject({
-        filter: {
-          type: ProjectFilterType.ID,
-          projectId: req.params.projectId
-        },
-        actorAuthMethod: req.permission.authMethod,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId
-      });
-      return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/slug/:slug",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectBySlug",
-      tags: [ApiDocsTags.Projects],
-      description: "Get project details by slug",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      params: z.object({
-        slug: slugSchema({ max: 64 }).describe("The slug of the project to get.")
-      }),
-      response: {
-        200: projectWithEnv
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const project = await server.services.project.getAProject({
-        filter: {
-          slug: req.params.slug,
-          orgId: req.permission.orgId,
-          type: ProjectFilterType.SLUG
-        },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
-      });
-
-      return project;
     }
   });
 
@@ -484,10 +281,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       // Soft delete: returns fast (single UPDATE). The async cleanup worker hard-deletes the project
       // after its grace period.
       const project = await server.services.project.deleteProject({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         filter: {
           type: ProjectFilterType.ID,
           projectId: req.params.projectId
@@ -497,7 +291,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: project.id,
         event: {
           type: EventType.DELETE_PROJECT,
@@ -512,53 +306,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       });
 
       return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/deleted",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "listDeletedProjects",
-      tags: [ApiDocsTags.Projects],
-      description: "List soft-deleted projects that can still be restored",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      querystring: z.object({
-        type: z.nativeEnum(ProjectType).optional().describe(PROJECTS.LIST_DELETED.type)
-      }),
-      response: {
-        200: z.object({
-          projects: z
-            .object({
-              id: z.string(),
-              name: z.string(),
-              type: z.string(),
-              deleteAfter: z.date(),
-              softDeletedAt: z.date(),
-              deletedBy: deletedBySchema
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const projects = await server.services.project.listDeletedProjects({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        type: req.query.type
-      });
-      return { projects };
     }
   });
 
@@ -590,16 +337,13 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const project = await server.services.project.permanentlyDeleteProject({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         projectId: req.params.projectId
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: project.id,
         event: {
           type: EventType.DELETE_PROJECT,
@@ -645,16 +389,13 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const project = await server.services.project.restoreProject({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         projectId: req.params.projectId
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: project.id,
         event: {
           type: EventType.RESTORE_PROJECT,
@@ -759,15 +500,12 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           enforceEncryptedSecretManagerSecretMetadata: req.body.enforceEncryptedSecretManagerSecretMetadata,
           auditLogsRetentionDays: req.body.auditLogsRetentionDays
         },
-        actorAuthMethod: req.permission.authMethod,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: req.params.projectId,
         event: {
           type: EventType.UPDATE_PROJECT,
@@ -778,7 +516,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       if (req.body.auditLogsRetentionDays !== undefined) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.params.projectId,
           event: {
             type: EventType.UPDATE_AUDIT_LOG_SETTINGS,
@@ -825,10 +563,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       await server.services.project.enableSecretBlindIndex({
         projectId: req.params.projectId,
-        actorAuthMethod: req.permission.authMethod,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return { message: "Successfully enabled secret blind indexing" };
@@ -865,10 +600,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       return server.services.project.getSecretBlindIndexMigrationStatus({
         projectId: req.params.projectId,
-        actorAuthMethod: req.permission.authMethod,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
     }
   });
@@ -897,10 +629,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const project = await server.services.project.updateAuditLogsRetention({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogsRetentionDays: req.body.auditLogsRetentionDays,
         filter: {
           projectId: req.params.projectId,
@@ -910,7 +639,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: project.id,
         event: {
           type: EventType.UPDATE_AUDIT_LOG_SETTINGS,
@@ -949,10 +678,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const auditLogSettings = await server.services.auditLogSettings.getProjectSettings({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId
       });
       return { auditLogSettings };
@@ -981,17 +707,14 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const auditLogSettings = await server.services.auditLogSettings.updateProjectSettings({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId,
         eventClasses: req.body.eventClasses
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: req.params.projectId,
         event: {
           type: EventType.UPDATE_AUDIT_LOG_SETTINGS,
@@ -1042,10 +765,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const integrations = await server.services.integration.listIntegrationByProject({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId
       });
       return { integrations };
@@ -1080,10 +800,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const authorizations = await server.services.integrationAuth.listIntegrationAuthByProjectId({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId
       });
       return { authorizations };
@@ -1110,10 +827,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const serviceTokenData = await server.services.serviceToken.getProjectServiceTokens({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId
       });
       return { serviceTokenData };
@@ -1166,10 +880,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const config = await server.services.project.getProjectWorkflowIntegrationConfig({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId,
         integration: req.params.integration
       });
@@ -1214,10 +925,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const deletedIntegration = await server.services.project.deleteProjectWorkflowIntegration({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId,
         integration: req.params.integration,
         integrationId: req.params.integrationId
@@ -1294,10 +1002,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const workflowIntegrationConfig = await server.services.project.updateProjectWorkflowIntegration({
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId: req.params.projectId,
         ...req.body
       });
@@ -1347,55 +1052,11 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const environmentsFolders = await server.services.folder.getProjectEnvironmentsFolders(
         req.params.projectId,
-        req.permission,
+        req.actor,
         req.query.environment
       );
 
       return environmentsFolders;
-    }
-  });
-
-  server.route({
-    method: "POST",
-    url: "/search",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "searchProjects",
-      body: z.object({
-        limit: z.number().default(100),
-        offset: z.number().default(0),
-        type: z.nativeEnum(ProjectType).optional(),
-        orderBy: z.nativeEnum(SearchProjectSortBy).optional().default(SearchProjectSortBy.NAME),
-        orderDirection: z.nativeEnum(SortDirection).optional().default(SortDirection.ASC),
-        projectIds: z.string().trim().array().optional(),
-        name: z
-          .string()
-          .trim()
-          .refine(
-            (val) => characterValidator([CharacterType.AlphaNumeric, CharacterType.Spaces, CharacterType.Hyphen])(val),
-            {
-              message: "Invalid pattern: only alphanumeric characters, spaces, - are allowed."
-            }
-          )
-          .optional()
-      }),
-      response: {
-        200: z.object({
-          projects: SanitizedProjectSchema.extend({ isMember: z.boolean(), isDirectMember: z.boolean() }).array(),
-          totalCount: z.number()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { docs: projects, totalCount } = await server.services.project.searchProjects({
-        permission: req.permission,
-        ...req.body
-      });
-
-      return { projects, totalCount };
     }
   });
 
@@ -1422,12 +1083,12 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       await server.services.project.requestProjectAccess({
-        permission: req.permission,
+        actor: req.actor,
         comment: req.body.comment,
         projectId: req.params.projectId
       });
 
-      if (req.auth.actor === ActorType.USER) {
+      if (req.auth.actorType === ActorType.USER) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
           projectId: req.params.projectId,
@@ -1468,10 +1129,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       await server.services.project.upgradeProject({
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         projectId: req.params.projectId,
         userPrivateKey: req.body.userPrivateKey
       });
@@ -1499,11 +1157,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const status = await server.services.project.getProjectUpgradeStatus({
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
         projectId: req.params.projectId,
-        actor: req.permission.type,
-        actorId: req.permission.id
+        actor: req.actor
       });
 
       return { status };
@@ -1543,10 +1198,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           projectId: req.params.projectId,
           type: ProjectFilterType.ID
         },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
+        actor: req.actor,
         ...req.query
       });
       return { cas };
@@ -1604,10 +1256,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           projectId: req.params.projectId,
           type: ProjectFilterType.ID
         },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
+        actor: req.actor,
         ...req.query
       });
       return { certificates, totalCount };
@@ -1697,10 +1346,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           projectId: req.params.projectId,
           type: ProjectFilterType.ID
         },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
+        actor: req.actor,
         ...filters,
         metadataFilter: metadata,
         sortBy,
@@ -1754,10 +1400,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           projectId: req.params.projectId,
           type: ProjectFilterType.ID
         },
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
     }
   });
@@ -1801,10 +1444,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           type: ProjectFilterType.ID
         },
         range: req.query.range,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
     }
   });
@@ -1846,10 +1486,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           type: ProjectFilterType.ID
         },
         range: req.query.range,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
     }
   });
@@ -1877,10 +1514,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { alerts } = await server.services.project.listProjectAlerts({
         projectId: req.params.projectId,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
 
       return { alerts };
@@ -1910,10 +1544,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { pkiCollections } = await server.services.project.listProjectPkiCollections({
         projectId: req.params.projectId,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
 
       return { collections: pkiCollections };
@@ -1942,10 +1573,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const subscribers = await server.services.project.listProjectPkiSubscribers({
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type,
+        actor: req.actor,
         projectId: req.params.projectId
       });
 
@@ -1976,10 +1604,7 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { certificateTemplates } = await server.services.project.listProjectCertificateTemplates({
         projectId: req.params.projectId,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
-        actor: req.permission.type
+        actor: req.actor
       });
 
       return { certificateTemplates };

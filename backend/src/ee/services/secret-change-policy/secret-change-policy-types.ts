@@ -2,8 +2,8 @@ import { Knex } from "knex";
 
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { EnforcementLevel, TProjectPermission } from "@app/lib/types";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { EnforcementLevel, TActorInput } from "@app/lib/types";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -12,6 +12,11 @@ import {
   TApprovalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import {
+  TAutoApprovalConfig,
+  TAutoApprovalPolicyResponse
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -39,7 +44,8 @@ export type TCreateSapDTO = {
   enforceOnSecretImports: boolean;
   bypassForMachineIdentities: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput;
-} & Omit<TProjectPermission, "projectId">;
+  autoApproval?: TAutoApprovalConfig;
+} & TActorInput;
 
 export type TUpdateSapDTO = {
   secretPolicyId: string;
@@ -57,26 +63,39 @@ export type TUpdateSapDTO = {
   bypassForMachineIdentities?: boolean;
   environments?: string[];
   delegatedApproval?: TDelegatedApprovalPolicyInput;
-} & Omit<TProjectPermission, "projectId">;
+  autoApproval?: TAutoApprovalConfig;
+} & TActorInput;
 
 export type TDeleteSapDTO = {
   secretPolicyId: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
-export type TListSapDTO = TProjectPermission;
+export type TListSapDTO = { projectId: string } & TActorInput;
 
-export type TGetSapByIdDTO = Omit<TProjectPermission, "projectId"> & { sapId: string };
+export type TGetSapAutoApprovalCatalogDTO = { projectId: string } & TActorInput;
+
+export type TListSapAutoApprovalOptionsDTO = {
+  projectId: string;
+  connectionId: string;
+  subject: string;
+  constraint: string;
+  search?: string;
+  siblings: Record<string, string[]>;
+  selected: string[];
+} & TActorInput;
+
+export type TGetSapByIdDTO = TActorInput & { sapId: string };
 
 export type TGetBoardSapDTO = {
   projectId: string;
   environment: string;
   secretPath: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TListSecretChangePolicyImportsDTO = {
   sapId: string;
   isReplication?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TSecretChangePolicyImport = {
   id: string;
@@ -100,6 +119,7 @@ export type TSecretChangePolicy = TSecretApprovalPolicies & {
   approvers: TSecretChangePolicyApprover[];
   bypassers: TSecretChangePolicyBypasser[];
   userApprovers: { userId: string }[];
+  autoApproval?: TAutoApprovalPolicyResponse;
 };
 
 export type TSecretChangePolicyMethods = {
@@ -122,7 +142,14 @@ export type TSecretChangePolicyMethods = {
     tx?: Knex
   ) => Promise<Map<string, TSecretChangePolicy>>;
   getSecretApprovalPolicyOfFolder: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
+  getSecretApprovalPolicyBoard: (
+    dto: TGetBoardSapDTO
+  ) => Promise<(Omit<TSecretChangePolicy, "autoApproval"> & { hasAutoApproval: boolean }) | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
+  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
+  listAutoApprovalOptions: (
+    dto: TListSapAutoApprovalOptionsDTO
+  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
 };
 
 export type TSecretChangePolicyServiceFactoryDep = {
@@ -135,7 +162,7 @@ export type TSecretChangePolicyServiceFactoryDep = {
   approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
   approvalPolicySecretEnvironmentDAL: Pick<
     TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath"
+    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "countPoliciesByEnvIds"
   >;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update">;
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
@@ -144,6 +171,10 @@ export type TSecretChangePolicyServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "find">;
   secretImportDAL: Pick<TSecretImportDALFactory, "findSameProjectImportsByEnvIds">;
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
+  autoApprovalService: Pick<
+    TAutoApprovalServiceFactory,
+    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
+  >;
 };

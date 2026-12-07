@@ -66,15 +66,15 @@ import { withPermission } from "@app/hoc";
 import { usePopUp } from "@app/hooks";
 import {
   useCreateSSOConfig,
+  useDeleteLDAPConfig,
+  useDeleteSSOConfig,
   useGetEmailDomains,
   useGetLDAPConfig,
   useGetOIDCConfig,
-  useGetSSOConfig,
-  useUpdateLDAPConfig,
-  useUpdateSSOConfig
+  useGetSSOConfig
 } from "@app/hooks/api";
 import { LoginMethod } from "@app/hooks/api/admin/types";
-import { useUpdateOIDCConfig } from "@app/hooks/api/oidcConfig/mutations";
+import { useDeleteOIDCConfig } from "@app/hooks/api/oidcConfig/mutations";
 
 import { LDAPModal } from "./LDAPModal";
 import { OIDCModal } from "./OIDCModal";
@@ -119,10 +119,11 @@ export const OrgSsoTab = withPermission(
       to: "saml" | "oidc" | "ldap";
     } | null>(null);
 
-    const { mutateAsync: updateSamlAsync } = useUpdateSSOConfig();
+    const { mutateAsync: deleteSamlAsync, isPending: isDeletingSaml } = useDeleteSSOConfig();
     const { mutateAsync: createSamlAsync, isPending: isCreatingSamlConfig } = useCreateSSOConfig();
-    const { mutateAsync: updateOidcAsync } = useUpdateOIDCConfig();
-    const { mutateAsync: updateLdapAsync } = useUpdateLDAPConfig();
+    const { mutateAsync: deleteOidcAsync, isPending: isDeletingOidc } = useDeleteOIDCConfig();
+    const { mutateAsync: deleteLdapAsync, isPending: isDeletingLdap } = useDeleteLDAPConfig();
+    const isSwitching = isDeletingSaml || isDeletingOidc || isDeletingLdap;
 
     const { subscription } = useSubscription();
     const { permission } = useOrgPermission();
@@ -293,45 +294,11 @@ export const OrgSsoTab = withPermission(
       }
 
       if (from === "saml") {
-        await updateSamlAsync({
-          organizationId: currentOrg.id,
-          isActive: false,
-          entryPoint: "",
-          issuer: "",
-          cert: "",
-          mfaSignalAttribute: null,
-          mfaAuthnContexts: null
-        });
+        await deleteSamlAsync({ organizationId: currentOrg.id });
       } else if (from === "oidc") {
-        await updateOidcAsync({
-          organizationId: currentOrg.id,
-          isActive: false,
-          issuer: "",
-          discoveryURL: "",
-          authorizationEndpoint: "",
-          allowedEmailDomains: "",
-          jwksUri: "",
-          tokenEndpoint: "",
-          userinfoEndpoint: "",
-          clientId: "",
-          clientSecret: "",
-          mfaClaimName: "amr",
-          mfaAmrValues: null
-        });
+        await deleteOidcAsync({ organizationId: currentOrg.id });
       } else {
-        await updateLdapAsync({
-          organizationId: currentOrg.id,
-          isActive: false,
-          url: "",
-          bindDN: "",
-          bindPass: "",
-          searchBase: "",
-          searchFilter: "",
-          uniqueUserAttribute: "",
-          groupSearchBase: "",
-          groupSearchFilter: "",
-          caCert: ""
-        });
+        await deleteLdapAsync({ organizationId: currentOrg.id });
       }
 
       createNotification({
@@ -424,7 +391,8 @@ export const OrgSsoTab = withPermission(
     const showEnforcement = shouldDisplaySection([
       LoginMethod.SAML,
       LoginMethod.GOOGLE,
-      LoginMethod.OIDC
+      LoginMethod.OIDC,
+      LoginMethod.LDAP
     ]);
 
     return (
@@ -459,6 +427,7 @@ export const OrgSsoTab = withPermission(
               <OrgGeneralAuthSection
                 isSamlConfigured={isSamlConfigured}
                 isOidcConfigured={isOidcConfigured}
+                isLdapConfigured={Boolean(isLdapConfigured)}
                 isGoogleConfigured={isGoogleConfigured}
                 isSamlActive={Boolean(samlConfig?.isActive)}
                 isOidcActive={Boolean(oidcConfig?.isActive)}
@@ -566,6 +535,7 @@ export const OrgSsoTab = withPermission(
               onOpenChange={(open) => {
                 if (!open) setPendingSwitch(null);
               }}
+              isPending={isSwitching}
             >
               <AlertDialogContent>
                 <AlertDialogHeader>
@@ -580,7 +550,7 @@ export const OrgSsoTab = withPermission(
                   <AlertDialogDescription>
                     {pendingSwitch ? (
                       <>
-                        This will clear your current {providerLabel(pendingSwitch.from)}{" "}
+                        This will delete your current {providerLabel(pendingSwitch.from)}{" "}
                         configuration. Members will no longer be able to sign in via{" "}
                         {providerLabel(pendingSwitch.from)} or SSO until{" "}
                         {providerLabel(pendingSwitch.to)} is configured and activated.
@@ -590,7 +560,14 @@ export const OrgSsoTab = withPermission(
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction variant="danger" onClick={handleConfirmSwitch}>
+                  <AlertDialogAction
+                    variant="danger"
+                    isPending={isSwitching}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      handleConfirmSwitch().catch(() => undefined);
+                    }}
+                  >
                     Switch
                   </AlertDialogAction>
                 </AlertDialogFooter>

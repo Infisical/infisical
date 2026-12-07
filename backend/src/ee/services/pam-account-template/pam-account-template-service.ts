@@ -1,27 +1,35 @@
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { TActorInput } from "@app/lib/types";
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { isRotatableAccountType, ROTATABLE_ACCOUNT_TYPES } from "../pam-account-rotation/pam-rotation-fns";
 import { ORACLE_MAX_PASSWORD_LENGTH } from "../pam-account/pam-account-connection-test";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { ACCOUNT_TYPE_CONFIGS } from "../pam-account/pam-account-schemas";
-import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
+import {
+  describeRecordingConnectionApps,
+  isExternalRecordingBackend,
+  PAM_RECORDING_BACKEND_DETAILS
+} from "../pam-session-recording/pam-recording-backends";
+import { getRecordingLocation } from "../pam-session-recording/pam-recording-config-fns";
 import { TPamRecordingResolvedConfig } from "../pam-session-recording/pam-recording-storage-types";
 import { accountTypeSupportsSessionLogMasking, PamAccountType, PamProductRole } from "../pam/pam-enums";
-import { TActorContext, verifyProductMembership } from "../pam/pam-permission";
-import { defaultTemplatePolicies, validatePolicyValues } from "../pam/pam-policies";
+import { verifyProductMembership } from "../pam/pam-permission";
+import { defaultTemplatePolicies, resolveAccessControls, validatePolicyValues } from "../pam/pam-policies";
 import {
   mintCorsProbeUrl,
   TPamValidatorDeps,
+  validateDevicePostureConnections,
   validateGatewayAttachment,
   validateRecordingConnection,
-  validateRecordingS3Config
+  validateRecordingStorageConfig
 } from "../pam/pam-validators";
 import { TPamAccountTemplateDALFactory } from "./pam-account-template-dal";
 import {
   DEFAULT_HEARTBEAT_CONFIG,
-  PamRecordingS3ConfigSchema,
   PamTemplateSettingsSchema,
   TPamTemplateSettings,
   TPamTemplateSettingsInput
@@ -44,18 +52,20 @@ type TPamAccountTemplateServiceFactoryDep = TPamValidatorDeps & {
   pamAccountTemplateDAL: TPamAccountTemplateDALFactory;
   pamAccountDAL: Pick<
     TPamAccountDALFactory,
-    "reconcileRotationScheduleForTemplate" | "reconcileHeartbeatScheduleForTemplate"
+    | "reconcileRotationScheduleForTemplate"
+    | "reconcileHeartbeatScheduleForTemplate"
+    | "findRecordingConnectionOverridesByTemplateId"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  projectPermissionService: TProjectPermissionService;
 };
 
 export type TPamAccountTemplateServiceFactory = ReturnType<typeof pamAccountTemplateServiceFactory>;
 
 export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServiceFactoryDep) => {
-  const { pamAccountTemplateDAL, pamAccountDAL, permissionService } = deps;
+  const { pamAccountTemplateDAL, pamAccountDAL, projectPermissionService } = deps;
 
   const verifyMembership = (projectId: string, ctx: TActorContext) =>
-    verifyProductMembership(permissionService, projectId, ctx);
+    verifyProductMembership(projectPermissionService, projectId, ctx);
 
   const validateTemplatePolicies = (accountType: string, policies: unknown): Record<string, unknown> | undefined => {
     if (!policies || typeof policies !== "object") return undefined;
@@ -96,44 +106,37 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
   };
 
   const verifyProductAdmin = async (projectId: string, ctx: TActorContext) => {
-    const { hasRole } = await verifyMembership(projectId, ctx);
-    if (!hasRole(PamProductRole.Admin)) {
+    const productPermission = await verifyMembership(projectId, ctx);
+    if (!productPermission.hasRole({ slug: PamProductRole.Admin })) {
       throw new ForbiddenRequestError({ message: "Only PAM product admins can perform this action" });
     }
   };
 
-  const validateTemplateRecordingS3Config = async (
+  const validateTemplateRecordingConfig = async (
     recordingConnectionId: string | null | undefined,
     settings: TPamTemplateSettingsInput | undefined,
     ctx: TActorContext
   ): Promise<TPamRecordingResolvedConfig | null> => {
-    const isS3Backend = settings?.recordingStorageBackend === PamRecordingStorageBackend.AwsS3;
+    const backend = settings?.recordingStorageBackend;
+    if (!isExternalRecordingBackend(backend)) return null;
 
-    let resolvedS3Config = null;
-    if (recordingConnectionId && settings) {
-      const s3Parsed = PamRecordingS3ConfigSchema.safeParse(settings.recordingS3Config);
-      if (s3Parsed.success) {
-        resolvedS3Config = await validateRecordingS3Config(deps, recordingConnectionId, s3Parsed.data, ctx);
-      }
-    }
-
-    if (isS3Backend && (!recordingConnectionId || !resolvedS3Config)) {
+    const location = getRecordingLocation(backend, null, settings);
+    if (!recordingConnectionId || !location) {
       throw new BadRequestError({
-        message:
-          "S3 storage backend requires an AWS or S3-Compatible Storage connection and valid S3 bucket configuration"
+        message: `Storing recordings in ${PAM_RECORDING_BACKEND_DETAILS[backend].name} requires ${describeRecordingConnectionApps(backend)} and a valid ${PAM_RECORDING_BACKEND_DETAILS[backend].locationName} configuration`
       });
     }
 
-    return resolvedS3Config;
+    return validateRecordingStorageConfig(deps, recordingConnectionId, location, ctx);
   };
 
-  const list = async ({ projectId, search, type, ...ctx }: TListPamAccountTemplatesDTO & TActorContext) => {
+  const list = async ({ projectId, search, type, actor: ctx }: TListPamAccountTemplatesDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
     const templates = await pamAccountTemplateDAL.findByProjectId(projectId, { search, type });
     return templates.filter((template) => SUPPORTED_ACCOUNT_TYPES.has(template.type));
   };
 
-  const getById = async ({ templateId, projectId, ...ctx }: TGetPamAccountTemplateDTO & TActorContext) => {
+  const getById = async ({ templateId, projectId, actor: ctx }: TGetPamAccountTemplateDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
 
     const template = await pamAccountTemplateDAL.findById(templateId);
@@ -157,15 +160,16 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     gatewayId,
     gatewayPoolId,
     recordingConnectionId,
-    ...ctx
-  }: TCreatePamAccountTemplateDTO & TActorContext) => {
+    actor: ctx
+  }: TCreatePamAccountTemplateDTO & TActorInput) => {
     await verifyProductAdmin(projectId, ctx);
     await validateGatewayAttachment(deps, gatewayId, gatewayPoolId, ctx);
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
     const validatedPolicies = validateTemplatePolicies(type, policies ?? defaultTemplatePolicies(type));
+    await validateDevicePostureConnections(deps, resolveAccessControls(validatedPolicies).devicePosture, null, ctx);
     validateTemplateRotationConfig(type, settings);
 
-    const resolvedS3Config = await validateTemplateRecordingS3Config(recordingConnectionId, settings, ctx);
+    const resolvedRecordingConfig = await validateTemplateRecordingConfig(recordingConnectionId, settings, ctx);
 
     // Credential health checking and built-in masking are on for a new template unless the caller
     // says otherwise.
@@ -190,7 +194,7 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
         gatewayPoolId,
         recordingConnectionId
       });
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
       return { ...template, corsProbeUrl };
     } catch (err) {
       if (
@@ -213,8 +217,8 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     gatewayId,
     gatewayPoolId,
     recordingConnectionId,
-    ...ctx
-  }: TUpdatePamAccountTemplateDTO & TActorContext) => {
+    actor: ctx
+  }: TUpdatePamAccountTemplateDTO & TActorInput) => {
     await verifyProductAdmin(projectId, ctx);
 
     const existing = await pamAccountTemplateDAL.findById(templateId);
@@ -228,12 +232,37 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
     const validatedPolicies = validateTemplatePolicies(existing.type, policies);
+    if (validatedPolicies) {
+      await validateDevicePostureConnections(
+        deps,
+        resolveAccessControls(validatedPolicies).devicePosture,
+        resolveAccessControls(existing.policies).devicePosture,
+        ctx
+      );
+    }
     validateTemplateRotationConfig(existing.type, settings);
 
     const resolvedConnId = recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId;
     const resolvedSettings = (settings !== undefined ? settings : existing.settings) as TPamTemplateSettings;
 
-    const resolvedS3Config = await validateTemplateRecordingS3Config(resolvedConnId, resolvedSettings, ctx);
+    // Accounts with their own connection keep it, so it has to be able to write to the template's new storage
+    const nextBackend = resolvedSettings?.recordingStorageBackend;
+    if (isExternalRecordingBackend(nextBackend)) {
+      const { name: storeName, connectionApps } = PAM_RECORDING_BACKEND_DETAILS[nextBackend];
+      const incompatible = (await pamAccountDAL.findRecordingConnectionOverridesByTemplateId(templateId)).filter(
+        (account) => !connectionApps.includes(account.app as AppConnection)
+      );
+      // Counted, not named: a product admin may not be allowed to read every account on the template
+      if (incompatible.length) {
+        const subject =
+          incompatible.length === 1
+            ? `1 account on this template uses its own recording connection, which can't store recordings in ${storeName}. Remove its`
+            : `${incompatible.length} accounts on this template use their own recording connection, which can't store recordings in ${storeName}. Remove their`;
+        throw new BadRequestError({ message: `${subject} recording connection override first.` });
+      }
+    }
+
+    const resolvedRecordingConfig = await validateTemplateRecordingConfig(resolvedConnId, resolvedSettings, ctx);
 
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;
@@ -268,7 +297,7 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
         }
         return updated;
       });
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
       return { ...template, corsProbeUrl };
     } catch (err) {
       if (
@@ -281,7 +310,7 @@ export const pamAccountTemplateServiceFactory = (deps: TPamAccountTemplateServic
     }
   };
 
-  const deleteTemplate = async ({ templateId, projectId, ...ctx }: TDeletePamAccountTemplateDTO & TActorContext) => {
+  const deleteTemplate = async ({ templateId, projectId, actor: ctx }: TDeletePamAccountTemplateDTO & TActorInput) => {
     await verifyProductAdmin(projectId, ctx);
 
     const existing = await pamAccountTemplateDAL.findById(templateId);

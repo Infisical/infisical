@@ -1,5 +1,7 @@
 import { index, layout, rootRoute, route, VirtualRouteNode } from "@tanstack/virtual-file-routes";
 
+import { v4Routes } from "./pages/v4/routes";
+
 const middleware = (fileName: string, virtualRoutes: VirtualRouteNode[]) =>
   layout(`middlewares/${fileName}`, virtualRoutes);
 
@@ -426,6 +428,14 @@ const organizationRoutes = route("/organizations/$orgId", [
       "organization/ProductSettingsPage/SecretsManagement/project-templates/route.tsx"
     )
   ]),
+  route(
+    "/projects/cert-manager/product-settings",
+    "organization/ProductSettingsPage/CertManager/route.tsx"
+  ),
+  route(
+    "/projects/secret-scanning/product-settings",
+    "organization/ProductSettingsPage/SecretScanning/route.tsx"
+  ),
   route("/projects/product-settings/$type", [
     index("organization/ProductSettingsPage/ProjectTemplates/route.tsx"),
     route(
@@ -472,7 +482,9 @@ export const routes = rootRoute("root.tsx", [
   route("/shared/new", "public/ShareSecretPage/route.tsx"),
   route("/secret-request/secret/$secretRequestId", "public/ViewSecretRequestByIDPage/route.tsx"),
   route("/share-secret", "public/ShareSecretPage/legacy-route.tsx"),
+  v4Routes,
   route("/cli-redirect", "auth/CliRedirectPage/route.tsx"),
+  route("/account-blocked", "auth/AccountBlockedPage/route.tsx"),
   middleware("restrict-login-signup.tsx", [
     route("/admin/signup", "admin/SignUpPage/route.tsx"),
     route("/login", [

@@ -8,6 +8,7 @@ import { AzureDevOpsSyncDestinationCol } from "./AzureDevOpsSyncDestinationCol";
 import { AzureEntraIdScimSyncDestinationCol } from "./AzureEntraIdScimSyncDestinationCol";
 import { AzureKeyVaultDestinationSyncCol } from "./AzureKeyVaultDestinationSyncCol";
 import { BitbucketSyncDestinationCol } from "./BitbucketSyncDestinationCol";
+import { BuildkiteSyncDestinationCol } from "./BuildkiteSyncDestinationCol";
 import { CamundaSyncDestinationCol } from "./CamundaSyncDestinationCol";
 import { ChecklySyncDestinationCol } from "./ChecklySyncDestinationCol";
 import { ChefSyncDestinationCol } from "./ChefSyncDestinationCol";
@@ -172,6 +173,8 @@ export const SecretSyncDestinationCol = ({ secretSync }: Props) => {
       return <JenkinsSyncDestinationCol secretSync={secretSync} />;
     case SecretSync.Coolify:
       return <CoolifySyncDestinationCol secretSync={secretSync} />;
+    case SecretSync.Buildkite:
+      return <BuildkiteSyncDestinationCol secretSync={secretSync} />;
     default:
       throw new Error(
         `Unhandled Secret Sync Destination Col: ${(secretSync as TSecretSync).destination}`

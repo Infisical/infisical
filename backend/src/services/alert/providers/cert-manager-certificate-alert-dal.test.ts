@@ -1,7 +1,6 @@
-import knex, { Knex } from "knex";
-
-import { TDbClient } from "@app/db";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { recordAlertDalQueries } from "@app/services/alert/alert-dal.test-utils";
+import { CERT_MANAGER_RESOURCE_TYPE } from "@app/services/certificate/certificate-alert-events";
 
 import { certManagerCertificateAlertDALFactory } from "./cert-manager-certificate-alert-dal";
 
@@ -9,21 +8,7 @@ const PROJECT_ID = "3f2d7a4e-1b6c-4d8e-9a0f-5c7b2e1d4a6b";
 const APPLICATION_ID = "7b0a6b54-3c1e-4f3a-9d5e-2f1b8c4d6e90";
 
 const buildDAL = (firstQueryRows: unknown[] = []) => {
-  const builder = knex({ client: "pg" });
-  const queries: { sql: string; bindings: readonly unknown[] }[] = [];
-
-  const reader = ((table: string) => {
-    const query = builder(table);
-    return Object.assign(query, {
-      then: (resolve: (rows: unknown[]) => void) => {
-        const { sql, bindings } = query.toSQL();
-        queries.push({ sql, bindings });
-        resolve(queries.length === 1 ? firstQueryRows : []);
-      }
-    });
-  }) as unknown as Knex;
-
-  const db = Object.assign(reader, { replicaNode: () => reader }) as unknown as TDbClient;
+  const { db, queries } = recordAlertDalQueries([firstQueryRows]);
   return { dal: certManagerCertificateAlertDALFactory(db), queries };
 };
 
@@ -156,6 +141,17 @@ describe("cert manager certificate alert DAL", () => {
     expect(bindings).toEqual(expect.arrayContaining(["app-1", "app-2", "prof-1"]));
   });
 
+  test("findCertificatesByIds narrows a project-wide lookup by the application list", async () => {
+    const { dal, queries } = buildDAL();
+
+    await dal.findCertificatesByIds({ projectId: PROJECT_ID, applicationIds: ["app-1"], certificateIds: ["cert-1"] });
+
+    expect(queries[0].sql).toContain(
+      'where "certificates"."projectId" = ? and "certificates"."applicationId" in (?) and "certificates"."id" in (?)'
+    );
+    expect(queries[0].bindings).toEqual([PROJECT_ID, "app-1", "cert-1"]);
+  });
+
   test("findCertificatesByIds narrows a project-wide lookup by the profile list", async () => {
     const { dal, queries } = buildDAL();
 
@@ -197,5 +193,23 @@ describe("cert manager certificate alert DAL", () => {
       expect.arrayContaining([PROJECT_ID, "app-1"]),
       expect.arrayContaining([PROJECT_ID, "prof-1"])
     ]);
+  });
+
+  test("the sole-target alert lookup locks only this project's Certificate Manager alerts, matching the ID lowercased", async () => {
+    const { db, queries } = recordAlertDalQueries([[]]);
+    const dal = certManagerCertificateAlertDALFactory(db);
+
+    await dal.findAlertIdsTargetingOnlyApplicationForUpdate(
+      { projectId: PROJECT_ID, applicationId: APPLICATION_ID.toUpperCase() },
+      db as never
+    );
+
+    const [{ sql, bindings }] = queries;
+    expect(sql).toContain('"resourceType" = ?');
+    expect(sql).toContain('"projectId" = ?');
+    expect(sql).toContain("jsonb_array_elements_text(\"condition\"->'applicationIds')");
+    expect(sql).toMatch(/for update$/);
+    expect(sql).toContain('JOIN pki_applications AS live ON live."projectId" = ? AND live.id::text = lower(app.id)');
+    expect(bindings).toEqual([CERT_MANAGER_RESOURCE_TYPE, PROJECT_ID, APPLICATION_ID, PROJECT_ID, APPLICATION_ID]);
   });
 });
