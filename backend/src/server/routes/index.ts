@@ -4977,6 +4977,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     userDAL,
+    identityDAL,
     auditLogService
   });
 

@@ -11,6 +11,7 @@ import {
   getRequestVia,
   toStoredCertificateChange
 } from "./certificate-change-attribution";
+import { PKI_TEXT_COLUMN_MAX_LENGTH } from "./certificate-constants";
 
 vi.mock("@app/lib/logger", () => ({ logger: { warn: vi.fn() } }));
 
@@ -31,7 +32,8 @@ describe("getRequestVia", () => {
     [UserAgentType.K8_OPERATOR, CertificateChangeVia.KubernetesOperator],
     [UserAgentType.NODE_SDK, CertificateChangeVia.Sdk],
     [UserAgentType.PYTHON_SDK, CertificateChangeVia.Sdk],
-    [UserAgentType.REMOTE_MCP, CertificateChangeVia.Mcp],
+    [UserAgentType.REMOTE_MCP, CertificateChangeVia.Api],
+    [UserAgentType.SLACK, CertificateChangeVia.Api],
     [UserAgentType.OTHER, CertificateChangeVia.Api],
     [undefined, CertificateChangeVia.Api],
     ["a-client-type-added-later", CertificateChangeVia.Api]
@@ -96,7 +98,7 @@ describe("toStoredCertificateChange", () => {
     expect(stored.actorName).toBe(name);
   });
 
-  test("cuts a name to the column's 255 characters", async () => {
+  test("cuts a name to the column's length", async () => {
     const stored = await toStoredCertificateChange(
       {
         userDAL: { findById: vi.fn().mockResolvedValue({ firstName: "A".repeat(300) }) },
@@ -104,7 +106,7 @@ describe("toStoredCertificateChange", () => {
       },
       change
     );
-    expect(stored.actorName).toHaveLength(255);
+    expect(stored.actorName).toHaveLength(PKI_TEXT_COLUMN_MAX_LENGTH);
   });
 
   test("keeps the change without a name when the name can't be read", async () => {
@@ -116,6 +118,16 @@ describe("toStoredCertificateChange", () => {
       change
     );
     expect(stored).toEqual({ ...change, actorName: null });
+  });
+
+  test("keeps a name recorded earlier instead of reading the current one", async () => {
+    const userDAL = { findById: vi.fn() };
+    const stored = await toStoredCertificateChange(
+      { userDAL, identityDAL: { findById: vi.fn() } },
+      { ...change, actorName: "Ada Lovelace" }
+    );
+    expect(stored.actorName).toBe("Ada Lovelace");
+    expect(userDAL.findById).not.toHaveBeenCalled();
   });
 
   test("reads no name for the platform", async () => {

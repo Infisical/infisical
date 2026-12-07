@@ -33,6 +33,7 @@ import {
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
+import { originatingCertificateRequestQuery } from "../certificate-request/certificate-request-dal";
 import { keySizeToAlgorithms, toMinimalSerialNumber } from "./certificate-fns";
 import { CertKeyAlgorithm, CertStatus } from "./certificate-types";
 
@@ -1176,9 +1177,7 @@ export const certificateDALFactory = (db: TDbClient) => {
   const getOriginatingRequestByCertId = async (certId: string, tx?: Knex): Promise<TOriginatingCertificateRequest> => {
     try {
       // Primary, not replica: eligibility checks must not miss a recently-issued request row.
-      const row = (await (tx || db)(TableName.CertificateRequests)
-        .where(`${TableName.CertificateRequests}.certificateId`, certId)
-        .orderBy(`${TableName.CertificateRequests}.createdAt`, "asc")
+      const row = (await originatingCertificateRequestQuery(tx || db, certId)
         .select(
           `${TableName.CertificateRequests}.enrollmentType`,
           `${TableName.CertificateRequests}.csr`,

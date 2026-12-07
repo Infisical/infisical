@@ -94,8 +94,9 @@ import { MAX_CS_VALIDITY_DAYS } from "../certificate-authority/digicert/digicert
 import { TInternalCertificateAuthorityServiceFactory } from "../certificate-authority/internal/internal-certificate-authority-service";
 import {
   attributeChangeToActor,
-  attributeChangeToPlatform,
-  CertificateChangeVia
+  CertificateChangeVia,
+  toStoredCertificateChange,
+  TStoredCertificateChange
 } from "../certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "../certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -108,6 +109,7 @@ import {
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
+import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectDALFactory } from "../project/project-dal";
@@ -319,7 +321,8 @@ type TSignerServiceFactoryDep = {
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
-  userDAL: Pick<TUserDALFactory, "find">;
+  userDAL: Pick<TUserDALFactory, "find" | "findById">;
+  identityDAL: Pick<TIdentityDALFactory, "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: TLicenseService;
 };
@@ -508,8 +511,21 @@ export const signerServiceFactory = ({
   userGroupMembershipDAL,
   inAppNotificationService,
   userDAL,
+  identityDAL,
   auditLogService
 }: TSignerServiceFactoryDep) => {
+  // Who asked for a revocation, recorded on it so one DigiCert approves later still names them. A revocation opened
+  // before this was recorded has none.
+  const $requesterOfRevocation = (revocation: TPkiSignerCertificateRevocations): TStoredCertificateChange | null =>
+    revocation.requestedByActorType && revocation.requestedVia
+      ? {
+          actorType: revocation.requestedByActorType as ActorType,
+          actorId: revocation.requestedByActorId ?? null,
+          actorName: revocation.requestedByActorName ?? null,
+          via: revocation.requestedVia as CertificateChangeVia
+        }
+      : null;
+
   const hsmCertIssuanceDeps = {
     certificateAuthorityDAL,
     internalCertificateAuthorityService,
@@ -2098,12 +2114,11 @@ export const signerServiceFactory = ({
   ) => {
     if (decision === DigiCertRevocationRequestStatus.Approved && certificate.status !== CertStatus.REVOKED) {
       const project = await projectDAL.findOne({ id: certificate.projectId });
-      // The revocation took effect when the CA approved it, and the signer revocation doesn't record who asked for it.
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason: revocation.revocationReason as CrlReason,
         orgId: project.orgId,
-        revokedBy: attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority)
+        revokedBy: $requesterOfRevocation(revocation)
       });
     }
     const settledSigner = await $settleRevocation(
@@ -2350,6 +2365,13 @@ export const signerServiceFactory = ({
     }
     if (signer.caType === CaType.ADCS) assertAdcsRevocationReasonSupported(dto.revocationReason);
     const keepOrderId = isRetry ? undefined : await signerIssuanceService.cancelPendingDigiCertReissue(signer.id);
+    const requestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(dto.actor));
+    const requester = {
+      requestedByActorType: requestedBy.actorType,
+      requestedByActorId: requestedBy.actorId,
+      requestedByActorName: requestedBy.actorName,
+      requestedVia: requestedBy.via
+    };
 
     return signerDAL.transaction(async (tx) => {
       const lockedSigner = await signerDAL.findByIdForUpdate(signer.id, tx);
@@ -2372,7 +2394,8 @@ export const signerServiceFactory = ({
             {
               status: SignerRevocationStatus.Submitting,
               revocationReason: dto.revocationReason,
-              failureReason: null
+              failureReason: null,
+              ...requester
             },
             tx
           )
@@ -2382,7 +2405,8 @@ export const signerServiceFactory = ({
               certificateId: lockedSigner.certificateId,
               status: SignerRevocationStatus.Submitting,
               revocationReason: dto.revocationReason,
-              previousSignerStatus: lockedSigner.status
+              previousSignerStatus: lockedSigner.status,
+              ...requester
             },
             tx
           );

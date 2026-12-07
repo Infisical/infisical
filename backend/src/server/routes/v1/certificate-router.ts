@@ -1693,11 +1693,15 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             revokedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.revokedByActorId),
             revokedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.revokedByActorName),
             revokedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.revokedVia),
-            renewedAt: z.date().nullable().describe(CERTIFICATES.GET.renewedAt),
-            renewedByActorType: z.nativeEnum(ActorType).nullable().describe(CERTIFICATES.GET.renewedByActorType),
-            renewedByActorId: z.string().uuid().nullable().describe(CERTIFICATES.GET.renewedByActorId),
-            renewedByActorName: z.string().nullable().describe(CERTIFICATES.GET.renewedByActorName),
-            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().describe(CERTIFICATES.GET.renewedVia),
+            renewedAt: z.date().nullable().optional().describe(CERTIFICATES.GET.renewedAt),
+            renewedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.renewedByActorType),
+            renewedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.renewedByActorId),
+            renewedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.renewedByActorName),
+            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.renewedVia),
             metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional()
           })
         })

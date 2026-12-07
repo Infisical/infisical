@@ -6,6 +6,8 @@ import { EnrollmentType } from "@app/services/certificate-profile/certificate-pr
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { PKI_TEXT_COLUMN_MAX_LENGTH } from "./certificate-constants";
+
 // How a revocation, deletion or renewal reached Infisical. Stored on certificates (revokedVia, deletedVia) and
 // certificate requests (requestedVia), so a value is never renamed or reused.
 export enum CertificateChangeVia {
@@ -15,8 +17,6 @@ export enum CertificateChangeVia {
   Cli = "cli",
   KubernetesOperator = "kubernetes-operator",
   Sdk = "sdk",
-  Mcp = "mcp",
-  Slack = "slack",
   ApprovalRequest = "approval-request",
   AutoRenewal = "auto-renewal",
   ExpiredCertificateCleanup = "expired-certificate-cleanup",
@@ -25,7 +25,6 @@ export enum CertificateChangeVia {
   CertificateAuthority = "certificate-authority",
   // A certificate issued for a code signing signer that never became the signer's certificate.
   CodeSigningCleanup = "code-signing-cleanup",
-  Acme = "acme",
   Est = "est",
   Scep = "scep",
   MicrosoftAutoenrollment = "microsoft-autoenrollment"
@@ -47,21 +46,19 @@ type TActorNameDeps = {
 };
 
 // The client is read from the User-Agent header, which the client sets, so this names the tool that sent the
-// request rather than proving it.
-const VIA_BY_USER_AGENT_TYPE: Record<UserAgentType, CertificateChangeVia> = {
+// request rather than proving it. MCP and Slack never change a certificate, so they fall back to API.
+const VIA_BY_USER_AGENT_TYPE: Partial<Record<UserAgentType, CertificateChangeVia>> = {
   [UserAgentType.WEB]: CertificateChangeVia.Ui,
   [UserAgentType.CLI]: CertificateChangeVia.Cli,
   [UserAgentType.K8_OPERATOR]: CertificateChangeVia.KubernetesOperator,
   [UserAgentType.TERRAFORM]: CertificateChangeVia.Terraform,
   [UserAgentType.PYTHON_SDK]: CertificateChangeVia.Sdk,
   [UserAgentType.NODE_SDK]: CertificateChangeVia.Sdk,
-  [UserAgentType.REMOTE_MCP]: CertificateChangeVia.Mcp,
-  [UserAgentType.SLACK]: CertificateChangeVia.Slack,
   [UserAgentType.OTHER]: CertificateChangeVia.Api
 };
 
+// ACME is absent: an ACME client renews by ordering a new certificate, which nothing links to the one it replaces.
 export const CERTIFICATE_CHANGE_VIA_BY_ENROLLMENT_TYPE: Partial<Record<string, CertificateChangeVia>> = {
-  [EnrollmentType.ACME]: CertificateChangeVia.Acme,
   [EnrollmentType.EST]: CertificateChangeVia.Est,
   [EnrollmentType.SCEP]: CertificateChangeVia.Scep,
   [EnrollmentType.MICROSOFT_AUTOENROLLMENT]: CertificateChangeVia.MicrosoftAutoenrollment
@@ -131,15 +128,26 @@ export const resolveCertificateActorName = async (
   return null;
 };
 
-// Reads outside any transaction. The name only labels the change, so failing to read it doesn't stop the change.
+// Reads outside any transaction. The name only labels the change, so failing to read it doesn't stop the change. A
+// change that already carries a name (recorded when it was requested) keeps it.
 export const toStoredCertificateChange = async (
   deps: TActorNameDeps,
-  change: TCertificateChangeAttribution
+  change: TCertificateChangeAttribution | TStoredCertificateChange
 ): Promise<TStoredCertificateChange> => {
-  const actorName = await resolveCertificateActorName(deps, change.actorType, change.actorId).catch((error) => {
-    logger.warn(error, `Failed to read the name of the actor changing a certificate [actorType=${change.actorType}]`);
-    return null;
-  });
-  // The columns are varchar(255).
-  return { ...change, actorName: actorName ? actorName.slice(0, 255) : null };
+  const actorName =
+    "actorName" in change
+      ? change.actorName
+      : await resolveCertificateActorName(deps, change.actorType, change.actorId).catch((error) => {
+          logger.warn(
+            error,
+            `Failed to read the name of the actor changing a certificate [actorType=${change.actorType}]`
+          );
+          return null;
+        });
+  return {
+    actorType: change.actorType,
+    actorId: change.actorId,
+    via: change.via,
+    actorName: actorName ? actorName.slice(0, PKI_TEXT_COLUMN_MAX_LENGTH) : null
+  };
 };

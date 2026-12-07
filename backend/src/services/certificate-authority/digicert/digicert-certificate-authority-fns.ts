@@ -1168,7 +1168,7 @@ export const DigiCertCertificateAuthorityFns = ({
     serialNumber: string;
     reason: CrlReason;
     allowPendingApproval?: boolean;
-  }): Promise<number | undefined> => {
+  }): Promise<{ requestId?: number; alreadyRevoked: boolean }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.DIGICERT) {
       throw new BadRequestError({ message: `CA is not a DigiCert certificate authority [caId=${caId}]` });
@@ -1231,7 +1231,7 @@ export const DigiCertCertificateAuthorityFns = ({
           logger.info(
             `DigiCert revocation waiting for approval [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [requestId=${revocationRequest.id}]`
           );
-          return revocationRequest.id;
+          return { requestId: revocationRequest.id, alreadyRevoked: false };
         }
       }
     } catch (err) {
@@ -1240,14 +1240,15 @@ export const DigiCertCertificateAuthorityFns = ({
         logger.info(
           `DigiCert certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [digicertCertificateId=${digicertCertificateId ?? "none"}]`
         );
-      } else {
-        throw err;
+        return { alreadyRevoked: true };
       }
+      throw err;
     }
 
     logger.info(
       `DigiCert revocation submitted [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [digicertCertificateId=${digicertCertificateId ?? "none"}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   const getRevocationRequestStatus = async ({ caId, requestId }: { caId: string; requestId: number }) => {

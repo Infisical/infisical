@@ -40,6 +40,7 @@ import {
   attributeChangeToActor,
   attributeChangeToPlatform,
   CertificateChangeVia,
+  TCertificateChangeAttribution,
   TStoredCertificateChange,
   toStoredCertificateChange
 } from "@app/services/certificate-common/certificate-change-attribution";
@@ -221,7 +222,7 @@ type TCertificateRenewalServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "attachCertificate" | "transitionFromPending" | "updateById"
+    "attachCertificate" | "transitionFromPending" | "updateById" | "findById"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -336,10 +337,21 @@ export const certificateRenewalServiceFactory = ({
   ) => {
     if (!approvedCertificateRequestId) return certificateRequestService.createCertificateRequest(request);
 
-    const { status, certificateId, csr, notBefore, notAfter, tx } = request;
+    const { status, certificateId, csr, notBefore, notAfter, tx, requestedBy } = request;
+    // A request held before requesters were recorded has none, so it takes the approval request's requester.
+    const held = await certificateRequestDAL.findById(approvedCertificateRequestId, tx);
+    const missingRequester =
+      requestedBy && !held?.requestedVia
+        ? {
+            requestedByActorType: requestedBy.actorType,
+            requestedByActorId: requestedBy.actorId,
+            requestedByActorName: requestedBy.actorName,
+            requestedVia: requestedBy.via
+          }
+        : {};
     return certificateRequestDAL.updateById(
       approvedCertificateRequestId,
-      { status, certificateId, notBefore, notAfter, ...(csr && { csr }) },
+      { status, certificateId, notBefore, notAfter, ...(csr && { csr }), ...missingRequester },
       tx
     );
   };
@@ -1575,11 +1587,19 @@ export const certificateRenewalServiceFactory = ({
       certificateRequestId: string;
       reviewedCertificateRequest: TCertRequestRequestData["certificateRequest"];
       reviewedCaId?: string;
+      requestedBy: TCertificateChangeAttribution;
     };
   }): Promise<TCertificateIssuanceResponse> => {
     const approvedCertificateRequestId = approvedRenewal?.certificateRequestId;
     // Without an actor this is auto-renewal or an approved renewal. An approved renewal completes the request its
-    // requester raised (approvedRenewal), which already records them, so the auto-renewal attribution isn't written.
+    // requester raised (approvedRenewal), which keeps its own requester unless it has none.
+    let platformRequestedBy: TStoredCertificateChange = {
+      ...attributeChangeToPlatform(CertificateChangeVia.AutoRenewal),
+      actorName: null
+    };
+    if (approvedRenewal) {
+      platformRequestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, approvedRenewal.requestedBy);
+    }
     const actorCtx: TRenewalActor = actor
       ? {
           actor: actor.principal.type,
@@ -1591,7 +1611,7 @@ export const certificateRenewalServiceFactory = ({
           actor: ActorType.PLATFORM,
           actorId: "",
           actorOrgId: organizationId ?? "",
-          requestedBy: { ...attributeChangeToPlatform(CertificateChangeVia.AutoRenewal), actorName: null }
+          requestedBy: platformRequestedBy
         };
     const callerKeySource = resolveRenewalKeySource({ renewalKeySource: requestedKeySource, csr: requestedCsr });
     let keySource = callerKeySource;
@@ -1680,7 +1700,11 @@ export const certificateRenewalServiceFactory = ({
     const approval = approvalPolicy
       ? {
           policy: approvalPolicy,
-          requester: await $resolveRequesterInfo(actorCtx.actor, actorCtx.actorId, EnrollmentType.API),
+          // The name recorded on the renewal, so the approval request and the certificate name the requester alike.
+          requester: {
+            ...(await $resolveRequesterInfo(actorCtx.actor, actorCtx.actorId, EnrollmentType.API)),
+            ...(actorCtx.requestedBy.actorName && { requesterName: actorCtx.requestedBy.actorName })
+          },
           policyOperation: parseCertRequestPolicyOperation(approvalPolicy)
         }
       : null;
@@ -2307,12 +2331,14 @@ export const certificateRenewalServiceFactory = ({
     certificateRequestId,
     organizationId,
     renewal,
-    reviewedCertificateRequest
+    reviewedCertificateRequest,
+    requestedBy
   }: {
     certificateRequestId: string;
     organizationId: string;
     renewal: NonNullable<TCertRequestRequestData["renewal"]>;
     reviewedCertificateRequest: TCertRequestRequestData["certificateRequest"];
+    requestedBy: TCertificateChangeAttribution;
   }) => {
     const renewedCertificateId = await findEndOfRenewalChain(certificateDAL, renewal.certificateId);
     const renewed = await renewCertificate({
@@ -2323,7 +2349,7 @@ export const certificateRenewalServiceFactory = ({
       csr: renewal.csr,
       attributes: renewal.attributes,
       externalConfiguration: renewal.externalConfiguration,
-      approvedRenewal: { certificateRequestId, reviewedCertificateRequest, reviewedCaId: renewal.caId }
+      approvedRenewal: { certificateRequestId, reviewedCertificateRequest, reviewedCaId: renewal.caId, requestedBy }
     });
     return { ...renewed, originalCertificateId: renewedCertificateId };
   };

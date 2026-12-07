@@ -581,7 +581,7 @@ export const signerIssuanceServiceFactory = ({
   ): Promise<{ caRequestId?: number; crlWarning?: string }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificate.caId as string);
     if (ca?.externalCa?.type === CaType.DIGICERT) {
-      const caRequestId = await digicertFns.revokeCertificate({
+      const { requestId: caRequestId, alreadyRevoked } = await digicertFns.revokeCertificate({
         caId: ca.id,
         serialNumber: certificate.serialNumber,
         reason: revocationReason,
@@ -592,7 +592,8 @@ export const signerIssuanceServiceFactory = ({
         certificateId: certificate.id,
         revocationReason,
         orgId,
-        revokedBy
+        // Revoked in CertCentral before this request, so the revocation isn't the requester's.
+        revokedBy: alreadyRevoked ? attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority) : revokedBy
       });
       return {};
     }

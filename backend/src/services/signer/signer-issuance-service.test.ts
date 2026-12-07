@@ -170,7 +170,7 @@ const buildService = ({
     downloadCodeSigningCertificate: vi.fn().mockResolvedValue({ certificateId: NEW_CERT_ID }),
     orderCodeSigningCertificate: vi.fn().mockResolvedValue({ orderId: 9999, certificateId: null }),
     reissueCodeSigningCertificate: vi.fn().mockResolvedValue({ orderId: 9999, certificateId: null }),
-    revokeCertificate: vi.fn().mockResolvedValue(undefined),
+    revokeCertificate: vi.fn().mockResolvedValue({ alreadyRevoked: false }),
     getRevocationRequestStatus: vi.fn().mockResolvedValue(DigiCertRevocationRequestStatus.Pending)
   };
   const deps = {
@@ -886,7 +886,10 @@ describe("signerIssuanceService revoking a DigiCert certificate a canceled reque
   it("keeps the job open while DigiCert waits for approval, and stores the request to poll later", async () => {
     const { service, deps } = buildService({ job: digicertCertificateJob() });
     useDigiCertCa(deps);
-    deps.certificateIssuanceQueue.digicertFns.revokeCertificate.mockResolvedValue(77);
+    deps.certificateIssuanceQueue.digicertFns.revokeCertificate.mockResolvedValue({
+      requestId: 77,
+      alreadyRevoked: false
+    });
 
     await service.processJob(JOB_ID);
 

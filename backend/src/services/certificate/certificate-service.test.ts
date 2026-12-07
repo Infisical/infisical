@@ -2016,7 +2016,7 @@ describe("certificate revocation behind an approval policy", () => {
     const certificateProfileDAL = {
       findById: vi.fn().mockResolvedValue({ id: "profile-1", slug: "web-servers" })
     };
-    const certificateAuthorityService = { revokeCertificate: vi.fn().mockResolvedValue(undefined) };
+    const certificateAuthorityService = { revokeCertificate: vi.fn().mockResolvedValue({ alreadyRevoked: false }) };
     const certificateAlertEventEmitter = { notify: vi.fn().mockResolvedValue(undefined) };
     const auditLogService = { createAuditLog: vi.fn().mockResolvedValue(undefined) };
     const approvalPolicyService = {
@@ -2409,7 +2409,7 @@ describe("certificate revocation behind an approval policy", () => {
       );
       expect(ctx.auditLogService.createAuditLog).toHaveBeenCalledWith(
         expect.objectContaining({
-          actor: { type: ActorType.PLATFORM, metadata: {} },
+          actor: { type: ActorType.USER, metadata: expect.objectContaining({ userId: "user-1" }) as object },
           event: expect.objectContaining({
             type: EventType.REVOKE_CERT,
             metadata: expect.objectContaining({
@@ -2591,6 +2591,22 @@ describe("certificate revocation behind an approval policy", () => {
         expect.objectContaining({ serialNumber: applicationCertificate.serialNumber })
       );
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    it("credits the certificate authority when it had already revoked the certificate", async () => {
+      const ctx = buildRevocationService();
+      ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+      ctx.certificateAuthorityService.revokeCertificate.mockResolvedValue({ alreadyRevoked: true });
+
+      await ctx.service.revokeCert(revokeRequest);
+
+      expect(ctx.storedCertificate()).toMatchObject({
+        status: CertStatus.REVOKED,
+        revokedByActorType: ActorType.PLATFORM,
+        revokedByActorId: null,
+        revokedByActorName: null,
+        revokedVia: CertificateChangeVia.CertificateAuthority
+      });
     });
 
     it("still revokes, without a name, when the revoker's name can't be read", async () => {

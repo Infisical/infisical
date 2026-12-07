@@ -76,7 +76,8 @@ import {
   CertificateChangeVia,
   resolveCertificateActorName,
   TCertificateChangeAttribution,
-  toStoredCertificateChange
+  toStoredCertificateChange,
+  TStoredCertificateChange
 } from "@app/services/certificate-common/certificate-change-attribution";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
@@ -413,8 +414,30 @@ export const certificateServiceFactory = ({
     }
   };
 
-  const $toStoredChange = (change: TCertificateChangeAttribution) =>
+  const $toStoredChange = (change: TCertificateChangeAttribution | TStoredCertificateChange) =>
     toStoredCertificateChange({ userDAL, identityDAL }, change);
+
+  // The audit actor for the other records a revocation reaches, matching the revocation's own audit entry: a user or
+  // machine identity that revoked directly, or the platform for an approved or system revocation.
+  const $sameCertificateAuditActor = async (
+    revoker: TStoredCertificateChange | null
+  ): Promise<TCreateAuditLogDTO["actor"]> => {
+    const platform = { type: ActorType.PLATFORM as const, metadata: {} };
+    if (!revoker?.actorId || revoker.via === CertificateChangeVia.ApprovalRequest) return platform;
+    if (revoker.actorType === ActorType.IDENTITY) {
+      return { type: ActorType.IDENTITY, metadata: { identityId: revoker.actorId, name: revoker.actorName ?? "" } };
+    }
+    if (revoker.actorType !== ActorType.USER) return platform;
+    const user = await userDAL.findById(revoker.actorId).catch((error) => {
+      logger.warn(
+        error,
+        `Failed to read the user who revoked a certificate for its audit log [userId=${revoker.actorId}]`
+      );
+      return null;
+    });
+    if (!user) return platform;
+    return { type: ActorType.USER, metadata: { userId: revoker.actorId, email: user.email, username: user.username } };
+  };
 
   // Renewal is recorded on the request that produced the replacement. A request from an enrollment protocol client
   // records no requester, so its enrollment type names the client.
@@ -1293,10 +1316,12 @@ export const certificateServiceFactory = ({
     ca: TRevocationCa;
     revocationReason: CrlReason;
     orgId: string;
-    revokedBy: TCertificateChangeAttribution;
+    // Null only for a code signing revocation opened before requesters were recorded, shown as not recorded.
+    revokedBy: TCertificateChangeAttribution | TStoredCertificateChange | null;
   };
 
-  // Returns true once an external CA accepted the revocation; other CAs revoke only in Infisical.
+  // revokedAtCa is true once an external CA accepted the revocation; other CAs revoke only in Infisical.
+  // alreadyRevokedAtCa means the CA had revoked it before this request, so the revocation isn't the requester's.
   const $revokeAtUpstreamCa = async ({
     cert,
     ca,
@@ -1310,15 +1335,21 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.ADCS ||
       ca.externalCa?.type === CaType.ACME
     ) {
-      await certificateAuthorityService.revokeCertificate({
+      const { alreadyRevoked } = await certificateAuthorityService.revokeCertificate({
         caId: ca.id,
         serialNumber: cert.serialNumber,
         reason: revocationReason
       });
-      return true;
+      return { revokedAtCa: true, alreadyRevokedAtCa: alreadyRevoked };
     }
-    return false;
+    return { revokedAtCa: false, alreadyRevokedAtCa: false };
   };
+
+  const $revokerAfterCa = (
+    revokedBy: TRevocationArgs["revokedBy"],
+    { alreadyRevokedAtCa }: { alreadyRevokedAtCa: boolean }
+  ): TRevocationArgs["revokedBy"] =>
+    alreadyRevokedAtCa ? attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority) : revokedBy;
 
   // Returns null when the certificate was already revoked by the time the row was locked: a CA that treats
   // revoking an already revoked certificate as success can't tell a racing revocation apart, and recording
@@ -1332,7 +1363,7 @@ export const certificateServiceFactory = ({
     revokedBy,
     rebuildCrl
   }: TRevocationArgs & { rebuildCrl: boolean }) => {
-    const revoker = await $toStoredChange(revokedBy);
+    const revoker = revokedBy ? await $toStoredChange(revokedBy) : null;
     const revokedAt = new Date();
     const revokedCertId = cert.id;
     const recorded = await certificateDAL.transaction(async (tx) => {
@@ -1364,10 +1395,10 @@ export const certificateServiceFactory = ({
       const revocation = {
         revokedAt,
         revocationReason: revocationReasonToCrlCode(revocationReason),
-        revokedByActorType: revoker.actorType,
-        revokedByActorId: revoker.actorId,
-        revokedByActorName: revoker.actorName,
-        revokedVia: revoker.via
+        revokedByActorType: revoker?.actorType ?? null,
+        revokedByActorId: revoker?.actorId ?? null,
+        revokedByActorName: revoker?.actorName ?? null,
+        revokedVia: revoker?.via ?? null
       };
       await certificateDAL.update(
         {
@@ -1394,12 +1425,15 @@ export const certificateServiceFactory = ({
     });
     if (!recorded) return null;
 
+    const auditActor = recorded.otherRecords.length
+      ? await $sameCertificateAuditActor(revoker)
+      : { type: ActorType.PLATFORM as const, metadata: {} };
     await Promise.all(
       recorded.otherRecords.map(async (otherRecord) => {
         try {
           await auditLogService.createAuditLog({
             projectId: otherRecord.projectId,
-            actor: { type: ActorType.PLATFORM, metadata: {} },
+            actor: auditActor,
             event: {
               type: EventType.REVOKE_CERT,
               metadata: {
@@ -1483,15 +1517,16 @@ export const certificateServiceFactory = ({
   // Call the upstream CA first so we don't end up with a cert that's revoked locally but still
   // active at the issuer (e.g., when the upstream rejects the chosen revocation reason).
   const $performRevocation = async (args: TRevocationArgs) => {
-    await $revokeAtUpstreamCa(args);
-    return $completeRevocationOrThrow(args);
+    const atCa = await $revokeAtUpstreamCa(args);
+    return $completeRevocationOrThrow({ ...args, revokedBy: $revokerAfterCa(args.revokedBy, atCa) });
   };
 
   type TOwnedCertificateRevocationDTO = {
     certificateId: string;
     revocationReason: CrlReason;
     orgId: string;
-    revokedBy: TCertificateChangeAttribution;
+    // Null only for a code signing revocation opened before requesters were recorded, shown as not recorded.
+    revokedBy: TCertificateChangeAttribution | TStoredCertificateChange | null;
   };
 
   const $findOwnedCertificateWithCa = async (certificateId: string) => {
@@ -1643,13 +1678,13 @@ export const certificateServiceFactory = ({
 
     const applicationName = await $resolveApplicationName(cert.applicationId);
     await $assertImportedCertificateIssuedByCa(cert, ca);
-    await $revokeAtUpstreamCa({ cert, ca, revocationReason });
+    const atCa = await $revokeAtUpstreamCa({ cert, ca, revocationReason });
     const revocation = await $completeRevocation({
       cert,
       ca,
       revocationReason,
       orgId: project.orgId,
-      revokedBy: attributeChangeToPlatform(via),
+      revokedBy: $revokerAfterCa(attributeChangeToPlatform(via), atCa),
       rebuildCrl: false
     });
     if (!revocation) return { outcome: PlatformRevocationOutcome.AlreadyRevoked } as const;
@@ -1975,22 +2010,22 @@ export const certificateServiceFactory = ({
       const ca = await $loadRevocationCa(cert);
       await $assertCertificateRevocable(cert, ca);
       await $assertNotUsedBySigner(cert);
-      let revokedAtCa: boolean;
+      let atCa: Awaited<ReturnType<typeof $revokeAtUpstreamCa>>;
       try {
-        revokedAtCa = await $revokeAtUpstreamCa({ cert, ca, revocationReason });
+        atCa = await $revokeAtUpstreamCa({ cert, ca, revocationReason });
       } catch (error) {
         return await $settleFailedApprovedRevocation(approvalRequest.id, certificateId, error, {
           at: ApprovedRevocationFailureStage.Ca,
           ca
         });
       }
-      if (revokedAtCa) stage = { at: ApprovedRevocationFailureStage.AfterCa, ca };
+      if (atCa.revokedAtCa) stage = { at: ApprovedRevocationFailureStage.AfterCa, ca };
       const completed = await $completeRevocation({
         cert,
         ca,
         revocationReason,
         orgId: approvalRequest.organizationId,
-        revokedBy: attributeChangeToApprovalRequester(approvalRequest),
+        revokedBy: $revokerAfterCa(attributeChangeToApprovalRequester(approvalRequest), atCa),
         rebuildCrl: true
       });
       if (!completed) return { kind: ApprovedRevocationOutcomeKind.AlreadyRevoked };

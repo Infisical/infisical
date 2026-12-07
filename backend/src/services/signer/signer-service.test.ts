@@ -285,7 +285,11 @@ const buildService = ({
       ),
       findActorsWithActiveOrgAccess: vi.fn().mockResolvedValue({ userIds: [], identityIds: [] })
     },
-    userDAL: { find: vi.fn().mockResolvedValue([]) },
+    userDAL: {
+      find: vi.fn().mockResolvedValue([]),
+      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace" })
+    },
+    identityDAL: { findById: vi.fn() },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) }
   };
   Object.assign(signerIssuanceService, {
@@ -723,18 +727,51 @@ describe("signerService DigiCert revoke", () => {
     const result = await revoke(service);
 
     expect(result.pendingRevocationRequestId).toBe(41);
-    expect(revocation()).toMatchObject({ status: SignerRevocationStatus.AwaitingApproval, caRequestId: 41 });
+    expect(revocation()).toMatchObject({
+      status: SignerRevocationStatus.AwaitingApproval,
+      caRequestId: 41,
+      requestedByActorType: ActorType.USER,
+      requestedByActorId: "user-1",
+      requestedByActorName: "Ada Lovelace",
+      requestedVia: CertificateChangeVia.Api
+    });
     expect(signer().status).toBe(SignerStatus.RevocationPending);
     await expect(revoke(service)).rejects.toThrow("request #41");
 
     deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(DigiCertRevocationRequestStatus.Approved);
     await service.syncPendingRevocations();
 
+    // Approved later, the certificate still names who asked for the revocation, as an immediate approval does.
     expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
-      expect.objectContaining({ certificateId: OLD_CERT_ID, orgId: ORG_ID })
+      expect.objectContaining({
+        certificateId: OLD_CERT_ID,
+        orgId: ORG_ID,
+        revokedBy: {
+          actorType: ActorType.USER,
+          actorId: "user-1",
+          actorName: "Ada Lovelace",
+          via: CertificateChangeVia.Api
+        }
+      })
     );
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);
     expect(signer().status).toBe(SignerStatus.Revoked);
+  });
+
+  it("names no revoker for a revocation DigiCert approves that was opened before requesters were recorded", async () => {
+    const { service, deps } = buildService({
+      ca: digicertCa,
+      certificate: digicertCertificate(),
+      signer: buildSigner({ status: SignerStatus.RevocationPending }),
+      revocations: [buildRevocation({ status: SignerRevocationStatus.AwaitingApproval, caRequestId: 41 })]
+    });
+    deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(DigiCertRevocationRequestStatus.Approved);
+
+    await service.syncPendingRevocations();
+
+    expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: OLD_CERT_ID, revokedBy: null })
+    );
   });
 
   it("restores the signer and notifies its admins when DigiCert rejects the pending request", async () => {
