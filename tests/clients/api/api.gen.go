@@ -131190,20 +131190,22 @@ type ListPamDiscoveryRunsResponse struct {
 	Response
 	JSON200 *struct {
 		Runs []struct {
-			CompletedAt        *time.Time         `json:"completedAt,omitempty"`
-			CreatedAt          time.Time          `json:"createdAt"`
-			DependencyCount    *float32           `json:"dependencyCount,omitempty"`
-			DiscoveredCount    *float32           `json:"discoveredCount,omitempty"`
-			DiscoverySourceId  openapi_types.UUID `json:"discoverySourceId"`
-			ErrorMessage       *string            `json:"errorMessage,omitempty"`
-			Id                 openapi_types.UUID `json:"id"`
-			MachineErrors      interface{}        `json:"machineErrors,omitempty"`
-			NewCount           *float32           `json:"newCount,omitempty"`
-			NewDependencyCount *float32           `json:"newDependencyCount,omitempty"`
-			StartedAt          *time.Time         `json:"startedAt,omitempty"`
-			Status             string             `json:"status"`
-			TriggeredBy        string             `json:"triggeredBy"`
-			UpdatedAt          time.Time          `json:"updatedAt"`
+			CompletedAt            *time.Time         `json:"completedAt,omitempty"`
+			CreatedAt              time.Time          `json:"createdAt"`
+			DependencyCount        *float32           `json:"dependencyCount,omitempty"`
+			DiscoveredCount        *float32           `json:"discoveredCount,omitempty"`
+			DiscoverySourceId      openapi_types.UUID `json:"discoverySourceId"`
+			ErrorMessage           *string            `json:"errorMessage,omitempty"`
+			Id                     openapi_types.UUID `json:"id"`
+			MachineErrors          interface{}        `json:"machineErrors,omitempty"`
+			NewCount               *float32           `json:"newCount,omitempty"`
+			NewDependencyCount     *float32           `json:"newDependencyCount,omitempty"`
+			SkippedAccountCount    *float32           `json:"skippedAccountCount,omitempty"`
+			SkippedDependencyCount *float32           `json:"skippedDependencyCount,omitempty"`
+			StartedAt              *time.Time         `json:"startedAt,omitempty"`
+			Status                 string             `json:"status"`
+			TriggeredBy            string             `json:"triggeredBy"`
+			UpdatedAt              time.Time          `json:"updatedAt"`
 		} `json:"runs"`
 	}
 }

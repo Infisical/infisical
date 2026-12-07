@@ -311,6 +311,8 @@ const RunResult = ({ run }: { run: TPamDiscoveryRun }) => {
   if (run.status === "failed")
     return <SmallText preWrap>{run.errorMessage ?? "The scan failed"}</SmallText>;
   const machineErrors = run.machineErrors ?? [];
+  const skippedAccounts = run.skippedAccountCount ?? 0;
+  const skippedDependencies = run.skippedDependencyCount ?? 0;
   return (
     <Stack gap={8}>
       <Inline gap={12}>
@@ -321,6 +323,18 @@ const RunResult = ({ run }: { run: TPamDiscoveryRun }) => {
           </Meta>
         )}
       </Inline>
+      {(skippedAccounts > 0 || skippedDependencies > 0) && (
+        <Alert tone="warn" title="Some results were not stored because of your plan limits">
+          <Stack gap={4}>
+            {skippedAccounts > 0 && (
+              <SmallText>{`${skippedAccounts} newly found ${skippedAccounts === 1 ? "account was" : "accounts were"} not stored. This discovery source has reached its account limit.`}</SmallText>
+            )}
+            {skippedDependencies > 0 && (
+              <SmallText>{`${skippedDependencies} ${skippedDependencies === 1 ? "dependency was" : "dependencies were"} not stored. Some accounts have reached their dependency limit.`}</SmallText>
+            )}
+          </Stack>
+        </Alert>
+      )}
       {machineErrors.length > 0 && (
         <Alert tone="warn" title="The scan couldn't complete on some machines">
           <Stack gap={4}>
