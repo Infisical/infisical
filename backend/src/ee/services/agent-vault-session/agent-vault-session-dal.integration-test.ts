@@ -34,8 +34,8 @@ describe("agentVaultSessionDAL.updateLabel", () => {
     // Assert
     expect(result).toEqual({ previousLabel: "before", isUpdated: false });
     const stored = await h.db(TableName.AgentVaultSession).where({ id: session.id }).first();
-    expect(stored.label).toBe("before");
-    expect(stored.updatedAt).toEqual(session.updatedAt);
+    expect(stored?.label).toBe("before");
+    expect(stored?.updatedAt).toEqual(session.updatedAt);
   });
 
   test("should relabel a token session that still has its owner", async () => {
@@ -52,6 +52,6 @@ describe("agentVaultSessionDAL.updateLabel", () => {
     // Assert
     expect(result).toEqual({ previousLabel: "before", isUpdated: true });
     const stored = await h.db(TableName.AgentVaultSession).where({ id: session.id }).first();
-    expect(stored.label).toBe("after");
+    expect(stored?.label).toBe("after");
   });
 });
