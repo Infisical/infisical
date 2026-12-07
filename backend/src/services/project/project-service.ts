@@ -109,6 +109,7 @@ import { WorkflowIntegration, WorkflowIntegrationStatus } from "../workflow-inte
 import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
 import { TProjectQueueFactory } from "./project-queue";
+import { getDefaultProjectMembershipRoleForUpdateProject } from "./project-role-fns";
 import {
   TCreateProjectDTO,
   TDeleteProjectDTO,
@@ -872,6 +873,17 @@ export const projectServiceFactory = ({
       }
     }
 
+    let defaultMembershipRole: string | undefined;
+    if (update.defaultMembershipRoleSlug !== undefined) {
+      productPolicy.assertHasDefaultMembershipRole();
+      defaultMembershipRole = await getDefaultProjectMembershipRoleForUpdateProject({
+        membershipRoleSlug: update.defaultMembershipRoleSlug,
+        project,
+        roleDAL,
+        plan: await licenseService.getPlan(project.orgId)
+      });
+    }
+
     try {
       const updatedProject = await projectDAL.updateById(project.id, {
         name: update.name,
@@ -886,7 +898,8 @@ export const projectServiceFactory = ({
         secretDetectionIgnoreValues: update.secretDetectionIgnoreValues,
         pitVersionLimit: update.pitVersionLimit,
         enforceEncryptedSecretManagerSecretMetadata: update.enforceEncryptedSecretManagerSecretMetadata,
-        auditLogsRetentionDays: update.auditLogsRetentionDays
+        auditLogsRetentionDays: update.auditLogsRetentionDays,
+        defaultMembershipRole
       });
 
       return updatedProject;

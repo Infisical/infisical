@@ -451,6 +451,7 @@ export interface ProjectUpdateEvent {
     secretSharing?: boolean;
     pitVersionLimit?: number;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 }
 

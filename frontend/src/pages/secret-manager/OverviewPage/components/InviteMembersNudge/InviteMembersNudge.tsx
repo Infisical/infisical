@@ -20,6 +20,7 @@ import {
 } from "@app/components/v3";
 import { useOrganization, useProject, useProjectPermission } from "@app/context";
 import { emailListSchema, MAX_PROJECT_INVITE_EMAILS } from "@app/helpers/email";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { useAddUserToWsNonE2EE, useGetProjectRoles } from "@app/hooks/api";
 import { ProjectVersion } from "@app/hooks/api/projects/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
@@ -63,8 +64,12 @@ export const InviteMembersNudge = ({ popUp, handlePopUpToggle, isLifted = false 
       allowed: assignRoleConditions?.roles,
       forbidden: assignRoleConditions?.forbiddenRoles
     });
-    return assignableRoles.find((role) => role.slug === "member") ?? assignableRoles[0];
-  }, [roles, projectPermission]);
+    return (
+      findProjectDefaultRole(assignableRoles, currentProject) ??
+      assignableRoles.find((role) => role.slug === "member") ??
+      assignableRoles[0]
+    );
+  }, [roles, projectPermission, currentProject]);
 
   const {
     control,

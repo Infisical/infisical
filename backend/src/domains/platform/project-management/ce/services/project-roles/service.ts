@@ -103,6 +103,12 @@ export class ProjectRoleService implements TProjectRoleService {
 
   async deleteRole({ actor, projectId, roleId }: { actor: TActorContext; projectId: string; roleId: string }) {
     await this.assertAllowed(actor, projectId, ProjectPermissionActions.Delete);
+    const project = await this.projectsService.findProject(projectId);
+    if (project?.defaultMembershipRole === roleId) {
+      throw new RuleViolationError({
+        message: "This role is the project's default role. Set a different default role before deleting it."
+      });
+    }
     return customView(await this.roleService.deleteRole({ owner: { projectId }, roleId }));
   }
 

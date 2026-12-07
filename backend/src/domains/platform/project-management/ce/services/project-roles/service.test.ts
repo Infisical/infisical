@@ -157,6 +157,30 @@ describe("ProjectRoleService", () => {
     expect(await service.listRoles({ actor: actor(), projectId: project.id })).toHaveLength(4);
   });
 
+  test("should refuse to delete the project's default role and keep it", async () => {
+    // Setup
+    const { service, actor, project, projectStore } = await arrange();
+    const role = await service.createRole({
+      actor: actor(),
+      projectId: project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    projectStore.add({ ...project.toJSON(), defaultMembershipRole: role.id });
+
+    // Action
+    const result = service.deleteRole({ actor: actor(), projectId: project.id, roleId: role.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message: "This role is the project's default role. Set a different default role before deleting it."
+      })
+    );
+    expect((await service.listRoles({ actor: actor(), projectId: project.id })).map((r) => r.slug)).toContain("reader");
+  });
+
   test("should answer a built-in slug from the project type's roles and an unknown one with a 400", async () => {
     // Setup
     const { service, actor, project } = await arrange();

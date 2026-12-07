@@ -30,6 +30,23 @@ Every user and machine identity in a project is assigned one of the following bu
 
 ![Project roles](/images/platform/access-controls/project-roles.png)
 
+### Default project role
+
+In a Secrets Management project, Infisical gives a user the project's default role when nobody picks a role for them. For example, this happens when an organization invite also adds the user to the project, or when an [Invite member](/api-reference/endpoints/project-users/invite-member-to-project) request leaves out `roleSlugs`. The default role is **Member** until you change it.
+
+To change the default role, you need permission to edit the project's settings:
+
+<Steps>
+  <Step>
+    In your project, go to **Access Control** > **Roles**.
+  </Step>
+  <Step>
+    Select the menu next to the role, then select **Set as Default Role**.
+  </Step>
+</Steps>
+
+The default role applies only to users, not to machine identities or groups. You can't delete a role while it's the default role, and making a custom role the default requires the Enterprise plan.
+
 ## Creating custom roles
 
 <Info>

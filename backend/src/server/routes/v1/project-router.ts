@@ -472,7 +472,10 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(365)
           .optional()
-          .describe(PROJECTS.UPDATE.auditLogsRetentionDays)
+          .describe(PROJECTS.UPDATE.auditLogsRetentionDays),
+        defaultMembershipRoleSlug: slugSchema({ max: 64, field: "Default role slug" })
+          .optional()
+          .describe(PROJECTS.UPDATE.defaultMembershipRoleSlug)
       }),
       response: {
         200: z.object({
@@ -498,7 +501,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           secretDetectionIgnoreValues: req.body.secretDetectionIgnoreValues,
           pitVersionLimit: req.body.pitVersionLimit,
           enforceEncryptedSecretManagerSecretMetadata: req.body.enforceEncryptedSecretManagerSecretMetadata,
-          auditLogsRetentionDays: req.body.auditLogsRetentionDays
+          auditLogsRetentionDays: req.body.auditLogsRetentionDays,
+          defaultMembershipRoleSlug: req.body.defaultMembershipRoleSlug
         },
         actor: req.actor
       });

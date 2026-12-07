@@ -13,9 +13,9 @@ const DATA_TTL_SECONDS = 600;
 // Bump the version when the cached shape changes so a deploy never reads the old shape.
 const ProjectKeys = {
   data: (projectId: string, actor: TPrincipalActor) =>
-    `projects:project:v4:data:${projectId}:${actor.type}:${actor.id}`,
+    `projects:project:v5:data:${projectId}:${actor.type}:${actor.id}`,
   marker: (projectId: string, actor: TPrincipalActor) =>
-    `projects:project:v4:marker:${projectId}:${actor.type}:${actor.id}`
+    `projects:project:v5:marker:${projectId}:${actor.type}:${actor.id}`
 };
 
 export class ProjectCache implements TProjectCache {

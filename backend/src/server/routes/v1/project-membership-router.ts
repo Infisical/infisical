@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import {
   AccessScope,
-  ProjectMembershipRole,
   ProjectMembershipsSchema,
   ProjectUserMembershipRolesSchema,
   SecretFolderRole,
@@ -455,7 +454,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
           projectId: req.params.projectId
         },
         data: {
-          roles: (req.body.roleSlugs || [ProjectMembershipRole.Member]).map((role) => ({ isTemporary: false, role })),
+          roles: (req.body.roleSlugs ?? []).map((role) => ({ isTemporary: false, role })),
           usernames: usernamesAndEmails
         }
       });
@@ -482,7 +481,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         properties: {
           projectId: req.params.projectId,
           userIds: memberships.map((m) => m.actorUserId).filter((id): id is string => Boolean(id)),
-          roles: req.body.roleSlugs || [ProjectMembershipRole.Member]
+          roles: req.body.roleSlugs ?? []
         }
       });
 

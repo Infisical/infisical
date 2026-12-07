@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import slugify from "@sindresorhus/slugify";
 
-import { ProjectType, ProjectVersion, TProjects } from "@app/db/schemas";
+import { ProjectMembershipRole, ProjectType, ProjectVersion, TProjects } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 
@@ -61,6 +61,7 @@ export class Project {
     private readonly defaultProductValue: string | null,
     private readonly secretDetectionIgnoreValuesValue: string[] | null,
     private readonly enforceEncryptedSecretManagerSecretMetadataValue: boolean | null,
+    private readonly defaultMembershipRoleValue: string,
     private deleteAfterValue: Date | null,
     private softDeletedAtValue: Date | null,
     private deletedByActorTypeValue: string | null,
@@ -107,6 +108,7 @@ export class Project {
       null,
       null,
       null,
+      ProjectMembershipRole.Member,
       null,
       null,
       null,
@@ -144,6 +146,7 @@ export class Project {
       record.defaultProduct ?? null,
       record.secretDetectionIgnoreValues ?? null,
       record.enforceEncryptedSecretManagerSecretMetadata ?? null,
+      record.defaultMembershipRole ?? ProjectMembershipRole.Member,
       toDate(record.deleteAfter),
       toDate(record.softDeletedAt),
       record.deletedByActorType ?? null,
@@ -212,6 +215,11 @@ export class Project {
 
   get allowsAdditionalPrivileges(): boolean {
     return this.isLegacyAdditionalPrivilegesEnabledValue;
+  }
+
+  // A built-in role's slug, or a custom role's id.
+  get defaultMembershipRole(): string {
+    return this.defaultMembershipRoleValue;
   }
 
   get hasDeleteProtection(): boolean {
@@ -319,6 +327,7 @@ export class Project {
       defaultProduct: this.defaultProductValue,
       secretDetectionIgnoreValues: this.secretDetectionIgnoreValuesValue,
       enforceEncryptedSecretManagerSecretMetadata: this.enforceEncryptedSecretManagerSecretMetadataValue,
+      defaultMembershipRole: this.defaultMembershipRoleValue,
       deleteAfter: this.deleteAfterValue,
       softDeletedAt: this.softDeletedAtValue,
       deletedByActorType: this.deletedByActorTypeValue,

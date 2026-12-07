@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -32,7 +33,7 @@ import {
   ProjectPermissionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { isCustomProjectRole } from "@app/helpers/roles";
+import { findProjectDefaultRole, isCustomProjectRole } from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 
@@ -48,9 +49,13 @@ import { accessLabel } from "./product";
 import { RoleListRoleSheet, type RoleSheetMode } from "./role-list-role-sheet";
 import { useProjectScope } from "./scope";
 
+import accessStyles from "../access.module.css";
 import styles from "./tokens-roles.module.css";
 
 type ProjectRoleRow = Omit<TProjectRole, "permissions">;
+
+const DEFAULT_REASON =
+  "Cannot delete the project's default role. Set a different default role to allow deletion.";
 
 export const ProjectRolesTab = () => {
   const scope = useProjectScope();
@@ -60,6 +65,9 @@ export const ProjectRolesTab = () => {
   const { permission } = useProjectPermission(projectId);
   const { data: roles = [], isPending } = access.useProjectRoles(projectId, scope.projectType);
   const deleteRole = access.useDeleteProjectRole();
+  const projectSettings = useV4Adapter("projectSettings");
+  const project = projectSettings.useProject(projectId).data;
+  const updateProject = projectSettings.useUpdateProject();
   const navigate = useNavigate();
   const createRequested = useSearch({
     strict: false,
@@ -79,6 +87,13 @@ export const ProjectRolesTab = () => {
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Role);
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Role);
   const canDelete = permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Role);
+  const canEditSettings = permission.can(
+    ProjectPermissionActions.Edit,
+    ProjectPermissionSub.Settings
+  );
+  const supportsDefaultRole = scope.projectType === ProjectType.SecretManager;
+  const defaultRole = findProjectDefaultRole(roles, project);
+  const isDefault = (role: ProjectRoleRow) => defaultRole?.id === role.id;
 
   const openSheet = useCallback(
     (mode: RoleSheetMode) => {
@@ -120,6 +135,19 @@ export const ProjectRolesTab = () => {
     }
   });
 
+  const setDefault = async (role: ProjectRoleRow) => {
+    if (isCustomProjectRole(role.slug) && subscription && !subscription.rbac) {
+      setUpgrade("rbac");
+      return;
+    }
+    try {
+      await updateProject.mutateAsync({ projectId, defaultMembershipRoleSlug: role.slug });
+      saved("Successfully updated default membership role");
+    } catch (error) {
+      failed("Failed to update default membership role", error);
+    }
+  };
+
   const remove = async (role: ProjectRoleRow) => {
     try {
       await deleteRole.mutateAsync({ projectId, projectType: scope.projectType, id: role.id });
@@ -136,7 +164,19 @@ export const ProjectRolesTab = () => {
       sortable: true,
       grow: true,
       render: (role) => (
-        <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>{role.name}</RowLink>
+        <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>
+          {role.name}
+          {isDefault(role) && (
+            <span className={accessStyles.linkBadges}>
+              <Badge
+                reason={`Users added to this project will be assigned the ${role.name} role unless otherwise specified.`}
+                tone="info"
+              >
+                Default
+              </Badge>
+            </span>
+          )}
+        </RowLink>
       )
     },
     {
@@ -178,6 +218,7 @@ export const ProjectRolesTab = () => {
         ],
     renderMenu: (role) => {
       const custom = isCustomProjectRole(role.slug);
+      const roleIsDefault = isDefault(role);
       return (
         <>
           <DropdownMenuItem
@@ -188,12 +229,24 @@ export const ProjectRolesTab = () => {
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
             {custom ? "Edit role" : "View role"}
           </DropdownMenuItem>
+          {supportsDefaultRole && !roleIsDefault && (
+            <DropdownMenuItem
+              disabled={!canEditSettings}
+              description={canEditSettings ? undefined : RESTRICTED}
+              onSelect={() => setDefault(role)}
+            >
+              <Icon name="id-card" />
+              Set as default role
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={!custom || !canDelete}
+            disabled={!custom || !canDelete || roleIsDefault}
             description={
-              custom ? (!canDelete && RESTRICTED) || undefined : "Built-in roles cannot be deleted"
+              (!custom && "Built-in roles cannot be deleted") ||
+              (!canDelete && RESTRICTED) ||
+              (roleIsDefault ? DEFAULT_REASON : undefined)
             }
             onSelect={() => setDeleting(role)}
           >

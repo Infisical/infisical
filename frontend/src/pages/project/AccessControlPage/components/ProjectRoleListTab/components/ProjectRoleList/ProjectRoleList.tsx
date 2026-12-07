@@ -4,6 +4,7 @@ import {
   ChevronDownIcon,
   CopyIcon,
   EyeIcon,
+  IdCardIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -52,7 +53,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  type TableSortDirection
+  type TableSortDirection,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import {
   ProjectPermissionActions,
@@ -62,14 +66,14 @@ import {
   useSubscription
 } from "@app/context";
 import { getInstancePinningLink, getProjectBaseURL, hidesProjects } from "@app/helpers/project";
-import { isCustomProjectRole } from "@app/helpers/roles";
+import { findProjectDefaultRole, isCustomProjectRole } from "@app/helpers/roles";
 import {
   getUserTablePreference,
   PreferenceKey,
   setUserTablePreference
 } from "@app/helpers/userTablePreferences";
 import { usePagination, usePopUp, useResetPageHelper, useScopeVariant } from "@app/hooks";
-import { useDeleteProjectRole, useGetProjectRoles } from "@app/hooks/api";
+import { useDeleteProjectRole, useGetProjectRoles, useUpdateProject } from "@app/hooks/api";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, TProjectRole } from "@app/hooks/api/roles/types";
@@ -102,6 +106,7 @@ export const ProjectRoleList = () => {
   const { subscription } = useSubscription();
   const projectId = currentProject?.id || "";
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
+  const supportsDefaultRole = currentProject?.type === ProjectType.SecretManager;
   const projectsHidden = hidesProjects(currentProject?.type);
   const canOfferFolderAccess =
     currentProject?.type === ProjectType.SecretManager && !subscription?.secretsFolderRbac;
@@ -120,6 +125,18 @@ export const ProjectRoleList = () => {
   );
 
   const { mutateAsync: deleteRole, isPending: isDeletingRole } = useDeleteProjectRole();
+  const defaultRole = findProjectDefaultRole(roles ?? [], currentProject);
+  const { mutateAsync: updateProject } = useUpdateProject();
+
+  const handleSetRoleAsDefault = async (defaultMembershipRoleSlug: string) => {
+    if (isCustomProjectRole(defaultMembershipRoleSlug) && subscription && !subscription.rbac) {
+      handlePopUpOpen("upgradePlan");
+      return;
+    }
+
+    await updateProject({ projectId, defaultMembershipRoleSlug });
+    createNotification({ type: "success", text: "Successfully updated default membership role" });
+  };
 
   const handleRoleDelete = async () => {
     const { id, name } = popUp.deleteRole.data as TProjectRole;
@@ -350,6 +367,7 @@ export const ProjectRoleList = () => {
                     const isNonMutatable = Object.values(ProjectMembershipRole).includes(
                       slug as ProjectMembershipRole
                     );
+                    const isDefaultProjectRole = defaultRole?.id === id;
 
                     const roleLink =
                       getInstancePinningLink(currentOrg.id, currentProject, `roles/${slug}`) ??
@@ -365,7 +383,20 @@ export const ProjectRoleList = () => {
                     return (
                       <TableRow key={`role-list-${id}`} linked>
                         <TableCell isTruncatable>
-                          <RowLink {...roleLink}>{name}</RowLink>
+                          <div className="flex gap-x-1.5">
+                            <RowLink {...roleLink}>{name}</RowLink>
+                            {isDefaultProjectRole && (
+                              <Tooltip>
+                                <TooltipTrigger asChild data-row-interactive>
+                                  <Badge variant="info">Default</Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  Users added to this project will be assigned the {name} role
+                                  unless otherwise specified.
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell isTruncatable>{slug}</TableCell>
                         <TableCell>
@@ -428,25 +459,56 @@ export const ProjectRoleList = () => {
                                   )}
                                 </ProjectPermissionCan>
                               )}
-                              {!isNonMutatable && (
+                              {supportsDefaultRole && !isDefaultProjectRole && (
                                 <ProjectPermissionCan
-                                  I={ProjectPermissionActions.Delete}
-                                  a={ProjectPermissionSub.Role}
+                                  I={ProjectPermissionActions.Edit}
+                                  a={ProjectPermissionSub.Settings}
                                 >
                                   {(isAllowed) => (
                                     <DropdownMenuItem
-                                      variant="danger"
                                       onClick={(event) => {
                                         event.stopPropagation();
-                                        handlePopUpOpen("deleteRole", role);
+                                        handleSetRoleAsDefault(slug);
                                       }}
                                       isDisabled={!isAllowed}
                                     >
-                                      <TrashIcon />
-                                      Delete Role
+                                      <IdCardIcon />
+                                      Set as Default Role
                                     </DropdownMenuItem>
                                   )}
                                 </ProjectPermissionCan>
+                              )}
+                              {!isNonMutatable && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div>
+                                      <ProjectPermissionCan
+                                        I={ProjectPermissionActions.Delete}
+                                        a={ProjectPermissionSub.Role}
+                                      >
+                                        {(isAllowed) => (
+                                          <DropdownMenuItem
+                                            variant="danger"
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              handlePopUpOpen("deleteRole", role);
+                                            }}
+                                            isDisabled={!isAllowed || isDefaultProjectRole}
+                                          >
+                                            <TrashIcon />
+                                            Delete Role
+                                          </DropdownMenuItem>
+                                        )}
+                                      </ProjectPermissionCan>
+                                    </div>
+                                  </TooltipTrigger>
+                                  {isDefaultProjectRole && (
+                                    <TooltipContent side="left">
+                                      Cannot delete the project&apos;s default role. Set a different
+                                      default role to allow deletion.
+                                    </TooltipContent>
+                                  )}
+                                </Tooltip>
                               )}
                             </DropdownMenuContent>
                           </DropdownMenu>

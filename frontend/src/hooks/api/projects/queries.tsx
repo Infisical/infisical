@@ -215,7 +215,8 @@ export const useUpdateProject = () => {
       showSnapshotsLegacy,
       secretDetectionIgnoreValues,
       autoCapitalization,
-      pitVersionLimit
+      pitVersionLimit,
+      defaultMembershipRoleSlug
     }) => {
       const { data } = await apiRequest.patch<{ project: Project }>(
         `/api/v1/projects/${projectID}`,
@@ -229,7 +230,8 @@ export const useUpdateProject = () => {
           autoCapitalization,
           pitVersionLimit,
           hasDeleteProtection,
-          enforceEncryptedSecretManagerSecretMetadata
+          enforceEncryptedSecretManagerSecretMetadata,
+          defaultMembershipRoleSlug
         }
       );
       return data.project;

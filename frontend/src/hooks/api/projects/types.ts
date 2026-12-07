@@ -46,6 +46,8 @@ export type Project = {
   enforceEncryptedSecretManagerSecretMetadata: boolean;
   secretBlindIndexEnabled: boolean;
   isLegacyAdditionalPrivilegesEnabled: boolean;
+  // A built-in role's slug, or a custom role's id.
+  defaultMembershipRole: string;
 };
 
 export type TProjectNavigation = Pick<Project, "id" | "orgId" | "name" | "slug" | "type">;
@@ -96,6 +98,7 @@ export type UpdateProjectDTO = {
   autoCapitalization?: boolean;
   hasDeleteProtection?: boolean;
   enforceEncryptedSecretManagerSecretMetadata?: boolean;
+  defaultMembershipRoleSlug?: string;
 };
 
 export type UpdatePitVersionLimitDTO = { projectSlug: string; pitVersionLimit: number };
