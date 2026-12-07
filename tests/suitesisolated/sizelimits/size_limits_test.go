@@ -35,7 +35,7 @@ func TestSecret_UpdateSizeLimits(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		requireLimitExceeded(t, res.StatusCode(), res.Body, "The value of secret 'TOKEN' is 1001 bytes, over the 1000 bytes limit")
+		requireLimitExceeded(t, res.StatusCode(), res.Body, "The value of secret 'TOKEN' is over the 1000 bytes limit")
 		require.Equal(t, "original", secretmanager.GetSecret(t, proj, "dev", "TOKEN", inFolder).Value)
 		require.Equal(t, before, stateOf(t, proj))
 	})

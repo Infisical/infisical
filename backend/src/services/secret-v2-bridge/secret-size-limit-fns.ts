@@ -131,9 +131,9 @@ export const assertSecretValuesWithinSizeLimit = (
     if (bytes > max) {
       refuseOverSizeLimit({
         limit: SecretSizeLimit.Value,
-        message: `The value of secret '${key ?? ""}' is ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Store large files or data outside Infisical and keep only a reference to them in the secret.`,
+        message: `The value of secret '${key ?? ""}' is over the ${formatByteSize(max)} limit for one secret value. Store large files or data outside Infisical and keep only a reference to them in the secret.`,
         scope,
-        detail: `[secretKey=${key ?? ""}] [bytes=${bytes}] [limitBytes=${max}]`
+        detail: `[bytes=${bytes}] [limitBytes=${max}]`
       });
     }
   }
@@ -158,9 +158,9 @@ export const assertRestoredValueWithinSizeLimit = ({
   if (bytes <= max || bytes <= encryptedSecretFieldBytes(current)) return;
   refuseOverSizeLimit({
     limit: SecretSizeLimit.Value,
-    message: `Restoring secret '${key}' would bring back a value of ${formatByteSize(bytes)}, over the ${formatByteSize(max)} limit for one secret value. Restore a version whose value fits, or leave this secret out of the restore.`,
+    message: `Restoring secret '${key}' would bring back a value over the ${formatByteSize(max)} limit for one secret value. Restore a version whose value fits, or leave this secret out of the restore.`,
     scope,
-    detail: `[secretKey=${key}] [bytes=${bytes}] [limitBytes=${max}]`
+    detail: `[bytes=${bytes}] [limitBytes=${max}]`
   });
 };
 
@@ -251,7 +251,7 @@ export const assertRewrittenSecretsWithinSizeLimits = async ({
       refuseOverSizeLimit({
         limit: SecretSizeLimit.Value,
         message: `This change rewrites the references to this secret in other secrets, which would bring one of their values over the ${formatByteSize(valueMax)} limit for one secret value. Use a shorter name or path, or reference this secret from fewer places.`,
-        detail: `[rewrittenSecretKey=${rewrite.key}] [folderId=${rewrite.folderId}] [bytes=${rewrite.bytesAfter}] [limitBytes=${valueMax}]`
+        detail: `[rewrittenFolderId=${rewrite.folderId}] [bytes=${rewrite.bytesAfter}] [limitBytes=${valueMax}]`
       });
     }
     if (!deferredFolderIds.includes(rewrite.folderId)) {
