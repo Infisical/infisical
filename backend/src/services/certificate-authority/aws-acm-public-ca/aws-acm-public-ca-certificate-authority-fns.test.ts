@@ -7,9 +7,10 @@ import { CaStatus, CaType } from "../certificate-authority-enums";
 import { AwsAcmValidationMethod } from "./aws-acm-public-ca-certificate-authority-enums";
 import { AwsAcmPublicCaCertificateAuthorityFns } from "./aws-acm-public-ca-certificate-authority-fns";
 
-const { send } = vi.hoisted(() => ({ send: vi.fn() }));
+const { send, route53UpsertRecord } = vi.hoisted(() => ({ send: vi.fn(), route53UpsertRecord: vi.fn() }));
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+vi.mock("../dns-providers/route53", () => ({ buildRoute53Client: vi.fn(), route53UpsertRecord }));
 vi.mock("./aws-acm-public-ca-certificate-authority-client", () => ({
   createAcmClient: vi.fn().mockResolvedValue({ send }),
   resolveDnsAwsConnection: vi.fn()
@@ -106,9 +107,10 @@ describe("AWS ACM public CA revokeCertificate", () => {
 describe("AWS ACM public CA renewal", () => {
   beforeEach(() => {
     send.mockReset();
+    route53UpsertRecord.mockReset();
   });
 
-  const renew = (onBeforeRenewalSubmit: () => Promise<void>) =>
+  const renew = (canWriteForRenewal: (params: { submitsRenewal: boolean }) => Promise<boolean>) =>
     AwsAcmPublicCaCertificateAuthorityFns({
       certificateAuthorityDAL: {
         findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
@@ -144,31 +146,47 @@ describe("AWS ACM public CA renewal", () => {
       commonName: "example.com",
       isRenewal: true,
       originalCertificateId: "cert-1",
-      onBeforeRenewalSubmit
+      canWriteForRenewal
     });
 
-  test("checks with Infisical before asking ACM to renew, and stops when the check fails", async () => {
-    respondTo({ DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER } }) });
+  const validation = { DomainValidationOptions: [{ ResourceRecord: { Name: "_x.example.com", Value: "_y.acm" } }] };
+  const sentCommands = () => send.mock.calls.map(([command]) => (command as object).constructor.name);
+
+  test("checks with Infisical before any write when it would ask ACM to renew, and stops when the check fails", async () => {
+    respondTo({ DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER, ...validation } }) });
     const check = vi.fn().mockRejectedValue(new Error("Certificate 'example.com' was deleted"));
 
     await expect(renew(check)).rejects.toThrow("was deleted");
 
-    expect(check).toHaveBeenCalledOnce();
-    expect(send.mock.calls.map(([command]) => (command as object).constructor.name)).not.toContain(
-      "RenewCertificateCommand"
-    );
+    expect(check).toHaveBeenCalledWith({ submitsRenewal: true });
+    expect(route53UpsertRecord, "the validation record is not written").not.toHaveBeenCalled();
+    expect(sentCommands()).not.toContain("RenewCertificateCommand");
   });
 
-  test("polls a renewal ACM already has without checking again", async () => {
+  test("keeps polling a renewal ACM already has without writing the validation record when told not to", async () => {
     respondTo({
       DescribeCertificateCommand: () => ({
-        Certificate: { Serial: SERIAL_NUMBER, RenewalSummary: { RenewalStatus: "PENDING_VALIDATION" } }
+        Certificate: { Serial: SERIAL_NUMBER, RenewalSummary: { RenewalStatus: "PENDING_VALIDATION" }, ...validation }
       })
     });
-    const check = vi.fn();
+    const check = vi.fn().mockResolvedValue(false);
 
     await expect(renew(check)).rejects.toThrow("has not completed yet");
 
-    expect(check).not.toHaveBeenCalled();
+    expect(check).toHaveBeenCalledWith({ submitsRenewal: false });
+    expect(route53UpsertRecord).not.toHaveBeenCalled();
+    expect(sentCommands()).not.toContain("RenewCertificateCommand");
+  });
+
+  test("writes the validation record for a renewal ACM already has when the original still exists", async () => {
+    respondTo({
+      DescribeCertificateCommand: () => ({
+        Certificate: { Serial: SERIAL_NUMBER, RenewalSummary: { RenewalStatus: "PENDING_VALIDATION" }, ...validation }
+      })
+    });
+
+    await expect(renew(vi.fn().mockResolvedValue(true))).rejects.toThrow("has not completed yet");
+
+    expect(route53UpsertRecord).toHaveBeenCalledOnce();
   });
 });

@@ -84,6 +84,21 @@ const subjectAlternativeNameSchema = z.object({
   value: z.string().max(500)
 });
 
+const CA_ORDER_STATE_METADATA_KEYS = ["venafiTpp", "awsPca", "azureAdCs", "digicert", "godaddy"];
+
+const holdsCaOrderState = (metadata: string) => {
+  try {
+    const parsed = JSON.parse(metadata) as unknown;
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      CA_ORDER_STATE_METADATA_KEYS.some((key) => Object.prototype.hasOwnProperty.call(parsed, key))
+    );
+  } catch {
+    return false;
+  }
+};
+
 const certificateRequestDataSchema = z
   .object({
     profileId: z.string().uuid().optional(),
@@ -98,7 +113,13 @@ const certificateRequestDataSchema = z
     notAfter: z.date().optional(),
     keyAlgorithm: z.string().max(100).optional(),
     signatureAlgorithm: z.string().max(100).optional(),
-    metadata: z.string().max(2000).optional(),
+    metadata: z
+      .string()
+      .max(2000)
+      .refine((metadata) => !holdsCaOrderState(metadata), {
+        message: "metadata can't hold certificate authority order state"
+      })
+      .optional(),
     certificateId: z.string().optional(),
     basicConstraints: z
       .object({

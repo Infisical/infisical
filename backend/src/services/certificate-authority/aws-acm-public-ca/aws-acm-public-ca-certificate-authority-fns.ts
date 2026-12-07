@@ -481,7 +481,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     keyUsages = [],
     extendedKeyUsages = [],
     isCancelled,
-    onBeforeRenewalSubmit
+    canWriteForRenewal
   }: {
     caId: string;
     profileId?: string;
@@ -501,7 +501,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     keyUsages?: string[];
     extendedKeyUsages?: string[];
     isCancelled?: () => Promise<boolean>;
-    onBeforeRenewalSubmit?: () => Promise<void>;
+    canWriteForRenewal?: (params: { submitsRenewal: boolean }) => Promise<boolean>;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -584,7 +584,9 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       const alreadyRenewedByAws = Boolean(awsSerial && storedSerial && awsSerial !== storedSerial);
 
       if (!alreadyRenewedByAws) {
-        if (detail.DomainValidationOptions) {
+        const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
+        const mayWrite = (await canWriteForRenewal?.({ submitsRenewal: !renewalInProgress })) ?? true;
+        if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
             dnsAppConnectionId,
             appConnectionDAL,
@@ -606,9 +608,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           }
         }
 
-        const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
         if (!renewalInProgress) {
-          await onBeforeRenewalSubmit?.();
           await acmClient.send(new RenewCertificateCommand({ CertificateArn: certificateArn }));
         }
 

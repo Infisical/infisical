@@ -906,10 +906,17 @@ export const certificateIssuanceQueueFactory = ({
           state,
           locality,
           isCancelled,
-          onBeforeRenewalSubmit: async () => {
+          canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
+            if (!isRenewal || !originalCertificateId) return true;
+            const originalCertificate = await certificateDAL.findById(
+              originalCertificateId,
+              certificateDAL.primaryNode()
+            );
+            if (!originalCertificate?.deletedAt) return true;
+            if (!submitsRenewal) return false;
             failureStage = CaOperationFailureStage.Infisical;
-            await assertOriginalNotDeleted();
-            failureStage = CaOperationFailureStage.Ca;
+            assertCertificateNotDeleted(originalCertificate);
+            return false;
           }
         };
 

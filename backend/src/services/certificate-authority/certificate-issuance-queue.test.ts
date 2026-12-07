@@ -808,23 +808,37 @@ describe("certificate issuance queue, a renewal retried after its original was d
     );
   });
 
-  test("checks again right before AWS ACM would be asked to renew", async () => {
+  type TCanWrite = (params: { submitsRenewal: boolean }) => Promise<boolean>;
+
+  test("checks again before AWS ACM would be asked to renew, and fails without writing", async () => {
     const { runJob, order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
-    const renewSent = vi.fn();
-    order.mockImplementation(async ({ onBeforeRenewalSubmit }: { onBeforeRenewalSubmit: () => Promise<void> }) => {
-      await onBeforeRenewalSubmit();
-      renewSent();
+    const wrote = vi.fn();
+    order.mockImplementation(async ({ canWriteForRenewal }: { canWriteForRenewal: TCanWrite }) => {
+      if (await canWriteForRenewal({ submitsRenewal: true })) wrote();
     });
 
     await expect(run()).rejects.toThrow();
 
-    expect(renewSent).not.toHaveBeenCalled();
+    expect(wrote).not.toHaveBeenCalled();
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
       expect.objectContaining({
         status: CertificateRequestStatus.FAILED,
         failureStage: CaOperationFailureStage.Infisical
       })
     );
+  });
+
+  test("lets a renewal AWS ACM already has keep polling, without writes, after the original was deleted", async () => {
+    const { order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    let mayWrite: boolean | undefined;
+    order.mockImplementation(async ({ canWriteForRenewal }: { canWriteForRenewal: TCanWrite }) => {
+      mayWrite = await canWriteForRenewal({ submitsRenewal: false });
+      throw new RetryableCaError("AWS ACM renewal has not completed yet");
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(mayWrite).toBe(false);
   });
 
   test("keeps checking an order the CA already accepted", async () => {

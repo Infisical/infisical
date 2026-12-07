@@ -193,6 +193,39 @@ describe("CertificateRequestService", () => {
       expect(mockProjectPermissionService.getProjectPermission).not.toHaveBeenCalled();
       expect(mockCertificateRequestDAL.create).toHaveBeenCalledTimes(2);
     });
+
+    it.each(["venafiTpp", "awsPca", "azureAdCs", "digicert", "godaddy"])(
+      "refuses metadata carrying %s order state, which only the issuance queue may write",
+      async (key) => {
+        const { actor: _actor, ...requestData } = mockCreateData;
+
+        await expect(
+          service.createCertificateRequest({
+            ...requestData,
+            internal: true,
+            metadata: JSON.stringify({ [key]: { waitStartedAt: "9999-12-31T23:59:59.999Z" } })
+          })
+        ).rejects.toThrow("metadata can't hold certificate authority order state");
+
+        expect(mockCertificateRequestDAL.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it("keeps a plain-text note in metadata", async () => {
+      (mockCertificateRequestDAL.create as any).mockResolvedValue({ id: "550e8400-e29b-41d4-a716-446655440005" });
+      const { actor: _actor, ...requestData } = mockCreateData;
+
+      await service.createCertificateRequest({
+        ...requestData,
+        internal: true,
+        metadata: "Renewed from certificate ID: 550e8400-e29b-41d4-a716-446655440006"
+      });
+
+      expect(mockCertificateRequestDAL.create).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: "Renewed from certificate ID: 550e8400-e29b-41d4-a716-446655440006" }),
+        undefined
+      );
+    });
   });
 
   describe("getCertificateRequest", () => {
