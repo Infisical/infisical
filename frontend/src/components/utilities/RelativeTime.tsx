@@ -39,7 +39,7 @@ export const RelativeTime = ({ date, timezone }: Props) => {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <time dateTime={value.toISOString()} className="w-fit cursor-help">
+        <time dateTime={value.toISOString()} className="w-fit cursor-help" tabIndex={0}>
           {timeAgo(value, new Date(current))}
         </time>
       </TooltipTrigger>

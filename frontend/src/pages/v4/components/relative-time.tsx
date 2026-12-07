@@ -34,7 +34,7 @@ export const RelativeTime = ({ date }: { date: string | Date }) => {
   const value = new Date(date);
   return (
     <Tooltip content={formatDateTime(value)}>
-      <time dateTime={value.toISOString()} className="w-fit cursor-help">
+      <time dateTime={value.toISOString()} className="w-fit cursor-help" tabIndex={0}>
         {timeAgo(value, new Date(current))}
       </time>
     </Tooltip>
