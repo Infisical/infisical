@@ -73,7 +73,7 @@ On accounts that use **Output Masking**, Infisical blocks the output it can't re
 
 - **SSH:** File transfers (SFTP and SCP) and port forwarding
 - **PostgreSQL:** `COPY ... TO STDOUT` and replication (use `SELECT` instead of `COPY`)
-- **MongoDB:** Compressed connections and legacy `OP_QUERY` requests other than the initial handshake
+- **MongoDB:** Compressed connections, `mapReduce`, and legacy `OP_QUERY` requests other than the initial handshake
 
 Sessions on these accounts fail to start until you update the account's Gateway to the latest version.
 
@@ -94,7 +94,7 @@ With **Max Rows Returned** set, Infisical stops sending rows once a query reache
 
 - **PostgreSQL:** The user gets a notice with the number of rows Infisical held back, and Infisical blocks `COPY ... TO STDOUT` and replication. Each `FETCH` from a cursor counts as its own query
 - **Snowflake:** Results stop at 10,000 rows even without this policy
-- **MongoDB:** Infisical counts documents per cursor, and closes the cursor once it reaches the limit. Change streams aren't limited
+- **MongoDB:** Infisical counts documents per cursor, and closes the cursor once it reaches the limit. It blocks the same requests as output masking does. Change streams aren't limited
 
 ## System settings
 
