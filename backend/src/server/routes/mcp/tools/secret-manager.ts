@@ -133,6 +133,8 @@ const $toSecretImportOutput = ({ id, importEnv, importPath, position, isReplicat
   isReplication: Boolean(isReplication)
 });
 
+// statusDetails is left out: when deletion fails it holds the provider's raw error text, which can carry connection
+// details, and list-dynamic-secrets is open to Describe Only connections.
 const $toDynamicSecretOutput = ({
   id,
   name,
@@ -140,20 +142,15 @@ const $toDynamicSecretOutput = ({
   defaultTTL,
   maxTTL,
   status,
-  statusDetails,
   createdAt,
   updatedAt
-}: Pick<
-  TDynamicSecrets,
-  "id" | "name" | "type" | "defaultTTL" | "maxTTL" | "status" | "statusDetails" | "createdAt" | "updatedAt"
->) => ({
+}: Pick<TDynamicSecrets, "id" | "name" | "type" | "defaultTTL" | "maxTTL" | "status" | "createdAt" | "updatedAt">) => ({
   id,
   name,
   provider: type,
   defaultTTL,
   maxTTL: maxTTL ?? null,
   status: status ?? null,
-  statusDetails: statusDetails ?? null,
   createdAt,
   updatedAt
 });

@@ -2,6 +2,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { ProjectType } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ServerBusyError } from "@app/lib/errors";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
@@ -386,10 +387,16 @@ describe("dynamic secret tools", () => {
   const getProject = (type = ProjectType.SecretManager) =>
     vi.fn().mockResolvedValue({ id: "project-id", slug: "project-slug", type });
 
-  test("list-dynamic-secrets returns their settings without their stored inputs, and records the list", async () => {
+  test("list-dynamic-secrets returns their settings and status without their stored inputs or the provider's error text, and records the list", async () => {
     const createAuditLog = vi.fn();
     const listDynamicSecretsByEnv = vi.fn().mockResolvedValue({
-      dynamicSecrets: [dynamicSecret],
+      dynamicSecrets: [
+        {
+          ...dynamicSecret,
+          status: DynamicSecretStatus.FailedDeletion,
+          statusDetails: "Failed to revoke lease from provider: password authentication failed"
+        }
+      ],
       environment: "dev",
       secretPath: "/db",
       projectId: "project-id"
@@ -412,8 +419,7 @@ describe("dynamic secret tools", () => {
         provider: "sql-database",
         defaultTTL: "1h",
         maxTTL: null,
-        status: null,
-        statusDetails: null,
+        status: DynamicSecretStatus.FailedDeletion,
         createdAt: createdAt.toISOString(),
         updatedAt: createdAt.toISOString()
       }
