@@ -71,6 +71,7 @@ export const getColumnNamesQuery = (relationIds: string[]) => ({
     SELECT a.attrelid, a.attnum, a.attname
     FROM pg_attribute a
     WHERE a.attrelid = ANY($1::oid[]) AND a.attnum > 0 AND NOT a.attisdropped
+    ORDER BY a.attrelid, a.attnum
   `,
   values: [relationIds]
 });
