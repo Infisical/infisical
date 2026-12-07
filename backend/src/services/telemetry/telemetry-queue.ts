@@ -7,7 +7,7 @@ import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { TGatewayRootOrgUsage, TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TPamAccountDALFactory, TPamRootOrgUsage } from "@app/ee/services/pam-account/pam-account-dal";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
-import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -109,7 +109,7 @@ const buildGatewayOrgUsageProperties = ({
 type TTelemetryQueueServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   cronJob: TCronJobFactory;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "deleteItem" | "setItemWithExpiry">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "getItemPrimary" | "deleteItem" | "setItem">;
   telemetryDAL: TTelemetryDALFactory;
   certManagerService: TCertManagerService;
   pamAccountDAL: Pick<TPamAccountDALFactory, "getUsageByRootOrg">;
@@ -238,7 +238,8 @@ export const telemetryQueueServiceFactory = ({
 
   // PostHog keeps a group's properties until they are overwritten, so an org reported last run that is missing now
   // gets zeros. Every org about to be sent is stored first, since PostHog can accept one batch and refuse a later
-  // one, and the list drops an org only once a run that sent its zeros succeeds.
+  // one, and the list drops an org only once a run that sent its zeros succeeds. The list never expires, like the
+  // properties it tracks, and is read from the primary so a lagging replica can't hide an org.
   const reportOrgUsage = async ({
     reportedOrgsKey,
     orgs,
@@ -248,15 +249,10 @@ export const telemetryQueueServiceFactory = ({
     orgs: TOrgUsage[];
     zeroProperties: Record<string, unknown>;
   }) => {
-    const saveReportedOrgIds = (orgIds: Set<string>) =>
-      keyStore.setItemWithExpiry(
-        reportedOrgsKey,
-        KeyStoreTtls.TelemetryOrgUsageReportedOrgsInSeconds,
-        JSON.stringify([...orgIds])
-      );
+    const saveReportedOrgIds = (orgIds: Set<string>) => keyStore.setItem(reportedOrgsKey, JSON.stringify([...orgIds]));
 
     const reportedOrgIds = new Set(orgs.map(({ organizationId }) => organizationId));
-    const previousOrgIds = JSON.parse((await keyStore.getItem(reportedOrgsKey)) || "[]") as string[];
+    const previousOrgIds = JSON.parse((await keyStore.getItemPrimary(reportedOrgsKey)) || "[]") as string[];
     const droppedOrgIds = previousOrgIds.filter((orgId) => !reportedOrgIds.has(orgId));
 
     await saveReportedOrgIds(new Set([...previousOrgIds, ...reportedOrgIds]));

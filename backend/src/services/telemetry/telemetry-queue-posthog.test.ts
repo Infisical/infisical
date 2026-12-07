@@ -59,8 +59,9 @@ describe("org usage jobs with the real PostHog client", () => {
     let handler: (() => Promise<void>) | undefined;
     const keyStore = {
       getItem: vi.fn(async () => null),
+      getItemPrimary: vi.fn(async () => null),
       deleteItem: vi.fn(),
-      setItemWithExpiry: vi.fn<TKeyStoreFactory["setItemWithExpiry"]>(async () => "OK")
+      setItem: vi.fn<TKeyStoreFactory["setItem"]>(async () => "OK")
     };
     const usage: TPamRootOrgUsage = {
       rootOrgId: ROOT_ORG_ID,
@@ -101,9 +102,8 @@ describe("org usage jobs with the real PostHog client", () => {
     expect(event).toBe("$groupidentify");
     expect(properties.$group_key).toBe(ROOT_ORG_ID);
     expect(properties.$group_set).toMatchObject({ pam_accounts: 1, pam_member_users: 1 });
-    expect(keyStore.setItemWithExpiry).toHaveBeenLastCalledWith(
+    expect(keyStore.setItem).toHaveBeenLastCalledWith(
       KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs,
-      expect.any(Number),
       JSON.stringify([ROOT_ORG_ID])
     );
   });
@@ -115,6 +115,6 @@ describe("org usage jobs with the real PostHog client", () => {
 
     await expect(result).rejects.toThrow("status=400");
     // Only the list saved before sending, which keeps the org tracked.
-    expect(keyStore.setItemWithExpiry).toHaveBeenCalledTimes(1);
+    expect(keyStore.setItem).toHaveBeenCalledTimes(1);
   });
 });

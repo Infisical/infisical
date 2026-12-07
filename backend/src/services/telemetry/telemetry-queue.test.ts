@@ -97,9 +97,11 @@ const setup = ({
     })
   } as unknown as TCronJobFactory;
   const keyStore = {
-    getItem: vi.fn(async (key: string) => stored[key] ?? null),
+    // A replica that hasn't caught up, so a test only sees the stored list when the job reads the primary.
+    getItem: vi.fn(async () => null),
+    getItemPrimary: vi.fn(async (key: string) => stored[key] ?? null),
     deleteItem: vi.fn(),
-    setItemWithExpiry: vi.fn<TKeyStoreFactory["setItemWithExpiry"]>(async () => "OK")
+    setItem: vi.fn<TKeyStoreFactory["setItem"]>(async () => "OK")
   };
   const setOrgGroupProperties = vi.fn(async () => undefined);
 
@@ -136,9 +138,9 @@ const setup = ({
   };
 
   const savedOrgIds = (key: string) =>
-    keyStore.setItemWithExpiry.mock.calls
+    keyStore.setItem.mock.calls
       .filter(([savedKey]) => savedKey === key)
-      .map(([, , value]) => JSON.parse(String(value)) as string[]);
+      .map(([, value]) => JSON.parse(String(value)) as string[]);
 
   return {
     handlers,
