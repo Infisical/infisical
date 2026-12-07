@@ -181,7 +181,7 @@ jobs:
 
       - name: List the group's packages
         run: |
-          set -o pipefail
+          set -eo pipefail
           select=-E; [ "$INVERT" = true ] && select=-vE
           # list <kind> <pattern> <go list roots...>
           list() {
