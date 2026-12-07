@@ -17,12 +17,15 @@ const RESOURCE_TYPE = "cert-manager.certificate-authority";
 const EXPIRY_EVENT = "cert-manager.certificate-authority.certificate.expiry";
 const CA_ID = "2c9e4f1a-6b3d-4e8a-9f0c-1d5b7a3e6c24";
 const OTHER_CA_ID = "8f1d3b6e-4a2c-4d9f-b7e0-3c5a9e1f2d68";
+const CA_CERT_ID = "5d2b8e4f-1a3c-4b7d-9e6f-0c8a2d4b6e13";
+const RENEWED_CA_CERT_ID = "e3a1c7f5-9b2d-4f6a-8c0e-4d6b8f2a1c35";
 const SIGNER_ID = "7b0a6b54-3c1e-4f3a-9d5e-2f1b8c4d6e90";
 
 const NOT_AFTER = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
 
 const expiringCa = (overrides: Partial<TCaAlertCertificate> = {}): TCaAlertCertificate => ({
   id: CA_ID,
+  certificateId: CA_CERT_ID,
   name: "root-ca",
   status: "active",
   type: "root",
@@ -232,8 +235,23 @@ describe("cert manager CA alert provider", () => {
     expect(payload.items[0].summary).toMatch(/^Certificate of CA 'root-ca' expires on /);
     expect(payload.items[0].url).toBe(`https://app.infisical.com/organizations/org-1/cert-manager/ca/${CA_ID}`);
     expect(payload.items[0].fields?.[0]).toEqual({ label: "Common Name", value: "Example Root CA" });
-    expect(payload.items[0].resource).toMatchObject({ id: CA_ID, name: "root-ca", type: "root", status: "active" });
+    expect(payload.items[0].resource).toMatchObject({
+      id: CA_ID,
+      certificateId: CA_CERT_ID,
+      name: "root-ca",
+      type: "root",
+      status: "active"
+    });
     expect(provider.dedupWindowHours?.({ alertBefore: "30d" })).toBe(44);
+  });
+
+  test("keys each delivery by the CA's current certificate, so a new certificate isn't held back by the old one", () => {
+    const provider = buildProvider();
+    const renewed = expiringCa({ certificateId: RENEWED_CA_CERT_ID });
+
+    expect(provider.targetId(expiringCa())).toBe(CA_CERT_ID);
+    expect(provider.targetId(renewed)).toBe(RENEWED_CA_CERT_ID);
+    expect(provider.buildPayload(caAlert, [renewed], "https://example.com").items[0].id).toBe(RENEWED_CA_CERT_ID);
   });
 
   test("leaves out the serial number field when the CA has none", () => {

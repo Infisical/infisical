@@ -14,6 +14,7 @@ export type TCertManagerCaAlertDALFactory = ReturnType<typeof certManagerCaAlert
 
 export type TCaAlertCertificate = {
   id: string;
+  certificateId: string;
   name: string;
   status: string;
   type: string;
@@ -24,7 +25,9 @@ export type TCaAlertCertificate = {
 };
 
 const CA_COLUMNS: TExpiringTargetColumns = {
-  id: { table: TableName.CertificateAuthority, column: "id" },
+  // Keyed by the CA's current certificate, not the CA, so a CA that gets a new certificate is alerted on it without
+  // waiting out the repeat window of the one it replaced.
+  id: { table: TableName.InternalCertificateAuthority, column: "activeCaCertId" },
   notAfter: { table: TableName.InternalCertificateAuthority, column: "notAfter" },
   // Not filtered by status: a CA's status can be set to pending-certificate while it still has a certificate, and a
   // CA with no certificate has a null notAfter, which the expiry window already excludes.
@@ -58,6 +61,7 @@ export const certManagerCaAlertDALFactory = (db: TDbClient) => {
               `${TableName.CertificateAuthority}.id`,
               `${TableName.CertificateAuthority}.name`,
               `${TableName.CertificateAuthority}.status`,
+              `${TableName.InternalCertificateAuthority}.activeCaCertId as certificateId`,
               `${TableName.InternalCertificateAuthority}.type`,
               `${TableName.InternalCertificateAuthority}.commonName`,
               `${TableName.InternalCertificateAuthority}.serialNumber`,

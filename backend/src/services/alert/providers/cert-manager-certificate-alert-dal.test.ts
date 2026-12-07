@@ -54,9 +54,9 @@ describe("cert manager certificate alert DAL", () => {
 
     expect(queries).toHaveLength(2);
     const [notFullyNotified, leastRecentlyNotified] = queries;
-    expect(notFullyNotified.sql).toContain('"certificates".id::text not in ((select "deliveredTgt"."targetId"');
+    expect(notFullyNotified.sql).toContain('"certificates"."id"::text not in ((select "deliveredTgt"."targetId"');
     expect(notFullyNotified.sql).toContain('having count(distinct "deliveredTgt"."channelId") >= ?');
-    expect(notFullyNotified.sql).not.toContain('"deliveredTgt"."targetId" = "certificates".id::text');
+    expect(notFullyNotified.sql).not.toContain('"deliveredTgt"."targetId" = "certificates"."id"::text');
     expect(notFullyNotified.sql).toMatch(/order by "certificates"\."notAfter" asc limit \?$/);
     expect(notFullyNotified.bindings).toEqual(
       expect.arrayContaining(["alert-1", "success", "channel-1", "channel-2", 2, 1000])

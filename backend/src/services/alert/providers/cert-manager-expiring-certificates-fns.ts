@@ -38,7 +38,7 @@ export const scanExpiringCertificates = async <T>(
   columns: TExpiringTargetColumns = CERTIFICATE_COLUMNS
 ): Promise<T[]> => {
   const { alertId, channelIds, since } = alreadyAlerted;
-  const idRef = `"${columns.id.table}".${columns.id.column}`;
+  const idRef = `"${columns.id.table}"."${columns.id.column}"`;
   const notAfterRaw = `"${columns.notAfter.table}"."${columns.notAfter.column}"`;
   const notAfterRef = `${columns.notAfter.table}.${columns.notAfter.column}`;
 

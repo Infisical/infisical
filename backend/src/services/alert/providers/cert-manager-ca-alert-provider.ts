@@ -102,7 +102,7 @@ export const certManagerCaAlertProviderFactory = ({
       severity: expirySeverity(targets.map((target) => target.notAfter)),
       summary: `${targets.length} CA certificate${targets.length === 1 ? "" : "s"} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
       items: targets.map((ca) => ({
-        id: ca.id,
+        id: ca.certificateId,
         title: ca.name,
         summary: `Certificate of CA '${ca.name}' expires on ${formatUtcDate(ca.notAfter)}`,
         severity: expirySeverity([ca.notAfter]),
@@ -114,6 +114,7 @@ export const certManagerCaAlertProviderFactory = ({
         ],
         resource: {
           id: ca.id,
+          certificateId: ca.certificateId,
           name: ca.name,
           type: ca.type,
           status: ca.status,
@@ -209,7 +210,7 @@ export const certManagerCaAlertProviderFactory = ({
     findScheduledTargets,
     buildViewUrl,
     buildPayload,
-    targetId: (ca) => ca.id,
+    targetId: (ca) => ca.certificateId,
     dedupWindowHours: expiryDedupWindowHours,
     assertPermission,
     assertResourceInScope: async ({ resourceId }) => assertNoResource(resourceId),

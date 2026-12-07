@@ -29,9 +29,12 @@ describe("cert manager CA alert DAL", () => {
       'from "certificate_authorities" inner join "internal_certificate_authorities" on "internal_certificate_authorities"."caId" = "certificate_authorities"."id"'
     );
     expect(sql).toContain('"certificate_authorities"."projectId" = ?');
+    expect(sql).toContain('"internal_certificate_authorities"."activeCaCertId" as "certificateId"');
     expect(sql).not.toMatch(/"certificate_authorities"\."status" (in|=)/);
     expect(sql).toContain('"internal_certificate_authorities"."notAfter" > ?::timestamptz');
-    expect(sql).toContain('"certificate_authorities".id::text not in ((select "deliveredTgt"."targetId"');
+    expect(sql).toContain(
+      '"internal_certificate_authorities"."activeCaCertId"::text not in ((select "deliveredTgt"."targetId"'
+    );
     expect(sql).toMatch(/order by "internal_certificate_authorities"\."notAfter" asc limit \?$/);
     expect(sql).not.toContain('"certificates"');
     expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "alert-1"]));
@@ -54,7 +57,7 @@ describe("cert manager CA alert DAL", () => {
     await dal.findExpiringCas(scope);
 
     const { sql, bindings } = queries[1];
-    expect(sql).toContain('"lastDelivered"."targetId" = "certificate_authorities".id::text');
+    expect(sql).toContain('"lastDelivered"."targetId" = "internal_certificate_authorities"."activeCaCertId"::text');
     expect(sql).toContain(
       'order by "lastDelivered"."lastDeliveredAt" asc, "internal_certificate_authorities"."notAfter" asc limit ?'
     );
