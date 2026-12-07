@@ -1,0 +1,550 @@
+import { TDynamicSecretOauthConnections } from "@app/db/schemas";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import {
+  buildAuthorizeUrl,
+  generatePkce,
+  generateState,
+  isSameState,
+  MAX_ERROR_CODE_LENGTH,
+  MAX_ERROR_DESCRIPTION_LENGTH,
+  normalizeProviderText
+} from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-token-fns";
+import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
+import { DynamicSecretProviders, OAuth2GrantType } from "@app/ee/services/dynamic-secret/providers/models";
+import {
+  exchangeOAuth2AuthorizationCode,
+  parseOAuth2Inputs,
+  revokeOAuth2Token
+} from "@app/ee/services/dynamic-secret/providers/oauth2";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { getConfig } from "@app/lib/config/env";
+import { crypto } from "@app/lib/crypto";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
+import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+
+import { TDynamicSecretOAuthConnectionDALFactory } from "./dynamic-secret-oauth-connection-dal";
+import {
+  DYNAMIC_SECRET_OAUTH_CALLBACK_PATH,
+  DynamicSecretOAuthConnectionStatus,
+  OAUTH_CONNECTION_REQUIRED_ERROR_NAME,
+  TCompleteOAuthAuthorizationDTO,
+  TDeleteDynamicSecretOAuthConnectionDTO,
+  TDynamicSecretLocationDTO,
+  TDynamicSecretOAuthConnectionOwner,
+  TDynamicSecretOAuthConnectionSecrets,
+  TGetDynamicSecretOAuthConnectionDTO,
+  TIssuedUserAccessToken,
+  TIssueUserAccessTokenDTO,
+  TListDynamicSecretOAuthConnectionsDTO,
+  TPendingOAuthAuthorization,
+  TStartOAuthAuthorizationDTO,
+  USER_REAUTHORIZATION_REQUIRED_ERROR_NAME
+} from "./dynamic-secret-oauth-connection-types";
+
+const AUTHORIZATION_TTL_SECONDS = 10 * 60;
+// Must outlast the 30s token request, or a second refresh could start while the first is still in flight.
+const REFRESH_LOCK_DURATION_MS = 60_000;
+// Waits up to ~35s for a refresh another request is running, then uses the tokens it stored.
+const REFRESH_LOCK_SETTINGS = { retryCount: 70, retryDelay: 500 };
+const SCOPES_CHANGED_REASON = "The scopes this dynamic secret asks for changed since you connected.";
+
+type TDynamicSecretOAuthConnectionServiceFactoryDep = {
+  dynamicSecretOAuthConnectionDAL: TDynamicSecretOAuthConnectionDALFactory;
+  dynamicSecretDAL: Pick<TDynamicSecretDALFactory, "findOne">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
+  projectDAL: Pick<TProjectDALFactory, "findProjectBySlug">;
+  secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItemPrimary" | "deleteItem">;
+};
+
+export type TDynamicSecretOAuthConnectionServiceFactory = ReturnType<typeof dynamicSecretOAuthConnectionServiceFactory>;
+
+const isScopeCurrent = (connection: Pick<TDynamicSecretOauthConnections, "grantedScope">, scope?: string) =>
+  (connection.grantedScope ?? null) === (scope ?? null);
+
+export const dynamicSecretOAuthConnectionServiceFactory = ({
+  dynamicSecretOAuthConnectionDAL,
+  dynamicSecretDAL,
+  folderDAL,
+  projectDAL,
+  secretsPermissionService,
+  licenseService,
+  kmsDataKeyService,
+  keyStore
+}: TDynamicSecretOAuthConnectionServiceFactoryDep) => {
+  const $getCipherPair = (projectId: string) =>
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+
+  const $decryptSecrets = (
+    decryptor: Awaited<ReturnType<typeof $getCipherPair>>["decryptor"],
+    connection: TDynamicSecretOauthConnections
+  ) =>
+    JSON.parse(
+      decryptor({ cipherTextBlob: connection.encryptedCredentials }).toString()
+    ) as TDynamicSecretOAuthConnectionSecrets;
+
+  const $encryptSecrets = (
+    encryptor: Awaited<ReturnType<typeof $getCipherPair>>["encryptor"],
+    secrets: TDynamicSecretOAuthConnectionSecrets
+  ) => encryptor({ plainText: Buffer.from(JSON.stringify(secrets)) }).cipherTextBlob;
+
+  const $parseUserTokenInputs = async (
+    dynamicSecret: { name: string; type: string; encryptedInput: Buffer },
+    decryptor: Awaited<ReturnType<typeof $getCipherPair>>["decryptor"]
+  ) => {
+    const notForUsers = new BadRequestError({
+      message: `Dynamic secret '${dynamicSecret.name}' doesn't issue tokens for users. Only an OAuth 2.0 dynamic secret that uses the authorization code grant does.`
+    });
+    if (dynamicSecret.type !== DynamicSecretProviders.OAuth2) throw notForUsers;
+
+    const providerInputs = await parseOAuth2Inputs(
+      JSON.parse(decryptor({ cipherTextBlob: dynamicSecret.encryptedInput }).toString()) as unknown
+    );
+    if (providerInputs.grantType !== OAuth2GrantType.AuthorizationCode) throw notForUsers;
+    return providerInputs;
+  };
+
+  const $resolveDynamicSecret = async (
+    { projectSlug, environmentSlug, path, name, actor }: TDynamicSecretLocationDTO,
+    action: ProjectPermissionDynamicSecretActions
+  ) => {
+    const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
+    if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
+
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: project.id });
+
+    const folder = await folderDAL.findBySecretPath(project.id, environmentSlug, path);
+    if (!folder)
+      throw new NotFoundError({
+        message: `Folder with path '${path}' in environment with slug '${environmentSlug}' not found`
+      });
+
+    const dynamicSecret = await dynamicSecretDAL.findOne({ name, folderId: folder.id });
+    if (!dynamicSecret)
+      throw new NotFoundError({
+        message: `Dynamic secret with name '${name}' in folder with path '${path}' not found`
+      });
+
+    permission.assert({
+      action,
+      subject: ProjectPermissionSub.DynamicSecrets,
+      fields: { environment: environmentSlug, secretPath: path, metadata: dynamicSecret.metadata }
+    });
+
+    const cipherPair = await $getCipherPair(project.id);
+    const providerInputs = await $parseUserTokenInputs(dynamicSecret, cipherPair.decryptor);
+
+    return {
+      projectId: project.id,
+      dynamicSecret,
+      providerInputs,
+      ...cipherPair,
+      environment: environmentSlug,
+      secretPath: path
+    };
+  };
+
+  const $assertUser = (actor: TDynamicSecretLocationDTO["actor"]): TDynamicSecretOAuthConnectionOwner => {
+    if (actor.principal.type !== ActorType.USER) {
+      throw new BadRequestError({
+        message:
+          "Only users can connect an account to a dynamic secret, because the consent screen needs a person signed in to Infisical."
+      });
+    }
+    return { type: ActorType.USER, id: actor.principal.id };
+  };
+
+  const startAuthorization = async (dto: TStartOAuthAuthorizationDTO) => {
+    const owner = $assertUser(dto.actor);
+    const { dynamicSecret, providerInputs, projectId, encryptor, environment, secretPath } =
+      await $resolveDynamicSecret(dto, ProjectPermissionDynamicSecretActions.Lease);
+
+    const plan = await licenseService.getPlan(dto.actor.org.id);
+    if (!plan?.has(PlanFeature.DynamicSecret)) {
+      throw new BadRequestError({
+        message: "Failed to connect your account due to plan restriction. Upgrade your plan to use dynamic secrets."
+      });
+    }
+
+    const { SITE_URL } = getConfig();
+    if (!SITE_URL) {
+      throw new BadRequestError({
+        message:
+          "Connecting an account needs this Infisical instance's SITE_URL to be set, since it is the redirect URI. Ask your administrator to set it."
+      });
+    }
+    const redirectUri = `${SITE_URL}${DYNAMIC_SECRET_OAUTH_CALLBACK_PATH}`;
+
+    const id = crypto.nativeCrypto.randomUUID();
+    const { codeVerifier, codeChallenge } = generatePkce();
+    const state = generateState(id);
+
+    const record: TPendingOAuthAuthorization = {
+      id,
+      state,
+      dynamicSecretId: dynamicSecret.id,
+      projectId,
+      owner,
+      scope: providerInputs.scope ?? null,
+      redirectUri,
+      encryptedCodeVerifier: encryptor({ plainText: Buffer.from(codeVerifier) }).cipherTextBlob.toString("base64"),
+      environment,
+      secretPath
+    };
+    await keyStore.setItemWithExpiry(
+      KeyStorePrefixes.DynamicSecretOAuthAuthorization(id),
+      AUTHORIZATION_TTL_SECONDS,
+      JSON.stringify(record)
+    );
+
+    return {
+      authorizationUrl: buildAuthorizeUrl({
+        authorizationEndpoint: providerInputs.authorizationUrl,
+        clientId: providerInputs.clientId,
+        redirectUri,
+        codeChallenge,
+        state,
+        resource: null,
+        scopes: providerInputs.scope ? providerInputs.scope.split(" ") : []
+      }),
+      dynamicSecret,
+      projectId,
+      environment,
+      secretPath
+    };
+  };
+
+  const completeAuthorization = async ({
+    actor,
+    state,
+    code,
+    error,
+    errorDescription
+  }: TCompleteOAuthAuthorizationDTO) => {
+    const owner = $assertUser(actor);
+    const [authorizationId] = state.split(".");
+    const notFound = new NotFoundError({
+      message:
+        "This connection attempt was not found. It may have expired or was already used. Start connecting again from the dynamic secret."
+    });
+    if (!authorizationId) throw notFound;
+
+    const key = KeyStorePrefixes.DynamicSecretOAuthAuthorization(authorizationId);
+    const raw = await keyStore.getItemPrimary(key);
+    if (!raw) throw notFound;
+    const record = JSON.parse(raw) as TPendingOAuthAuthorization;
+
+    // Only the user who started it can finish it, so a consent link sent to someone else can't store that person's
+    // account under the sender's connection.
+    if (record.owner.type !== owner.type || record.owner.id !== owner.id || !isSameState(record.state, state)) {
+      throw notFound;
+    }
+
+    // Single use: only the request whose delete removed the record goes on to redeem the code.
+    if ((await keyStore.deleteItem(key)) === 0) throw notFound;
+
+    if (error) {
+      const description = normalizeProviderText(errorDescription, MAX_ERROR_DESCRIPTION_LENGTH);
+      throw new BadRequestError({
+        message: `The provider didn't grant access (${normalizeProviderText(error, MAX_ERROR_CODE_LENGTH)}${description ? `: ${description}` : ""}). Start connecting again to retry.`
+      });
+    }
+    if (!code) {
+      throw new BadRequestError({
+        message: "The provider's response had no authorization code. Start connecting again to retry."
+      });
+    }
+
+    const dynamicSecret = await dynamicSecretDAL.findOne({ id: record.dynamicSecretId });
+    if (!dynamicSecret) {
+      throw new NotFoundError({
+        message: "The dynamic secret this connection was started for no longer exists."
+      });
+    }
+
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: record.projectId });
+    permission.assert({
+      action: ProjectPermissionDynamicSecretActions.Lease,
+      subject: ProjectPermissionSub.DynamicSecrets,
+      fields: { environment: record.environment, secretPath: record.secretPath, metadata: dynamicSecret.metadata }
+    });
+
+    const { encryptor, decryptor } = await $getCipherPair(record.projectId);
+    const providerInputs = await $parseUserTokenInputs(dynamicSecret, decryptor);
+    const codeVerifier = decryptor({ cipherTextBlob: Buffer.from(record.encryptedCodeVerifier, "base64") }).toString();
+
+    const tokens = await exchangeOAuth2AuthorizationCode(providerInputs, {
+      code,
+      codeVerifier,
+      redirectUri: record.redirectUri
+    });
+
+    const connection = await dynamicSecretOAuthConnectionDAL.upsertForOwner({
+      dynamicSecretId: dynamicSecret.id,
+      owner,
+      grantedScope: record.scope,
+      accessTokenExpiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt),
+      encryptedCredentials: $encryptSecrets(encryptor, {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        tokenType: tokens.tokenType,
+        scope: tokens.scope
+      })
+    });
+
+    return {
+      connection,
+      isReconnected: connection.version > 1,
+      dynamicSecret,
+      projectId: record.projectId,
+      environment: record.environment,
+      secretPath: record.secretPath
+    };
+  };
+
+  const $withDerivedStatus = <T extends TDynamicSecretOauthConnections>(connection: T, scope?: string): T => {
+    if (connection.status !== DynamicSecretOAuthConnectionStatus.Active || isScopeCurrent(connection, scope)) {
+      return connection;
+    }
+    return {
+      ...connection,
+      status: DynamicSecretOAuthConnectionStatus.ReauthorizationRequired,
+      statusDetails: SCOPES_CHANGED_REASON
+    };
+  };
+
+  const listConnections = async ({ search, offset, limit, ...location }: TListDynamicSecretOAuthConnectionsDTO) => {
+    const { dynamicSecret, providerInputs, projectId, environment, secretPath } = await $resolveDynamicSecret(
+      location,
+      ProjectPermissionDynamicSecretActions.ManageUserCredentials
+    );
+
+    const { connections, totalCount } = await dynamicSecretOAuthConnectionDAL.listWithOwners(dynamicSecret.id, {
+      search,
+      offset,
+      limit
+    });
+
+    return {
+      connections: connections.map((connection) => $withDerivedStatus(connection, providerInputs.scope)),
+      totalCount,
+      dynamicSecret,
+      projectId,
+      environment,
+      secretPath
+    };
+  };
+
+  const $findConnectionOrThrow = async (dynamicSecret: { id: string; name: string }, connectionId: string) => {
+    const connection = await dynamicSecretOAuthConnectionDAL.findOne({
+      id: connectionId,
+      dynamicSecretId: dynamicSecret.id
+    });
+    if (!connection) {
+      throw new NotFoundError({
+        message: `Connection with ID '${connectionId}' not found on dynamic secret '${dynamicSecret.name}'`
+      });
+    }
+    return connection;
+  };
+
+  const getConnection = async ({ connectionId, ...location }: TGetDynamicSecretOAuthConnectionDTO) => {
+    const { dynamicSecret, providerInputs, projectId, environment, secretPath } = await $resolveDynamicSecret(
+      location,
+      ProjectPermissionDynamicSecretActions.ManageUserCredentials
+    );
+    const connection = await $findConnectionOrThrow(dynamicSecret, connectionId);
+    return {
+      connection: $withDerivedStatus(connection, providerInputs.scope),
+      dynamicSecret,
+      projectId,
+      environment,
+      secretPath
+    };
+  };
+
+  const deleteConnection = async ({ connectionId, ...location }: TDeleteDynamicSecretOAuthConnectionDTO) => {
+    const { dynamicSecret, providerInputs, decryptor, projectId, environment, secretPath } =
+      await $resolveDynamicSecret(location, ProjectPermissionDynamicSecretActions.ManageUserCredentials);
+    const connection = await $findConnectionOrThrow(dynamicSecret, connectionId);
+
+    // Best effort: the tokens leave Infisical either way, and a provider without RFC 7009 support must not leave
+    // an admin unable to remove a connection. Revoking the refresh token also ends the access tokens issued from it
+    // on servers that follow RFC 7009 section 2.1.
+    let isRefreshTokenRevoked = false;
+    try {
+      const { refreshToken } = $decryptSecrets(decryptor, connection);
+      await revokeOAuth2Token(providerInputs, refreshToken, "refresh_token");
+      isRefreshTokenRevoked = true;
+    } catch (error) {
+      logger.warn(
+        `Failed to revoke refresh token while deleting dynamic secret OAuth connection [connectionId=${connection.id}] [dynamicSecretId=${dynamicSecret.id}]: ${(error as Error)?.message}`
+      );
+    }
+
+    // The ended leases' scheduled revocation jobs stay queued and do nothing once they find no lease.
+    const endedLeaseIds = await dynamicSecretOAuthConnectionDAL.transaction(async (tx) => {
+      const leaseIds = await dynamicSecretOAuthConnectionDAL.deleteLeasesForConnection(
+        { dynamicSecretId: dynamicSecret.id, connectionId: connection.id },
+        tx
+      );
+      await dynamicSecretOAuthConnectionDAL.deleteById(connection.id, tx);
+      return leaseIds;
+    });
+
+    return {
+      connection,
+      isRefreshTokenRevoked,
+      endedLeaseCount: endedLeaseIds.length,
+      dynamicSecret,
+      projectId,
+      environment,
+      secretPath
+    };
+  };
+
+  const issueAccessToken = async ({
+    dynamicSecret,
+    projectId,
+    owner,
+    scope,
+    leaseEndsAt,
+    refresh
+  }: TIssueUserAccessTokenDTO): Promise<TIssuedUserAccessToken> => {
+    if (!owner || (owner.type !== ActorType.USER && owner.type !== ActorType.IDENTITY)) {
+      throw new BadRequestError({
+        message: `Only users can lease from dynamic secret '${dynamicSecret.name}', because each lease returns a token that acts as the user who connected.`
+      });
+    }
+    const connectionOwner = owner as TDynamicSecretOAuthConnectionOwner;
+    const { encryptor, decryptor } = await $getCipherPair(projectId);
+
+    const reauthorizationRequired = (reason?: string | null) =>
+      new BadRequestError({
+        name: USER_REAUTHORIZATION_REQUIRED_ERROR_NAME,
+        message: `Your connection to dynamic secret '${dynamicSecret.name}' needs to be renewed.${reason ? ` ${reason}` : ""} Connect your account again from the dynamic secret in Infisical, then create the lease.`
+      });
+
+    const load = async () => {
+      const connection = await dynamicSecretOAuthConnectionDAL.findByOwner(dynamicSecret.id, connectionOwner);
+      if (!connection) {
+        if (connectionOwner.type === ActorType.IDENTITY) {
+          throw new BadRequestError({
+            message: `Machine identities can't connect an account to dynamic secret '${dynamicSecret.name}' yet. Only users can lease from an OAuth 2.0 dynamic secret that uses the authorization code grant.`
+          });
+        }
+        throw new BadRequestError({
+          name: OAUTH_CONNECTION_REQUIRED_ERROR_NAME,
+          message: `You haven't connected your account to dynamic secret '${dynamicSecret.name}' yet. Open the dynamic secret in Infisical and generate a lease to connect it, then try again.`
+        });
+      }
+      if (connection.status === DynamicSecretOAuthConnectionStatus.ReauthorizationRequired) {
+        throw reauthorizationRequired(connection.statusDetails);
+      }
+      if (!isScopeCurrent(connection, scope)) throw reauthorizationRequired(SCOPES_CHANGED_REASON);
+      return connection;
+    };
+
+    const coversLease = (connection: TDynamicSecretOauthConnections) =>
+      Boolean(connection.accessTokenExpiresAt && connection.accessTokenExpiresAt.getTime() >= leaseEndsAt);
+
+    const toIssued = (
+      connection: TDynamicSecretOauthConnections,
+      secrets: TDynamicSecretOAuthConnectionSecrets,
+      requestedAt = Date.now()
+    ): TIssuedUserAccessToken => ({
+      connectionId: connection.id,
+      accessToken: secrets.accessToken,
+      tokenType: secrets.tokenType,
+      scope: secrets.scope,
+      requestedAt,
+      expiresAt: connection.accessTokenExpiresAt?.getTime() ?? null
+    });
+
+    const issueStoredOrThrow = async (retryMessage: string) => {
+      const connection = await load();
+      if (coversLease(connection)) return toIssued(connection, $decryptSecrets(decryptor, connection));
+      throw new BadRequestError({ message: retryMessage });
+    };
+
+    let current = await load();
+    if (coversLease(current)) return toIssued(current, $decryptSecrets(decryptor, current));
+
+    let lock: Awaited<ReturnType<TKeyStoreFactory["acquireLock"]>>;
+    try {
+      lock = await keyStore.acquireLock(
+        [KeyStorePrefixes.DynamicSecretOAuthConnectionRefreshLock(current.id)],
+        REFRESH_LOCK_DURATION_MS,
+        REFRESH_LOCK_SETTINGS
+      );
+    } catch {
+      return issueStoredOrThrow("Infisical is still refreshing your access token. Try again in a few seconds.");
+    }
+
+    try {
+      current = await load();
+      if (coversLease(current)) return toIssued(current, $decryptSecrets(decryptor, current));
+
+      const secrets = $decryptSecrets(decryptor, current);
+      const result = await refresh(secrets.refreshToken);
+      const replacedDuringRefresh = "Your connection was renewed while Infisical was refreshing it. Try again.";
+
+      if (result.status === "rejected") {
+        const marked = await dynamicSecretOAuthConnectionDAL.updateIfVersion(current.id, current.version, {
+          status: DynamicSecretOAuthConnectionStatus.ReauthorizationRequired,
+          statusDetails: result.reason
+        });
+        // the user reconnected while this refresh was in flight, and the new tokens stand
+        if (!marked) return await issueStoredOrThrow(replacedDuringRefresh);
+        throw reauthorizationRequired(result.reason);
+      }
+
+      const nextSecrets: TDynamicSecretOAuthConnectionSecrets = {
+        accessToken: result.accessToken,
+        // RFC 6749 section 6: a server that issues no new refresh token keeps the old one valid
+        refreshToken: result.refreshToken ?? secrets.refreshToken,
+        tokenType: result.tokenType ?? secrets.tokenType,
+        scope: result.scope ?? secrets.scope
+      };
+
+      let updated: TDynamicSecretOauthConnections | undefined;
+      try {
+        updated = await dynamicSecretOAuthConnectionDAL.updateIfVersion(current.id, current.version, {
+          encryptedCredentials: $encryptSecrets(encryptor, nextSecrets),
+          accessTokenExpiresAt: result.expiresAt === null ? null : new Date(result.expiresAt),
+          lastRefreshedAt: new Date(),
+          status: DynamicSecretOAuthConnectionStatus.Active,
+          statusDetails: null
+        });
+      } catch (error) {
+        logger.error(
+          error,
+          `Failed to store refreshed dynamic secret OAuth tokens; if the server rotated the refresh token, the user has to connect again [connectionId=${current.id}] [dynamicSecretId=${dynamicSecret.id}]`
+        );
+        throw error;
+      }
+
+      if (!updated) return await issueStoredOrThrow(replacedDuringRefresh);
+      return toIssued(updated, nextSecrets, result.requestedAt);
+    } finally {
+      await lock.release().catch(() => {});
+    }
+  };
+
+  return {
+    startAuthorization,
+    completeAuthorization,
+    listConnections,
+    getConnection,
+    deleteConnection,
+    issueAccessToken
+  };
+};

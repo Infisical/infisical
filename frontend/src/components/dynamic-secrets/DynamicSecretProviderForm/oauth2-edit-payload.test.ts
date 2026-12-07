@@ -9,7 +9,8 @@ import {
 
 import {
   getOAuth2EditDefaultValues,
-  getOAuth2EditPayload
+  getOAuth2EditPayload,
+  oauth2EditFormSchema
 } from "./providerDefinitions/oauth2Contract";
 import type { TEditDynamicSecretProviderFormContext } from "./types";
 
@@ -89,22 +90,60 @@ describe("OAuth 2.0 edit payload", () => {
 });
 
 describe("OAuth 2.0 authorization code grant", () => {
-  const userModeContext: TEditDynamicSecretProviderFormContext = {
+  const authorizationUrl = "https://auth.example.com/oauth2/authorize";
+  const authorizationCodeContext: TEditDynamicSecretProviderFormContext = {
     ...editContext,
     dynamicSecret: {
       ...editContext.dynamicSecret,
-      inputs: { ...storedInputs, grantType: OAuth2GrantType.AuthorizationCode }
+      inputs: { ...storedInputs, grantType: OAuth2GrantType.AuthorizationCode, authorizationUrl }
     }
   };
 
-  it("loads and keeps the stored grant type on edit", () => {
-    const values = getOAuth2EditDefaultValues(userModeContext);
+  it("loads and keeps the stored grant type and authorization URL on edit", () => {
+    const values = getOAuth2EditDefaultValues(authorizationCodeContext);
     assert.equal(values.inputs.grantType, OAuth2GrantType.AuthorizationCode);
+    assert.equal(values.inputs.authorizationUrl, authorizationUrl);
 
-    const payload = getOAuth2EditPayload(values, userModeContext);
-    assert.equal(
-      (payload.data.inputs as { grantType: string }).grantType,
-      OAuth2GrantType.AuthorizationCode
+    const inputs = getOAuth2EditPayload(values, authorizationCodeContext).data.inputs as {
+      grantType: string;
+      authorizationUrl?: string;
+    };
+    assert.equal(inputs.grantType, OAuth2GrantType.AuthorizationCode);
+    assert.equal(inputs.authorizationUrl, authorizationUrl);
+  });
+
+  it("drops the authorization URL when the grant type changes to client credentials", () => {
+    const values = getOAuth2EditDefaultValues(authorizationCodeContext);
+    const payload = getOAuth2EditPayload(
+      { ...values, inputs: { ...values.inputs, grantType: OAuth2GrantType.ClientCredentials } },
+      authorizationCodeContext
     );
+    assert.equal("authorizationUrl" in (payload.data.inputs as object), false);
+  });
+
+  it("requires a valid authorization URL", () => {
+    const values = getOAuth2EditDefaultValues(authorizationCodeContext);
+    const getAuthorizationUrlError = (url: string) => {
+      const result = oauth2EditFormSchema.safeParse({
+        ...values,
+        inputs: { ...values.inputs, authorizationUrl: url }
+      });
+      return result.success
+        ? undefined
+        : result.error.issues.find(({ path }) => path.join(".") === "inputs.authorizationUrl")
+            ?.message;
+    };
+
+    assert.equal(getAuthorizationUrlError(""), "Authorization URL is required");
+    assert.equal(getAuthorizationUrlError("not a url"), "Authorization URL must be a valid URL");
+    assert.equal(getAuthorizationUrlError(authorizationUrl), undefined);
+  });
+
+  it("doesn't require an authorization URL for client credentials", () => {
+    const result = oauth2EditFormSchema.safeParse({
+      ...getOAuth2EditDefaultValues(editContext),
+      inputs: { ...getOAuth2EditDefaultValues(editContext).inputs, authorizationUrl: "" }
+    });
+    assert.equal(result.success, true);
   });
 });

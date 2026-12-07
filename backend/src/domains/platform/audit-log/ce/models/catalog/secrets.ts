@@ -503,7 +503,6 @@ export interface CreateDynamicSecretLeaseEvent {
     leaseId: string;
     leaseExternalEntityId: string;
     leaseExpireAt: Date;
-    externalUserId?: string;
 
     environment: string;
     secretPath: string;
@@ -511,16 +510,16 @@ export interface CreateDynamicSecretLeaseEvent {
   };
 }
 
-export interface StoreDynamicSecretUserCredentialEvent {
-  type: EventType.STORE_DYNAMIC_SECRET_USER_CREDENTIAL;
+export interface CreateDynamicSecretOAuthConnectionEvent {
+  type: EventType.CREATE_DYNAMIC_SECRET_OAUTH_CONNECTION;
   metadata: {
     dynamicSecretName: string;
     dynamicSecretId: string;
     dynamicSecretType: string;
 
-    userCredentialId: string;
-    externalUserId: string;
-    wasCreated: boolean;
+    oauthConnectionId: string;
+    isReconnected: boolean;
+    grantedScope?: string;
 
     environment: string;
     secretPath: string;
@@ -528,16 +527,18 @@ export interface StoreDynamicSecretUserCredentialEvent {
   };
 }
 
-export interface DeleteDynamicSecretUserCredentialEvent {
-  type: EventType.DELETE_DYNAMIC_SECRET_USER_CREDENTIAL;
+export interface DeleteDynamicSecretOAuthConnectionEvent {
+  type: EventType.DELETE_DYNAMIC_SECRET_OAUTH_CONNECTION;
   metadata: {
     dynamicSecretName: string;
     dynamicSecretId: string;
     dynamicSecretType: string;
 
-    userCredentialId: string;
-    externalUserId: string;
+    oauthConnectionId: string;
+    connectionUserId?: string;
+    connectionIdentityId?: string;
     isRefreshTokenRevoked: boolean;
+    endedLeaseCount: number;
 
     environment: string;
     secretPath: string;
@@ -545,15 +546,16 @@ export interface DeleteDynamicSecretUserCredentialEvent {
   };
 }
 
-export interface GetDynamicSecretUserCredentialEvent {
-  type: EventType.GET_DYNAMIC_SECRET_USER_CREDENTIAL;
+export interface GetDynamicSecretOAuthConnectionEvent {
+  type: EventType.GET_DYNAMIC_SECRET_OAUTH_CONNECTION;
   metadata: {
     dynamicSecretName: string;
     dynamicSecretId: string;
     dynamicSecretType: string;
 
-    userCredentialId: string;
-    externalUserId: string;
+    oauthConnectionId: string;
+    connectionUserId?: string;
+    connectionIdentityId?: string;
 
     environment: string;
     secretPath: string;
@@ -561,14 +563,14 @@ export interface GetDynamicSecretUserCredentialEvent {
   };
 }
 
-export interface ListDynamicSecretUserCredentialsEvent {
-  type: EventType.LIST_DYNAMIC_SECRET_USER_CREDENTIALS;
+export interface ListDynamicSecretOAuthConnectionsEvent {
+  type: EventType.LIST_DYNAMIC_SECRET_OAUTH_CONNECTIONS;
   metadata: {
     dynamicSecretName: string;
     dynamicSecretId: string;
     dynamicSecretType: string;
 
-    userCredentialCount: number;
+    oauthConnectionCount: number;
 
     environment: string;
     secretPath: string;
@@ -919,10 +921,10 @@ export type TSecretsAuditLogEvent =
   | GetDynamicSecretLeaseEvent
   | RenewDynamicSecretLeaseEvent
   | CreateDynamicSecretLeaseEvent
-  | StoreDynamicSecretUserCredentialEvent
-  | DeleteDynamicSecretUserCredentialEvent
-  | GetDynamicSecretUserCredentialEvent
-  | ListDynamicSecretUserCredentialsEvent
+  | CreateDynamicSecretOAuthConnectionEvent
+  | DeleteDynamicSecretOAuthConnectionEvent
+  | GetDynamicSecretOAuthConnectionEvent
+  | ListDynamicSecretOAuthConnectionsEvent
   | DeleteDynamicSecretLeaseEvent
   | CreateDynamicSecretEvent
   | UpdateDynamicSecretEvent

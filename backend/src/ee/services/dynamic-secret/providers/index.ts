@@ -1,5 +1,5 @@
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TDynamicSecretUserCredentialServiceFactory } from "@app/ee/services/dynamic-secret-user-credential/dynamic-secret-user-credential-service";
+import type { TDynamicSecretOAuthConnectionServiceFactory } from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { SnowflakeProvider } from "@app/ee/services/dynamic-secret/providers/snowflake";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -43,7 +43,7 @@ type TBuildDynamicSecretProviderDTO = {
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   instanceConfigService: TInstanceConfigService;
-  dynamicSecretUserCredentialService: Pick<TDynamicSecretUserCredentialServiceFactory, "issueAccessToken">;
+  dynamicSecretOAuthConnectionService: Pick<TDynamicSecretOAuthConnectionServiceFactory, "issueAccessToken">;
 };
 
 export const buildDynamicSecretProviders = ({
@@ -51,7 +51,7 @@ export const buildDynamicSecretProviders = ({
   gatewayPoolService,
   projectDAL,
   instanceConfigService,
-  dynamicSecretUserCredentialService
+  dynamicSecretOAuthConnectionService
 }: TBuildDynamicSecretProviderDTO): Record<DynamicSecretProviders, TDynamicProviderFns> => ({
   [DynamicSecretProviders.SqlDatabase]: SqlDatabaseProvider({ gatewayV2Service, gatewayPoolService }),
   [DynamicSecretProviders.Clickhouse]: ClickhouseProvider({ gatewayV2Service, gatewayPoolService }),
@@ -80,7 +80,7 @@ export const buildDynamicSecretProviders = ({
   [DynamicSecretProviders.Ssh]: SshProvider(),
   [DynamicSecretProviders.IbmApiConnect]: IbmApiConnectProvider(),
   [DynamicSecretProviders.Tailscale]: TailscaleProvider(),
-  [DynamicSecretProviders.OAuth2]: OAuth2Provider({ dynamicSecretUserCredentialService }),
+  [DynamicSecretProviders.OAuth2]: OAuth2Provider({ dynamicSecretOAuthConnectionService }),
   [DynamicSecretProviders.Kafka]: KafkaProvider(),
   [DynamicSecretProviders.OpenRouter]: OpenRouterProvider(),
   [DynamicSecretProviders.Neon]: NeonProvider(),

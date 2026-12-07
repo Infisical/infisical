@@ -233,12 +233,12 @@ import {
   TDynamicSecretLeases,
   TDynamicSecretLeasesInsert,
   TDynamicSecretLeasesUpdate,
+  TDynamicSecretOauthConnections,
+  TDynamicSecretOauthConnectionsInsert,
+  TDynamicSecretOauthConnectionsUpdate,
   TDynamicSecrets,
   TDynamicSecretsInsert,
   TDynamicSecretsUpdate,
-  TDynamicSecretUserCredentials,
-  TDynamicSecretUserCredentialsInsert,
-  TDynamicSecretUserCredentialsUpdate,
   TExternalCertificateAuthorities,
   TExternalCertificateAuthoritiesInsert,
   TExternalCertificateAuthoritiesUpdate,
@@ -1470,10 +1470,10 @@ declare module "knex/types/tables" {
       TDynamicSecretLeasesInsert,
       TDynamicSecretLeasesUpdate
     >;
-    [TableName.DynamicSecretUserCredential]: KnexOriginal.CompositeTableType<
-      TDynamicSecretUserCredentials,
-      TDynamicSecretUserCredentialsInsert,
-      TDynamicSecretUserCredentialsUpdate
+    [TableName.DynamicSecretOAuthConnection]: KnexOriginal.CompositeTableType<
+      TDynamicSecretOauthConnections,
+      TDynamicSecretOauthConnectionsInsert,
+      TDynamicSecretOauthConnectionsUpdate
     >;
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;

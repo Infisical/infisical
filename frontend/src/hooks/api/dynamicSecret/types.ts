@@ -660,6 +660,7 @@ export type TDynamicSecretProvider =
       type: DynamicSecretProviders.OAuth2;
       inputs: {
         grantType: OAuth2GrantType;
+        authorizationUrl?: string;
         tokenUrl: string;
         revocationUrl: string;
         clientId: string;

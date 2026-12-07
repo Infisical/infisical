@@ -185,7 +185,11 @@ export const dynamicSecretLeaseServiceFactory = ({
         usernameTemplate: dynamicSecretCfg.usernameTemplate,
         identity,
         dynamicSecret: dynamicSecretCfg,
-        metadata: { projectId, passwordValidation },
+        metadata: {
+          projectId,
+          passwordValidation,
+          actor: { type: actor.principal.type, id: actor.principal.id }
+        },
         config
       });
     } catch (error: unknown) {
@@ -195,6 +199,7 @@ export const dynamicSecretLeaseServiceFactory = ({
       throw error;
     }
     const { entityId, data } = result;
+    const leaseConfig = result.config ?? config;
 
     const leaseData = selectedProvider.persistedLeaseFields?.length
       ? pickPersistedLeaseData(data, selectedProvider.persistedLeaseFields)
@@ -210,13 +215,13 @@ export const dynamicSecretLeaseServiceFactory = ({
         version: 1,
         dynamicSecretId: dynamicSecretCfg.id,
         externalEntityId: entityId,
-        config,
+        config: leaseConfig,
         encryptedLeaseData
       });
     } catch (error) {
       // the credential already exists upstream; without a lease row nothing would ever revoke it
       await selectedProvider
-        .revoke(decryptedStoredInput, entityId, { projectId, leaseData }, config)
+        .revoke(decryptedStoredInput, entityId, { projectId, leaseData }, leaseConfig)
         .catch((revokeError: Error) => {
           recordDynamicSecretUnrecordedCredentialMetric({ provider: dynamicSecretCfg.type });
           logger.error(

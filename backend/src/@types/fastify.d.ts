@@ -40,7 +40,7 @@ import { TCertificateAuthorityCrossSignedCertServiceFactory } from "@app/ee/serv
 import { TCertificateAuthorityOcspServiceFactory } from "@app/ee/services/certificate-authority-ocsp/certificate-authority-ocsp-types";
 import { TCertificateEstServiceFactory } from "@app/ee/services/certificate-est/certificate-est-service";
 import { TDynamicSecretLeaseServiceFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
-import { TDynamicSecretUserCredentialServiceFactory } from "@app/ee/services/dynamic-secret-user-credential/dynamic-secret-user-credential-service";
+import { TDynamicSecretOAuthConnectionServiceFactory } from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { TDynamicSecretServiceFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { TEventBusService as TInternalEventBusService } from "@app/ee/services/event-bus";
 import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/external-kms-service";
@@ -473,7 +473,7 @@ declare module "fastify" {
     updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;
-    dynamicSecretUserCredential: TDynamicSecretUserCredentialServiceFactory;
+    dynamicSecretOAuthConnection: TDynamicSecretOAuthConnectionServiceFactory;
     secretSharing: TSecretSharingServiceFactory;
     userActivation: TUserActivationServiceFactory;
     userEngagement: TUserEngagementServiceFactory;

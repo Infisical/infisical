@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import axios from "axios";
 import FileSaver from "file-saver";
 import { CheckIcon, Clock3Icon, CopyIcon, DownloadIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import ms from "ms";
@@ -27,8 +28,14 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useTimedReset, useToggle } from "@app/hooks";
-import { useCreateDynamicSecretLease, useGetDynamicSecretDetails } from "@app/hooks/api";
-import { DynamicSecretProviders, OAuth2GrantType } from "@app/hooks/api/dynamicSecret/types";
+import { useCreateDynamicSecretLease } from "@app/hooks/api";
+import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import { DynamicSecretOAuthLeaseError } from "@app/hooks/api/dynamicSecretOAuthConnection/types";
+
+import {
+  DynamicSecretOAuthConnectStep,
+  TOAuthConnectPrompt
+} from "./DynamicSecretOAuthConnectStep";
 
 const OutputDisplay = ({
   value,
@@ -635,22 +642,20 @@ export const CreateSshDynamicSecretLease = ({
   );
 };
 
-// keep in sync with DynamicSecretExternalUserIdSchema in the backend
-const EXTERNAL_USER_ID_REGEX = /^[A-Za-z0-9._@|:+=-]+$/;
+const getOAuthConnectPrompt = (error: unknown): TOAuthConnectPrompt | null => {
+  if (!axios.isAxiosError<{ error?: string; message?: string }>(error)) return null;
+  const { error: code, message } = error.response?.data ?? {};
+  if (code === DynamicSecretOAuthLeaseError.ConnectionRequired) return { reason: "connect" };
+  if (code === DynamicSecretOAuthLeaseError.ReauthorizationRequired) {
+    return { reason: "reauthorize", message: typeof message === "string" ? message : undefined };
+  }
+  return null;
+};
 
 const formSchema = z.object({
   ttl: z
     .string()
     .refine((val) => ms(val) > 0, "TTL must be a positive number")
-    .optional(),
-  externalUserId: z
-    .string()
-    .trim()
-    .max(255)
-    .refine(
-      (val) => !val || EXTERNAL_USER_ID_REGEX.test(val),
-      "Use only letters, numbers, and the characters . _ @ | : + = -"
-    )
     .optional()
 });
 
@@ -674,51 +679,38 @@ export const CreateDynamicSecretLease = ({
   environment
 }: Props) => {
   const leaseCapabilities = dynamicSecretProviderRegistry.requireLeaseCapabilities(provider);
-  const isOAuth2 = provider === DynamicSecretProviders.OAuth2;
-  // reading the grant type needs the read permission; without it the user ID field stays optional
-  const { data: dynamicSecretDetails, isLoading: isDetailsLoading } = useGetDynamicSecretDetails({
-    projectSlug,
-    environmentSlug: environment,
-    path: secretPath,
-    name: isOAuth2 ? dynamicSecretName : ""
-  });
-  const grantType = (dynamicSecretDetails?.inputs as { grantType?: OAuth2GrantType } | undefined)
-    ?.grantType;
-  let userIdField: "hidden" | "optional" | "required" = "hidden";
-  if (isOAuth2 && grantType === OAuth2GrantType.AuthorizationCode) userIdField = "required";
-  else if (isOAuth2 && grantType !== OAuth2GrantType.ClientCredentials) userIdField = "optional";
-
   const {
     control,
     formState: { isSubmitting },
-    handleSubmit,
-    setError
+    handleSubmit
   } = useForm<TForm>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      ttl: "1h",
-      externalUserId: ""
+      ttl: "1h"
     }
   });
   const [isPreloading, setIsPreloading] = useToggle(Boolean(leaseCapabilities.autoGenerate));
+  const [oauthConnectPrompt, setOAuthConnectPrompt] = useState<TOAuthConnectPrompt | null>(null);
 
   const createDynamicSecretLease = useCreateDynamicSecretLease();
 
-  const handleDynamicSecretLeaseCreate = async ({ ttl, externalUserId }: TForm) => {
+  const handleDynamicSecretLeaseCreate = async ({ ttl }: TForm) => {
     if (createDynamicSecretLease.isPending) return;
-    if (userIdField === "required" && !externalUserId) {
-      setError("externalUserId", { message: "User ID is required" });
+    try {
+      await createDynamicSecretLease.mutateAsync({
+        environmentSlug: environment,
+        projectSlug,
+        path: secretPath,
+        ttl,
+        dynamicSecretName,
+        provider
+      });
+    } catch (error) {
+      const prompt = getOAuthConnectPrompt(error);
+      if (!prompt) throw error;
+      setOAuthConnectPrompt(prompt);
       return;
     }
-    await createDynamicSecretLease.mutateAsync({
-      environmentSlug: environment,
-      projectSlug,
-      path: secretPath,
-      ttl,
-      dynamicSecretName,
-      provider,
-      ...(userIdField !== "hidden" && externalUserId ? { config: { externalUserId } } : {})
-    });
 
     createNotification({
       type: "success",
@@ -767,8 +759,21 @@ export const CreateDynamicSecretLease = ({
 
   const isOutputMode = Boolean(createDynamicSecretLease?.data);
 
-  if (isPreloading || isDetailsLoading) {
+  if (isPreloading) {
     return <Spinner className="mx-auto my-12" label="Provisioning lease" />;
+  }
+
+  if (oauthConnectPrompt) {
+    return (
+      <DynamicSecretOAuthConnectStep
+        prompt={oauthConnectPrompt}
+        dynamicSecretName={dynamicSecretName}
+        projectSlug={projectSlug}
+        environment={environment}
+        secretPath={secretPath}
+        onClose={onClose}
+      />
+    );
   }
 
   const { fixedTtl, ttlDescription } = leaseCapabilities;
@@ -784,36 +789,6 @@ export const CreateDynamicSecretLease = ({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={handleSubmit(handleDynamicSecretLeaseCreate)}>
-      {userIdField !== "hidden" && (
-        <Controller
-          control={control}
-          name="externalUserId"
-          render={({ field, fieldState: { error } }) => (
-            <Field data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor="dynamic-secret-lease-user-id">
-                User ID{userIdField === "optional" && " (Optional)"}
-              </FieldLabel>
-              <Input
-                {...field}
-                id="dynamic-secret-lease-user-id"
-                className="font-mono"
-                placeholder="user-123"
-                isError={Boolean(error)}
-                aria-describedby="dynamic-secret-lease-user-id-feedback"
-              />
-              <FieldFeedback
-                id="dynamic-secret-lease-user-id-feedback"
-                description={
-                  userIdField === "required"
-                    ? "Your application's ID for the user to get an access token for. Their tokens must already be stored."
-                    : "Required if this dynamic secret issues tokens for your application's users. Leave blank for client credentials."
-                }
-                error={error?.message}
-              />
-            </Field>
-          )}
-        />
-      )}
       <Controller
         control={control}
         name="ttl"

@@ -46,6 +46,36 @@ export const normalizeOAuth2Scope = (scope?: string) =>
 const urlSchema = (label: string) =>
   z.string().trim().min(1, `${label} is required`).max(2048).url(`${label} must be a valid URL`);
 
+const isUrl = (value: string) => {
+  try {
+    return Boolean(new URL(value));
+  } catch {
+    return false;
+  }
+};
+
+const validateAuthorizationUrl = (
+  inputs: { grantType: OAuth2GrantType; authorizationUrl?: string },
+  context: z.RefinementCtx
+) => {
+  if (inputs.grantType !== OAuth2GrantType.AuthorizationCode) return;
+  if (!inputs.authorizationUrl) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["authorizationUrl"],
+      message: "Authorization URL is required"
+    });
+    return;
+  }
+  if (!isUrl(inputs.authorizationUrl)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["authorizationUrl"],
+      message: "Authorization URL must be a valid URL"
+    });
+  }
+};
+
 const scopeSchema = z
   .string()
   .trim()
@@ -96,6 +126,7 @@ const extraParamsSchema = z
 
 const oauth2BaseInputs = {
   grantType: z.nativeEnum(OAuth2GrantType),
+  authorizationUrl: z.string().trim().max(2048).optional(),
   tokenUrl: urlSchema("Token URL"),
   revocationUrl: urlSchema("Revocation URL"),
   clientId: z.string().trim().min(1, "Client ID is required").max(1024),
@@ -109,16 +140,22 @@ const makeClientAuthSchema = <T extends z.ZodTypeAny>(clientSecret: T) =>
     z.object({ method: z.literal(OAuth2ClientAuthMethod.ClientSecretPost), clientSecret })
   ]);
 
-const oauth2CreateInputsSchema = z.object({
-  ...oauth2BaseInputs,
-  clientAuth: makeClientAuthSchema(z.string().trim().min(1, "Client secret is required").max(4096))
-});
+const oauth2CreateInputsSchema = z
+  .object({
+    ...oauth2BaseInputs,
+    clientAuth: makeClientAuthSchema(
+      z.string().trim().min(1, "Client secret is required").max(4096)
+    )
+  })
+  .superRefine(validateAuthorizationUrl);
 
 // the stored secret is never returned, so an empty value on edit keeps it
-const oauth2EditInputsSchema = z.object({
-  ...oauth2BaseInputs,
-  clientAuth: makeClientAuthSchema(z.string().trim().max(4096).optional())
-});
+const oauth2EditInputsSchema = z
+  .object({
+    ...oauth2BaseInputs,
+    clientAuth: makeClientAuthSchema(z.string().trim().max(4096).optional())
+  })
+  .superRefine(validateAuthorizationUrl);
 
 export type TOAuth2CreateFormValues = TDynamicSecretProviderFormValues<
   z.infer<typeof oauth2CreateInputsSchema>
@@ -156,6 +193,7 @@ export const getOAuth2CreateDefaultValues = (
   environment: context.isSingleEnvironmentMode ? context.environments[0] : undefined,
   inputs: {
     grantType: OAuth2GrantType.ClientCredentials,
+    authorizationUrl: "",
     tokenUrl: "",
     revocationUrl: "",
     clientId: "",
@@ -175,6 +213,7 @@ export const getOAuth2EditDefaultValues = (
     maxTTL: context.dynamicSecret.maxTTL,
     inputs: {
       grantType: inputs.grantType ?? OAuth2GrantType.ClientCredentials,
+      authorizationUrl: inputs.authorizationUrl ?? "",
       tokenUrl: inputs.tokenUrl ?? "",
       revocationUrl: inputs.revocationUrl ?? "",
       clientId: inputs.clientId ?? "",
@@ -192,6 +231,9 @@ const buildInputs = (inputs: TOAuth2EditFormValues["inputs"]) => {
   const clientSecret = inputs.clientAuth.clientSecret?.trim();
   return {
     grantType: inputs.grantType,
+    ...(inputs.grantType === OAuth2GrantType.AuthorizationCode
+      ? { authorizationUrl: inputs.authorizationUrl?.trim() }
+      : {}),
     tokenUrl: inputs.tokenUrl.trim(),
     revocationUrl: inputs.revocationUrl.trim(),
     clientId: inputs.clientId.trim(),

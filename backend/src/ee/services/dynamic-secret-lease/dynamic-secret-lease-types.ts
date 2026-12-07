@@ -57,7 +57,8 @@ export type TDynamicSecretSshLeaseConfig = {
 };
 
 export type TDynamicSecretOAuth2LeaseConfig = {
-  externalUserId?: string;
+  // set by the provider for a lease from a user's OAuth connection, never by the caller
+  connectionId?: string;
 };
 
 export type TDynamicSecretLeaseConfig = TDynamicSecretKubernetesLeaseConfig &

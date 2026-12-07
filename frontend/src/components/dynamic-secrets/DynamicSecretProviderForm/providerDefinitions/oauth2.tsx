@@ -31,21 +31,41 @@ import {
 const getConnectionFields = (
   mode: TDynamicSecretProviderRendererProps["mode"],
   grantType: OAuth2GrantType
-) =>
-  [
+) => {
+  const isAuthorizationCode = grantType === OAuth2GrantType.AuthorizationCode;
+  let scopeDescription = "Space-separated scopes. Leave blank to use the client's default scopes.";
+  if (isAuthorizationCode) {
+    scopeDescription =
+      mode === "edit"
+        ? "Space-separated scopes users approve when they connect their account. If you change them, every connected user has to connect again before their next lease."
+        : "Space-separated scopes users approve when they connect their account. Leave blank to use the provider's default scopes.";
+  }
+
+  return [
     {
       name: "inputs.grantType",
       type: "select",
       label: "Grant Type",
-      description:
-        grantType === OAuth2GrantType.AuthorizationCode
-          ? "Each lease returns an access token for one of your application's users. Your application stores each user's tokens in Infisical after the user authorizes it, and Infisical refreshes them."
-          : "Each lease requests a new access token for the client itself.",
+      description: isAuthorizationCode
+        ? "Each user connects their own account once and gets tokens that act as them."
+        : "Each lease requests a new access token for the client itself.",
       options: [
         { label: "Client Credentials", value: OAuth2GrantType.ClientCredentials },
         { label: "Authorization Code (User Tokens)", value: OAuth2GrantType.AuthorizationCode }
       ]
     },
+    ...(isAuthorizationCode
+      ? [
+          {
+            name: "inputs.authorizationUrl",
+            type: "text",
+            label: "Authorization URL",
+            placeholder: "https://auth.example.com/oauth2/authorize",
+            description:
+              "The authorization server's endpoint where users approve access when they connect their account."
+          } as const
+        ]
+      : []),
     {
       name: "inputs.tokenUrl",
       type: "text",
@@ -58,10 +78,9 @@ const getConnectionFields = (
       type: "text",
       label: "Revocation URL",
       placeholder: "https://auth.example.com/oauth2/revoke",
-      description:
-        grantType === OAuth2GrantType.AuthorizationCode
-          ? "The RFC 7009 endpoint Infisical calls to revoke a user's refresh token when their stored tokens are deleted."
-          : "The RFC 7009 endpoint Infisical calls to revoke each lease's access token when the lease ends."
+      description: isAuthorizationCode
+        ? "The RFC 7009 endpoint Infisical calls to revoke a user's tokens when their connection is deleted."
+        : "The RFC 7009 endpoint Infisical calls to revoke each lease's access token when the lease ends."
     },
     {
       name: "inputs.clientAuth.method",
@@ -104,12 +123,10 @@ const getConnectionFields = (
       label: "Scope",
       placeholder: "read:orders write:orders",
       isOptional: true,
-      description:
-        grantType === OAuth2GrantType.AuthorizationCode
-          ? "Space-separated scopes to request when refreshing a user's access token. Leave blank to keep the scopes the user granted."
-          : "Space-separated scopes. Leave blank to use the client's default scopes."
+      description: scopeDescription
     }
   ] satisfies readonly TDynamicSecretProviderField<TOAuth2EditFormValues>[];
+};
 
 const OAuth2Fields = ({ mode }: TDynamicSecretProviderRendererProps) => {
   const { control } = useFormContext<TOAuth2EditFormValues>();
@@ -131,7 +148,7 @@ const OAuth2Fields = ({ mode }: TDynamicSecretProviderRendererProps) => {
         title="Extra Parameters"
         description={
           grantType === OAuth2GrantType.AuthorizationCode
-            ? "Additional form parameters sent with each refresh request, such as audience or resource."
+            ? "Additional form parameters sent with each token request, such as audience or resource."
             : "Additional form parameters sent with the token request, such as audience or resource."
         }
       >

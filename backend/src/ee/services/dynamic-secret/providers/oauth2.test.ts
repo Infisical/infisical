@@ -2,11 +2,12 @@ import { AxiosError, AxiosResponse } from "axios";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { safeRequest } from "@app/lib/validator";
 
 import { DynamicSecretOAuth2Schema, OAuth2ClientAuthMethod, OAuth2GrantType } from "./models";
-import { OAuth2Provider, refreshOAuth2UserToken, revokeOAuth2Token } from "./oauth2";
+import { exchangeOAuth2AuthorizationCode, OAuth2Provider, refreshOAuth2UserToken, revokeOAuth2Token } from "./oauth2";
 
 const { appConfig } = vi.hoisted(() => ({ appConfig: { isDevelopmentMode: false } }));
 
@@ -44,7 +45,7 @@ const baseInputs = {
 const metadata = { projectId: "proj-1" };
 
 const mockedIssueAccessToken = vi.fn();
-const providerDeps = { dynamicSecretUserCredentialService: { issueAccessToken: mockedIssueAccessToken } };
+const providerDeps = { dynamicSecretOAuthConnectionService: { issueAccessToken: mockedIssueAccessToken } };
 
 const createArgs = (expireAt: number, inputs: object = baseInputs) => ({
   inputs,
@@ -488,11 +489,18 @@ describe("OAuth2Provider.renew", () => {
   });
 });
 
-const userInputs = { ...baseInputs, grantType: OAuth2GrantType.AuthorizationCode };
+const userInputs = {
+  ...baseInputs,
+  grantType: OAuth2GrantType.AuthorizationCode,
+  authorizationUrl: "https://auth.example.com/oauth2/authorize"
+};
+
+const ALICE = { type: ActorType.USER, id: "user-alice" };
 
 const userLeaseArgs = (expireAt: number, config?: object) => ({
   ...createArgs(expireAt, userInputs),
-  dynamicSecret: { id: "ds-1", name: "google-users" } as TDynamicSecrets,
+  dynamicSecret: { id: "ds-1", name: "linear" } as TDynamicSecrets,
+  metadata: { ...metadata, actor: ALICE },
   config
 });
 
@@ -514,34 +522,35 @@ describe("OAuth2Provider with the authorization code grant", () => {
     expect(mockedPost).not.toHaveBeenCalled();
   });
 
-  test("blocks changing the grant type, token URL or client ID while user tokens are stored", async () => {
+  test("requires an https authorization URL", async () => {
+    await expect(
+      OAuth2Provider(providerDeps).validateProviderInputs(
+        { ...userInputs, authorizationUrl: "http://auth.example.com/authorize" },
+        metadata
+      )
+    ).rejects.toThrow("Authorization URL must use https");
+    expect(() => DynamicSecretOAuth2Schema.parse({ ...userInputs, authorizationUrl: undefined })).toThrow();
+  });
+
+  test("blocks changing the grant type, token URL or client ID while users are connected", async () => {
     const provider = OAuth2Provider(providerDeps);
-    const withStoredTokens = { ...metadata, previousInputs: userInputs, hasUserCredentials: true };
+    const withConnections = { ...metadata, previousInputs: userInputs, hasOAuthConnections: true };
 
-    await expect(provider.validateProviderInputs(baseInputs, withStoredTokens)).rejects.toThrow(
-      "grant type can't be changed while this dynamic secret has stored user tokens"
+    await expect(provider.validateProviderInputs(baseInputs, withConnections)).rejects.toThrow(
+      "grant type can't be changed while this dynamic secret has connected users"
     );
     await expect(
-      provider.validateProviderInputs({ ...userInputs, tokenUrl: "https://other.example.com/token" }, withStoredTokens)
-    ).rejects.toThrow("Delete the stored user tokens first");
+      provider.validateProviderInputs({ ...userInputs, tokenUrl: "https://other.example.com/token" }, withConnections)
+    ).rejects.toThrow("Delete the users' connections first");
     await expect(
-      provider.validateProviderInputs({ ...userInputs, clientId: "other-client" }, withStoredTokens)
-    ).rejects.toThrow("client ID can't be changed while this dynamic secret has stored user tokens");
+      provider.validateProviderInputs({ ...userInputs, clientId: "other-client" }, withConnections)
+    ).rejects.toThrow("client ID can't be changed while this dynamic secret has connected users");
   });
 
-  test("requires config.externalUserId on a lease", async () => {
-    await expect(OAuth2Provider(providerDeps).create(userLeaseArgs(Date.now() + 60_000))).rejects.toThrow(
-      "Pass the user's ID as config.externalUserId"
-    );
-    await expect(
-      OAuth2Provider(providerDeps).create(userLeaseArgs(Date.now() + 60_000, { externalUserId: "has space" }))
-    ).rejects.toThrow("Invalid config.externalUserId");
-    expect(mockedIssueAccessToken).not.toHaveBeenCalled();
-  });
-
-  test("returns the user's access token without requesting a client credentials token", async () => {
+  test("returns the caller's access token and records which connection the lease came from", async () => {
     const leaseEndsAt = Date.now() + 300_000;
     mockedIssueAccessToken.mockResolvedValueOnce({
+      connectionId: "conn-1",
       accessToken: "user-access-token",
       tokenType: "Bearer",
       scope: "calendar.read",
@@ -549,13 +558,14 @@ describe("OAuth2Provider with the authorization code grant", () => {
       expiresAt: Date.now() + 3_600_000
     });
 
-    const { data } = await OAuth2Provider(providerDeps).create(
-      userLeaseArgs(leaseEndsAt, { externalUserId: "auth0|user-1" })
+    const { data, config } = await OAuth2Provider(providerDeps).create(
+      userLeaseArgs(leaseEndsAt, { connectionId: "sent-by-caller" })
     );
 
     expect(data).toMatchObject({ ACCESS_TOKEN: "user-access-token", TOKEN_TYPE: "Bearer", SCOPE: "calendar.read" });
+    expect(config).toEqual({ connectionId: "conn-1" });
     expect(mockedIssueAccessToken).toHaveBeenCalledWith(
-      expect.objectContaining({ externalUserId: "auth0|user-1", leaseEndsAt, projectId: "proj-1" })
+      expect.objectContaining({ owner: ALICE, leaseEndsAt, projectId: "proj-1" })
     );
     expect(mockedPost).not.toHaveBeenCalled();
   });
@@ -568,9 +578,9 @@ describe("OAuth2Provider with the authorization code grant", () => {
       expiresAt: now + 3_600_000
     });
 
-    await expect(
-      OAuth2Provider(providerDeps).create(userLeaseArgs(now + 7_200_000, { externalUserId: "user-1" }))
-    ).rejects.toThrow(/lease TTL \(7200s\) is longer than the lifetime/);
+    await expect(OAuth2Provider(providerDeps).create(userLeaseArgs(now + 7_200_000))).rejects.toThrow(
+      /lease TTL \(7200s\) is longer than the lifetime/
+    );
   });
 
   test("hands the issuer a refresh function bound to the dynamic secret's client", async () => {
@@ -582,7 +592,7 @@ describe("OAuth2Provider with the authorization code grant", () => {
     );
     mockedPost.mockResolvedValueOnce(tokenResponse({ access_token: "new-access-token", expires_in: 3600 }));
 
-    await OAuth2Provider(providerDeps).create(userLeaseArgs(Date.now() + 60_000, { externalUserId: "user-1" }));
+    await OAuth2Provider(providerDeps).create(userLeaseArgs(Date.now() + 60_000));
 
     const { url, body } = callAt(0);
     expect(url).toBe(TOKEN_URL);
@@ -661,6 +671,52 @@ describe("refreshOAuth2UserToken", () => {
   });
 });
 
+describe("exchangeOAuth2AuthorizationCode", () => {
+  const providerInputs = DynamicSecretOAuth2Schema.parse({ ...userInputs, scope: "read write" });
+  const exchange = { code: "auth-code", codeVerifier: "verifier", redirectUri: "https://app.example.com/cb" };
+
+  beforeEach(() => {
+    mockedPost.mockReset();
+  });
+
+  test("redeems the code with PKCE and client authentication, without retries", async () => {
+    mockedPost.mockResolvedValueOnce(
+      tokenResponse({ access_token: "access", refresh_token: "refresh", expires_in: 3600, token_type: "Bearer" })
+    );
+
+    await expect(exchangeOAuth2AuthorizationCode(providerInputs, exchange)).resolves.toMatchObject({
+      accessToken: "access",
+      refreshToken: "refresh",
+      tokenType: "Bearer"
+    });
+
+    const { url, body, options } = callAt(0);
+    expect(url).toBe(TOKEN_URL);
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("code")).toBe("auth-code");
+    expect(body.get("code_verifier")).toBe("verifier");
+    expect(body.get("redirect_uri")).toBe("https://app.example.com/cb");
+    expect(decodeBasic(options.headers.Authorization)).toBe("infisical-client:super-secret-value");
+    expect(options["axios-retry"]).toEqual({ retries: 0 });
+  });
+
+  test("refuses a response without a refresh token", async () => {
+    mockedPost.mockResolvedValueOnce(tokenResponse({ access_token: "access", expires_in: 3600 }));
+    await expect(exchangeOAuth2AuthorizationCode(providerInputs, exchange)).rejects.toThrow(
+      "returned no refresh token"
+    );
+  });
+
+  test("reports a rejected code without leaking it", async () => {
+    mockedPost.mockRejectedValueOnce(
+      upstreamError(400, { error: "invalid_grant", error_description: "Code auth-code expired" })
+    );
+    await expect(exchangeOAuth2AuthorizationCode(providerInputs, exchange)).rejects.toThrow(
+      /rejected the authorization code: invalid_grant: Code \[REDACTED\] expired/
+    );
+  });
+});
+
 describe("revokeOAuth2Token", () => {
   beforeEach(() => {
     mockedPost.mockReset();
@@ -677,15 +733,15 @@ describe("revokeOAuth2Token", () => {
   });
 });
 
-describe("OAuth2Provider.validateProviderInputs with leases and user tokens", () => {
-  test("names both blockers when the dynamic secret has active leases and stored user tokens", async () => {
+describe("OAuth2Provider.validateProviderInputs with leases and connections", () => {
+  test("names both blockers when the dynamic secret has active leases and connected users", async () => {
     await expect(
       OAuth2Provider(providerDeps).validateProviderInputs(
         { ...userInputs, clientId: "other-client" },
-        { ...metadata, previousInputs: userInputs, hasActiveLeases: true, hasUserCredentials: true }
+        { ...metadata, previousInputs: userInputs, hasActiveLeases: true, hasOAuthConnections: true }
       )
     ).rejects.toThrow(
-      "has active leases and stored user tokens, because only the client that issued their tokens can revoke or refresh them. Revoke the active leases and delete the stored user tokens first, then change the client ID."
+      "has active leases and connected users, because only the client that issued their tokens can revoke or refresh them. Revoke the active leases and delete the users' connections first, then change the client ID."
     );
   });
 });

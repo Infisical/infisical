@@ -9,11 +9,13 @@ import { zodBuffer } from "@app/lib/zod";
 
 import { TImmutableDBKeys } from "./models";
 
-export const DynamicSecretUserCredentialsSchema = z.object({
+export const DynamicSecretOauthConnectionsSchema = z.object({
   id: z.string().uuid(),
   dynamicSecretId: z.string().uuid(),
-  externalUserId: z.string(),
+  userId: z.string().uuid().nullable().optional(),
+  identityId: z.string().uuid().nullable().optional(),
   encryptedCredentials: zodBuffer,
+  grantedScope: z.string().nullable().optional(),
   accessTokenExpiresAt: z.date().nullable().optional(),
   status: z.string().default("active"),
   statusDetails: z.string().nullable().optional(),
@@ -23,11 +25,11 @@ export const DynamicSecretUserCredentialsSchema = z.object({
   updatedAt: z.date()
 });
 
-export type TDynamicSecretUserCredentials = z.infer<typeof DynamicSecretUserCredentialsSchema>;
-export type TDynamicSecretUserCredentialsInsert = Omit<
-  z.input<typeof DynamicSecretUserCredentialsSchema>,
+export type TDynamicSecretOauthConnections = z.infer<typeof DynamicSecretOauthConnectionsSchema>;
+export type TDynamicSecretOauthConnectionsInsert = Omit<
+  z.input<typeof DynamicSecretOauthConnectionsSchema>,
   TImmutableDBKeys
 >;
-export type TDynamicSecretUserCredentialsUpdate = Partial<
-  Omit<z.input<typeof DynamicSecretUserCredentialsSchema>, TImmutableDBKeys>
+export type TDynamicSecretOauthConnectionsUpdate = Partial<
+  Omit<z.input<typeof DynamicSecretOauthConnectionsSchema>, TImmutableDBKeys>
 >;

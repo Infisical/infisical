@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { SSH_CERT_KEY_ALGORITHMS, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
@@ -1157,14 +1158,20 @@ export const DynamicSecretOAuth2Schema = z.discriminatedUnion("grantType", [
     grantType: z
       .literal(OAuth2GrantType.AuthorizationCode)
       .describe(
-        "Issue access tokens for your application's users. Your application stores each user's tokens in Infisical, and Infisical refreshes them."
+        "Issue access tokens that act as a user. Each user connects their own account once through the provider's consent screen, and their leases return tokens that act as them. Infisical refreshes the tokens."
       ),
+    authorizationUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .url("Authorization URL must be a valid URL")
+      .describe("The authorization server's authorization endpoint, where users approve access."),
     ...OAuth2AuthorizationServerFields,
     scope: OAuth2ScopeSchema.optional().describe(
-      "Space-separated scopes to request when refreshing a user's access token. Leave empty to keep the scopes the user granted."
+      "Space-separated scopes users approve when they connect. Changing them asks every user to connect again. Leave empty to use the client's default scopes."
     ),
     extraParams: OAuth2ExtraParamsSchema.describe(
-      "Additional form parameters sent with each refresh request, such as audience or resource."
+      "Additional form parameters sent with each token request, such as audience or resource."
     )
   })
 ]);
@@ -1387,6 +1394,8 @@ export const DynamicSecretProviderSchema = z.discriminatedUnion("type", [
 // user-configured passwordRequirements.
 export type TDynamicProviderCreateMetadata = {
   projectId: string;
+  // who the lease is for; providers that issue credentials acting as the caller read it
+  actor?: { type: ActorType; id: string };
   passwordValidation?: {
     constraints: TConstraints;
     ruleNames: string[];
@@ -1399,12 +1408,13 @@ export type TDynamicProviderValidateMetadata = {
   defaultTTL?: string;
   maxTTL?: string | null;
   hasActiveLeases?: boolean;
-  hasUserCredentials?: boolean;
+  hasOAuthConnections?: boolean;
 };
 
 export type TDynamicProviderFns = {
   // keys of create()'s `data` that revoke() needs; stored encrypted on the lease and passed back as metadata.leaseData
   persistedLeaseFields?: string[];
+  // a `config` in the result is stored on the lease in place of the one the caller sent
   create: (arg: {
     inputs: unknown;
     expireAt: number;
@@ -1413,7 +1423,7 @@ export type TDynamicProviderFns = {
     dynamicSecret: TDynamicSecrets;
     metadata: TDynamicProviderCreateMetadata;
     config?: TDynamicSecretLeaseConfig;
-  }) => Promise<{ entityId: string; data: unknown }>;
+  }) => Promise<{ entityId: string; data: unknown; config?: TDynamicSecretLeaseConfig }>;
   validateConnection: (
     inputs: unknown,
     metadata: { projectId: string; defaultTTL?: string; maxTTL?: string | null }

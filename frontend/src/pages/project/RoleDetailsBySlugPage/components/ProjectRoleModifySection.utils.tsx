@@ -2228,8 +2228,7 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
       {
         label: "Manage User Tokens",
         value: ProjectPermissionDynamicSecretActions.ManageUserCredentials,
-        description:
-          "Store, view, and delete the OAuth 2.0 tokens kept for your application's users"
+        description: "View and delete the accounts users connected to OAuth 2.0 dynamic secrets"
       }
     ]
   },

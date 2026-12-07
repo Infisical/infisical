@@ -736,11 +736,11 @@ export enum EventType {
   LIST_DYNAMIC_SECRET_LEASES = "list-dynamic-secret-leases",
   GET_DYNAMIC_SECRET_LEASE = "get-dynamic-secret-lease",
 
-  // Dynamic Secret User Credentials
-  STORE_DYNAMIC_SECRET_USER_CREDENTIAL = "store-dynamic-secret-user-credential",
-  DELETE_DYNAMIC_SECRET_USER_CREDENTIAL = "delete-dynamic-secret-user-credential",
-  GET_DYNAMIC_SECRET_USER_CREDENTIAL = "get-dynamic-secret-user-credential",
-  LIST_DYNAMIC_SECRET_USER_CREDENTIALS = "list-dynamic-secret-user-credentials",
+  // Dynamic Secret OAuth Connections
+  CREATE_DYNAMIC_SECRET_OAUTH_CONNECTION = "create-dynamic-secret-oauth-connection",
+  DELETE_DYNAMIC_SECRET_OAUTH_CONNECTION = "delete-dynamic-secret-oauth-connection",
+  GET_DYNAMIC_SECRET_OAUTH_CONNECTION = "get-dynamic-secret-oauth-connection",
+  LIST_DYNAMIC_SECRET_OAUTH_CONNECTIONS = "list-dynamic-secret-oauth-connections",
 
   // PKI Discovery
   CREATE_PKI_DISCOVERY = "create-pki-discovery",

@@ -1,11 +1,11 @@
 import { isAxiosError } from "axios";
 import { z } from "zod";
 
-import { TDynamicSecretUserCredentialServiceFactory } from "@app/ee/services/dynamic-secret-user-credential/dynamic-secret-user-credential-service";
+import type { TDynamicSecretOAuthConnectionServiceFactory } from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import {
-  DynamicSecretExternalUserIdSchema,
-  TUserTokenRefreshResult
-} from "@app/ee/services/dynamic-secret-user-credential/dynamic-secret-user-credential-types";
+  TUserTokenRefreshResult,
+  TUserTokenResult
+} from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError } from "@app/lib/errors";
@@ -178,6 +178,9 @@ export const parseOAuth2Inputs = async (inputs: unknown) => {
   const providerInputs = await DynamicSecretOAuth2Schema.parseAsync(inputs);
   assertSecureUrl(providerInputs.tokenUrl, "Token URL");
   assertSecureUrl(providerInputs.revocationUrl, "Revocation URL");
+  if (providerInputs.grantType === OAuth2GrantType.AuthorizationCode) {
+    assertSecureUrl(providerInputs.authorizationUrl, "Authorization URL");
+  }
   return providerInputs;
 };
 
@@ -220,31 +223,28 @@ export const revokeOAuth2Token = async (
   }
 };
 
-export const refreshOAuth2UserToken = async (
+type TUserTokenRequestOutcome =
+  | ({ status: "issued" } & TUserTokenResult)
+  | { status: "rejected"; code?: string; message: string };
+
+// The authorization code exchange and the refresh share one request shape and one way of reading the answer.
+const $requestUserTokens = async (
   providerInputs: TOAuth2ProviderInputs,
-  refreshToken: string
-): Promise<TUserTokenRefreshResult> => {
+  grantParams: Record<string, string>,
+  redactedValues: string[]
+): Promise<TUserTokenRequestOutcome> => {
   const body = new URLSearchParams();
   providerInputs.extraParams.forEach(({ key, value }) => body.set(key, value));
-  body.set("grant_type", "refresh_token");
-  body.set("refresh_token", refreshToken);
+  Object.entries(grantParams).forEach(([key, value]) => body.set(key, value));
   if (providerInputs.scope) body.set("scope", providerInputs.scope);
   const authHeaders = applyClientAuth(providerInputs, body);
   const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
-  const redactionTargets = getRedactionTargets(providerInputs, refreshToken);
-
-  const rejectedOrThrow = ({ code, message }: { code?: string; message: string }): TUserTokenRefreshResult => {
-    const sanitizedMessage = redact(message, redactionTargets);
-    if (code && DEAD_REFRESH_TOKEN_ERROR_CODES.has(code)) {
-      return {
-        status: "rejected",
-        reason: `The authorization server at ${tokenUrl} rejected the stored refresh token (${sanitizedMessage}).`
-      };
-    }
-    throw new BadRequestError({
-      message: `The authorization server at ${tokenUrl} rejected the token refresh: ${sanitizedMessage}`
-    });
-  };
+  const redactionTargets = getRedactionTargets(providerInputs, ...redactedValues);
+  const rejected = ({ code, message }: { code?: string; message: string }): TUserTokenRequestOutcome => ({
+    status: "rejected",
+    code,
+    message: redact(message, redactionTargets)
+  });
 
   // measured before sending so a slow response can't make the token look longer-lived than it is
   const requestedAt = Date.now();
@@ -258,37 +258,37 @@ export const refreshOAuth2UserToken = async (
         Accept: "application/json"
       },
       timeout: REQUEST_TIMEOUT_MS,
-      // a retried refresh can rotate the refresh token in a response we never read, which loses the user's login
+      // codes are single use and a retried refresh can rotate the refresh token in a response we never read
       "axios-retry": { retries: 0 }
     });
     responseData = parseJsonBody(response.data);
   } catch (err) {
-    return rejectedOrThrow(describeUpstreamError(err));
+    return rejected(describeUpstreamError(err));
   }
 
   // GitHub reports token errors with HTTP 200
   const oauthError = readOAuthErrorBody(responseData);
-  if (oauthError) return rejectedOrThrow(oauthError);
+  if (oauthError) return rejected(oauthError);
 
   const parsed = OAuth2RefreshResponseSchema.safeParse(responseData);
   if (!parsed.success) {
     throw new BadRequestError({
-      message: `The authorization server at ${tokenUrl} returned a refresh response without an access_token. Check that the token URL points to an OAuth 2.0 token endpoint.`
+      message: `The authorization server at ${tokenUrl} returned a token response without an access_token. Check that the token URL points to an OAuth 2.0 token endpoint.`
     });
   }
 
   const {
     access_token: accessToken,
-    refresh_token: newRefreshToken,
+    refresh_token: refreshToken,
     token_type: tokenType,
     scope,
     expires_in: expiresIn
   } = parsed.data;
 
   return {
-    status: "refreshed",
+    status: "issued",
     accessToken,
-    refreshToken: newRefreshToken,
+    refreshToken,
     tokenType,
     scope,
     requestedAt,
@@ -296,26 +296,76 @@ export const refreshOAuth2UserToken = async (
   };
 };
 
-type TOAuth2ProviderDTO = {
-  dynamicSecretUserCredentialService: Pick<TDynamicSecretUserCredentialServiceFactory, "issueAccessToken">;
+export const exchangeOAuth2AuthorizationCode = async (
+  providerInputs: TOAuth2ProviderInputs,
+  { code, codeVerifier, redirectUri }: { code: string; codeVerifier: string; redirectUri: string }
+): Promise<TUserTokenResult & { refreshToken: string }> => {
+  const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
+  const outcome = await $requestUserTokens(
+    providerInputs,
+    { grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: codeVerifier },
+    [code, codeVerifier]
+  );
+
+  if (outcome.status === "rejected") {
+    throw new BadRequestError({
+      message: `The authorization server at ${tokenUrl} rejected the authorization code: ${outcome.message}. Start connecting again to retry.`
+    });
+  }
+  if (!outcome.refreshToken) {
+    throw new BadRequestError({
+      message: `The authorization server at ${tokenUrl} returned no refresh token, so Infisical couldn't renew your access token after it expires. Check that the OAuth app is allowed to issue refresh tokens (some providers call this offline access), then connect again.`
+    });
+  }
+  return { ...outcome, refreshToken: outcome.refreshToken };
 };
 
-export const OAuth2Provider = ({ dynamicSecretUserCredentialService }: TOAuth2ProviderDTO): TDynamicProviderFns => {
+export const refreshOAuth2UserToken = async (
+  providerInputs: TOAuth2ProviderInputs,
+  refreshToken: string
+): Promise<TUserTokenRefreshResult> => {
+  const tokenUrl = sanitizeUrlForLog(providerInputs.tokenUrl);
+  const outcome = await $requestUserTokens(
+    providerInputs,
+    { grant_type: "refresh_token", refresh_token: refreshToken },
+    [refreshToken]
+  );
+
+  if (outcome.status === "issued") {
+    const { status, ...tokens } = outcome;
+    return { status: "refreshed", ...tokens };
+  }
+  if (outcome.code && DEAD_REFRESH_TOKEN_ERROR_CODES.has(outcome.code)) {
+    return {
+      status: "rejected",
+      reason: `The authorization server at ${tokenUrl} rejected the stored refresh token (${outcome.message}).`
+    };
+  }
+  throw new BadRequestError({
+    message: `The authorization server at ${tokenUrl} rejected the token refresh: ${outcome.message}`
+  });
+};
+
+type TOAuth2ProviderDTO = {
+  dynamicSecretOAuthConnectionService: Pick<TDynamicSecretOAuthConnectionServiceFactory, "issueAccessToken">;
+};
+
+export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2ProviderDTO): TDynamicProviderFns => {
   const validateProviderInputs = async (
     inputs: object,
-    { previousInputs, hasActiveLeases, hasUserCredentials }: TDynamicProviderValidateMetadata
+    { previousInputs, hasActiveLeases, hasOAuthConnections }: TDynamicProviderValidateMetadata
   ) => {
     const providerInputs = await parseOAuth2Inputs(inputs);
 
-    if (!hasActiveLeases && !hasUserCredentials) return providerInputs;
+    if (!hasActiveLeases && !hasOAuthConnections) return providerInputs;
 
     const previous = previousInputs as { tokenUrl?: unknown; clientId?: unknown; grantType?: unknown } | undefined;
-    const issuedTokensLabel = [hasActiveLeases && "active leases", hasUserCredentials && "stored user tokens"]
+    const issuedTokensLabel = [hasActiveLeases && "active leases", hasOAuthConnections && "connected users"]
       .filter(Boolean)
       .join(" and ");
     const revokeFirstStep = `${[
       hasActiveLeases && "Revoke the active leases",
-      hasUserCredentials && (hasActiveLeases ? "delete the stored user tokens" : "Delete the stored user tokens")
+      hasOAuthConnections && (hasActiveLeases ? "delete the users' connections" : "Delete the users' connections")
     ]
       .filter(Boolean)
       .join(" and ")} first`;
@@ -451,49 +501,36 @@ export const OAuth2Provider = ({ dynamicSecretUserCredentialService }: TOAuth2Pr
     providerInputs,
     expireAt,
     dynamicSecret,
-    metadata,
-    externalUserId
+    metadata
   }: {
     providerInputs: TOAuth2ProviderInputs;
     expireAt: number;
     dynamicSecret: Parameters<TDynamicProviderFns["create"]>[0]["dynamicSecret"];
     metadata: TDynamicProviderCreateMetadata;
-    externalUserId: unknown;
   }) => {
-    const parsedExternalUserId = DynamicSecretExternalUserIdSchema.safeParse(externalUserId);
-    if (!parsedExternalUserId.success) {
-      throw new BadRequestError({
-        message:
-          externalUserId === undefined
-            ? "This dynamic secret issues access tokens for your application's users. Pass the user's ID as config.externalUserId when creating a lease."
-            : `Invalid config.externalUserId: ${parsedExternalUserId.error.issues[0]?.message}`
-      });
-    }
-
-    const token = await dynamicSecretUserCredentialService.issueAccessToken({
+    const token = await dynamicSecretOAuthConnectionService.issueAccessToken({
       dynamicSecret,
       projectId: metadata.projectId,
-      externalUserId: parsedExternalUserId.data,
+      owner: metadata.actor,
+      scope: providerInputs.scope,
       leaseEndsAt: expireAt,
       refresh: (refreshToken) => refreshOAuth2UserToken(providerInputs, refreshToken)
     });
 
     $assertLeaseWithinTokenLifetime(token, expireAt, "lease TTL");
 
-    return { entityId: alphaNumericNanoId(32), data: toLeaseData(token) };
+    return {
+      entityId: alphaNumericNanoId(32),
+      data: toLeaseData(token),
+      config: { connectionId: token.connectionId }
+    };
   };
 
-  const create: TDynamicProviderFns["create"] = async ({ inputs, expireAt, dynamicSecret, metadata, config }) => {
+  const create: TDynamicProviderFns["create"] = async ({ inputs, expireAt, dynamicSecret, metadata }) => {
     const providerInputs = await parseOAuth2Inputs(inputs);
 
     if (providerInputs.grantType === OAuth2GrantType.AuthorizationCode) {
-      return $createUserLease({
-        providerInputs,
-        expireAt,
-        dynamicSecret,
-        metadata,
-        externalUserId: config?.externalUserId
-      });
+      return $createUserLease({ providerInputs, expireAt, dynamicSecret, metadata });
     }
 
     const token = await $requestToken(providerInputs);
@@ -511,8 +548,8 @@ export const OAuth2Provider = ({ dynamicSecretUserCredentialService }: TOAuth2Pr
   const revoke = async (inputs: unknown, entityId: string, metadata: { leaseData?: Record<string, string> }) => {
     const providerInputs = await parseOAuth2Inputs(inputs);
 
-    // Leases for the same user can hand out the same access token, so revoking it for one lease would break the
-    // others. The user's tokens are revoked when the application deletes them.
+    // A user's leases can hand out the same access token, so revoking it for one lease would break the others. The
+    // user's tokens are revoked when their connection is deleted.
     if (providerInputs.grantType === OAuth2GrantType.AuthorizationCode) return { entityId };
 
     const leaseData = OAuth2LeaseDataSchema.safeParse(metadata.leaseData);

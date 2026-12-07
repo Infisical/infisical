@@ -1907,33 +1907,28 @@ export const DYNAMIC_SECRET_LEASES = {
           "The Kubernetes namespace to create the lease in. If not specified, the first namespace defined in the configuration will be used."
       }
     }
-  },
-  OAUTH2: {
-    CREATE: {
-      config: {
-        externalUserId:
-          "Your application's ID for the user to get an access token for. The user's tokens must already be stored on the dynamic secret."
-      }
-    }
   }
 } as const;
 
-export const DYNAMIC_SECRET_USER_CREDENTIALS = {
+export const DYNAMIC_SECRET_OAUTH_CONNECTIONS = {
   name: "The name of the OAuth 2.0 dynamic secret.",
   projectSlug: "The slug of the project the dynamic secret is in.",
   environmentSlug: "The slug of the environment the dynamic secret is in.",
   path: "The path of the folder the dynamic secret is in.",
-  externalUserId:
-    "Your application's ID for the user. Letters, numbers, and the characters . _ @ | : + = - are allowed.",
-  accessToken: "The user's current access token, from your application's authorization code exchange.",
-  refreshToken:
-    "The user's refresh token. Infisical uses it to get new access tokens and never returns it in a response.",
-  expiresInSeconds:
-    "How many seconds the access token is valid for, from the expires_in field of the token response. If omitted, Infisical reads the expiry from a JWT access token, or refreshes the token on the next lease.",
-  tokenType: "The token type from the token response, such as Bearer.",
-  scope: "The scopes the user granted, from the token response.",
-  offset: "The number of user records to skip.",
-  limit: "The maximum number of user records to return."
+  authorizationUrl:
+    "The provider's consent URL. Open it in a browser where you are signed in to Infisical; it is valid for 10 minutes.",
+  state: "The state parameter from the provider's redirect.",
+  code: "The authorization code from the provider's redirect.",
+  error: "The error code from the provider's redirect, when the user didn't grant access.",
+  errorDescription: "The error description from the provider's redirect.",
+  connectionId: "The ID of the user's connection.",
+  search: "Filter connections by the user's username or email, or the identity's name.",
+  offset: "The number of connections to skip.",
+  limit: "The maximum number of connections to return.",
+  ownerName: "The username of the user who connected, or the name of the machine identity.",
+  activeLeaseCount: "How many leases from this connection are active.",
+  isRefreshTokenRevoked: "Whether the authorization server confirmed it revoked the user's refresh token.",
+  endedLeaseCount: "How many of the user's leases were ended with the connection."
 } as const;
 
 export const PROXIED_SERVICES = {
