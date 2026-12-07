@@ -19,7 +19,14 @@ import {
   TagsInput,
   TextArea
 } from "@app/components/v3";
-import { PamAccountType, PamColumnMaskingMode, PamOutputMaskingPreset } from "@app/hooks/api/pam";
+import {
+  cleanOutputMasking,
+  COLUMN_RULE_SHAPES,
+  columnRuleError,
+  parseOutputMasking,
+  TOutputMasking
+} from "@app/helpers/pamColumnMasking";
+import { PamColumnMaskingMode, PamOutputMaskingPreset } from "@app/hooks/api/pam";
 
 import { PolicyEditorProps } from "./types";
 
@@ -46,101 +53,11 @@ const PRESETS: { key: PamOutputMaskingPreset; label: string; example: string }[]
   }
 ];
 
-type TColumnRuleShape = {
-  noun: "column" | "field";
-  format: string;
-  segments: number;
-  exact: boolean;
-  placeholder: string;
-  wildcardExample: string;
-  maskListedHelp: string;
-  showOnlyHelp: string;
-};
-
-const SQL_MASK_LISTED_HELP =
-  "Renamed columns are still masked, but computed values like upper(ssn) aren't. Use Show only listed columns to cover those.";
-const SQL_SHOW_ONLY_HELP =
-  "Computed values are masked too, so some client tools show [MASKED] in their schema views.";
-
-const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
-  [PamAccountType.Postgres]: {
-    noun: "column",
-    format: "schema.table.column",
-    segments: 3,
-    exact: true,
-    placeholder: "public.users.ssn",
-    wildcardExample: "*.*.password_*",
-    maskListedHelp: SQL_MASK_LISTED_HELP,
-    showOnlyHelp: SQL_SHOW_ONLY_HELP
-  },
-  [PamAccountType.Snowflake]: {
-    noun: "column",
-    format: "database.schema.table.column",
-    segments: 4,
-    exact: true,
-    placeholder: "ANALYTICS.PUBLIC.USERS.SSN",
-    wildcardExample: "*.*.*.PASSWORD_*",
-    maskListedHelp:
-      "Renamed columns are still masked. Computed values like UPPER(ssn) are masked only when Snowflake reports which table they come from.",
-    showOnlyHelp: SQL_SHOW_ONLY_HELP
-  },
-  [PamAccountType.MongoDB]: {
-    noun: "field",
-    format: "database.collection.field",
-    segments: 3,
-    exact: false,
-    placeholder: "crm.customers.address.street",
-    wildcardExample: "crm.orders.*",
-    maskListedHelp:
-      "Fields an aggregation renames aren't masked. Use Show only listed fields to cover those.",
-    showOnlyHelp: "Fields an aggregation creates or renames are masked too."
-  }
-};
-
-const MAX_COLUMN_RULES = 100;
-const MAX_COLUMN_RULE_LENGTH = 255;
 // Names can contain spaces and commas, so only Enter or a pasted newline ends an entry.
 const RULE_SEPARATORS: string[] = [];
 const RULE_PASTE_DELIMITER = /\r?\n/;
 
-type TColumnMasking = { mode: PamColumnMaskingMode; rules: string[] };
-type TOutputMasking = {
-  presets: PamOutputMaskingPreset[];
-  patterns: string;
-  columns?: TColumnMasking;
-};
-
 const COLUMNS_OFF = "off";
-
-const parseValue = (value: unknown): TOutputMasking => {
-  const masking = (value ?? {}) as Partial<TOutputMasking>;
-  const columns = masking.columns as Partial<TColumnMasking> | undefined;
-  return {
-    presets: Array.isArray(masking.presets) ? masking.presets : [],
-    patterns: typeof masking.patterns === "string" ? masking.patterns : "",
-    columns:
-      columns && Object.values(PamColumnMaskingMode).includes(columns.mode as PamColumnMaskingMode)
-        ? {
-            mode: columns.mode as PamColumnMaskingMode,
-            rules: Array.isArray(columns.rules) ? columns.rules : []
-          }
-        : undefined
-  };
-};
-
-const ruleError = (shape: TColumnRuleShape, rule: string, existing: string[]) => {
-  if (existing.includes(rule)) return `'${rule}' is already listed`;
-  if (existing.length >= MAX_COLUMN_RULES) return `At most ${MAX_COLUMN_RULES} rules`;
-  if (rule.length > MAX_COLUMN_RULE_LENGTH) {
-    return `Use at most ${MAX_COLUMN_RULE_LENGTH} characters per rule`;
-  }
-  const segments = rule.split(".");
-  const fits = shape.exact ? segments.length === shape.segments : segments.length >= shape.segments;
-  if (!fits || segments.some((segment) => !segment || segment.trim() !== segment)) {
-    return `Use the form ${shape.format}`;
-  }
-  return null;
-};
 
 export const OutputMaskingPolicyEditor = ({
   accountType,
@@ -149,16 +66,11 @@ export const OutputMaskingPolicyEditor = ({
   value,
   onChange
 }: PolicyEditorProps) => {
-  const { presets, patterns, columns } = parseValue(value);
+  const { presets, patterns, columns } = parseOutputMasking(value);
   const shape = COLUMN_RULE_SHAPES[accountType];
   const [ruleValidationError, setRuleValidationError] = useState<string | null>(null);
 
-  const update = (next: TOutputMasking) => {
-    const hasColumns = Boolean(next.columns);
-    const { columns: nextColumns, ...rest } = next;
-    const cleaned = hasColumns ? next : rest;
-    onChange(next.presets.length > 0 || next.patterns.trim() || nextColumns ? cleaned : null);
-  };
+  const update = (next: TOutputMasking) => onChange(cleanOutputMasking(next));
 
   const nounPlural = shape?.noun === "field" ? "fields" : "columns";
   const nounTitle = shape?.noun === "field" ? "Fields" : "Columns";
@@ -207,7 +119,7 @@ export const OutputMaskingPolicyEditor = ({
                 onValueChange={(rules) =>
                   update({ presets, patterns, columns: { ...columns, rules } })
                 }
-                validateTag={(rule, existing) => ruleError(shape, rule, existing)}
+                validateTag={(rule, existing) => columnRuleError(shape, rule, existing)}
                 onValidationError={setRuleValidationError}
                 onInputValueChange={() => setRuleValidationError(null)}
                 isError={Boolean(ruleValidationError)}
