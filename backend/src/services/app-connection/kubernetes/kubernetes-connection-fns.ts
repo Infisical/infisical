@@ -1,3 +1,5 @@
+import http from "node:http";
+
 import { AxiosError, isAxiosError } from "axios";
 import { Readable } from "stream";
 
@@ -249,9 +251,13 @@ const validateAsGatewayServiceAccount = async (
   await withGatewayV2Proxy(
     (proxyPort) =>
       readClusterVersion(config, async () => {
-        const response = await request.get<Readable>(`http://localhost:${proxyPort}/version`, {
+        // The gateway proxy listens on 127.0.0.1 only, and an HTTP_PROXY set for outbound traffic must never carry
+        // this request away from it.
+        const response = await request.get<Readable>(`http://127.0.0.1:${proxyPort}/version`, {
           headers: { "x-infisical-action": GatewayHttpProxyActions.UseGatewayK8sServiceAccount },
           responseType: "stream",
+          proxy: false,
+          httpAgent: new http.Agent(),
           validateStatus: () => true,
           timeout: KUBERNETES_REQUEST_TIMEOUT_MS,
           signal: AbortSignal.timeout(KUBERNETES_REQUEST_TIMEOUT_MS)
@@ -290,8 +296,9 @@ const validateWithToken = async (
   await withGatewayV2Proxy(
     (proxyPort) =>
       readClusterVersion(config, async () => {
-        const { data } = await request.get<TKubernetesVersionResponse>(`https://localhost:${proxyPort}/version`, {
+        const { data } = await request.get<TKubernetesVersionResponse>(`https://127.0.0.1:${proxyPort}/version`, {
           headers: { ...headers, Host: target.hostHeader },
+          proxy: false,
           timeout: KUBERNETES_REQUEST_TIMEOUT_MS,
           signal: AbortSignal.timeout(KUBERNETES_REQUEST_TIMEOUT_MS),
           maxRedirects: 0,
