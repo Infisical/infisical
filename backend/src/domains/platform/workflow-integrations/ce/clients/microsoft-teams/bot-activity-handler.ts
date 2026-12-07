@@ -25,7 +25,10 @@ export class BotActivityHandler extends TeamsActivityHandler {
   }
 
   async run(context: TurnContext) {
-    logger.info(context, "Processing Microsoft Teams context");
+    // Only the activity's type and tenant: a whole activity carries the text a user sent the bot.
+    logger.info(
+      `Processing Microsoft Teams activity [type=${context.activity.type}] [tenantId=${context.activity.conversation?.tenantId ?? "none"}]`
+    );
     await super.run(context);
   }
 }
