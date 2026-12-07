@@ -71,8 +71,8 @@ import it directly.
   path): User Accounts writes the user and alias in its transaction, then Org Core's `orgMembershipService.addUserMember`
   adds the membership in its own, with the caller's status, inactive refusal, seat check and attributes. A stale alias
   skipped by `skipWritesWhenStale` gets no membership. A failed add rethrows with the resolution's audits on it
-  (`withSignInAudits`), so the placeholder adoption audit is still recorded; the user and alias stay, the next sign-in
-  admits again, and `orphanSweepService` removes accounts that never got a membership. Social sign-in calls it inside
+  (`withSignInAudits`), so the placeholder adoption audit is still recorded; the user and alias stay, and the next sign-in
+  admits again. Social sign-in calls it inside
   its race fallback, so a concurrent sign-in it carries on with is not admitted twice.
 
 - **Owned tables:** `saml_configs`, `oidc_configs`, `ldap_configs`, `ldap_group_maps`, `scim_tokens`, `scim_events`,

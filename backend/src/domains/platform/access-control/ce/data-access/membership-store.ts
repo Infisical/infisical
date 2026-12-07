@@ -826,19 +826,6 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>> {
-    if (!userIds.length) return new Set();
-    try {
-      const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.Membership)
-        .where(inList(knex, "actorUserId", userIds, "uuid"))
-        .distinct("actorUserId")) as { actorUserId: string }[];
-      return new Set(rows.map((row) => row.actorUserId));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find users with memberships" });
-    }
-  }
-
   async filterDirectProjectMemberships(
     { orgId, actor, projectIds }: { orgId: string; actor: Actor; projectIds: string[] },
     options?: TReadOptions

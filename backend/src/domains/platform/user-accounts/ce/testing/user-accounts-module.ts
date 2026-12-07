@@ -84,8 +84,6 @@ export const buildUserAccountsModule = (
       isCloud: false,
       authSecret: TEST_AUTH_SECRET,
       signupTokenLifetime: "15m"
-    },
-    cronJob: { register: () => {} },
-    isSecondaryInstance: false
+    }
   });
 };

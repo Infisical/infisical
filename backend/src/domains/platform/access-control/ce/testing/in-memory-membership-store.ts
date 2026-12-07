@@ -470,11 +470,6 @@ export class InMemoryMembershipStore implements TMembershipStore {
     ).size;
   }
 
-  async findUsersWithMemberships(userIds: string[]): Promise<Set<string>> {
-    const holders = new Set(this.rows().flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])));
-    return new Set(userIds.filter((userId) => holders.has(userId)));
-  }
-
   private acceptedUserMemberIds(orgId: string): string[] {
     return this.rows()
       .filter(

@@ -1,7 +1,6 @@
 import { TDbClient } from "@app/db";
 import { TActorContextBase } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
-import { TDomainCron } from "@app/domains/lib/jobs";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner } from "@app/domains/lib/transactions";
@@ -17,8 +16,6 @@ import {
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
-import { CronJobName } from "@app/lib/cron/cron-job";
-import { logger } from "@app/lib/logger";
 
 import { BreachedPasswordClient } from "./clients/breached-password/client";
 import { CaptchaClient } from "./clients/captcha/client";
@@ -67,7 +64,6 @@ import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./service
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
 import { OneTimeTokenService, TOneTimeTokenConfig, TOneTimeTokenService } from "./services/one-time-tokens/service";
-import { OrphanSweepService, TOrphanSweepService } from "./services/orphan-sweep/service";
 import { PasskeyService, TPasskeyConfig, TPasskeyService } from "./services/passkeys/service";
 import {
   SecretsActivationService,
@@ -206,9 +202,6 @@ export type TUserAccountsDeps = {
   captcha: TCaptchaConfig;
   signIn: TSignInConfig;
   signup: TSignupConfig;
-  cronJob: TDomainCron;
-  // A secondary instance runs no crons.
-  isSecondaryInstance: boolean;
   // PYLON_API_KEY: wishes are refused without it.
   pylonApiKey?: string;
 };
@@ -246,15 +239,9 @@ export class UserAccountsModule {
 
   readonly inviteeAccountService: TInviteeAccountService;
 
-  readonly orphanSweepService: TOrphanSweepService;
-
   readonly signupService: TSignupService;
 
   readonly serverAdminService: TServerAdminService;
-
-  private readonly cronJob: TDomainCron;
-
-  private readonly isSecondaryInstance: boolean;
 
   private dependents: TUserAccountsDependents | null = null;
 
@@ -285,12 +272,8 @@ export class UserAccountsModule {
     captcha,
     signIn,
     signup,
-    cronJob,
-    isSecondaryInstance,
     pylonApiKey
   }: TUserAccountsDeps) {
-    this.cronJob = cronJob;
-    this.isSecondaryInstance = isSecondaryInstance;
     const connection = poolStoreConnection(db);
     const userStore = new UserStore(connection);
     this.userService = new UserService(
@@ -478,13 +461,6 @@ export class UserAccountsModule {
         locks
       }))
     );
-    this.orphanSweepService = new OrphanSweepService(
-      new TransactionRunner<TUserStores>(db, (trx, locks) => ({
-        userStore: new UserStore(singleStoreConnection(trx)),
-        locks
-      })),
-      membershipService
-    );
     this.signupService = new SignupService(
       userStore,
       new UserAliasStore(connection),
@@ -522,15 +498,5 @@ export class UserAccountsModule {
         "User Accounts' dependents were never registered. Call userAccounts.register in createDomains before userAccounts.start."
       );
     }
-    this.cronJob.register({
-      name: CronJobName.UserOrphanSweep,
-      pattern: "30 4 * * *",
-      runHashTtlS: 24 * 60 * 60,
-      enabled: !this.isSecondaryInstance,
-      handler: async () => {
-        const { deleted } = await this.orphanSweepService.sweep();
-        logger.info(`cron[${CronJobName.UserOrphanSweep}]: deleted ${deleted} orphaned users`);
-      }
-    });
   }
 }

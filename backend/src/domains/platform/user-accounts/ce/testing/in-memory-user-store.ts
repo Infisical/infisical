@@ -26,13 +26,6 @@ type TKeyMaterial = Partial<
 
 const usernameTaken = () => new StateConflictError({ message: "An account with this username already exists" });
 
-const isOrphanCandidate = (row: TUsers, updatedBefore: Date) =>
-  !row.isAccepted &&
-  !row.hashedPassword &&
-  !row.isGhost &&
-  !row.superAdmin &&
-  new Date(row.updatedAt).getTime() < updatedBefore.getTime();
-
 export class InMemoryUserStore implements TUserStore {
   private readonly rows = new Map<string, TUsers>();
 
@@ -170,45 +163,13 @@ export class InMemoryUserStore implements TUserStore {
       .map((row) => User.restore(row));
   }
 
-  // Nothing is ever locked in memory, so no row is skipped.
-  async lockOrphanCandidates({
-    updatedBefore,
-    afterId,
-    limit
-  }: {
-    updatedBefore: Date;
-    afterId?: string;
-    limit: number;
-  }): Promise<string[]> {
-    return [...this.rows.values()]
-      .filter((row) => isOrphanCandidate(row, updatedBefore) && (!afterId || row.id > afterId))
-      .map((row) => row.id)
-      .sort()
-      .slice(0, limit);
-  }
-
-  async deleteOrphans({ userIds, updatedBefore }: { userIds: string[]; updatedBefore: Date }): Promise<number> {
-    const orphans = [...new Set(userIds)].filter((id) => {
-      const row = this.rows.get(id);
-      return row && isOrphanCandidate(row, updatedBefore);
-    });
-    orphans.forEach((id) => {
-      this.rows.delete(id);
-      this.keys.delete(id);
-    });
-    return orphans.length;
-  }
-
   async listByUsernames(usernames: string[]): Promise<User[]> {
     return [...this.rows.values()].filter((row) => usernames.includes(row.username)).map((row) => User.restore(row));
   }
 
   async findOrInsertInvited(user: User): Promise<User> {
     const existing = [...this.rows.values()].find((row) => row.username === user.username);
-    if (!existing) return this.insert(user);
-    const touched = { ...existing, updatedAt: new Date() };
-    this.rows.set(existing.id, touched);
-    return User.restore(touched);
+    return existing ? User.restore(existing) : this.insert(user);
   }
 
   async ensureKeyPlaceholder(userId: string): Promise<void> {
@@ -230,12 +191,6 @@ export class InMemoryUserStore implements TUserStore {
   async saveVerification(user: User): Promise<User> {
     const { id, isAccepted, isEmailVerified } = user.toJSON();
     return this.update(id, { isAccepted, isEmailVerified });
-  }
-
-  async touch(userId: string): Promise<boolean> {
-    if (!this.rows.has(userId)) return false;
-    this.update(userId, {});
-    return true;
   }
 
   async saveEmailVerified(user: User): Promise<User> {

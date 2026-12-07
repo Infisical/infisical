@@ -372,8 +372,6 @@ export const createDomains = async (deps: TDomainDeps) => {
       authSecret: deps.envConfig.AUTH_SECRET,
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
     },
-    cronJob: deps.cronJob,
-    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.

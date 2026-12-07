@@ -178,20 +178,6 @@ describe("FederatedAccountService.resolveExternalAccount", () => {
     expect(resolved.alias).toMatchObject({ userId: user.id, isEmailVerified: false });
   });
 
-  test("should touch an unaccepted account it aliases, so the orphan sweep keeps it until the membership lands", async () => {
-    // Setup
-    const accounts = arrange();
-    const old = new Date("2001-01-01T00:00:00Z");
-    const user = accounts.userStore.add({ username: EMAIL, email: EMAIL, isAccepted: false, updatedAt: old });
-
-    // Action
-    await accounts.federatedAccountService.resolveExternalAccount(accounts.ssoInput());
-
-    // Assert
-    const saved = (await accounts.userStore.findById(user.id))!.toJSON();
-    expect(new Date(saved.updatedAt).getTime()).toBeGreaterThan(old.getTime());
-  });
-
   test("should resolve an aliased account without writing to it", async () => {
     // Setup
     const accounts = arrange();
