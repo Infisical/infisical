@@ -39,6 +39,10 @@ const assertRecipientsFit = (channelType: string, recipients: ChannelRecipients)
 // Where one alert delivers: an email list, a Slack channel, a webhook. Stored in alert_channels and
 // alert_channel_recipients, and attached to its alert through alert_channel_memberships.
 export class AlertChannel {
+  // Only a channel whose recipients were replaced rewrites its recipient rows on save, so an edit that leaves them
+  // alone can't put back a recipient that cleanup removed after this channel was read.
+  private recipientsReplaced = false;
+
   private constructor(
     readonly id: string,
     readonly orgId: string,
@@ -129,6 +133,10 @@ export class AlertChannel {
     return this.currentRecipients;
   }
 
+  get hasReplacedRecipients(): boolean {
+    return this.recipientsReplaced;
+  }
+
   isDirected(): boolean {
     return isDirected(this.channelType);
   }
@@ -154,6 +162,7 @@ export class AlertChannel {
   replaceRecipients(recipients: ChannelRecipients): void {
     assertRecipientsFit(this.channelType, recipients);
     this.currentRecipients = recipients;
+    this.recipientsReplaced = true;
   }
 
   // A copy for another alert in the same project. The config stays encrypted, which is only valid because both

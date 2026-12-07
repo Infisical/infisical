@@ -134,4 +134,39 @@ describe("AlertChannelStore.deleteRecipients", () => {
     // Assert
     expect((await harness.alertChannelStore.findById(channels[0].id))?.recipients.toJSON()).toEqual([recipients[1]]);
   });
+
+  test("should wait for an edit holding the channel, then keep the recipient removed", async () => {
+    // Setup
+    const harness = await newHarness();
+    const { alert, channels } = await createAlertWithChannels(harness, { orgId: await harness.newOrgId() });
+    const [removed, kept] = channels[0].recipients.toJSON();
+    const runner = newRunner();
+    const gate = Promise.withResolvers<void>();
+    const locked = Promise.withResolvers<void>();
+    const edit = runner.run(async ({ stores }) => {
+      const [found] = await stores.alertChannelStore.listByAlertIdForUpdate(alert.id);
+      locked.resolve();
+      await gate.promise;
+      found.replaceRecipients(found.recipients);
+      await stores.alertChannelStore.save(found);
+    });
+    await locked.promise;
+
+    // Action
+    const cleanup = runner.run(({ stores }) =>
+      stores.alertChannelStore.deleteRecipients([{ channelId: channels[0].id, ...removed }])
+    );
+    await vi.waitFor(async () => {
+      const { rows } = await h.db.raw<{ rows: { waiting: number }[] }>(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%alert_channels%'`
+      );
+      expect(rows[0].waiting).toBeGreaterThan(0);
+    });
+    gate.resolve();
+    await Promise.all([edit, cleanup]);
+
+    // Assert
+    expect((await harness.alertChannelStore.findById(channels[0].id))?.recipients.toJSON()).toEqual([kept]);
+  });
 });

@@ -90,6 +90,18 @@ const insertRecipients = async (knex: Knex, channelId: string, recipients: TChan
 };
 
 // Undirected channels deliver without recipients, so only directed ones are disabled, and only once emptied.
+// Every write that touches a channel's recipients locks the channel rows first, in id order, so an edit and a recipient
+// cleanup on the same channel queue behind each other instead of deadlocking.
+const lockChannels = async (knex: Knex, channelIds: string[]) => {
+  const ids = [...new Set(channelIds)];
+  if (!ids.length) return;
+  await knex(C)
+    .where(inList(knex, `${C}.id`, ids, "uuid"))
+    .orderBy(`${C}.id`, "asc")
+    .select(`${C}.id`)
+    .forUpdate();
+};
+
 const disableChannelsWithoutRecipients = async (knex: Knex, deleted: { channelId: string }[]) => {
   const channelIds = [...new Set(deleted.map((row) => row.channelId))];
   if (!channelIds.length) return;
@@ -150,12 +162,9 @@ export class AlertChannelStore implements TAlertChannelStore {
   async listByAlertIdForUpdate(alertId: string): Promise<AlertChannel[]> {
     try {
       const knex = this.connection.writer();
+      await lockChannels(knex, await knex(M).where(`${M}.alertId`, alertId).pluck<string[]>(`${M}.channelId`));
       const rows = (await oldestFirst(
-        knex(C)
-          .join(M, `${C}.id`, `${M}.channelId`)
-          .where(`${M}.alertId`, alertId)
-          .select(selectAllTableCols(C))
-          .forUpdate(C)
+        knex(C).join(M, `${C}.id`, `${M}.channelId`).where(`${M}.alertId`, alertId).select(selectAllTableCols(C))
       )) as TAlertChannels[];
       return await withRecipients(knex, rows);
     } catch (error) {
@@ -221,15 +230,15 @@ export class AlertChannelStore implements TAlertChannelStore {
           enabled: record.enabled
         })
         .returning("*")) as TAlertChannels[];
-      if (row) {
+      if (row && channel.hasReplacedRecipients) {
         await knex(R).where(`${R}.channelId`, record.id).delete();
         await insertRecipients(knex, record.id, record.recipients);
       }
+      if (row) return (await withRecipients(knex, [row]))[0];
     } catch (error) {
       throw new DatabaseError({ error, name: "Save alert channel" });
     }
-    if (!row) throw new EntityNotFoundError({ message: `Alert channel with ID '${record.id}' not found` });
-    return toModel(row, record.recipients);
+    throw new EntityNotFoundError({ message: `Alert channel with ID '${record.id}' not found` });
   }
 
   async deleteByIds(ids: string[]): Promise<void> {
@@ -280,6 +289,10 @@ export class AlertChannelStore implements TAlertChannelStore {
     if (!rows.length) return;
     try {
       const knex = this.connection.writer();
+      await lockChannels(
+        knex,
+        rows.map((row) => row.channelId)
+      );
       const deleted = (await knex(R)
         .whereRaw(`(??, ??, ??) IN (SELECT * FROM unnest(?::uuid[], ?::text[], ?::text[]))`, [
           `${R}.channelId`,
@@ -304,11 +317,12 @@ export class AlertChannelStore implements TAlertChannelStore {
     if (!input.principalIds.length) return;
     try {
       const knex = this.connection.writer();
-      const deleted = (await knex(R)
-        .where(`${R}.principalType`, input.principalType)
-        .where(inList(knex, `${R}.principalId`, input.principalIds, "text"))
-        .delete()
-        .returning("channelId")) as { channelId: string }[];
+      const matching = () =>
+        knex(R)
+          .where(`${R}.principalType`, input.principalType)
+          .where(inList(knex, `${R}.principalId`, input.principalIds, "text"));
+      await lockChannels(knex, await matching().distinct().pluck<string[]>(`${R}.channelId`));
+      const deleted = (await matching().delete().returning("channelId")) as { channelId: string }[];
       await disableChannelsWithoutRecipients(knex, deleted);
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete alert recipients by principals" });

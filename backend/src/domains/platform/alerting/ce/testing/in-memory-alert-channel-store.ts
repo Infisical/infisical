@@ -68,9 +68,11 @@ export class InMemoryAlertChannelStore implements TAlertChannelStore {
       enabled: record.enabled,
       updatedAt: this.state.now()
     });
-    this.state.deleteRecipientsWhere((recipient) => recipient.channelId === record.id);
-    this.state.insertRecipients(record.id, recipients, "Save alert channel");
-    return AlertChannel.restore({ ...this.state.readChannel(record.id)!, recipients });
+    if (channel.hasReplacedRecipients) {
+      this.state.deleteRecipientsWhere((recipient) => recipient.channelId === record.id);
+      this.state.insertRecipients(record.id, recipients, "Save alert channel");
+    }
+    return this.toModel(this.state.readChannel(record.id)!);
   }
 
   async deleteByIds(ids: string[]) {

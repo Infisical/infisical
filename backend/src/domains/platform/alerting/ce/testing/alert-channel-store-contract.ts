@@ -200,6 +200,26 @@ export const describeAlertChannelStoreContract = (name: string, setup: () => Pro
         expect(found?.recipients.size).toBe(2);
         expect(found!.updatedAt.getTime()).toBeGreaterThan(updatedBefore.getTime());
       });
+
+      test("should leave the stored recipients alone when the edit did not replace them", async () => {
+        // Setup
+        const harness = await setup();
+        const orgId = await harness.newOrgId();
+        const { channels } = await createAlertWithChannels(harness, { orgId });
+        const loaded = (await harness.alertChannelStore.findById(channels[0].id))!;
+        const [removed, kept] = loaded.recipients.toJSON();
+        await harness.alertChannelStore.deleteRecipients([{ channelId: loaded.id, ...removed }]);
+        loaded.rename("renamed");
+
+        // Action
+        const saved = await harness.alertChannelStore.save(loaded);
+
+        // Assert
+        const found = await harness.alertChannelStore.findById(loaded.id);
+        expect(found?.name).toBe("renamed");
+        expect(found?.recipients.toJSON()).toEqual([kept]);
+        expect(saved.recipients.toJSON()).toEqual([kept]);
+      });
     });
 
     describe("deleteByIds", () => {

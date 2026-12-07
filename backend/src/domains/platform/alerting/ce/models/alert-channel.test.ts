@@ -132,6 +132,19 @@ describe("AlertChannel.replaceRecipients", () => {
 
     // Assert
     expect(channel.recipients.toJSON()).toEqual(next.toJSON());
+    expect(channel.hasReplacedRecipients).toBe(true);
+  });
+
+  test("should not mark the recipients replaced on other edits", () => {
+    // Setup
+    const channel = AlertChannel.create(input(AlertChannelType.Email, users()));
+
+    // Action
+    channel.rename("renamed");
+    channel.disable();
+
+    // Assert
+    expect(channel.hasReplacedRecipients).toBe(false);
   });
 
   test("should refuse leaving an email channel without recipients", () => {
@@ -144,6 +157,7 @@ describe("AlertChannel.replaceRecipients", () => {
     // Assert
     expect(result).toThrow(new RuleViolationError({ message: "email channels require at least one recipient" }));
     expect(channel.recipients.size).toBe(1);
+    expect(channel.hasReplacedRecipients).toBe(false);
   });
 
   test("should refuse recipients on a webhook channel", () => {
