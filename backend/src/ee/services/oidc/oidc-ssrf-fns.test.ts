@@ -4,6 +4,7 @@ import http from "node:http";
 import { Issuer } from "openid-client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BadRequestError } from "@app/lib/errors";
 import {
   connectTimeAnswer,
   installConnectTimeDns,
@@ -201,6 +202,29 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     await discoverOidcIssuer(parserDifferentialUrl());
 
     expect(targets.hits).toEqual({ public: 1, internal: 0 });
+  });
+
+  it("names the provider host in a 400 when the discovery URL is unreachable", async () => {
+    connectTimeAnswer.address = PUBLIC_IP;
+    const closed = http.createServer();
+    await new Promise<void>((resolve) => {
+      closed.listen(0, PUBLIC_IP, resolve);
+    });
+    const { port } = closed.address() as { port: number };
+    await new Promise((resolve) => {
+      closed.close(resolve);
+    });
+
+    const err = await discoverOidcIssuer(`http://${REBIND_HOST}:${port}`).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect((err as Error).message).toContain(
+      `could not reach your organization's OIDC provider at ${REBIND_HOST}:${port}`
+    );
+  });
+
+  it("keeps the refusal message when discovery is refused for an internal address", async () => {
+    await expect(discoverOidcIssuer(idpBase())).rejects.toThrow("Local IPs not allowed as URL");
   });
 
   it("refuses a request to an internal IP literal even when nothing checked the URL first", async () => {

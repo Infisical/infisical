@@ -7,6 +7,7 @@ import { ClientMetadata, custom, Issuer } from "openid-client";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
+import { logger } from "@app/lib/logger";
 import { buildOidcDiscoveryDocumentUrl } from "@app/lib/oauth";
 import { stripIpv6Brackets } from "@app/lib/tls";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE, ssrfSafeLookup, validateAndPinUrl } from "@app/lib/validator";
@@ -46,8 +47,17 @@ export class SsrfSafeIssuer extends Issuer {
 export const discoverOidcIssuer = async (discoveryURL: string) => {
   const discoveryDocumentUrl = buildOidcDiscoveryDocumentUrl(discoveryURL);
 
-  await validateAndPinUrl(discoveryDocumentUrl);
-  return SsrfSafeIssuer.discover(discoveryDocumentUrl);
+  try {
+    await validateAndPinUrl(discoveryDocumentUrl);
+    return await SsrfSafeIssuer.discover(discoveryDocumentUrl);
+  } catch (err) {
+    if (err instanceof BadRequestError) throw err;
+    const { host } = new URL(discoveryDocumentUrl);
+    logger.warn(err, `OIDC discovery failed [host=${host}]`);
+    throw new BadRequestError({
+      message: `Infisical could not reach your organization's OIDC provider at ${host}. The provider may be offline, or its discovery URL may be wrong. Try again later, or ask your organization admin to check the OIDC configuration.`
+    });
+  }
 };
 
 // Checks every endpoint the login flow calls and installs the lookup hook on the issuer (JWKS) and the client
