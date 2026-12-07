@@ -153,6 +153,8 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
   Validation and cleanup use the same read, so a recipient that can be saved is sent to and survives cleanup. That
   read ignores project deletion, so validation and send ask `isLiveProject` (`services/helpers/pending-deletion.ts`)
   first and treat a project awaiting deletion as empty; cleanup never does, because the project can be restored.
+- **Every read `resolveMany` makes goes to the primary** (`PRIMARY` in `alert-recipients/service.ts`), so a lagging
+  replica never sends an alert to someone who just lost access. Pass it to any read you add there.
 - **`project-members` and `project-admins` name a whole project** (the project id as `principalId`, project alerts
   only; `project-admins` only where `recipientPolicy.allowProjectAdmins`). Members are direct and group members;
   admins are direct members with an active admin role. They skip the direct-org-row check, which would drop everyone

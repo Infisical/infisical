@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 
 import { AccessScope, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { TInMemoryProjectRow } from "@app/domains/platform/access-control/ce/testing/in-memory-membership-store";
 import { TUserRecord, User } from "@app/domains/platform/user-accounts/ce/module";
@@ -48,20 +49,23 @@ const buildWorld = () => {
   const verifiedDomains: string[] = [];
   let clock = Date.now();
   const stores = new InMemoryAlertingStores();
+  const userService = {
+    listUsersByIds: async (ids: string[]) =>
+      ids.map((id) => accounts.get(id)).filter((found): found is User => Boolean(found))
+  };
+  const emailDomainService = { listVerifiedDomains: async () => verifiedDomains };
+  const projectsService = {
+    listLiveProjectIds: async (ids: string[]) =>
+      new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)))
+  };
   const service = new AlertRecipientService(
     stores.transactionRunner,
     stores.alertChannelStore,
-    {
-      listUsersByIds: async (ids: string[]) =>
-        ids.map((id) => accounts.get(id)).filter((found): found is User => Boolean(found))
-    },
+    userService,
     ac.membershipService,
     ac.groupMemberService,
-    { listVerifiedDomains: async () => verifiedDomains },
-    {
-      listLiveProjectIds: async (ids: string[]) =>
-        new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)))
-    },
+    emailDomainService,
+    projectsService,
     stores.recipientSweepCursor,
     () => new Date(clock)
   );
@@ -157,6 +161,9 @@ const buildWorld = () => {
     ac,
     stores,
     service,
+    userService,
+    emailDomainService,
+    projectsService,
     verifiedDomains,
     accounts,
     addUser,
@@ -375,6 +382,45 @@ describe("alert recipient resolver: project admins", () => {
     await w.member({}, { project: [{ role: ProjectMembershipRole.Admin }] });
 
     expect(await w.resolve([projectAdmins(randomUUID())], { projectId: w.projectId })).toEqual([]);
+  });
+});
+
+describe("alert recipient resolver: read source", () => {
+  test("reads every access check from the primary", async () => {
+    const w = buildWorld();
+    const direct = await w.member({}, { project: [{ role: ProjectMembershipRole.Admin }] });
+    const viaGroup = await w.member();
+    const groupId = await w.addGroup([viaGroup], { inProject: true });
+    const spies = [
+      vi.spyOn(w.userService, "listUsersByIds"),
+      vi.spyOn(w.emailDomainService, "listVerifiedDomains"),
+      vi.spyOn(w.projectsService, "listLiveProjectIds"),
+      vi.spyOn(w.ac.membershipService, "listMembers"),
+      vi.spyOn(w.ac.membershipService, "findPrincipalsInScopes"),
+      vi.spyOn(w.ac.membershipService, "findUsersWithAcceptedOrgAccess"),
+      vi.spyOn(w.ac.groupMemberService, "listUserIdsByGroupIds")
+    ];
+
+    await w.service.resolveMany(
+      new Map([
+        [
+          "c1",
+          [
+            user(direct),
+            group(groupId),
+            email("a@example.com"),
+            projectMembers(w.projectId),
+            projectAdmins(w.projectId)
+          ]
+        ]
+      ]),
+      { orgId: w.orgId, projectId: w.projectId }
+    );
+
+    spies.forEach((spy) => {
+      expect(spy).toHaveBeenCalled();
+      spy.mock.calls.forEach((call) => expect(call[call.length - 1]).toEqual({ readFrom: ReadFrom.Primary }));
+    });
   });
 });
 

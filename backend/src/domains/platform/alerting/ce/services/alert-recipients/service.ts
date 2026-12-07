@@ -48,6 +48,10 @@ export type TAlertRecipientService = {
 
 const SWEEP_PAGE_SIZE = 500;
 
+// Who receives an alert is decided at send time from the primary, so a lagging replica never sends one to someone who
+// just lost access.
+const PRIMARY = { readFrom: ReadFrom.Primary };
+
 export class AlertRecipientService implements TAlertRecipientService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TAlertingStores>,
@@ -73,11 +77,15 @@ export class AlertRecipientService implements TAlertRecipientService {
       Boolean(projectId) && allRows.some((r) => r.principalType === principalType && r.principalId === projectId);
 
     const verifiedDomains = allRows.some((r) => r.principalType === AlertPrincipalType.Email)
-      ? new Set((await this.emailDomainService.listVerifiedDomains(scope.orgId)).map((domain) => domain.toLowerCase()))
+      ? new Set(
+          (await this.emailDomainService.listVerifiedDomains(scope.orgId, PRIMARY)).map((domain) =>
+            domain.toLowerCase()
+          )
+        )
       : new Set<string>();
 
     const groupMembers = groupIds.length
-      ? await this.groupMemberService.listUserIdsByGroupIds(groupIds)
+      ? await this.groupMemberService.listUserIdsByGroupIds(groupIds, PRIMARY)
       : new Map<string, string[]>();
     groupMembers.forEach((members) => members.forEach((userId) => namedUserIds.add(userId)));
 
@@ -91,7 +99,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     // The scope lookups expect ghost users left out, and a user with no account reaches nothing.
     const candidateIds = [...new Set([...namedUserIds, ...memberIds, ...adminIds])];
     const usersById = new Map(
-      (candidateIds.length ? await this.userService.listUsersByIds(candidateIds) : [])
+      (candidateIds.length ? await this.userService.listUsersByIds(candidateIds, PRIMARY) : [])
         .filter((user) => !user.isGhost)
         .map((user) => [user.id, user])
     );
@@ -105,7 +113,8 @@ export class AlertRecipientService implements TAlertRecipientService {
       projectWideIds.length
         ? this.membershipService.findUsersWithAcceptedOrgAccess(
             scope.orgId,
-            projectWideIds.map((userId) => ({ userId, isAccepted: usersById.get(userId)!.isAccepted }))
+            projectWideIds.map((userId) => ({ userId, isAccepted: usersById.get(userId)!.isAccepted })),
+            PRIMARY
           )
         : new Set<string>()
     ]);
@@ -240,10 +249,11 @@ export class AlertRecipientService implements TAlertRecipientService {
     userIds: string[],
     groupIds: string[]
   ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
-    if (projectId && !(await isLiveProject(this.projectsService, projectId))) return NO_PRINCIPALS;
-    const [inScope] = await this.membershipService.findPrincipalsInScopes({
-      scopes: [{ orgId, projectId, userIds, groupIds }]
-    });
+    if (projectId && !(await isLiveProject(this.projectsService, projectId, ReadFrom.Primary))) return NO_PRINCIPALS;
+    const [inScope] = await this.membershipService.findPrincipalsInScopes(
+      { scopes: [{ orgId, projectId, userIds, groupIds }] },
+      PRIMARY
+    );
     return inScope;
   }
 
@@ -268,8 +278,8 @@ export class AlertRecipientService implements TAlertRecipientService {
     const now = this.now();
 
     const [direct, groups] = await Promise.all([
-      this.membershipService.listMembers(projectScope, { actorType: ActorType.USER }),
-      wantsMembers ? this.membershipService.listMembers(projectScope, { actorType: "group" }) : []
+      this.membershipService.listMembers(projectScope, { actorType: ActorType.USER }, PRIMARY),
+      wantsMembers ? this.membershipService.listMembers(projectScope, { actorType: "group" }, PRIMARY) : []
     ]);
     const withRoles = direct.filter((membership) => membership.roles.length > 0);
     const adminIds = wantsAdmins
@@ -283,7 +293,7 @@ export class AlertRecipientService implements TAlertRecipientService {
 
     const projectGroupIds = groups.filter((membership) => membership.roles.length > 0).map((m) => m.actor.id);
     const viaGroups = projectGroupIds.length
-      ? await this.groupMemberService.listUserIdsByGroupIds(projectGroupIds)
+      ? await this.groupMemberService.listUserIdsByGroupIds(projectGroupIds, PRIMARY)
       : new Map<string, string[]>();
     const memberIds = new Set(withRoles.map((membership) => membership.actor.id));
     viaGroups.forEach((members) => members.forEach((userId) => memberIds.add(userId)));

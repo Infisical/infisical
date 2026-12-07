@@ -1,5 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -40,7 +40,7 @@ export type TEmailDomainService = {
   isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
   hasVerifiedDomain(orgId: string): Promise<boolean>;
   // The org's verified domains, lowercased. No permission check: the caller decides who may see them.
-  listVerifiedDomains(orgId: string): Promise<string[]>;
+  listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]>;
   // Whether the org that verified the domain enforces SSO, so an address on it signs in only through that org's
   // identity provider.
   isDomainSsoEnforced(domain: string): Promise<boolean>;
@@ -106,8 +106,8 @@ export class EmailDomainService implements TEmailDomainService {
     return this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: [orgId] });
   }
 
-  async listVerifiedDomains(orgId: string): Promise<string[]> {
-    return (await this.emailDomainStore.listByOrg(orgId))
+  async listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]> {
+    return (await this.emailDomainStore.listByOrg(orgId, options))
       .filter((emailDomain) => emailDomain.isVerified)
       .map((emailDomain) => emailDomain.domain.toLowerCase());
   }

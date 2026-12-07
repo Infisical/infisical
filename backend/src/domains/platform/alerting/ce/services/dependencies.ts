@@ -348,7 +348,7 @@ export type TAlertProjectLookup = Pick<TProjectsService, "listLiveProjectIds">;
 
 // Organizations EE's email domain service. ce never imports ee, so domains.ts passes it in.
 export type TAlertEmailDomainLookup = {
-  listVerifiedDomains(orgId: string): Promise<string[]>;
+  listVerifiedDomains(orgId: string, options?: TReadOptions): Promise<string[]>;
 };
 
 // Payload
