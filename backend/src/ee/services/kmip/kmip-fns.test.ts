@@ -35,17 +35,15 @@ describe("kmipServerHostnamesOrIpsField", () => {
 });
 
 describe("kmipKeyAlgorithmField", () => {
-  it("accepts the RSA and ECDSA keys Infisical can generate for KMIP", () => {
-    [CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.ECDSA_P384].forEach((keyAlgorithm) =>
+  it("accepts the key algorithms KMIP accepted before composite keys", () => {
+    [CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ML_DSA_65].forEach((keyAlgorithm) =>
       expect(kmipKeyAlgorithmField.safeParse(keyAlgorithm).success).toBe(true)
     );
   });
 
-  it("refuses ML-DSA and composite keys and points to a CSR", () => {
-    [CertKeyAlgorithm.ML_DSA_65, CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512].forEach((keyAlgorithm) => {
-      const result = kmipKeyAlgorithmField.safeParse(keyAlgorithm);
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0].message).toMatch(/send a certificate signing request instead/);
-    });
+  it("refuses composite keys", () => {
+    const result = kmipKeyAlgorithmField.safeParse(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toMatch(/can't use composite ML-DSA keys/);
   });
 });
