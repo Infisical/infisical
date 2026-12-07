@@ -4,11 +4,9 @@ import { Alert } from "../../models/alert";
 import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
 import { TAlertingStores, TAlertSelector } from "../dependencies";
 import { applyAlertWritePlan, deleteSelectedAlerts, TAlertWritePlan } from "../helpers/alert-writes";
+import { PreparedAlert, TPreparedAlert } from "./prepared-alert";
 
-// An alert write that passed every check, with its channel configs already encrypted. Its contents belong to
-// Alerting: a caller only hands it back to applyPreparedAlert inside its own transaction.
-declare const PREPARED_ALERT: unique symbol;
-export type TPreparedAlert = { readonly [PREPARED_ALERT]: true };
+export type { TPreparedAlert } from "./prepared-alert";
 
 export type TAlertResourceRef = { resourceType: string; resourceId: string };
 
@@ -47,18 +45,12 @@ export type TAlertLifecycleTransaction = {
   ): Promise<{ resourceId: string; principalId: string }[]>;
 };
 
-const preparedPlans = new WeakMap<TPreparedAlert, TAlertWritePlan>();
-
-export const toPrepared = (plan: TAlertWritePlan): TPreparedAlert => {
-  const prepared = Object.freeze({}) as TPreparedAlert;
-  preparedPlans.set(prepared, plan);
-  return prepared;
-};
+export const toPrepared = (plan: TAlertWritePlan): TPreparedAlert => new PreparedAlert(plan);
 
 const planOf = (prepared: TPreparedAlert): TAlertWritePlan => {
-  const plan = preparedPlans.get(prepared);
-  if (!plan) throw new Error("applyPreparedAlert takes only what a prepare method returned");
-  return plan;
+  if (!(prepared instanceof PreparedAlert))
+    throw new Error("applyPreparedAlert takes only what a prepare method returned");
+  return prepared.contents as TAlertWritePlan;
 };
 
 const resourceSelector = ({

@@ -6,9 +6,9 @@ import type { TChannelRecipientInput } from "../services/alert-channels/service"
 import type {
   TAlertLifecycleTransaction,
   TAlertResourceRef,
-  TPreparedAlert,
   TRecipientsForResourcesInput
 } from "../services/alert-lifecycle/alert-lifecycle-transaction";
+import { PreparedAlert, TPreparedAlert } from "../services/alert-lifecycle/prepared-alert";
 import type {
   TAlertLifecycleService,
   TPrepareAlertForNewResourceInput,
@@ -69,8 +69,6 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
 
   private readonly resourceIdsByType = new Map<string, Set<string>>();
 
-  private readonly preparedByHandle = new WeakMap<TPreparedAlert, TFakePreparedAlert>();
-
   seedResourceIds(resourceType: string, resourceIds: string[]): this {
     const ids = this.resourceIdsByType.get(resourceType) ?? new Set<string>();
     resourceIds.forEach((id) => ids.add(id));
@@ -119,18 +117,17 @@ export class FakeAlertLifecycleService implements TAlertLifecycleService {
   private prepare(alert: TFakePreparedAlert): TPreparedAlert {
     if (this.prepareFailure) throw this.prepareFailure;
     this.prepared.push(alert);
-    const handle = Object.freeze({}) as TPreparedAlert;
-    this.preparedByHandle.set(handle, alert);
-    return handle;
+    return new PreparedAlert(alert);
   }
 
   private view(transaction: TTransaction | null): TAlertLifecycleTransaction {
     const context = { transaction };
     return {
       applyPreparedAlert: async (prepared) => {
-        const found = this.preparedByHandle.get(prepared);
-        if (!found) throw new Error("applyPreparedAlert takes only what a prepare method returned");
-        this.applied.push({ ...context, prepared: found });
+        if (!(prepared instanceof PreparedAlert)) {
+          throw new Error("applyPreparedAlert takes only what a prepare method returned");
+        }
+        this.applied.push({ ...context, prepared: prepared.contents as TFakePreparedAlert });
       },
       deleteAlertsForResource: async (input) => {
         this.deletedForResource.push({ ...context, ...input });
