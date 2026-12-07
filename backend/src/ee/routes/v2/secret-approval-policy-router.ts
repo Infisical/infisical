@@ -10,6 +10,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { secretChangePolicyPubSchema } from "@app/server/routes/sanitizedSchemas";
+import { AutoApprovalConfigSchema } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { DelegatedApprovalSchema } from "@app/services/delegated-approval/delegated-approval-schemas";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -67,7 +68,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
           bypassForMachineIdentities: z.boolean().default(false),
           delegatedApproval: DelegatedApprovalSchema.optional().describe(
             "Not supported on secret change policies. Only secret access policies can be handled by a delegated approval system, so sending this returns an error."
-          )
+          ),
+          autoApproval: AutoApprovalConfigSchema.optional().describe(SECRET_CHANGE_POLICIES.autoApproval)
         })
         .refine((data) => data.environment || data.environments, "At least one environment should be provided"),
       response: {
@@ -152,7 +154,8 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
         environments: z.array(z.string()).optional(),
         delegatedApproval: DelegatedApprovalSchema.optional().describe(
           "Not supported on secret change policies. Only secret access policies can be handled by a delegated approval system, so sending this returns an error."
-        )
+        ),
+        autoApproval: AutoApprovalConfigSchema.optional().describe(SECRET_CHANGE_POLICIES.autoApproval)
       }),
       response: {
         200: z.object({
@@ -380,8 +383,10 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       response: {
         200: z.object({
           policy: secretChangePolicyPubSchema
+            .omit({ autoApproval: true })
             .extend({
-              userApprovers: z.object({ userId: z.string().nullable().optional() }).array()
+              userApprovers: z.object({ userId: z.string().nullable().optional() }).array(),
+              hasAutoApproval: z.boolean().describe(SECRET_CHANGE_POLICIES.hasAutoApproval)
             })
             .optional()
         })
@@ -389,7 +394,7 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyOfFolder({
+      const policy = await server.services.secretChangePolicy.getSecretApprovalPolicyBoard({
         actor: req.actor,
         ...req.query
       });

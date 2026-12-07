@@ -64,6 +64,16 @@ export const writeLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+// Machine identity logins carry no token, so this per-IP ceiling is the only limit before the route's
+// server.identityLoginRateLimit preHandler looks up the identity's organization and applies its plan's write limit.
+// It caps how many of those lookups one address can cause, and so also the highest limit a plan can give a login.
+export const identityLoginLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 1000,
+  keyGenerator: (req) => req.realIp
+};
+
 // Each request to a bulk endpoint can carry up to 50 writes, so writeLimit would let one address
 // run thousands per minute.
 export const bulkWriteLimit: RateLimitOptions = {
@@ -224,6 +234,17 @@ export const mcpLimit: RateLimitOptions = {
   keyGenerator: (req) => {
     const actorId = (req as { permission?: { id?: string } }).permission?.id;
     return actorId ? `mcp:${actorId}` : req.realIp;
+  }
+};
+
+// Each PAM device check calls the org's endpoint security provider with its token; real use is a few per session
+export const pamDeviceCheckLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 10,
+  keyGenerator: (req) => {
+    const actorId = req.actor?.id;
+    return actorId ? `pam-device-check:${actorId}` : req.realIp;
   }
 };
 

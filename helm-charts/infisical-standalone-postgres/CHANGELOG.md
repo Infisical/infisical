@@ -1,3 +1,19 @@
+## 1.12.13
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.22` to `v0.167.23`.
+
+## 1.12.12
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.21` to `v0.167.22`.
+
+Upgrade notes:
+* Clearing ACME enrollment stops registered ACME accounts (`v0.167.22`): After ACME enrollment is disabled for an application's profile, registered ACME accounts get a 403 unauthorized problem on new orders, challenges and finalize. They can still download certificates already issued. Re-enable ACME enrollment on the profile for any ACME client that should keep ordering certificates.
+* Revoking an ACME-issued certificate now revokes it at the ACME CA (`v0.167.22`): Revoking a certificate from an ACME certificate authority sends the revocation to the ACME server, and the certificate is marked Revoked only after the server accepts it. A refusal returns 400, an unreachable server or timeout returns 504, and a deleted ACME certificate can no longer be revoked through Infisical. Make sure each ACME certificate authority's directory URL and account still work. Revoke deleted ACME certificates directly at the ACME CA.
+* Approval policies refuse steps that can never be approved (`v0.167.22`): Creating or updating a certificate request, PAM access or code signing policy through /api/v1/approval-policies/<type> returns 400 for a step with no approvers or more required approvals than distinct user approvers; steps with a group approver are allowed. Certificate revocation and deletion policies return the same 400 instead of a 422 validation error. Before resending a policy's steps, give each step enough approvers or lower its required approvals, and handle 400 instead of 422 for revocation and deletion policies.
+* AWS ELB syncs fail when a listener refuses the certificate (`v0.167.22`): When an AWS Elastic Load Balancer listener refuses a certificate, for example because of a missing IAM permission, the certificate sync is marked failed with the listener and the AWS reason. The previous version reported success. After upgrading, check ELB certificate syncs for failures and grant the connection's IAM role elasticloadbalancing:AddListenerCertificates where it is missing.
+* Another organization's alert or signer ID returns 404 (`v0.167.22`): Reading, updating or deleting an alert of any type under /api/v1/alerts/:alertId, and every /api/v1/cert-manager/signers/:signerId route, return 404 instead of 403 for an ID that belongs to another organization. Update clients that treat 403 as "exists in another organization" to handle 404 for those routes.
+* ACME certificates revoked before the upgrade are still valid at the CA (`v0.167.22`): The previous version marked ACME-issued certificates as revoked in Infisical without contacting the ACME CA, so those certificates stay valid at the CA, and revoking them again in Infisical reports them as already revoked. After upgrading, revoke any ACME-issued certificate that Infisical shows as Revoked directly at its ACME CA if clients must stop trusting it.
+
 ## 1.12.11
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.20` to `v0.167.21`.

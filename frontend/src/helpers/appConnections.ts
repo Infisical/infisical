@@ -27,6 +27,7 @@ import {
   DaytonaConnectionMethod,
   DbtConnectionMethod,
   DevinConnectionMethod,
+  SentinelOneConnectionMethod,
   FlyioConnectionMethod,
   GcpConnectionMethod,
   GitHubConnectionMethod,
@@ -58,6 +59,7 @@ import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { ChecklyConnectionMethod } from "@app/hooks/api/appConnections/types/checkly-connection";
 import { ChefConnectionMethod } from "@app/hooks/api/appConnections/types/chef-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
@@ -608,6 +610,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "AI",
     description: "Manage Devin API access."
   },
+  [AppConnection.SentinelOne]: {
+    name: "SentinelOne",
+    image: "SentinelOne.png",
+    category: "SECURITY",
+    description: "Check device posture with SentinelOne before PAM access."
+  },
   [AppConnection.Ona]: {
     name: "Ona",
     image: "Ona.png",
@@ -761,6 +769,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "Coolify.png",
     category: "HOSTING",
     description: "Application, service and database access for Coolify."
+  },
+  [AppConnection.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Cluster secret access for Buildkite."
   }
 };
 
@@ -893,6 +907,7 @@ export const getAppConnectionMethodDetails = (
     case BitbucketConnectionMethod.ApiToken:
     case ZabbixConnectionMethod.ApiToken:
     case DigitalOceanConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
     case NorthflankConnectionMethod.ApiToken:
     case OktaConnectionMethod.ApiToken:
     case LaravelForgeConnectionMethod.ApiToken:
@@ -905,6 +920,7 @@ export const getAppConnectionMethodDetails = (
     case JiraConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
       return { name: "API Token", icon: KeyRoundIcon };
     case VenafiConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
@@ -1063,6 +1079,7 @@ export const AWS_REGIONS = [
 
 export const CSRF_TOKEN_STORAGE_KEY = "latestCSRFToken";
 export const GITHUB_CONNECTION_FORM_STORAGE_KEY = "githubConnectionFormData";
+export const V4_CONNECTION_REDIRECT_STORAGE_KEY = "v4-app-connection-redirect";
 
 export const buildGitHubHostUrl = (host?: string | null) =>
   host && host.trim().length > 0 ? `https://${host.trim()}` : "https://github.com";

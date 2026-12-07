@@ -746,6 +746,14 @@ export const appConnections = [
     category: "Monitoring",
   },
   {
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
+    description:
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
+    category: "Security",
+  },
+  {
     name: "Linear",
     slug: "linear",
     path: "/integrations/app-connections/linear",
@@ -768,5 +776,13 @@ export const appConnections = [
     description:
       "Learn how to connect Coolify to sync secrets from Infisical.",
     category: "Hosting",
+  },
+  {
+    name: "Buildkite",
+    slug: "buildkite",
+    path: "/integrations/app-connections/buildkite",
+    description:
+      "Learn how to connect Buildkite to sync secrets from Infisical.",
+    category: "CI/CD",
   },
 ];

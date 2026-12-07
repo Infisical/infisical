@@ -45,7 +45,8 @@ export type TGrantSeeder = {
     permissions?: unknown;
     folder?: { id: string; role: string };
   }): Promise<TAdditionalPrivileges>;
-  group(input: { orgId: string }): Promise<TGroups>;
+  // Name and slug default to group-<id>.
+  group(input: { orgId: string; name?: string; slug?: string }): Promise<TGroups>;
   groupMember(input: { groupId: string } & TSeedActor): Promise<void>;
   attribute(input: { orgId: string; actor: TSeedActor; key: string; value: string }): Promise<TIdentityMetadata>;
   renameIdentity(identityId: string, name: string): Promise<void>;

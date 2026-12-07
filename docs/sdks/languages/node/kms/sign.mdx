@@ -1,0 +1,67 @@
+---
+title: "Sign data"
+description: "Sign data with a KMS key from the Node.js SDK."
+---
+
+`client.kms().signing().sign()` signs data with a signing key in a [KMS](/documentation/platform/kms/overview) project.
+
+## Parameters
+
+<ResponseField name="options" type="KmsSignDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="keyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+    <ResponseField name="data" type="string" required>
+      The data to sign, encoded in base64.
+    </ResponseField>
+    <ResponseField name="signingAlgorithm" type="SigningAlgorithm" required>
+      The signing algorithm, which has to suit the key. To list the algorithms that a key supports, call [`listSigningAlgorithms`](/sdks/languages/node/kms/list-signing-algorithms).
+    </ResponseField>
+    <ResponseField name="isDigest" type="boolean" default="false">
+      Whether `data` is already a hash of the data to sign.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="KmsSignDataResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="signature" type="string">
+      The signature, encoded in base64.
+    </ResponseField>
+    <ResponseField name="keyId" type="string">
+      The ID of the key that signed the data.
+    </ResponseField>
+    <ResponseField name="signingAlgorithm" type="SigningAlgorithm">
+      The algorithm that signed the data.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+import { SigningAlgorithm } from "@infisical/sdk";
+
+const { signature } = await client.kms().signing().sign({
+  keyId: "<key-id>",
+  data: Buffer.from("release-v1.4.0").toString("base64"),
+  signingAlgorithm: SigningAlgorithm.RSASSA_PSS_SHA_256,
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "signature": "kR4uXb9Qz2mW7tYp1LcN8sVfH3jE6aGdO0iKwB5yUrTxMhZqPlC2vJnS4eDgF7o",
+  "keyId": "1f2a3b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c",
+  "signingAlgorithm": "RSASSA_PSS_SHA_256"
+}
+```
+
+</ResponseExample>

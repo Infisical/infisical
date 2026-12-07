@@ -29,6 +29,7 @@ import { AzureDNSConnectionForm } from "./AzureDNSConnectionForm";
 import { AzureEntraIdConnectionForm } from "./AzureEntraIdConnectionForm";
 import { AzureKeyVaultConnectionForm } from "./AzureKeyVaultConnectionForm";
 import { BitbucketConnectionForm } from "./BitbucketConnectionForm";
+import { BuildkiteConnectionForm } from "./BuildkiteConnectionForm";
 import { CamundaConnectionForm } from "./CamundaConnectionForm";
 import { ChecklyConnectionForm } from "./ChecklyConnectionForm";
 import { ChefConnectionForm } from "./ChefConnectionForm";
@@ -99,6 +100,7 @@ import { Rfc2136ConnectionForm } from "./Rfc2136ConnectionForm";
 import { RundeckConnectionForm } from "./RundeckConnectionForm";
 import { S3CompatibleConnectionForm } from "./S3CompatibleConnectionForm";
 import { SalesforceConnectionForm } from "./SalesforceConnectionForm";
+import { SentinelOneConnectionForm } from "./SentinelOneConnectionForm";
 import { ServiceNowConnectionForm } from "./ServiceNowConnectionForm";
 import { SmbConnectionForm } from "./SmbConnectionForm";
 import { SnowflakeConnectionForm } from "./SnowflakeConnectionForm";
@@ -359,6 +361,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <FireworksConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} />;
       case AppConnection.ServiceNow:
@@ -425,6 +429,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <JenkinsConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Coolify:
         return <CoolifyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Buildkite:
+        return <BuildkiteConnectionForm onSubmit={onSubmit} />;
       case AppConnection.NutanixPrismCentral:
         return <NutanixPrismCentralConnectionForm onSubmit={onSubmit} />;
       case AppConnection.PowerDns:
@@ -697,6 +703,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <FireworksConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Devin:
         return <DevinConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.SentinelOne:
+        return <SentinelOneConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Daytona:
         return <DaytonaConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.ServiceNow:
@@ -757,6 +765,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <JenkinsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Coolify:
         return <CoolifyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Buildkite:
+        return <BuildkiteConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.NutanixPrismCentral:
         return (
           <NutanixPrismCentralConnectionForm onSubmit={onSubmit} appConnection={appConnection} />

@@ -6,12 +6,13 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-export const BitbucketDataSourceConfigSchema = z.object({
+export const BitbucketDataSourceConfigSchema = SecretScanningSharedConfigSchema.extend({
   workspaceSlug: z
     .string()
     .min(1, "Workspace slug required")

@@ -124,6 +124,7 @@ export const SecretSyncOptionsSection = ({ secretSync }: Props) => {
     case SecretSync.Keeper:
     case SecretSync.Jenkins:
     case SecretSync.Coolify:
+    case SecretSync.Buildkite:
       AdditionalSyncOptionsComponent = null;
       break;
     case SecretSync.Spacelift:

@@ -1,5 +1,7 @@
+import { z } from "zod";
+
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { BaseCheckPolicyMatchResponseSchema } from "@app/services/approval-policy/approval-policy-schemas";
 import {
   CertDeletionRequestGrantSchema,
@@ -45,7 +47,7 @@ import {
   CertificateActionPolicySchema
 } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-schemas";
 
-import { registerApprovalPolicyEndpoints } from "./approval-policy-endpoints";
+import { registerApprovalPolicyEndpoints, registerAutoApprovalEndpoints } from "./approval-policy-endpoints";
 
 export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
   Record<ApprovalPolicyType, (server: FastifyZodProvider) => Promise<void>>
@@ -130,6 +132,20 @@ export const APPROVAL_POLICY_REGISTER_ROUTER_MAP: Partial<
       grantResponseSchema: CodeSigningRequestGrantSchema,
       inputsSchema: CodeSigningPolicyInputsSchema,
       checkPolicyMatchResponseSchema: BaseCheckPolicyMatchResponseSchema
+    });
+  },
+  // Secret change policies keep their own CRUD under /v2/secret-approvals; only the rule builder's lookups live here
+  [ApprovalPolicyType.SecretChange]: async (server: FastifyZodProvider) => {
+    registerAutoApprovalEndpoints({
+      server,
+      policyType: ApprovalPolicyType.SecretChange,
+      scopeSchema: z.literal(ApprovalPolicyScope.Project),
+      handlers: {
+        getCatalog: ({ scopeId }, actor) =>
+          server.services.secretChangePolicy.getAutoApprovalCatalog({ actor, projectId: scopeId }),
+        listOptions: ({ scopeId, scope: _scope, ...query }, actor) =>
+          server.services.secretChangePolicy.listAutoApprovalOptions({ ...query, actor, projectId: scopeId })
+      }
     });
   }
 };

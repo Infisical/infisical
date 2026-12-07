@@ -1,0 +1,20 @@
+version: v0.167.23
+releasedAt: 2026-12-04T15:13:47-08:00
+sourceTag: v0.167.23
+previousTag: v0.167.22
+impactLevel: none
+summary: No self-hosted configuration or deployment changes need operator action.
+requiresDbMigration: false
+breakingChanges: []
+dbSchemaChanges: []
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-04T23:54:03.035Z
+  sourceRange:
+    from: v0.167.22
+    to: v0.167.23

@@ -39,7 +39,15 @@ export type {
 } from "./services/project-resource-permission/service";
 export type { TProjectsTransaction } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
-export type { TProjectAccessListener, TProjectName } from "./services/dependencies";
+export type {
+  TDeletedProjectView,
+  TOrgProjectPage,
+  TProjectAccessListener,
+  TProjectName,
+  TProjectSearch,
+  TProjectSearchHit,
+  TProjectSearchSort
+} from "./services/dependencies";
 
 export type TProjectsDeps = {
   db: TDbClient;
@@ -90,14 +98,11 @@ export class ProjectsModule {
       orgPermissionService,
       actorGrantsService
     );
-    this.projectsService = new ProjectsService(
-      projectStore,
-      new ProjectIdentityStore(connection),
-      new TransactionRunner<TProjectsStores>(db, (trx, locks) => ({
-        projectStore: new ProjectStore(singleStoreConnection(trx)),
-        projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
-        locks
-      }))
-    );
+    const transactionRunner = new TransactionRunner<TProjectsStores>(db, (trx, locks) => ({
+      projectStore: new ProjectStore(singleStoreConnection(trx)),
+      projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
+      locks
+    }));
+    this.projectsService = new ProjectsService(projectStore, new ProjectIdentityStore(connection), transactionRunner);
   }
 }

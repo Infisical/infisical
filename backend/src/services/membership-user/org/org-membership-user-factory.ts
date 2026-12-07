@@ -8,7 +8,6 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
@@ -20,11 +19,7 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { matchesAllowedEmailDomain } from "@app/lib/validator";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TokenType } from "@app/services/auth-token/auth-token-types";
-import {
-  filterRolesNeedingPrivilegeBoundary,
-  resolveMembershipRoleSlugs,
-  toBoundsTargets
-} from "@app/services/membership/membership-fns";
+import { filterRolesNeedingPrivilegeBoundary } from "@app/services/membership/membership-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { MAX_NEW_MEMBERS_PER_INVITE, TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 import { isCustomOrgRole } from "@app/services/org/org-role-fns";
@@ -41,7 +36,6 @@ type TOrgMembershipUserScopeFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "delete">;
   licenseService: TLicenseService;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "getUserById">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
@@ -118,10 +112,10 @@ export const newOrgMembershipUserFactory = ({
         roles: rolesToBound.map((el) => el.role)
       });
 
-      permission.assertBounds({
+      permission.assertCanGrant({
         actions: OrgPermissionMemberActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Member,
-        targets: toBoundsTargets(permissionRoles),
+        roles: permissionRoles,
         message: "Failed to assign the requested role to a new org member"
       });
     }
@@ -346,83 +340,6 @@ export const newOrgMembershipUserFactory = ({
     return { signUpTokens };
   };
 
-  const onUpdateMembershipUserGuard: TMembershipUserScopeFactory["onUpdateMembershipUserGuard"] = async (dto) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
-    permission.assert({ action: OrgPermissionMemberActions.Edit, subject: OrgPermissionSubjects.Member });
-
-    const targetOps: { opAction: OrgPermissionMemberActions; baseMessage: string }[] = [];
-    if (dto.data.roles.length || dto.data.metadata !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.GrantPrivileges,
-        baseMessage: "Failed to change the roles or attributes of this org member"
-      });
-    if (dto.data.isActive !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.Edit,
-        baseMessage: "Failed to change the activation status of this org member"
-      });
-
-    if (targetOps.length) {
-      const targetMembership = await membershipUserDAL.getUserById({
-        scopeData: dto.scopeData,
-        userId: dto.selector.userId
-      });
-      const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
-      const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-        orgId: dto.actor.org.id,
-        roles: targetRoles,
-        ignoreUnresolvedRoles: true
-      });
-
-      for (const { opAction, baseMessage } of targetOps) {
-        permission.assertBounds({
-          actions: opAction,
-          subject: OrgPermissionSubjects.Member,
-          targets: toBoundsTargets(targetPermissions),
-          message: baseMessage
-        });
-      }
-    }
-
-    const rolesToBound = filterRolesNeedingPrivilegeBoundary(dto.data.roles);
-    if (rolesToBound.length) {
-      const permissionRoles = await orgPermissionService.getOrgPermissionByRoles({
-        orgId: dto.actor.org.id,
-        roles: rolesToBound.map((el) => el.role)
-      });
-
-      permission.assertBounds({
-        actions: OrgPermissionMemberActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Member,
-        targets: toBoundsTargets(permissionRoles),
-        message: "Failed to assign the requested role to an existing org member"
-      });
-    }
-  };
-
-  const onDeleteMembershipUserGuard: TMembershipUserScopeFactory["onDeleteMembershipUserGuard"] = async (dto) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
-    permission.assert({ action: OrgPermissionMemberActions.Delete, subject: OrgPermissionSubjects.Member });
-
-    const targetMembership = await membershipUserDAL.getUserById({
-      scopeData: dto.scopeData,
-      userId: dto.selector.userId
-    });
-    const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
-    const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
-      orgId: dto.actor.org.id,
-      roles: targetRoles,
-      ignoreUnresolvedRoles: true
-    });
-
-    permission.assertBounds({
-      actions: OrgPermissionMemberActions.Delete,
-      subject: OrgPermissionSubjects.Member,
-      targets: toBoundsTargets(targetPermissions),
-      message: "Failed to remove this member from the organization"
-    });
-  };
-
   const onListMembershipUserGuard: TMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {
     const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
     permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
@@ -439,8 +356,6 @@ export const newOrgMembershipUserFactory = ({
     onCreateMembershipUserGuard,
     onCreateMembershipReserve,
     onCreateMembershipComplete,
-    onUpdateMembershipUserGuard,
-    onDeleteMembershipUserGuard,
     onListMembershipUserGuard,
     onGetMembershipUserByUserIdGuard,
     getScopeField,

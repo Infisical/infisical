@@ -10,7 +10,7 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { ProjectPermissionApprovalRequestActions } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { ForbiddenRequestError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 
 import {
@@ -21,6 +21,7 @@ import {
   CertRequestPolicyOperation
 } from "./approval-policy-enums";
 import { approvalPolicyServiceFactory, toApprovalActorContext } from "./approval-policy-service";
+import { TCreatePolicyDTO } from "./approval-policy-types";
 import { certRequestApprovalResourceFactory } from "./cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation";
 
@@ -158,6 +159,67 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
     await expect(ctx.service.notifyApprovedActionFailed(request, "AWS PCA timed out")).resolves.toBeUndefined();
   });
 });
+
+describe.each([ApprovalPolicyType.CertRevocation, ApprovalPolicyType.PamAccess])(
+  "approvalPolicyService refuses a %s policy step its approvers can't complete",
+  (policyType) => {
+    const admin = toApprovalActorContext(
+      actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) })
+    );
+    const steps = [{ requiredApprovals: 2, approvers: [{ type: ApproverType.User, id: "approver-1" }] }];
+    const shortfall = new BadRequestError({
+      message:
+        "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals."
+    });
+
+    const build = () => {
+      const approvalPolicyDAL = {
+        findById: vi.fn().mockResolvedValue({
+          id: "policy-1",
+          type: policyType,
+          projectId: "project-1",
+          scopeType: null,
+          scopeId: null
+        }),
+        transaction: vi.fn().mockRejectedValue(new Error("saved the policy"))
+      };
+      const service = approvalPolicyServiceFactory({
+        approvalPolicyDAL,
+        projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue({ hasRole: () => true }) },
+        licenseService: { getPlan: vi.fn().mockResolvedValue({ has: () => true }) },
+        resources: { [policyType]: {} }
+      } as unknown as TDeps);
+      return { service, approvalPolicyDAL };
+    };
+
+    it("on create", async () => {
+      const { service, approvalPolicyDAL } = build();
+
+      await expect(
+        service.create(
+          policyType,
+          {
+            scope: ApprovalPolicyScope.Project,
+            scopeId: "project-1",
+            name: "revocations",
+            conditions: [],
+            constraints: {},
+            steps
+          } as unknown as TCreatePolicyDTO,
+          admin
+        )
+      ).rejects.toEqual(shortfall);
+      expect(approvalPolicyDAL.transaction).not.toHaveBeenCalled();
+    });
+
+    it("on update", async () => {
+      const { service, approvalPolicyDAL } = build();
+
+      await expect(service.updateById("policy-1", { steps }, admin, policyType)).rejects.toEqual(shortfall);
+      expect(approvalPolicyDAL.transaction).not.toHaveBeenCalled();
+    });
+  }
+);
 
 describe("approvalPolicyService review of a revocation by an approver removed from its Application", () => {
   const approver = toApprovalActorContext(
