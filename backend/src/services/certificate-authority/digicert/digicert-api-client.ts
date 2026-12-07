@@ -61,7 +61,7 @@ export const createDigiCertApiClient = (apiKey: string, baseURL: string, options
           new InternalServerError({
             message: `DigiCert ${action} failed${status ? ` (status ${status})` : " (no response)"}`
           }),
-          { code: error.code }
+          { code: error.code, status }
         );
       }
       throw error;

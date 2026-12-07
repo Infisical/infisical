@@ -4,8 +4,12 @@ import * as x509 from "@peculiar/x509";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
@@ -180,6 +184,22 @@ describe("DigiCert orderCertificate for a renewal", () => {
       expect(result.orderId).toBe(NEW_ORDER_ID);
     }
   );
+
+  test("retries on a later run when DigiCert rate limits the order, since nothing was placed", async () => {
+    client.placeOrder.mockRejectedValue(
+      Object.assign(new InternalServerError({ message: "DigiCert place order failed (status 429)" }), { status: 429 })
+    );
+
+    await expect(order(buildFns(CURRENT_CERTIFICATE_ID))).rejects.toBeInstanceOf(RetryableCaError);
+  });
+
+  test("reports an order DigiCert answered with a server error as possibly placed", async () => {
+    client.placeOrder.mockRejectedValue(
+      Object.assign(new InternalServerError({ message: "DigiCert place order failed (status 503)" }), { status: 503 })
+    );
+
+    await expect(order(buildFns(CURRENT_CERTIFICATE_ID))).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+  });
 
   test("doesn't retry an order DigiCert refuses for another reason", async () => {
     client.placeOrder.mockRejectedValue(new Error("The organization isn't validated. (organization_not_validated)"));

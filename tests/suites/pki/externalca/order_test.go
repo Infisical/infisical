@@ -109,11 +109,17 @@ func TestCertificateOrder_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
-		up.Fail(t, http.MethodPost, "/*", http.StatusServiceUnavailable, fakenet.Times(1),
-			fakenet.Body(`{"type":"urn:ietf:params:acme:error:serverInternal","detail":"the CA is busy, retry later","status":503}`))
 		o := newOrderIssuer(t, proj, ca)
 		dir, err := url.Parse(up.DirectoryURL())
 		require.NoError(t, err)
+		directoryFetches := func() int { return up.Received(t, http.MethodGet, dir.Path) }
+		beforeClean := directoryFetches()
+		o.issue(t, pki.ServerCertificate(id.Short()+".clean-order.test"))
+		perRun := directoryFetches() - beforeClean
+		require.Positive(t, perRun)
+		up.Fail(t, http.MethodPost, "/*", http.StatusServiceUnavailable, fakenet.Times(1),
+			fakenet.Body(`{"type":"urn:ietf:params:acme:error:serverInternal","detail":"the CA is busy, retry later","status":503}`))
+		before := directoryFetches()
 
 		// Action
 		res := o.order(t, pki.ServerCertificate(id.Short()+".order.test"))
@@ -121,11 +127,35 @@ func TestCertificateOrder_Create(t *testing.T) {
 		// Assert
 		got := o.Settled(t, res.JSON200.CertificateRequestId)
 		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
-		require.Equal(t, 2, up.Received(t, http.MethodPost, path.Join(path.Dir(dir.Path), "new-account")),
-			"the busy answer was retried once, on the job's next run")
+		require.Equal(t, 2*perRun, directoryFetches()-before,
+			"the busy answer was retried on the job's next run, which starts over from the directory")
 	})
 
-	t.Run("should fail without a second order when the CA errors after the order was finalized", func(t *testing.T) {
+	t.Run("should retry the certificate download in place after the order was finalized, without a second order", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "Once the CA has finalized an order the certificate exists, so a busy answer on its download is retried on the same order rather than failing a certificate the CA already issued.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
+		dir, err := url.Parse(up.DirectoryURL())
+		require.NoError(t, err)
+		scope := path.Dir(dir.Path)
+		up.Fail(t, http.MethodPost, scope+"/certs/*", http.StatusServiceUnavailable, fakenet.Times(1),
+			fakenet.Body(`{"type":"urn:ietf:params:acme:error:serverInternal","detail":"the CA is busy, retry later","status":503}`))
+		o := newOrderIssuer(t, proj, ca)
+
+		// Action
+		res := o.order(t, pki.ServerCertificate(id.Short()+".order.test"))
+
+		// Assert
+		got := o.Settled(t, res.JSON200.CertificateRequestId)
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		require.Equal(t, 1, up.Received(t, http.MethodPost, scope+"/new-order"), "no second order was placed")
+	})
+
+	t.Run("should fail without a second order when the CA keeps erroring after the order was finalized", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, "Once the CA has finalized an order the certificate may already exist, so retrying with a new order would issue a duplicate and spend the account's issuance limits.")
 
@@ -136,7 +166,7 @@ func TestCertificateOrder_Create(t *testing.T) {
 		dir, err := url.Parse(up.DirectoryURL())
 		require.NoError(t, err)
 		scope := path.Dir(dir.Path)
-		up.Fail(t, http.MethodPost, scope+"/certs/*", http.StatusServiceUnavailable, fakenet.Times(1),
+		up.Fail(t, http.MethodPost, scope+"/certs/*", http.StatusServiceUnavailable,
 			fakenet.Body(`{"type":"urn:ietf:params:acme:error:serverInternal","detail":"the CA is busy, retry later","status":503}`))
 		o := newOrderIssuer(t, proj, ca)
 
@@ -159,8 +189,16 @@ func TestCertificateOrder_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
-		up.Fail(t, http.MethodPost, "/*", http.StatusServiceUnavailable, fakenet.Times(1), fakenet.Hangup())
 		o := newOrderIssuer(t, proj, ca)
+		dir, err := url.Parse(up.DirectoryURL())
+		require.NoError(t, err)
+		directoryFetches := func() int { return up.Received(t, http.MethodGet, dir.Path) }
+		beforeClean := directoryFetches()
+		o.issue(t, pki.ServerCertificate(id.Short()+".clean-order.test"))
+		perRun := directoryFetches() - beforeClean
+		require.Positive(t, perRun)
+		up.Fail(t, http.MethodPost, "/*", http.StatusServiceUnavailable, fakenet.Times(1), fakenet.Hangup())
+		before := directoryFetches()
 
 		// Action
 		res := o.order(t, pki.ServerCertificate(id.Short()+".order.test"))
@@ -168,6 +206,8 @@ func TestCertificateOrder_Create(t *testing.T) {
 		// Assert
 		got := o.Settled(t, res.JSON200.CertificateRequestId)
 		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		require.Equal(t, 2*perRun, directoryFetches()-before,
+			"the dropped connection was retried on the job's next run, which starts over from the directory")
 	})
 
 	t.Run("should refuse validity dates with a message to pass ttl and create no request or upstream order", func(t *testing.T) {

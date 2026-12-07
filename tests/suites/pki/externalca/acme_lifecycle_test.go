@@ -13,6 +13,7 @@ import (
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/acme"
 )
@@ -134,6 +135,26 @@ func TestAcmeCA_Lifecycle(t *testing.T) {
 		require.Equalf(t, http.StatusGatewayTimeout, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
 		require.Equal(t, "ACME CA '"+*cert.CaName+"' couldn't confirm that its ACME server revoked certificate with serial number '"+cert.SerialNumber+"': the server didn't answer in time or returned a server error. Infisical hasn't marked the certificate as revoked. Try again; if the server did revoke it, the retry records that.", apierr.Message(res.Body))
 		require.Equal(t, "active", o.certificateStatus(t, certID))
+	})
+
+	t.Run("should revoke the certificate when the upstream CA is busy once", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "A revocation is retried in place within its deadline, so one busy answer from the CA doesn't leave a certificate the user asked to revoke active.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
+		o := newOrderIssuer(t, proj, ca)
+		certID, _ := o.issue(t, pki.ServerCertificate(id.Short()+".order.test"))
+		up.Fail(t, http.MethodPost, revokeCertPath(t, up), http.StatusServiceUnavailable, fakenet.Times(1))
+
+		// Action
+		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+		require.Equal(t, "revoked", o.certificateStatus(t, certID))
 	})
 
 	t.Run("should revoke the certificate in Infisical when the upstream CA already revoked it", func(t *testing.T) {

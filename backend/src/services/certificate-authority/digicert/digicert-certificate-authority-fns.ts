@@ -730,6 +730,9 @@ export const DigiCertCertificateAuthorityFns = ({
     ];
     const toOrderPlacementError = (error: unknown) => {
       if (isCaRequestNeverSent(error)) return new RetryableCaError((error as Error).message);
+      if (error instanceof InternalServerError && (error as InternalServerError & { status?: number }).status === 429) {
+        return new RetryableCaError(error.message);
+      }
       if (error instanceof InternalServerError) {
         return new CaOrderOutcomeUnknownError(
           `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`

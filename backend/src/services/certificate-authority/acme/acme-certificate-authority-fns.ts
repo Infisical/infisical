@@ -582,8 +582,11 @@ export const executeAcmeOrder = async (
       : new AcmeTransientError(message, retryAfterMs, isRateLimit);
   const finalizeRequestInterceptorId = orderSignal
     ? acme.axios.interceptors.request.use((config) => {
-        if (finalizeUrl && config.url === finalizeUrl && getAcmeCancellationSignal() === orderSignal) {
-          finalizeSent = true;
+        if (getAcmeCancellationSignal() !== orderSignal) return config;
+        if (finalizeUrl && config.url === finalizeUrl) finalizeSent = true;
+        if (!finalizeSent) {
+          // eslint-disable-next-line no-param-reassign
+          (config as typeof config & { retryAttempt?: number }).retryAttempt = Number.MAX_SAFE_INTEGER;
         }
         return config;
       })

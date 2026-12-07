@@ -16,3 +16,21 @@ the CA stage, because the main issuance queue catch can't tell it apart; that ca
 `CaOperationFailureStage.Infisical` until the worker's own checks pass and `Ca` from then on, so keep any new check that
 runs before the CA call above that switch. The ACME order sync (`checkAndSyncAcmeOrderStatus`) is an exception: it fails
 an abandoned ACME issuance directly inside its transaction, and records no failure event and sends no notice.
+
+# Retrying and resuming an issuance job
+
+The issuance job (`certificate-issuance-queue.ts`) can run again for the same request, so every CA module follows these
+rules:
+
+- Never sleep inside the job waiting for a CA. Throw `ExternalCaPendingError`; the job moves itself to delayed and
+  resumes, without using up an attempt, until the wait limit counted from `waitStartedAt`.
+- Save the CA's order id through `onSubmitted` right after the submit response, before any other call that can fail,
+  together with the generated key. A later run resumes that order and never submits a second one.
+- Throw `RetryableCaError` only when the CA never received the request (`isCaRequestNeverSent`, a 429). When the
+  request may have reached it, throw `CaOrderOutcomeUnknownError`, which fails the request for good with a message to
+  check the CA, since a retry could place a duplicate order.
+- Recheck what a later run depends on (request still pending, original certificate unchanged) right before each
+  irreversible call, not only at the start of the run.
+- The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the job through
+  `saveExternalCaResumeState`; `createCertificateRequest` refuses them, so a caller can't plant resume state. The key copy
+  in `encryptedPrivateKey` is cleared when the request is attached, failed or rejected.

@@ -456,6 +456,9 @@ describe("DigiCert domain validation before an order", () => {
 
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("example.com");
+    expect(failures[0], "an unconfirmed record right after writing it is not a failure").not.toContain(
+      "Couldn't validate"
+    );
     expect(client.validateDomainDcv).toHaveBeenCalledTimes(1);
   });
 

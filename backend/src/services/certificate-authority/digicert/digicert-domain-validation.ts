@@ -281,7 +281,7 @@ export const digiCertDomainValidationFactory = (
         logger.warn(
           `DigiCert automatic domain validation didn't finish, the order will wait for DigiCert's recheck [caId=${digicertCa.id}] [domain=${zone.zoneName}]`
         );
-        return `Couldn't validate ${zone.zoneName} automatically: DigiCert didn't see the persistent DNS TXT record`;
+        return `DigiCert hadn't confirmed the persistent DNS TXT record for ${zone.zoneName} yet, so the order waits for DigiCert to recheck it`;
       } catch (error) {
         logger.warn(
           `DigiCert automatic domain validation failed [caId=${digicertCa.id}] [domain=${zone.zoneName}]: ${(error as Error)?.message}`

@@ -23,10 +23,10 @@ const sentConfig = async () => {
 };
 
 describe("runWithAcmeCancellation", () => {
-  test("turns off acme-client's own retries for requests made inside it", async () => {
+  test("leaves acme-client's own retries on inside it, so a revocation still retries a busy CA in place", async () => {
     const config = await runWithAcmeCancellation(new AbortController().signal, sentConfig);
 
-    expect(config?.retryAttempt).toBe(Number.MAX_SAFE_INTEGER);
+    expect(config?.retryAttempt).toBeUndefined();
   });
 
   test("leaves acme-client's own retries on for requests made outside it", async () => {
