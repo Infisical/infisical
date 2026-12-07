@@ -372,6 +372,30 @@ func TestDigiCertCA_Revoke(t *testing.T) {
 		require.Equal(t, "issued", state.Certificates[order.CertificateID].Status)
 		require.Equal(t, "issued", order.Status)
 	})
+
+	t.Run("should credit DigiCert, not the requester, when DigiCert had already revoked the certificate", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Someone revoked the certificate in CertCentral before the revocation sync noticed, then
+			revoked it in Infisical. DigiCert answers already_revoked, so the revocation is DigiCert's.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		o, dc, name := validatedDigiCert(t, tn, proj)
+		certID, _ := o.issue(t, pki.ServerCertificate(name))
+		dc.Fail(t, http.MethodPut, "/services/v2/certificate/*", http.StatusBadRequest,
+			fakenet.Body(`{"errors":[{"code":"already_revoked","message":"The certificate is already revoked."}]}`))
+
+		// Action
+		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "revoking returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		got := pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedByActorTypePlatform), got.RevokedByActorType)
+		require.Nil(t, got.RevokedByActorId)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedViaCertificateAuthority), got.RevokedVia)
+	})
 }
 
 func TestDigiCertCA_Import(t *testing.T) {
