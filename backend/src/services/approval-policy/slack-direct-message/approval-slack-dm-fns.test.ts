@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { hasSlackDirectMessageScopes, isReturnPathInOrg } from "@app/services/slack/slack-scopes";
 
+import { isActiveOrgMember } from "../approval-request-fns";
 import {
-  isActiveOrgMember,
   isSlackAuthError,
   lookUpSlackUserIdByEmail,
   SLACK_DECISION_BLOCK_ID,

@@ -18,11 +18,8 @@ import {
   ApproverType
 } from "./approval-policy-enums";
 import { TApprovalNotification, TApprovalResource } from "./approval-policy-types";
-import {
-  isActiveOrgMember,
-  sendApprovalSlackDirectMessages,
-  TApprovalSlackDmStores
-} from "./slack-direct-message/approval-slack-dm-fns";
+import { isActiveOrgMember } from "./approval-request-fns";
+import { sendApprovalSlackDirectMessages, TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 const SELF_APPROVAL_BLOCKED_TYPES = new Set([ApprovalPolicyType.PamAccess, ApprovalPolicyType.CertCodeSigning]);
 
@@ -57,7 +54,8 @@ export const isDecision = (
 ): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
   event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
 
-// A requester who left the organization or was deactivated can no longer open the request, so isn't told about it.
+// Only a requester who is still an active member of the request's organization is told about it, the same bar as
+// signing in.
 const findActiveRequester = async (
   request: TApprovalRequests,
   { orgDAL }: Pick<TApprovalNotificationDeps, "orgDAL">
@@ -94,7 +92,14 @@ const resolveRecipients = async (
 
   if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
     const userIds = await expandApproversToUserIds(approvers, userGroupMembershipDAL);
-    const requesterId = await findActiveRequester(request, deps);
+    // The approvers still need to hear the action failed when the requester's membership can't be read.
+    const requesterId = await findActiveRequester(request, deps).catch((err: unknown) => {
+      logger.error(
+        { err, requestId: request.id },
+        `Failed to check the requester's membership [requestId=${request.id}]`
+      );
+      return null;
+    });
     if (requesterId) userIds.add(requesterId);
     return userIds;
   }

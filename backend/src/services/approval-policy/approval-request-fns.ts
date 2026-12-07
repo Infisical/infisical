@@ -1,11 +1,13 @@
 import { Knex } from "knex";
 
-import { TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
+import { OrgMembershipStatus, TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import {
   ApprovalPolicyType,
@@ -350,4 +352,31 @@ export const getApprovalRequestSubjectMetadata = (
   }
 
   return {};
+};
+
+// The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
+export const isActiveOrgMember = async (
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
+  userId: string,
+  orgId: string
+) => {
+  const membership = await orgDAL.findEffectiveOrgMembership({
+    actorType: ActorType.USER,
+    actorId: userId,
+    orgId,
+    status: OrgMembershipStatus.Accepted
+  });
+  if (!membership?.isActive) return false;
+
+  const org = await orgDAL.findById(orgId);
+  if (!org) return false;
+  if (!org.rootOrgId || org.rootOrgId === org.id) return true;
+  // Signing in to a sub-org also needs an active membership in its root org.
+  const rootMembership = await orgDAL.findEffectiveOrgMembership({
+    actorType: ActorType.USER,
+    actorId: userId,
+    orgId: org.rootOrgId,
+    acceptAnyStatus: true
+  });
+  return Boolean(rootMembership?.isActive);
 };

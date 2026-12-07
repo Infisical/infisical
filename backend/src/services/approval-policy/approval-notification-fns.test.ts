@@ -113,6 +113,31 @@ describe("dispatchApprovalNotification recipients", () => {
     expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: undefined }));
   });
 
+  it("still tells the approvers an approved action failed when the requester's membership can't be read", async () => {
+    const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
+    const deps = {
+      userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([{ userId: "group-member" }]) },
+      userDAL: { find: vi.fn().mockResolvedValue([]) },
+      inAppNotificationService,
+      orgDAL: { findEffectiveOrgMembership: vi.fn().mockRejectedValue(new Error("db down")), findById: vi.fn() }
+    } as unknown as TApprovalNotificationDeps;
+    const resource = {
+      buildNotification: async () => ({
+        inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
+      })
+    } as unknown as TApprovalResource;
+
+    await dispatchApprovalNotification(
+      { event: ApprovalNotificationEvent.ApprovedActionFailed, request, resource, approvers },
+      deps
+    );
+
+    const recipients = inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
+      (rows as { userId: string }[]).map((row) => row.userId)
+    );
+    expect(recipients.sort()).toEqual(["approver-1", "group-member"]);
+  });
+
   it("leaves a requester who is no longer an active member out of a failed approved action", async () => {
     const { recipients } = await deliver(ApprovalNotificationEvent.ApprovedActionFailed, { activeUserIds: [] });
 
