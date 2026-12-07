@@ -1,3 +1,5 @@
+import { describeDurationSeconds } from "@app/helpers/datetime";
+
 import { IdentityAuthFieldDisplay } from "./IdentityAuthFieldDisplay";
 
 type Props = {
@@ -23,16 +25,16 @@ export const IdentityAuthAccessTokenFields = ({
 }: Props) => (
   <>
     {accessTokenPeriod !== undefined && Number(accessTokenPeriod) > 0 ? (
-      <IdentityAuthFieldDisplay label="Access Token Period (seconds)">
-        {accessTokenPeriod}
+      <IdentityAuthFieldDisplay label="Access Token Period">
+        {describeDurationSeconds(Number(accessTokenPeriod)).label}
       </IdentityAuthFieldDisplay>
     ) : (
       <>
-        <IdentityAuthFieldDisplay label="Access Token TTL (seconds)">
-          {accessTokenTTL}
+        <IdentityAuthFieldDisplay label="Access Token TTL">
+          {describeDurationSeconds(accessTokenTTL).label}
         </IdentityAuthFieldDisplay>
-        <IdentityAuthFieldDisplay label="Access Token Max TTL (seconds)">
-          {accessTokenMaxTTL}
+        <IdentityAuthFieldDisplay label="Access Token Max TTL">
+          {describeDurationSeconds(accessTokenMaxTTL).label}
         </IdentityAuthFieldDisplay>
       </>
     )}

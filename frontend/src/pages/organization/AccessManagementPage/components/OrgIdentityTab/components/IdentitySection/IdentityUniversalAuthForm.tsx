@@ -11,7 +11,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
   Tabs,
   TabsContent,
   TabsList,
@@ -39,6 +38,7 @@ import { LockoutTab } from "./lockout/LockoutTab";
 import { superRefineLockout } from "./lockout/super-refine";
 import { AccessTokenNumUsesLimitField } from "./shared/AccessTokenNumUsesLimitField";
 import { AccessTokenTtlFields } from "./shared/AccessTokenTtlFields";
+import { SecondsDurationInput } from "./shared/SecondsDurationInput";
 import { TrustedIpsField } from "./shared/TrustedIpsField";
 import { IDENTITY_AUTH_FORM_ID, IdentityFormTab } from "./types";
 
@@ -289,19 +289,18 @@ export const IdentityUniversalAuthForm = ({
               name="accessTokenPeriod"
               render={({ field, fieldState: { error } }) => (
                 <Field>
-                  <FieldLabel htmlFor="accessTokenPeriod">Access Token Period (seconds)</FieldLabel>
-                  <Input
-                    {...field}
+                  <FieldLabel htmlFor="accessTokenPeriod">Access Token Period</FieldLabel>
+                  <SecondsDurationInput
                     id="accessTokenPeriod"
-                    placeholder="0"
-                    type="number"
+                    field={field}
+                    unitAriaLabel="Access Token Period unit"
                     min="0"
-                    step="1"
+                    placeholder="0"
                     isError={Boolean(error)}
                   />
                   <FieldDescription>
-                    For periodic tokens: set a period (in seconds) to allow indefinite renewal. Set
-                    to 0 to disable periodic tokens and use TTL-based expiration.
+                    For periodic tokens: set a period to allow indefinite renewal. Set to 0 to
+                    disable periodic tokens and use TTL-based expiration.
                   </FieldDescription>
                   <FieldError>{error?.message}</FieldError>
                 </Field>

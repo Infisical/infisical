@@ -88,7 +88,7 @@ In the following steps, we explore how to create and use identities to access th
     - **Subject**: This must match the `sub` claim in the JWT.
     - **Audiences**: Values that must match the `aud` claim.
     - **Claims**: Additional claims that must be present. Refer to [Azure DevOps docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops#workload-identity-federation) for available claims.
-    - **Access Token TTL**: Lifetime of the issued token (in seconds), e.g., `2592000` (30 days)
+    - **Access Token TTL**: Lifetime of the issued token, such as 30 days
     - **Access Token Max TTL**: Maximum allowed lifetime of the token
     - **Access Token Max Number of Uses**: Max times the token can be used (`0` = unlimited)
     - **Access Token Trusted IPs**: List of allowed IP ranges (defaults to `0.0.0.0/0`)

@@ -50,8 +50,8 @@ To create and manage LDAP auth templates, see our [Machine Identity Auth Templat
     - `Search Base / DN`: Base DN under which to perform user search such as `ou=Users,dc=acme,dc=com`.
     - `User Search Filter`: Template used to construct the LDAP user search filter such as `(uid={{username}})`; use literal `{{username}}` to have the given username used in the search. The default is `(uid={{username}})` which is compatible with several common directory schemas.
     - `Required Attributes`: A key/value pair of attributes that must be present in the LDAP user entry for them to be authenticated. As an example, if you set key `uid` to value `user1,user2,user3`, then only users with `uid` of `user1`, `user2`, or `user3` will be able to login with this identity. Each value is a comma separated list of attributes.
-    - `Access Token TTL` _(default is 2592000 equivalent to 30 days)_: The lifetime for an access token in seconds. This value will be referenced at renewal time.
-    - `Access Token Max TTL` _(default is 2592000 equivalent to 30 days)_: The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.
+    - `Access Token TTL` _(default is 30 days)_: The time an access token stays valid after it's issued or renewed.
+    - `Access Token Max TTL` _(default is 30 days)_: The total time an access token can be renewed for, counted from when it was first issued.
     - `Access Token Max Number of Uses` _(default is 0)_: The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses.
 
     **Lockout Tab**

@@ -1,95 +1,118 @@
-import { Control, Controller } from "react-hook-form";
+import { Control, ControllerRenderProps, useController } from "react-hook-form";
 import { InfoIcon } from "lucide-react";
 
 import {
+  Button,
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-  Input,
   Tooltip,
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { SECONDS_PER_DAY } from "@app/helpers/datetime";
+import { describeDurationSeconds } from "@app/helpers/datetime";
+
+import { SecondsDurationInput } from "./SecondsDurationInput";
 
 type Props = {
   control: Control<any>;
-  /** Server-enforced upper bound (seconds) used to render the "Max: N days" helper. */
+  /** Server-enforced upper bound (seconds) used for the "Max" helper and Set to Max. */
   maxAccessTokenTTL: number;
 };
 
+type TtlDurationFieldProps = {
+  id: string;
+  label: string;
+  tooltip: string;
+  field: ControllerRenderProps<any, string>;
+  error?: string;
+  maxLabel: string;
+  onSetMax: () => void;
+};
+
+const TtlDurationField = ({
+  id,
+  label,
+  tooltip,
+  field,
+  error,
+  maxLabel,
+  onSetMax
+}: TtlDurationFieldProps) => (
+  <Field>
+    <FieldLabel htmlFor={id} className="inline-flex items-center gap-1.5">
+      {label}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <InfoIcon className="size-3.5 text-muted" />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-md">{tooltip}</TooltipContent>
+      </Tooltip>
+    </FieldLabel>
+    <SecondsDurationInput
+      id={id}
+      field={field}
+      unitAriaLabel={`${label} unit`}
+      min="1"
+      placeholder="30"
+      isError={Boolean(error)}
+    />
+    <FieldDescription className="flex items-center gap-2">
+      Max: {maxLabel}
+      <Button type="button" variant="link" size="xs" onClick={onSetMax}>
+        Set to Max
+      </Button>
+    </FieldDescription>
+    <FieldError>{error}</FieldError>
+  </Field>
+);
+
 /**
  * Shared editor for an identity auth method's `accessTokenTTL` and `accessTokenMaxTTL`
- * fields, which every auth method exposes identically. Pair this with
- * `superRefineAccessTokenTtl` in the form schema to enforce TTL <= Max TTL.
+ * fields, which every auth method exposes identically. The form keeps both in seconds; the
+ * inputs show an amount and a unit. Pair this with `superRefineAccessTokenTtl` in the form
+ * schema to enforce TTL <= Max TTL.
  */
 export const AccessTokenTtlFields = ({ control, maxAccessTokenTTL }: Props) => {
-  const maxDaysHelper = `Max: ${Math.floor(maxAccessTokenTTL / SECONDS_PER_DAY)} days`;
+  const { field: ttlField, fieldState: ttlState } = useController({
+    control,
+    name: "accessTokenTTL"
+  });
+  const { field: maxTtlField, fieldState: maxTtlState } = useController({
+    control,
+    name: "accessTokenMaxTTL"
+  });
+
+  const maxLabel = describeDurationSeconds(maxAccessTokenTTL).label;
+  const maxSeconds = String(maxAccessTokenTTL);
 
   return (
     <>
-      <Controller
-        control={control}
-        name="accessTokenTTL"
-        render={({ field, fieldState: { error } }) => (
-          <Field>
-            <FieldLabel htmlFor="accessTokenTTL" className="inline-flex items-center gap-1.5">
-              Access Token TTL (seconds)
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <InfoIcon className="size-3.5 text-muted" />
-                </TooltipTrigger>
-                <TooltipContent className="max-w-md">
-                  The lifetime for an access token in seconds. This value will be referenced at
-                  renewal time.
-                </TooltipContent>
-              </Tooltip>
-            </FieldLabel>
-            <Input
-              {...field}
-              id="accessTokenTTL"
-              placeholder="2592000"
-              type="number"
-              min="1"
-              step="1"
-              isError={Boolean(error)}
-            />
-            <FieldDescription>{maxDaysHelper}</FieldDescription>
-            <FieldError>{error?.message}</FieldError>
-          </Field>
-        )}
+      <TtlDurationField
+        id="accessTokenTTL"
+        label="Access Token TTL"
+        tooltip="The lifetime for an access token. This value will be referenced at renewal time."
+        field={ttlField}
+        error={ttlState.error?.message}
+        maxLabel={maxLabel}
+        onSetMax={() => {
+          ttlField.onChange(maxSeconds);
+          // A TTL above a lower Max TTL is rejected, so raise that too. 0 means no maximum.
+          const currentMaxTtl = Number(maxTtlField.value);
+          if (currentMaxTtl > 0 && currentMaxTtl < maxAccessTokenTTL) {
+            maxTtlField.onChange(maxSeconds);
+          }
+        }}
       />
-      <Controller
-        control={control}
-        name="accessTokenMaxTTL"
-        render={({ field, fieldState: { error } }) => (
-          <Field>
-            <FieldLabel htmlFor="accessTokenMaxTTL" className="inline-flex items-center gap-1.5">
-              Access Token Max TTL (seconds)
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <InfoIcon className="size-3.5 text-muted" />
-                </TooltipTrigger>
-                <TooltipContent className="max-w-md">
-                  The maximum lifetime for an access token in seconds. This value will be referenced
-                  at renewal time.
-                </TooltipContent>
-              </Tooltip>
-            </FieldLabel>
-            <Input
-              {...field}
-              id="accessTokenMaxTTL"
-              placeholder="2592000"
-              type="number"
-              min="1"
-              step="1"
-              isError={Boolean(error)}
-            />
-            <FieldDescription>{maxDaysHelper}</FieldDescription>
-            <FieldError>{error?.message}</FieldError>
-          </Field>
-        )}
+      <TtlDurationField
+        id="accessTokenMaxTTL"
+        label="Access Token Max TTL"
+        tooltip="The maximum lifetime for an access token. This value will be referenced at renewal time."
+        field={maxTtlField}
+        error={maxTtlState.error?.message}
+        maxLabel={maxLabel}
+        onSetMax={() => maxTtlField.onChange(maxSeconds)}
       />
     </>
   );
