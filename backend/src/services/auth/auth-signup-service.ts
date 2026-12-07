@@ -226,7 +226,7 @@ export const authSignupServiceFactory = ({
       user = { ...user, isEmailVerified: true };
     } else {
       // isAccepted guard should have been caught in beginEmailSignupProcess, but defend here too.
-      throw new Error("Invalid or expired verification request");
+      throw new BadRequestError({ message: "Invalid or expired verification request" });
     }
 
     const appCfg = getConfig();

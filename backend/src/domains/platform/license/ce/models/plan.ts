@@ -136,6 +136,18 @@ export type TPlanFeatures = {
   secretsProjectTemplatesPerOrgLimit?: number | null;
   secretsValidationRulesPerEnvironmentLimit?: number | null;
   secretsFoldersPerEnvironmentLimit?: number | null;
+  pamFoldersPerOrgLimit?: number | null;
+  pamAccountsPerFolderLimit?: number | null;
+  pamAccountTemplatesPerOrgLimit?: number | null;
+  pamDiscoverySourcesPerOrgLimit?: number | null;
+  pamMembersPerFolderLimit?: number | null;
+  pamMembersPerAccountLimit?: number | null;
+  pamPendingAccessRequestsPerUserLimit?: number | null;
+  pamPostgresRecordingStorageGbPerOrgLimit?: number | null;
+  pamActivePostgresRecordingSessionsPerOrgLimit?: number | null;
+  pamDiscoveredAccountsPerSourceLimit?: number | null;
+  pamDependenciesPerAccountLimit?: number | null;
+  pamCliSessionsPerUserLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -231,7 +243,19 @@ export enum PlanLimit {
   SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
   SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
   SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit",
-  SecretsFoldersPerEnvironment = "secretsFoldersPerEnvironmentLimit"
+  SecretsFoldersPerEnvironment = "secretsFoldersPerEnvironmentLimit",
+  PamFoldersPerOrg = "pamFoldersPerOrgLimit",
+  PamAccountsPerFolder = "pamAccountsPerFolderLimit",
+  PamAccountTemplatesPerOrg = "pamAccountTemplatesPerOrgLimit",
+  PamDiscoverySourcesPerOrg = "pamDiscoverySourcesPerOrgLimit",
+  PamMembersPerFolder = "pamMembersPerFolderLimit",
+  PamMembersPerAccount = "pamMembersPerAccountLimit",
+  PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUserLimit",
+  PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrgLimit",
+  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit",
+  PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSourceLimit",
+  PamDependenciesPerAccount = "pamDependenciesPerAccountLimit",
+  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {

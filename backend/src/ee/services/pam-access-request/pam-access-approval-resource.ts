@@ -10,6 +10,7 @@ import {
 } from "@app/domains/pam/pam/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
@@ -19,6 +20,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
@@ -99,7 +101,10 @@ type TPamAccessApprovalResourceDep = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "findGroupMembershipsByUserIdInOrg">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create" | "updateById">;
-  pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find">;
+  pamAccountDAL: Pick<
+    TPamAccountDALFactory,
+    "findByIdWithDetails" | "findTemplatePoliciesForShare" | "find" | "countPendingAccessRequestsInOrgTree"
+  >;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "find">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
@@ -112,6 +117,7 @@ type TPamAccessApprovalResourceDep = {
   eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
+  licenseService: Pick<TLicenseService, "getPlan">;
   pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
 };
 
@@ -186,6 +192,7 @@ export const pamAccessApprovalResourceFactory = ({
   eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
+  licenseService,
   pamDeviceVerificationDAL
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
   const $assertFolderInProject = async (folderId: string, projectId: string) => {
@@ -554,6 +561,26 @@ export const pamAccessApprovalResourceFactory = ({
           : "You already have a pending request for this account"
       });
     }
+  };
+
+  const assertCanCreatePendingRequest: NonNullable<
+    TPamAccessApprovalResource["assertCanCreatePendingRequest"]
+  > = async ({ actor, skipsApproverNotification }) => {
+    // Break-glass requests are the only ones that skip approver notification, and they are bypassed right away.
+    if (skipsApproverNotification) return;
+    const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+    if (resourceLimits.max(ResourceLimit.PamPendingAccessRequestsPerUser) === null) return;
+
+    const used = await pamAccountDAL.countPendingAccessRequestsInOrgTree(
+      toActorContext(actor).org.rootOrgId,
+      actor.type === ActorType.IDENTITY ? { machineIdentityId: actor.id } : { requesterId: actor.id }
+    );
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PamPendingAccessRequestsPerUser,
+      used,
+      describe: (max) =>
+        `You already have ${max} pending access requests, the maximum allowed. Cancel requests you no longer need, or wait for them to be reviewed.`
+    });
   };
 
   // The account's template opts it in with Allow Auto-Approval
@@ -1301,6 +1328,7 @@ export const pamAccessApprovalResourceFactory = ({
     scopeType: ApprovalPolicyScope.PamFolder,
     verifyPolicyActors,
     assertCanCreateRequest,
+    assertCanCreatePendingRequest,
     assertCanReview,
     supportsAutoApproval: true,
     supportsDevicePosture: true,

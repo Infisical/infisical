@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import type { KeyObject } from "crypto";
@@ -7,6 +9,7 @@ import * as pkijs from "pkijs";
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -485,6 +488,19 @@ export const ECDSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> 
   "SHA-512": CertSignatureAlgorithm.ECDSA_SHA512
 };
 
+// PQC names come from the OIDs because @peculiar/x509 only knows them once the PQC OpenSSL has loaded.
+const getPqcAlgorithmNames = (certObj: x509.X509Certificate) => {
+  try {
+    const cert = AsnConvert.parse(certObj.rawData, Certificate);
+    return {
+      keyAlgorithm: pqcOidToName(cert.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm),
+      signatureAlgorithm: pqcOidToName(cert.signatureAlgorithm.algorithm)
+    };
+  } catch {
+    return { keyAlgorithm: null, signatureAlgorithm: null };
+  }
+};
+
 // Import accepts certificates the issuance enums do not cover, such as Ed25519 and secp256k1, so an
 // unrecognised algorithm is recorded under its own name rather than rejected. The UI falls back to
 // the raw value when it is not one it has a label for.
@@ -496,6 +512,8 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     return {};
   }
 
+  const pqc = getPqcAlgorithmNames(certObj);
+
   const publicKeyAlgorithm = certObj.publicKey.algorithm as {
     name: string;
     modulusLength?: number;
@@ -505,7 +523,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   const hashName = signature.hash?.name ?? "";
 
   let keyAlgorithm: string = publicKeyAlgorithm.name;
-  if (publicKeyAlgorithm.name.startsWith("RSA")) {
+  if (pqc.keyAlgorithm) {
+    keyAlgorithm = pqc.keyAlgorithm;
+  } else if (publicKeyAlgorithm.name.startsWith("RSA")) {
     const bits = publicKeyAlgorithm.modulusLength;
     keyAlgorithm = (bits && RSA_KEY_ALGORITHMS[bits]) || (bits ? `RSA_${bits}` : "RSA");
   } else if (publicKeyAlgorithm.name === "ECDSA") {
@@ -514,7 +534,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   }
 
   let signatureAlgorithm: string = signature.name;
-  if (signature.name === "RSASSA-PKCS1-v1_5") {
+  if (pqc.signatureAlgorithm) {
+    signatureAlgorithm = pqc.signatureAlgorithm;
+  } else if (signature.name === "RSASSA-PKCS1-v1_5") {
     signatureAlgorithm = RSA_SIGNATURE_ALGORITHMS[hashName] ?? `RSA-${hashName || "UNKNOWN"}`;
   } else if (signature.name === "ECDSA") {
     signatureAlgorithm = ECDSA_SIGNATURE_ALGORITHMS[hashName] ?? `ECDSA-${hashName || "UNKNOWN"}`;

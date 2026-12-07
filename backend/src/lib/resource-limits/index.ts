@@ -16,7 +16,19 @@ export enum ResourceLimit {
   ApprovalPoliciesPerEnvironment = "approvalPoliciesPerEnvironment",
   ProjectTemplatesPerOrg = "projectTemplatesPerOrg",
   SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment",
-  FoldersPerEnvironment = "foldersPerEnvironment"
+  FoldersPerEnvironment = "foldersPerEnvironment",
+  PamFoldersPerOrg = "pamFoldersPerOrg",
+  PamAccountsPerFolder = "pamAccountsPerFolder",
+  PamAccountTemplatesPerOrg = "pamAccountTemplatesPerOrg",
+  PamDiscoverySourcesPerOrg = "pamDiscoverySourcesPerOrg",
+  PamMembersPerFolder = "pamMembersPerFolder",
+  PamMembersPerAccount = "pamMembersPerAccount",
+  PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUser",
+  PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrg",
+  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrg",
+  PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSource",
+  PamDependenciesPerAccount = "pamDependenciesPerAccount",
+  PamCliSessionsPerUser = "pamCliSessionsPerUser"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -31,7 +43,19 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SecretsApprovalPoliciesPerEnvironment,
   [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SecretsProjectTemplatesPerOrg,
   [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment,
-  [ResourceLimit.FoldersPerEnvironment]: PlanLimit.SecretsFoldersPerEnvironment
+  [ResourceLimit.FoldersPerEnvironment]: PlanLimit.SecretsFoldersPerEnvironment,
+  [ResourceLimit.PamFoldersPerOrg]: PlanLimit.PamFoldersPerOrg,
+  [ResourceLimit.PamAccountsPerFolder]: PlanLimit.PamAccountsPerFolder,
+  [ResourceLimit.PamAccountTemplatesPerOrg]: PlanLimit.PamAccountTemplatesPerOrg,
+  [ResourceLimit.PamDiscoverySourcesPerOrg]: PlanLimit.PamDiscoverySourcesPerOrg,
+  [ResourceLimit.PamMembersPerFolder]: PlanLimit.PamMembersPerFolder,
+  [ResourceLimit.PamMembersPerAccount]: PlanLimit.PamMembersPerAccount,
+  [ResourceLimit.PamPendingAccessRequestsPerUser]: PlanLimit.PamPendingAccessRequestsPerUser,
+  [ResourceLimit.PamPostgresRecordingStorageGbPerOrg]: PlanLimit.PamPostgresRecordingStorageGbPerOrg,
+  [ResourceLimit.PamActivePostgresRecordingSessionsPerOrg]: PlanLimit.PamActivePostgresRecordingSessionsPerOrg,
+  [ResourceLimit.PamDiscoveredAccountsPerSource]: PlanLimit.PamDiscoveredAccountsPerSource,
+  [ResourceLimit.PamDependenciesPerAccount]: PlanLimit.PamDependenciesPerAccount,
+  [ResourceLimit.PamCliSessionsPerUser]: PlanLimit.PamCliSessionsPerUser
 };
 
 export type TResourceLimits = {
@@ -53,7 +77,11 @@ const resourceLimitsFromPlan = (plan: Plan | null): TResourceLimits => {
     assertWithin: ({ limit, used, adding = 1, describe }) => {
       const cap = max(limit);
       if (cap !== null && used + adding > cap) {
-        throw new BadRequestError({ name: "ResourceLimitExceeded", message: describe(cap) });
+        throw new BadRequestError({
+          name: "ResourceLimitExceeded",
+          message: describe(cap),
+          details: { limit, max: cap, used, adding }
+        });
       }
     }
   };

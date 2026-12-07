@@ -224,6 +224,9 @@ export const KeyStorePrefixes = {
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
+  PamPostgresRecordingBytesByOrg: (rootOrgId: string) => `pam-postgres-recording-bytes-org:${rootOrgId}` as const,
+  PamPostgresRecordingBytesBySession: (sessionId: string) =>
+    `pam-postgres-recording-bytes-session:${sessionId}` as const,
   // The live view's Redis stream for a session: the newest chunk file names, with their bucket and size.
   AgentVaultSessionLogFeed: (sessionId: string) => `agent-vault-session-log-feed:${sessionId}` as const,
   AgentVaultOauthAuthorization: (authorizationId: string) =>
@@ -314,6 +317,8 @@ export const KeyStorePrefixes = {
 };
 
 export const KeyStoreTtls = {
+  PamPostgresRecordingOrgBytesInSeconds: 600,
+  PamPostgresRecordingSessionBytesInSeconds: 172_800,
   SecretImportReplicationRunningInSeconds: 900,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,

@@ -561,6 +561,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
   const handleOAuthCallbackRedirect = async (req: any, res: any) => {
     const isAdminLogin = req.session.get("isAdminLogin");
     await req.session.destroy();
+    if (res.sent) return res;
     const passportResult = req.passportUser;
     const cbPort = passportResult.callbackPort;
     const reqOrigin = getOAuthCallbackUrl(req, "") || appCfg.SITE_URL;
@@ -775,7 +776,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
       })
     ],
     handler: async (req: any, res: any) => {
-      if (req.passportUser.externalProviderAccessToken) {
+      if (req.passportUser?.externalProviderAccessToken) {
         void res.cookie(INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN, req.passportUser.externalProviderAccessToken, {
           httpOnly: true,
           path: "/api",
