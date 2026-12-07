@@ -1,6 +1,45 @@
+import pg, { QueryResultRow } from "pg";
+
 // These queries select plain catalog columns and build everything else in TypeScript. A computed value
 // (CASE, json_build_object, a scalar subquery, unnest) has no source column, so an account that shows only
 // listed columns gets it back masked from the gateway.
+
+// The gateway's exact row limit wording. A prefix alone isn't enough, since the user's SQL can RAISE any text.
+export const GATEWAY_ROW_LIMIT_NOTICE =
+  /^Infisical: returned \d{1,10} (rows and held back the rest|of \d{1,20} rows) \(Max Rows Returned\)$/;
+
+const MAX_METADATA_ROWS = 10_000;
+
+// Max Rows Returned caps metadata queries too, which would drop a schema's last tables or a wide table's last
+// columns. When the gateway reports it held rows back, read the rest in pages of the size it let through.
+export const queryAllRows = async <T extends QueryResultRow>(
+  client: pg.Client,
+  query: { text: string; values: unknown[] },
+  orderBy: string
+): Promise<T[]> => {
+  let isLimited = false;
+  const onNotice = (notice: { message?: string }) => {
+    if (notice.message && GATEWAY_ROW_LIMIT_NOTICE.test(notice.message)) isLimited = true;
+  };
+  client.on("notice", onNotice);
+  try {
+    const { rows } = await client.query<T>(query.text, query.values);
+    if (!isLimited || rows.length === 0) return rows;
+    const pageSize = rows.length;
+    for (let offset = pageSize; offset < MAX_METADATA_ROWS; offset += pageSize) {
+      // eslint-disable-next-line no-await-in-loop
+      const { rows: page } = await client.query<T>(
+        `SELECT * FROM (${query.text}) page ORDER BY ${orderBy} LIMIT ${pageSize} OFFSET ${offset}`,
+        query.values
+      );
+      rows.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return rows;
+  } finally {
+    client.off("notice", onNotice);
+  }
+};
 
 export const getSchemasQuery = () => ({
   text: `

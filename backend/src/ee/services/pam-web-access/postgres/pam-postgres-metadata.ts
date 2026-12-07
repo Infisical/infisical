@@ -3,7 +3,7 @@ import pg from "pg";
 import { logger } from "@app/lib/logger";
 
 import { type OneShotOptions } from "../pam-data-explorer-session-handler";
-import { getSchemasQuery, getTablesQuery, toTables } from "./pam-postgres-data-explorer-metadata";
+import { getSchemasQuery, getTablesQuery, queryAllRows, toTables } from "./pam-postgres-data-explorer-metadata";
 
 const buildClient = ({ relayPort, username, database }: OneShotOptions): pg.Client => {
   const client = new pg.Client({
@@ -33,21 +33,15 @@ const withClient = async <T>(opts: OneShotOptions, fn: (client: pg.Client) => Pr
 };
 
 export const fetchSchemasOneShot = (opts: OneShotOptions): Promise<{ name: string }[]> =>
-  withClient(opts, async (client) => {
-    const query = getSchemasQuery();
-    const result = await client.query<{ name: string }>(query.text, query.values);
-    return result.rows;
-  });
+  withClient(opts, (client) => queryAllRows<{ name: string }>(client, getSchemasQuery(), "name"));
 
 export const fetchTablesOneShot = (
   opts: OneShotOptions,
   schema: string
 ): Promise<{ name: string; tableType: string }[]> =>
-  withClient(opts, async (client) => {
-    const query = getTablesQuery(schema);
-    const result = await client.query<{ name: string; relkind: string }>(query.text, query.values);
-    return toTables(result.rows);
-  });
+  withClient(opts, async (client) =>
+    toTables(await queryAllRows<{ name: string; relkind: string }>(client, getTablesQuery(schema), "name"))
+  );
 
 export const verifyReachabilityOneShot = (opts: OneShotOptions): Promise<void> =>
   withClient(opts, async (client) => {

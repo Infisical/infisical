@@ -1,4 +1,4 @@
-import pg, { QueryResultRow } from "pg";
+import pg from "pg";
 import Cursor from "pg-cursor";
 
 import { logger } from "@app/lib/logger";
@@ -17,9 +17,11 @@ import {
   splitPostgresStatements
 } from "./pam-postgres-data-explorer-fns";
 import {
+  GATEWAY_ROW_LIMIT_NOTICE,
   getColumnNamesQuery,
   getTableColumnsQuery,
   getTableConstraintsQuery,
+  queryAllRows,
   TColumnNameRow,
   TColumnRow,
   TConstraintRow,
@@ -39,10 +41,6 @@ const pgTypes = {
 
 const MAX_ROWS = 1000;
 const MAX_NOTICES = 50;
-const MAX_METADATA_ROWS = 10_000;
-// The gateway's exact row limit wording. A prefix alone isn't enough, since the user's SQL can RAISE any text.
-const GATEWAY_ROW_LIMIT_NOTICE =
-  /^Infisical: returned \d{1,10} (rows and held back the rest|of \d{1,20} rows) \(Max Rows Returned\)$/;
 const FIRST_BATCH_ROWS = 10;
 const MAX_BATCH_ROWS = 250;
 
@@ -132,36 +130,6 @@ export const createPostgresConnectionController = async (
   let isInTransaction = false;
   let disposing = false;
 
-  // Max Rows Returned caps metadata queries too, which would drop a wide table's last columns. When the gateway
-  // reports it held rows back, read the rest in pages of the size it let through.
-  const queryAllRows = async <T extends QueryResultRow>(
-    query: { text: string; values: unknown[] },
-    orderBy: string
-  ): Promise<T[]> => {
-    let isLimited = false;
-    const onNotice = (notice: { message?: string }) => {
-      if (notice.message && GATEWAY_ROW_LIMIT_NOTICE.test(notice.message)) isLimited = true;
-    };
-    pgClient.on("notice", onNotice);
-    try {
-      const { rows } = await pgClient.query<T>(query.text, query.values);
-      if (!isLimited || rows.length === 0) return rows;
-      const pageSize = rows.length;
-      for (let offset = pageSize; offset < MAX_METADATA_ROWS; offset += pageSize) {
-        // eslint-disable-next-line no-await-in-loop
-        const { rows: page } = await pgClient.query<T>(
-          `SELECT * FROM (${query.text}) page ORDER BY ${orderBy} LIMIT ${pageSize} OFFSET ${offset}`,
-          query.values
-        );
-        rows.push(...page);
-        if (page.length < pageSize) break;
-      }
-      return rows;
-    } finally {
-      pgClient.off("notice", onNotice);
-    }
-  };
-
   const sendQueryError = async (id: string, err: unknown) => {
     const pgErr = err as { message?: string; detail?: string; hint?: string };
 
@@ -211,15 +179,15 @@ export const createPostgresConnectionController = async (
             try {
               const columnsQuery = getTableColumnsQuery(message.schema, message.table);
               const constraintsQuery = getTableConstraintsQuery(message.schema, message.table);
-              const columns = await queryAllRows<TColumnRow>(columnsQuery, "attnum");
-              const constraints = await queryAllRows<TConstraintRow>(constraintsQuery, "conname");
+              const columns = await queryAllRows<TColumnRow>(pgClient, columnsQuery, "attnum");
+              const constraints = await queryAllRows<TConstraintRow>(pgClient, constraintsQuery, "conname");
               const targetIds = [
                 ...new Set(constraints.filter((con) => con.contype === "f").map((con) => String(con.confrelid)))
               ];
               let targetColumnNames: TColumnNameRow[] = [];
               if (targetIds.length) {
                 const namesQuery = getColumnNamesQuery(targetIds);
-                targetColumnNames = await queryAllRows<TColumnNameRow>(namesQuery, "attrelid, attnum");
+                targetColumnNames = await queryAllRows<TColumnNameRow>(pgClient, namesQuery, "attrelid, attnum");
               }
               const detail = toTableDetail(columns, constraints, targetColumnNames);
               sendResponse({

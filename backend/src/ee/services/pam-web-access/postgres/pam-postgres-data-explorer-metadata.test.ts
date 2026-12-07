@@ -1,6 +1,14 @@
+import pg from "pg";
 import { describe, expect, test } from "vitest";
 
-import { TColumnRow, toTableDetail, toTables } from "./pam-postgres-data-explorer-metadata";
+import {
+  getSchemasQuery,
+  getTablesQuery,
+  queryAllRows,
+  TColumnRow,
+  toTableDetail,
+  toTables
+} from "./pam-postgres-data-explorer-metadata";
 
 const column = (attnum: number, attname: string, extra: Partial<TColumnRow> = {}): TColumnRow => ({
   attrelid: 100,
@@ -106,5 +114,43 @@ describe("toTableDetail", () => {
 
   test("an unknown table has no detail", () => {
     expect(toTableDetail([], [], [])).toEqual({ columns: [], primaryKeys: [], foreignKeys: [] });
+  });
+});
+
+describe("queryAllRows", () => {
+  const fakeClient = (all: { name: string }[], cap: number | null) => {
+    let onNotice: ((notice: { message?: string }) => void) | undefined;
+    const queries: string[] = [];
+    const client = {
+      on: (_event: string, handler: typeof onNotice) => {
+        onNotice = handler;
+      },
+      off: () => {
+        onNotice = undefined;
+      },
+      query: async (text: string) => {
+        queries.push(text);
+        const page = /LIMIT (\d+) OFFSET (\d+)/.exec(text);
+        if (page) return { rows: all.slice(Number(page[2]), Number(page[2]) + Number(page[1])) };
+        if (cap === null || all.length <= cap) return { rows: [...all] };
+        onNotice?.({ message: `Infisical: returned ${cap} rows and held back the rest (Max Rows Returned)` });
+        return { rows: all.slice(0, cap) };
+      }
+    };
+    return { client: client as unknown as pg.Client, queries };
+  };
+
+  test("reads the rows the gateway held back in pages", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ name: `t${i}` }));
+    const { client } = fakeClient(all, 2);
+
+    expect(await queryAllRows(client, getTablesQuery("public"), "name")).toEqual(all);
+  });
+
+  test("runs the query once when nothing was held back", async () => {
+    const { client, queries } = fakeClient([{ name: "public" }], null);
+
+    expect(await queryAllRows(client, getSchemasQuery(), "name")).toEqual([{ name: "public" }]);
+    expect(queries).toHaveLength(1);
   });
 });
