@@ -282,8 +282,14 @@ const LimitOffsetPopover = ({
     <Popover open={open} onOpenChange={handleOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="xs" className="text-muted">
-          {rangeStart} - {rangeEnd}
-          {totalCount === null ? "" : ` of ${totalCount}`}
+          {rangeStart === 0 && offset > 0 ? (
+            "No more rows"
+          ) : (
+            <>
+              {rangeStart} - {rangeEnd}
+              {totalCount === null ? "" : ` of ${totalCount}`}
+            </>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-3" align="center">

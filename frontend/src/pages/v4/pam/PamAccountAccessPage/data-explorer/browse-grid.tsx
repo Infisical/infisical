@@ -75,6 +75,12 @@ const sameValue = (left: unknown, right: unknown) => {
   return String(left) === String(right);
 };
 
+// Without a row count, Next stays enabled after a full last page, so a page can land past the end.
+const emptyMessage = (offset: number, isFiltered: boolean) => {
+  if (offset > 0) return "No more rows";
+  return isFiltered ? "No rows match these filters" : "This table has no rows";
+};
+
 const isGeneratedAlways = (column: ColumnInfo) => column.identityGeneration === "ALWAYS";
 
 const keyMatch = (values: Values, primaryKeys: string[]) =>
@@ -549,7 +555,7 @@ export const BrowseGrid = ({
               dirty={dirty}
               height={Math.max(160, gridHeight - GRID_CHROME_HEIGHT)}
               rowNumberStart={offset + 1}
-              empty={filters.length > 0 ? "No rows match these filters" : "This table has no rows"}
+              empty={emptyMessage(offset, filters.length > 0)}
               sort={
                 sort
                   ? { columnId: sort.column, direction: sort.direction === "ASC" ? "asc" : "desc" }
