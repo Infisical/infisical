@@ -108,7 +108,7 @@ export const certManagerCaAlertProviderFactory = ({
         severity: expirySeverity([ca.notAfter]),
         url: `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/ca/${ca.id}`,
         fields: [
-          { label: "Common Name", value: ca.commonName },
+          ...(ca.commonName ? [{ label: "Common Name", value: ca.commonName }] : []),
           ...(ca.serialNumber ? [{ label: "Serial Number", value: ca.serialNumber }] : []),
           { label: "Expires", value: formatUtcDate(ca.notAfter) }
         ],
