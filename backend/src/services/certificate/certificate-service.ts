@@ -13,6 +13,7 @@ import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/li
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionCertificateActions,
@@ -92,7 +93,6 @@ import {
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
@@ -241,7 +241,7 @@ type TCertificateServiceFactoryDep = {
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update">;
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findMembership">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -320,7 +320,7 @@ export const certificateServiceFactory = ({
   internalCertificateAuthorityDAL,
   signerDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   actorContextService,
   orgDAL,
   approvalPolicyService,
@@ -416,7 +416,7 @@ export const certificateServiceFactory = ({
     }
 
     if (cert.deletedByActorType === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(cert.deletedByActorId);
+      const identity = await machineIdentityService.findById(cert.deletedByActorId);
       return identity?.name ?? null;
     }
 
@@ -686,7 +686,7 @@ export const certificateServiceFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId);
+      const identity = await machineIdentityService.findById(actorId);
       return {
         requesterUserId: null,
         machineIdentityId: actorId,
@@ -1699,7 +1699,10 @@ export const certificateServiceFactory = ({
             : "no longer has access to the organization";
         return `${requester} ${lostAccess}, ${notRun} ${askAgain}`;
       }
-      const actor = await buildMemberActorContext({ actorContextService, userDAL, identityDAL }, { target, orgId });
+      const actor = await buildMemberActorContext(
+        { actorContextService, userDAL, machineIdentityService },
+        { target, orgId }
+      );
       const canStillRequest = await canActOrRequestCertificateAction({
         actor,
         projectId: approvalRequest.projectId,

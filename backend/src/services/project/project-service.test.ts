@@ -1,10 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import {
+  AccessScope,
+  OrgMembershipRole,
+  ProjectMembershipRole,
+  ProjectType,
+  RESOURCE_SCOPE,
+  ResourceType
+} from "@app/db/schemas";
 import { applicationAuditorPermissions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Actor, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeActorGrantsService } from "@app/domains/platform/access-control/ce/testing/fake-actor-grants-service";
 import { InMemoryGrantSeeder } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-seeder";
 import { InMemoryGrantStore } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-store";
@@ -147,6 +154,109 @@ describe("projects per organization cap", () => {
     await createProject(service, ProjectType.SecretManager).catch(() => undefined);
 
     expect(projectDAL.countActiveByTypeInOrgTree).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProjectService.createProject", () => {
+  const setupFromTemplate = (projectManagedIdentities: { name: string; roles: string[] }[]) => {
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+    const addMembers = vi.fn().mockResolvedValue({ added: [] });
+    const createIdentity = vi.fn(async ({ name }: { name: string }) => ({ id: `identity-${name}` }));
+    const service = projectServiceFactory({
+      orgDAL: { findOne: vi.fn().mockResolvedValue({ id: "root" }) },
+      projectDAL: { transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx)) },
+      orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({ cannot: () => false }) },
+      licenseService: new FakeLicenseService(),
+      projectTemplateService: {
+        getTemplateByName: vi.fn().mockResolvedValue({ name: "my-template", packedRoles: [], projectManagedIdentities })
+      },
+      userDAL: { findUserEncKeyByUserId: vi.fn().mockResolvedValue({ id: "user" }) },
+      projectManagementService: {
+        within: () => ({ createProject: vi.fn().mockResolvedValue({ id: "project", orgId: "root" }) })
+      },
+      roleDAL: { find: vi.fn().mockResolvedValue([{ slug: "deployer", id: "role-deployer" }]) },
+      machineIdentityService: { within: () => ({ createIdentity }) },
+      membershipService: { within: () => ({ addMembers }) },
+      usageMeteringService: { emit: vi.fn() }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const create = () =>
+      service.createProject({
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager,
+        createDefaultEnvs: false,
+        template: "my-template"
+      });
+
+    return { create, addMembers, createIdentity };
+  };
+
+  test("should add each template identity to the org with no access and to the project with its roles", async () => {
+    // Setup
+    const { create, addMembers, createIdentity } = setupFromTemplate([
+      { name: "ci", roles: [ProjectMembershipRole.Viewer, "deployer"] }
+    ]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(createIdentity).toHaveBeenCalledExactlyOnceWith({ name: "ci", orgId: "root", projectId: "project" });
+    expect(addMembers).toHaveBeenNthCalledWith(1, {
+      scope: { scope: AccessScope.Organization, orgId: "root" },
+      actors: [Actor.identity("identity-ci")],
+      roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
+      customRoleIds: new Map()
+    });
+    expect(addMembers).toHaveBeenNthCalledWith(2, {
+      scope: { scope: AccessScope.Project, orgId: "root", projectId: "project" },
+      actors: [Actor.identity("identity-ci")],
+      roles: [
+        { role: ProjectMembershipRole.Viewer, isTemporary: false },
+        { role: "deployer", isTemporary: false }
+      ],
+      customRoleIds: new Map([["deployer", "role-deployer"]])
+    });
+  });
+
+  test("should skip a custom role slug the project doesn't have", async () => {
+    // Setup
+    const { create, addMembers } = setupFromTemplate([{ name: "ci", roles: ["missing", ProjectMembershipRole.Admin] }]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(addMembers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
+  });
+
+  test.each([
+    ["has no roles", []],
+    ["has only custom role slugs the project doesn't have", ["missing"]]
+  ])("should add a template identity that %s with no access", async (_case, roles) => {
+    // Setup
+    const { create, addMembers } = setupFromTemplate([{ name: "ci", roles }]);
+
+    // Action
+    await create();
+
+    // Assert
+    expect(addMembers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        scope: { scope: AccessScope.Project, orgId: "root", projectId: "project" },
+        roles: [{ role: ProjectMembershipRole.NoAccess, isTemporary: false }],
+        customRoleIds: new Map()
+      })
+    );
   });
 });
 

@@ -1,5 +1,6 @@
 import type { TScimService } from "@app/domains/domains";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TAccessTokenService, TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
@@ -16,9 +17,6 @@ import { logger } from "@app/lib/logger";
 import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
 import { TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
-import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
-import { TIdentityAccessTokenRevocationDALFactory } from "../identity-access-token/identity-access-token-revocation-dal";
-import { TIdentityUaClientSecretDALFactory } from "../identity-ua/identity-ua-client-secret-dal";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretSharingDALFactory } from "../secret-sharing/secret-sharing-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
@@ -28,9 +26,8 @@ import { TServiceTokenServiceFactory } from "../service-token/service-token-serv
 type TDailyResourceCleanUpQueueServiceFactoryDep = {
   auditLogDAL: Pick<TAuditLogDALFactory, "pruneAuditLog">;
   auditLogService: Pick<TAuditLogServiceFactory, "checkPostgresAuditLogVolumeMigrationAlert">;
-  identityAccessTokenDAL: Pick<TIdentityAccessTokenDALFactory, "removeExpiredTokens">;
-  identityAccessTokenRevocationDAL: Pick<TIdentityAccessTokenRevocationDALFactory, "removeExpiredRevocations">;
-  identityUniversalAuthClientSecretDAL: Pick<TIdentityUaClientSecretDALFactory, "removeExpiredClientSecrets">;
+  accessTokenService: Pick<TAccessTokenService, "pruneExpiredTokens" | "pruneExpiredRevocations">;
+  universalAuthService: Pick<TUniversalAuthService, "pruneExpiredClientSecrets">;
   secretVersionDAL: Pick<TSecretVersionDALFactory, "pruneExcessVersions">;
   secretVersionV2DAL: Pick<TSecretVersionV2DALFactory, "pruneExcessVersions" | "pruneOrphanedVersions">;
   secretFolderVersionDAL: Pick<TSecretFolderVersionDALFactory, "pruneExcessVersions">;
@@ -61,9 +58,8 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   secretFolderVersionDAL,
   secretSharingDAL,
   secretVersionV2DAL,
-  identityAccessTokenDAL,
-  identityAccessTokenRevocationDAL,
-  identityUniversalAuthClientSecretDAL,
+  accessTokenService,
+  universalAuthService,
   serviceTokenService,
   scimService,
   invitationService,
@@ -102,14 +98,14 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       enabled: !appCfg.isSecondaryInstance,
       handler: async () => {
         logger.info(`cron[${CronJobName.DailyResourceCleanup}]: task started`);
-        await identityUniversalAuthClientSecretDAL.removeExpiredClientSecrets();
+        await universalAuthService.pruneExpiredClientSecrets();
         await secretSharingDAL.pruneExpiredSharedSecrets();
         await secretSharingDAL.pruneExpiredSecretRequests();
         await inAppNotificationService.pruneExpiredNotifications();
         await keyValueStoreDAL.pruneExpiredKeys();
         await scepTransactionDAL.pruneExpiredTransactions();
         await pamDeviceVerificationDAL.pruneExpired();
-        await identityAccessTokenRevocationDAL.removeExpiredRevocations();
+        await accessTokenService.pruneExpiredRevocations();
       }
     });
 
@@ -167,7 +163,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       leaseDurationMs: frequentCleanupTimeoutMs,
       handler: async () => {
         logger.info(`cron[${CronJobName.FrequentResourceCleanup}]: task started`);
-        await identityAccessTokenDAL.removeExpiredTokens();
+        await accessTokenService.pruneExpiredTokens();
         const newlyExpired = await approvalPolicyService.expireOverdueRequests();
         if (newlyExpired > 0) {
           await certificateRequestDAL.markExpiredApprovalRequests();

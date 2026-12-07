@@ -34,7 +34,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   membership. `projectAccessNotifierFactory` (`services/org-admin/project-access-notifier.ts`) implements it at the
   top level: the in-app notification goes through the In-app Notifications domain, the email through legacy SMTP.
 - **Project user, identity and group memberships:** decided by `projectMembershipService` and written through Access
-  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
+  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity` (removal only), `membership-group`,
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
   `authorizeRemoval` (`authorizeRemovals` for several members in one request), and apply the result with `within(tx)`. The service resolves the actor's permission itself
@@ -47,6 +47,15 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   Product role rules (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on
   `ProjectMemberRules`; a removal nobody authorizes (a member leaving) passes `ProjectMemberRules.retainAdminIn(project)`
   to `removeMembers` itself.
+- **Identity project memberships (`identityProjectMembershipService`, ce):** add, update roles, get, list and
+  available identities under `/api/v1/projects/:projectId/memberships` (`ce/router/project-identity-membership-router.ts`,
+  mounted before the legacy router that keeps DELETE, the permissions audit and folder access), plus the deprecated v1
+  and v2 project identity routes and Cert Manager's identities router, which take the service at mount. A
+  project-managed identity can't join another project, and an org identity needs active org access (Access Control's
+  `findIdentitiesWithActiveOrgAccess`) before the privilege boundary. After an add it meters `SecretIdentities` and
+  `PamIdentities` and bumps Secrets' folder access roster version through `FolderAccessRosterCache`
+  (`ce/data-access/folder-access-roster-cache.ts`), whose `KeyStorePrefixes.ProjectFolderAccessRosterVersion` key and
+  TTL are frozen: pods of the previous release read it. `ProjectIdentityOrderBy` lives here.
 - **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
@@ -71,7 +80,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
   `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
   (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`,
-  `groups` and `identities` to resolve the members a template names.
+  `groups` and `identities` to resolve the members a template names and join their names into its member listing, so
+  it keeps its own existence check on `identities` rather than a second round trip to Machine Identities.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. The grant check reads the actor's and the target's
@@ -80,8 +90,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
-  `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them; project
-  lookups go through Projects Core's `projectsService`.
+  `users` as a declared exception until User Accounts exposes them; identity names come from Machine Identities'
+  `identityService.findById`, and project lookups go through Projects Core's `projectsService`.
 - **Per-product rules come from `ProjectProductPolicy` (`ce/models/project-product-policies.ts`):** one instance per
   `ProjectType` in `ProjectProductPolicy.byType` (compile-checked, so a new type must declare its rules), read through
   `ProjectProductPolicy.forType(type)`. It holds what sets a product's projects

@@ -271,7 +271,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     agentVaultOauthService,
     userDAL,
     groupDAL,
-    identityDAL,
+    machineIdentityService,
     agentVaultDelegationDAL,
     orgDAL
   } = deps;
@@ -320,7 +320,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   // Called before the write: a lookup that failed after commit would fail the request with the change made,
   // and the retry finds the actor skipped, so that change would never be audited.
   const resolveActorNames = (actors: TGrantActor[]) =>
-    resolveAgentVaultActorNames({ userDAL, groupDAL, identityDAL }, actors.map(toActorRefFromGrant));
+    resolveAgentVaultActorNames({ userDAL, groupDAL, machineIdentityService }, actors.map(toActorRefFromGrant));
 
   const ACTOR_FIELD_OF: Record<TGrantActorColumn, "userId" | "identityId" | "groupId"> = {
     actorUserId: "userId",

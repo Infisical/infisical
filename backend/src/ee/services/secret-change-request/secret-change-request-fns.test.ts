@@ -27,7 +27,7 @@ import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.test" }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const TX = { isTx: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
+const TX = { isTransaction: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
 
 // A caller's transaction the test commits or rolls back.
 const controlledTx = () => {
@@ -186,12 +186,16 @@ const buildFns = ({
     { id: "user-3", firstName: "Eve", email: null }
   ]
 } = {}) => {
+  const findIdentityById = vi.fn().mockResolvedValue(identity);
   const deps = {
     userDAL: {
       findById: vi.fn().mockResolvedValue(user),
       find: vi.fn().mockResolvedValue(approvers)
     },
-    identityDAL: { findById: vi.fn().mockResolvedValue(identity) },
+    machineIdentityService: {
+      findById: findIdentityById,
+      within: vi.fn(() => ({ findById: findIdentityById }))
+    },
     projectDAL: {
       findById: vi.fn(),
       findProjectWithOrg: vi
@@ -242,7 +246,8 @@ describe("resolveRequester", () => {
       requesterName: "ci-bot",
       requesterEmail: ""
     });
-    expect(deps.identityDAL.findById).toHaveBeenCalledWith("identity-1", TX);
+    expect(deps.machineIdentityService.within).toHaveBeenCalledTimes(1);
+    expect(deps.machineIdentityService.findById).toHaveBeenCalledWith("identity-1");
   });
 
   test("rejects a missing user and an unsupported actor type", async () => {

@@ -2,6 +2,7 @@ import RE2 from "re2";
 
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -15,7 +16,6 @@ import {
   recordDynamicSecretRevocationOutcomeMetric,
   recordDynamicSecretUnrecordedCredentialMetric
 } from "@app/lib/telemetry/metrics";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { SecretValidationRuleType } from "@app/services/secret-validation-rule/secret-validation-rule-enums";
@@ -50,7 +50,7 @@ type TDynamicSecretLeaseServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findProjectBySlug">;
   kmsDataKeyService: TKmsDataKeyService;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: TIdentityDALFactory;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
 };
 
@@ -65,7 +65,7 @@ export const dynamicSecretLeaseServiceFactory = ({
   licenseService,
   kmsDataKeyService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   secretValidationRuleService
 }: TDynamicSecretLeaseServiceFactoryDep): TDynamicSecretLeaseServiceFactory => {
   const extractEmailUsername = (email: string) => {
@@ -154,8 +154,8 @@ export const dynamicSecretLeaseServiceFactory = ({
           identity.name = toSafeUsername(extractEmailUsername(user.username));
         }
       } else if (actor.principal.type === ActorType.IDENTITY) {
-        const machineIdentity = await requestMemoize(requestMemoKeys.identityFindById(actor.principal.id), () =>
-          identityDAL.findById(actor.principal.id)
+        const machineIdentity = await requestMemoize(requestMemoKeys.identityFindById(actor.principal.id), async () =>
+          (await machineIdentityService.findById(actor.principal.id))?.toJSON()
         );
         if (machineIdentity) {
           identity.name = toSafeUsername(machineIdentity.name);

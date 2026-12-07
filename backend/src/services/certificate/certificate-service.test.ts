@@ -10,6 +10,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
@@ -30,6 +31,18 @@ import {
   CertStatus,
   CrlReason
 } from "./certificate-types";
+
+const deployBot = () =>
+  Identity.restore({
+    id: "identity-1",
+    name: "deploy-bot",
+    orgId: "org-1",
+    projectId: null,
+    hasDeleteProtection: false,
+    authMethod: null,
+    createdAt: new Date(),
+    updatedAt: new Date()
+  });
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -736,7 +749,7 @@ describe("certificate deletion behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -768,7 +781,7 @@ describe("certificate deletion behind an approval policy", () => {
       pkiSyncQueue,
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService,
@@ -780,7 +793,7 @@ describe("certificate deletion behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,
@@ -2035,7 +2048,7 @@ describe("certificate revocation behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -2068,7 +2081,7 @@ describe("certificate revocation behind an approval policy", () => {
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       signerDAL,
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService: { emit: vi.fn() },
@@ -2081,7 +2094,7 @@ describe("certificate revocation behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,

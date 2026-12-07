@@ -601,38 +601,6 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
 
   server.route({
     method: "GET",
-    url: "/identities/available",
-    schema: {
-      operationId: "listAvailableOrganizationMachineIdentities",
-      response: {
-        200: z.object({
-          identities: z
-            .object({
-              id: z.string().uuid(),
-              name: z.string(),
-              hasDeleteProtection: z.boolean()
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { identities } = await server.services.membershipIdentity.listAvailableIdentities({
-        actor: req.actor,
-        scopeData: {
-          orgId: req.actor.orgId,
-          scope: AccessScope.Organization
-        },
-        data: {}
-      });
-
-      return { identities };
-    }
-  });
-
-  server.route({
-    method: "GET",
     url: "/product-stats",
     config: {
       rateLimit: readLimit

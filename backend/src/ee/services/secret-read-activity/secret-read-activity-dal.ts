@@ -2,7 +2,7 @@ import { Knex } from "knex";
 import RE2 from "re2";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, TableName, TIdentityMetadata } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 
@@ -322,8 +322,32 @@ export const secretReadActivityDALFactory = (db: TDbClient) => {
     }
   };
 
+  // identity_metadata is Access Control's, which has no batch attribute read yet.
+  const findUserMetadata = async (orgId: string, userIds: string[], tx?: Knex) => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.IdentityMetadata)
+        .where({ orgId })
+        .whereIn("userId", userIds)) as TIdentityMetadata[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find user metadata" });
+    }
+  };
+
+  const findIdentityMetadata = async (identityIds: string[], tx?: Knex) => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.IdentityMetadata).whereIn(
+        "identityId",
+        identityIds
+      )) as TIdentityMetadata[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find identity metadata" });
+    }
+  };
+
   return {
     findAdminActorIds,
+    findUserMetadata,
+    findIdentityMetadata,
     upsertLastReads,
     findLastReads,
     createMonthlyPartitions,

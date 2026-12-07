@@ -126,6 +126,14 @@ export type TMembershipService = {
   setProjectFavorites(input: { orgId: string; userId: string; projectIds: string[] }): Promise<string[]>;
   // Stamps the sign-in method and time on the user's own org membership; nothing without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string }): Promise<void>;
+  // Stamps the auth method and time on the identity's own membership where it lives: its project when projectId is
+  // set, else its org (the identity's org, not a sub-org it logged in to). Nothing without one.
+  recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+  }): Promise<void>;
   // Accepts the user's own org membership once they sign in to the org: only an invited one when onlyIfInvited, else
   // whatever its status. Nothing without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
@@ -138,6 +146,8 @@ export type TMembershipService = {
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
+  // Of these identities, those that can be granted something in the org now, by the same rule.
+  findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>>;
   // Stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must be active and accepted; without
   // one, an account that finished signup in an active group holding one. The caller loads the accounts from User
   // Accounts and leaves out ghost users. Reads the replica unless options say otherwise.
@@ -270,6 +280,15 @@ export class MembershipService implements TMembershipService {
     await this.membershipStore.recordUserLogin({ userId, orgId, authMethod, at: new Date() });
   }
 
+  async recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+  }) {
+    await this.membershipStore.recordIdentityLogin({ ...input, at: new Date() });
+  }
+
   async acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }) {
     await this.membershipStore.acceptUserInvitation(input);
   }
@@ -290,6 +309,11 @@ export class MembershipService implements TMembershipService {
   async findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds, identityIds: [] })).userIds;
+  }
+
+  async findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>> {
+    if (!identityIds.length) return new Set();
+    return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds })).identityIds;
   }
 
   // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't

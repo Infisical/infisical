@@ -4,7 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TBlocklistService, TLdapLoginConfig } from "@app/domains/domains";
+import type { TBlocklistService } from "@app/domains/domains";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -48,7 +48,6 @@ import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/extern
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
-import { TIdentityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { TKmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
 import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
@@ -130,24 +129,6 @@ import { TFolderPermissionServiceFactory } from "@app/services/folder-permission
 import { TGitHubAppServiceFactory } from "@app/services/github-app/github-app-service";
 import { TGroupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
-import { TIdentityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
-import { TIdentityAwsAuthServiceFactory } from "@app/services/identity-aws-auth/identity-aws-auth-service";
-import { TIdentityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
-import { TIdentityGcpAuthServiceFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-service";
-import { TIdentityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
-import { TIdentityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
-import { TIdentityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
-import { TAllowedFields } from "@app/services/identity-ldap-auth/identity-ldap-auth-types";
-import { TIdentityOciAuthServiceFactory } from "@app/services/identity-oci-auth/identity-oci-auth-service";
-import { TIdentityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
-import { TIdentityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { TIdentitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
-import { TIdentityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-types";
-import { TIdentityTokenAuthServiceFactory } from "@app/services/identity-token-auth/identity-token-auth-service";
-import { TIdentityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
-import { TScopedIdentityV2ServiceFactory } from "@app/services/identity-v2/identity-service";
-import { TIdentityServiceFactory } from "@app/services/identity/identity-service";
 import { TIntegrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { TIntegrationServiceFactory } from "@app/services/integration/integration-service";
 import { TMemberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
@@ -302,9 +283,6 @@ declare module "fastify" {
     internalCertManagerProjectId: string;
     internalPamProjectId: string;
     internalSecretScanningProjectId: string;
-    ldapConfig: TLdapLoginConfig & {
-      allowedFields?: TAllowedFields[];
-    };
   }
 
   interface FastifyInstance {
@@ -350,23 +328,6 @@ declare module "fastify" {
     integrationAuth: TIntegrationAuthServiceFactory;
     webhook: TWebhookServiceFactory;
     serviceToken: TServiceTokenServiceFactory;
-    identityV1: TIdentityServiceFactory;
-    identityV2: TScopedIdentityV2ServiceFactory;
-    identityAccessToken: TIdentityAccessTokenServiceFactory;
-    identityProject: TIdentityProjectServiceFactory;
-    identityTokenAuth: TIdentityTokenAuthServiceFactory;
-    identityUa: TIdentityUaServiceFactory;
-    identityKubernetesAuth: TIdentityKubernetesAuthServiceFactory;
-    identityGcpAuth: TIdentityGcpAuthServiceFactory;
-    identityAliCloudAuth: TIdentityAliCloudAuthServiceFactory;
-    identityTlsCertAuth: TIdentityTlsCertAuthServiceFactory;
-    identityAwsAuth: TIdentityAwsAuthServiceFactory;
-    identityAzureAuth: TIdentityAzureAuthServiceFactory;
-    identityOciAuth: TIdentityOciAuthServiceFactory;
-    identityOidcAuth: TIdentityOidcAuthServiceFactory;
-    identityJwtAuth: TIdentityJwtAuthServiceFactory;
-    identitySpiffeAuth: TIdentitySpiffeAuthServiceFactory;
-    identityLdapAuth: TIdentityLdapAuthServiceFactory;
     secretAccessApprovalPolicy: TSecretAccessApprovalPolicyServiceFactory;
     secretAccessApprovalRequest: TSecretAccessApprovalRequestServiceFactory;
     secretChangePolicy: TSecretChangePolicyServiceFactory;
@@ -472,7 +433,6 @@ declare module "fastify" {
     eventBus: TInternalEventBusService;
     projectEvents: TProjectEventsService;
     projectEventsSSE: TProjectEventsSSEService;
-    identityAuthTemplate: TIdentityAuthTemplateServiceFactory;
     announcement: TAnnouncementServiceFactory;
     offlineUsageReport: TOfflineUsageReportServiceFactory;
     orgProductStats: TOrgProductStatsServiceFactory;

@@ -388,8 +388,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole
@@ -399,6 +401,7 @@ output-options:
     - deleteSecretReminder
     - deleteSecretTag
     - deleteSharedSecret
+    - deleteTokenAuth
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
@@ -546,6 +549,7 @@ output-options:
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
+    - updateTokenAuth
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege

@@ -8,4 +8,4 @@ export {
   redactCredentialsFromText,
   withKubernetesHostScheme
 } from "./kubernetes-fns";
-export type { TCreateTokenReviewResponse } from "./kubernetes-types";
+export type { TCreateTokenReviewResponse, TKubernetesTokenRequest } from "./kubernetes-types";

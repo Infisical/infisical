@@ -1,8 +1,8 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf, TUserPrincipal } from "@app/lib/auth/principal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import type { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -50,11 +50,11 @@ export const agentVaultActorContext = async (
   {
     actorContextService,
     userDAL,
-    identityDAL
+    machineIdentityService
   }: {
     actorContextService: Pick<TActorContextService, "forPrincipal">;
     userDAL: Pick<TUserDALFactory, "findById">;
-    identityDAL: Pick<TIdentityDALFactory, "findById">;
+    machineIdentityService: Pick<TIdentityService, "findById">;
   },
   { actor, orgId, requester }: { actor: TAgentVaultGrantActor; orgId: string; requester?: TActorContext }
 ): Promise<TActorContext> => {
@@ -66,7 +66,7 @@ export const agentVaultActorContext = async (
       orgId
     });
   }
-  const identity = await identityDAL.findById(actor.id);
+  const identity = await machineIdentityService.findById(actor.id);
   return actorContextService.forPrincipal({
     principal: { type: ActorType.IDENTITY, id: actor.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
     orgId

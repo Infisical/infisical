@@ -1,0 +1,154 @@
+import { AccessTokenPolicy } from "./access-token-policy";
+import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
+import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
+
+// Frozen: the values the identity_jwt_auths.configurationType column holds.
+export enum JwtConfigurationType {
+  JWKS = "jwks",
+  STATIC = "static"
+}
+
+export type TJwtAuthRecord = TAuthMethodConfigRecord & {
+  configurationType: string;
+  jwksUrl: string;
+  // Both under the identity's org data key; the public keys are one comma separated PEM list.
+  encryptedJwksCaCert: Buffer;
+  encryptedPublicKeys: Buffer;
+  boundIssuer: string;
+  // Comma separated globs; empty does not restrict.
+  boundAudiences: string;
+  // Claim path to comma separated globs.
+  boundClaims: Record<string, string>;
+  boundSubject: string;
+};
+
+export type TJwtAuthSettings = Omit<TJwtAuthRecord, keyof TAuthMethodConfigRecord>;
+
+export type TJwtTokenClaims = Record<string, string | boolean | number>;
+
+// Why a verified token may not log in. forbidden refusals are the frozen 403s that carry no detail and are not
+// audited; the rest are 401s with a reasonCode frozen in the LOGIN_*_FAILED audit logs.
+export type TJwtClaimsRefusal =
+  | { forbidden: true; message: string }
+  | { forbidden: false; message: string; reasonCode: string };
+
+// An identity's JWT Auth config: where its tokens' signing keys come from and which claims they must carry.
+export class JwtAuth {
+  private constructor(private record: TJwtAuthRecord) {}
+
+  static create(
+    { identityId, policy, ...settings }: TJwtAuthSettings & { identityId: string; policy: AccessTokenPolicy },
+    now: Date = new Date()
+  ): JwtAuth {
+    return new JwtAuth({ ...newAuthMethodConfigRecord(identityId, policy, now), ...settings });
+  }
+
+  static restore(record: TJwtAuthRecord): JwtAuth {
+    return new JwtAuth({
+      ...record,
+      boundClaims: { ...(record.boundClaims ?? {}) },
+      accessTokenTrustedIps: [...(record.accessTokenTrustedIps ?? [])]
+    });
+  }
+
+  get id(): string {
+    return this.record.id;
+  }
+
+  get identityId(): string {
+    return this.record.identityId;
+  }
+
+  get policy(): AccessTokenPolicy {
+    return policyOf(this.record);
+  }
+
+  get isJwks(): boolean {
+    return this.record.configurationType === JwtConfigurationType.JWKS;
+  }
+
+  get jwksUrl(): string {
+    return this.record.jwksUrl;
+  }
+
+  get encryptedJwksCaCert(): Buffer {
+    return this.record.encryptedJwksCaCert;
+  }
+
+  get encryptedPublicKeys(): Buffer {
+    return this.record.encryptedPublicKeys;
+  }
+
+  // A setting left out keeps its value.
+  update(settings: Partial<TJwtAuthSettings>, policy: AccessTokenPolicy): void {
+    const changes = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
+    this.record = { ...this.record, ...changes, ...policy.toJSON() };
+  }
+
+  // In legacy order; null when the token may log in.
+  findClaimsRefusal(tokenData: TJwtTokenClaims): TJwtClaimsRefusal | null {
+    const { boundIssuer, boundSubject, boundAudiences, boundClaims } = this.record;
+    if (boundIssuer && tokenData.iss !== boundIssuer) {
+      return { forbidden: true, message: "Access denied: issuer mismatch" };
+    }
+
+    if (boundSubject) {
+      if (!tokenData.sub) {
+        return {
+          forbidden: false,
+          message: "Access denied: token has no subject field",
+          reasonCode: "missing_subject"
+        };
+      }
+      if (!doesClaimValueMatchPolicy(tokenData.sub, boundSubject)) {
+        return { forbidden: true, message: "Access denied: subject not allowed" };
+      }
+    }
+
+    if (boundAudiences) {
+      if (!tokenData.aud) {
+        return {
+          forbidden: false,
+          message: "Access denied: token has no audience field",
+          reasonCode: "missing_audience"
+        };
+      }
+      const isAllowed = splitCommaSeparatedPolicyValues(boundAudiences).some((policyValue) =>
+        doesClaimValueMatchPolicy(tokenData.aud, policyValue)
+      );
+      if (!isAllowed) {
+        return {
+          forbidden: false,
+          message: "Access denied: token audience not allowed",
+          reasonCode: "audience_not_allowed"
+        };
+      }
+    }
+
+    const claimFailure = findBoundClaimFailure(tokenData, boundClaims);
+    if (claimFailure?.failure === "missing") {
+      return {
+        forbidden: false,
+        message: `Access denied: token has no ${claimFailure.claimKey} field`,
+        reasonCode: "missing_claim"
+      };
+    }
+    if (claimFailure) {
+      return {
+        forbidden: false,
+        message: `Access denied: claim mismatch for field ${claimFailure.claimKey}`,
+        reasonCode: "claim_mismatch"
+      };
+    }
+
+    return null;
+  }
+
+  toJSON(): TJwtAuthRecord {
+    return {
+      ...this.record,
+      boundClaims: { ...this.record.boundClaims },
+      accessTokenTrustedIps: [...this.record.accessTokenTrustedIps]
+    };
+  }
+}

@@ -101,7 +101,6 @@ const createHarness = ({ staleFlag }: { staleFlag?: boolean } = {}) => {
     } as never,
     smtpService: {} as never,
     userDAL: {} as never,
-    identityDAL: {} as never,
     projectMembershipDAL: {} as never,
     projectDAL: {} as never
   });

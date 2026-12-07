@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { safeRequest } from "@app/lib/validator";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 
 import { AppConnection } from "../app-connection-enums";
 import { ExternalInfisicalConnectionMethod } from "./external-infisical-connection-enums";
@@ -53,15 +53,11 @@ export const getExternalInfisicalAccessToken = async (credentials: {
 
 export const validateExternalInfisicalConnectionCredentials = async (
   config: TExternalInfisicalConnectionConfig,
-  identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">
+  universalAuthService: Pick<TUniversalAuthService, "clientIdExists">
 ) => {
   const { credentials: inputCredentials } = config;
 
-  const localIdentity = await identityUaDAL.findOne({
-    clientId: inputCredentials.machineIdentityClientId
-  });
-
-  if (localIdentity) {
+  if (await universalAuthService.clientIdExists(inputCredentials.machineIdentityClientId)) {
     throw new BadRequestError({
       message:
         "Cannot create an Infisical connection targeting the same instance. Use a machine identity from a different Infisical instance."

@@ -204,7 +204,7 @@ const setup = (
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
-    identityDAL: { findById: async () => undefined as never },
+    machineIdentityService: { findById: async () => undefined as never },
     projectPermissionService: { getProjectPermission: async () => undefined as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
@@ -669,7 +669,7 @@ describe("resolve for a session on a user's behalf", () => {
         findEffectiveOrgMembership: async ({ actorId }: { actorId: string }) =>
           ({ isActive: actor(actorId).isActive ?? true }) as never
       },
-      identityDAL: { findById: async () => undefined as never },
+      machineIdentityService: { findById: async () => undefined as never },
       projectPermissionService: { getProjectPermission: async () => undefined as never },
       actorContextService: {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never

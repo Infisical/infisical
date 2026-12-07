@@ -4,6 +4,7 @@ import { TApprovalRequestGrants } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
   ChatPostFailure,
@@ -27,7 +28,6 @@ import {
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
@@ -73,7 +73,7 @@ type TPamAccessRequestServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   pamFolderNotificationConfigDAL: Pick<
     TPamFolderNotificationConfigDALFactory,
     "findByFolderId" | "delete" | "insertMany" | "transaction"
@@ -130,7 +130,7 @@ export const pamAccessRequestServiceFactory = ({
   projectPermissionService,
   pamPermissionService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   pamFolderNotificationConfigDAL,
   workflowIntegrationService,
   approvalPolicyService,
@@ -145,7 +145,7 @@ export const pamAccessRequestServiceFactory = ({
   // Machine identities have no email; their name is the only human-readable attribution available.
   const resolveRequesterDisplay = async ({ actorId, actor }: TAccessRequestActor) => {
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId);
+      const identity = await machineIdentityService.findById(actorId);
       return { name: identity?.name || actorId, email: "" };
     }
     const user = await userDAL.findById(actorId);

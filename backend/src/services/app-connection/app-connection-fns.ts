@@ -7,6 +7,7 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService, TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ChefConnectionMethod,
   getChefConnectionListItem,
@@ -33,7 +34,6 @@ import { TVenafiTppConnectionConfig } from "@app/services/app-connection/venafi-
 import { DELEGATED_APPROVAL_CONNECTION_MAP } from "@app/services/delegated-approval/delegated-approval-maps";
 import { EXTERNAL_MIGRATION_APP_CONNECTIONS } from "@app/services/external-migration/external-migration-map";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { SECRET_SYNC_CONNECTION_MAP } from "@app/services/secret-sync/secret-sync-maps";
 
@@ -743,7 +743,7 @@ export const validateAppConnectionCredentials = async (
   >,
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">,
   deps: {
-    identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
+    universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
     kmsDataKeyService: TKmsDataKeyService;
     instanceConfigService: TInstanceConfigService;
@@ -885,7 +885,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.ExternalInfisical]: ((config: TAppConnectionConfig) =>
       validateExternalInfisicalConnectionCredentials(
         config as TExternalInfisicalConnectionConfig,
-        deps.identityUaDAL
+        deps.universalAuthService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.Doppler]: validateDopplerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Salesforce]: validateSalesforceConnectionCredentials as TAppConnectionCredentialsValidator,

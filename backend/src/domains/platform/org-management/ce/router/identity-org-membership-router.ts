@@ -1,0 +1,360 @@
+import { z } from "zod";
+
+import { IdentitiesSchema, MembershipRolesSchema, TemporaryPermissionMode } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { ApiDocsTags, ORG_IDENTITY_MEMBERSHIP } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
+import { ms } from "@app/lib/ms";
+import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+
+import { TIdentityOrgMembershipRouterDeps } from "./types";
+
+const sanitizedOrgIdentityMembershipSchema = z.object({
+  id: z.string().uuid(),
+  orgId: z.string(),
+  identityId: z.string().uuid(),
+  createdAt: z.date(),
+  updatedAt: z.date()
+});
+
+const identityMembershipRoleSchema = z.object({
+  id: z.string(),
+  role: z.string(),
+  customRoleId: z.string().optional().nullable(),
+  customRoleName: z.string().optional().nullable(),
+  customRoleSlug: z.string().optional().nullable(),
+  isTemporary: z.boolean(),
+  temporaryMode: z.string().optional().nullable(),
+  temporaryRange: z.string().nullable().optional(),
+  temporaryAccessStartTime: z.date().nullable().optional(),
+  temporaryAccessEndTime: z.date().nullable().optional()
+});
+
+const rolesBodySchema = (
+  docs: Record<"role" | "isTemporary" | "temporaryMode" | "temporaryRange" | "temporaryAccessStartTime", string>
+) =>
+  z.array(
+    z.union([
+      z.object({
+        role: z.string().describe(docs.role),
+        isTemporary: z.literal(false).default(false).describe(docs.isTemporary)
+      }),
+      z.object({
+        role: z.string().describe(docs.role),
+        isTemporary: z.literal(true).describe(docs.isTemporary),
+        temporaryMode: z.nativeEnum(TemporaryPermissionMode).describe(docs.temporaryMode),
+        temporaryRange: z
+          .string()
+          .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
+          .describe(docs.temporaryRange),
+        temporaryAccessStartTime: z.string().datetime().describe(docs.temporaryAccessStartTime)
+      })
+    ])
+  );
+
+// Mounted at /api/v1/organization. Removal (DELETE) stays in the legacy router, which runs its cleanup across domains.
+export const registerIdentityOrgMembershipRouter = async (
+  server: FastifyZodProvider,
+  { identityOrgMembershipService, auditLogRecorderService }: TIdentityOrgMembershipRouterDeps
+) => {
+  server.route({
+    method: "POST",
+    url: "/identity-memberships/:identityId",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    schema: {
+      hide: true,
+      operationId: "createOrganizationIdentityMembership",
+      tags: [ApiDocsTags.OrgIdentityMembership],
+      description: "Create org identity membership",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      params: z.object({
+        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.identityId)
+      }),
+      body: z.object({
+        roles: rolesBodySchema(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles)
+          .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.description)
+          .min(1)
+      }),
+      response: {
+        200: z.object({
+          identityMembership: sanitizedOrgIdentityMembershipSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const membership = await identityOrgMembershipService.createMembership({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        roles: req.body.roles
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.CREATE_IDENTITY_ORG_MEMBERSHIP,
+          metadata: {
+            identityId: req.params.identityId,
+            roles: req.body.roles
+          }
+        }
+      });
+
+      return {
+        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
+      };
+    }
+  });
+
+  server.route({
+    method: "PATCH",
+    url: "/identity-memberships/:identityId",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    schema: {
+      hide: true,
+      operationId: "updateOrganizationIdentityMembership",
+      tags: [ApiDocsTags.OrgIdentityMembership],
+      description: "Update org identity membership",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      params: z.object({
+        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.identityId)
+      }),
+      body: z.object({
+        roles: rolesBodySchema(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles)
+          .min(1)
+          .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.description)
+      }),
+      response: {
+        200: z.object({
+          roles: MembershipRolesSchema.array()
+        })
+      }
+    },
+    handler: async (req) => {
+      const membership = await identityOrgMembershipService.updateMembership({
+        actor: req.actor,
+        identityId: req.params.identityId,
+        roles: req.body.roles
+      });
+
+      await auditLogRecorderService.record(req.actor, {
+        event: {
+          type: EventType.UPDATE_IDENTITY_ORG_MEMBERSHIP,
+          metadata: {
+            identityId: req.params.identityId,
+            roles: req.body.roles
+          }
+        }
+      });
+
+      return {
+        roles: membership.roles.map((el) => ({ ...el, membershipId: membership.id }))
+      };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/identity-memberships",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    schema: {
+      hide: true,
+      operationId: "listOrganizationIdentityMemberships",
+      tags: [ApiDocsTags.OrgIdentityMembership],
+      description: "List org identity memberships",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      querystring: z.object({
+        offset: z.coerce
+          .number()
+          .min(0)
+          .default(0)
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.offset)
+          .optional(),
+        limit: z.coerce
+          .number()
+          .min(1)
+          .max(100)
+          .default(20)
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.limit)
+          .optional(),
+        identityName: z
+          .string()
+          .trim()
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.identityName)
+          .optional(),
+        roles: z
+          .string()
+          .transform((val) => val.split(",").map((role) => role.trim()))
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.roles)
+          .optional()
+      }),
+      response: {
+        200: z.object({
+          identityMemberships: z
+            .object({
+              id: z.string(),
+              createdAt: z.date(),
+              updatedAt: z.date(),
+              roles: z.array(identityMembershipRoleSchema),
+              identity: IdentitiesSchema.pick({
+                name: true,
+                id: true,
+                orgId: true,
+                projectId: true
+              }).extend({
+                authMethods: z.array(z.string()),
+                activeLockoutAuthMethods: z.array(z.string())
+              })
+            })
+            .array(),
+          totalCount: z.number()
+        })
+      }
+    },
+    handler: async (req) => {
+      const { docs: identityMemberships, totalCount } = await identityOrgMembershipService.listMemberships({
+        actor: req.actor,
+        offset: req.query.offset,
+        limit: req.query.limit,
+        identityName: req.query.identityName,
+        roles: req.query.roles
+      });
+
+      return { identityMemberships, totalCount };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/identity-memberships/:identityId",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    schema: {
+      hide: true,
+      operationId: "getOrganizationIdentityMembershipById",
+      tags: [ApiDocsTags.OrgIdentityMembership],
+      description: "Get org identity membership by identity ID",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      params: z.object({
+        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.GET_IDENTITY_MEMBERSHIP_BY_ID.identityId)
+      }),
+      response: {
+        200: z.object({
+          identityMembership: z.object({
+            id: z.string(),
+            createdAt: z.date(),
+            updatedAt: z.date(),
+            roles: z.array(identityMembershipRoleSchema),
+            identity: IdentitiesSchema.pick({ name: true, id: true, orgId: true, projectId: true }).extend({
+              authMethods: z.array(z.string())
+            })
+          })
+        })
+      }
+    },
+    handler: async (req) => {
+      const identityMembership = await identityOrgMembershipService.getMembership({
+        actor: req.actor,
+        identityId: req.params.identityId
+      });
+
+      return { identityMembership };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/available-identities",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      operationId: "listAvailableOrganizationIdentities",
+      tags: [ApiDocsTags.OrgIdentityMembership],
+      description: "List available identities for org membership",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      // Accepted for compatibility; every available identity is returned.
+      querystring: z.object({
+        offset: z.coerce
+          .number()
+          .min(0)
+          .default(0)
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_AVAILABLE_IDENTITIES.offset)
+          .optional(),
+        limit: z.coerce
+          .number()
+          .min(1)
+          .max(100)
+          .default(20)
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_AVAILABLE_IDENTITIES.limit)
+          .optional(),
+        identityName: z.string().describe(ORG_IDENTITY_MEMBERSHIP.LIST_AVAILABLE_IDENTITIES.identityName).optional()
+      }),
+      response: {
+        200: z.object({
+          identities: IdentitiesSchema.pick({ id: true, name: true }).array()
+        })
+      }
+    },
+    handler: async (req) => {
+      const identities = await identityOrgMembershipService.listAvailableIdentities({ actor: req.actor });
+      return { identities };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/identities/available",
+    schema: {
+      operationId: "listAvailableOrganizationMachineIdentities",
+      response: {
+        200: z.object({
+          identities: z
+            .object({
+              id: z.string().uuid(),
+              name: z.string(),
+              hasDeleteProtection: z.boolean()
+            })
+            .array()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const identities = await identityOrgMembershipService.listAvailableIdentities({ actor: req.actor });
+      return { identities };
+    }
+  });
+};

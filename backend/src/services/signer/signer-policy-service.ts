@@ -6,6 +6,7 @@ import {
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -41,7 +42,6 @@ import {
   TCodeSigningRequestScopeInput,
   TCodeSigningScope
 } from "../approval-policy/code-signing/code-signing-policy-types";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TSmtpService } from "../smtp/smtp-service";
@@ -83,7 +83,7 @@ type TSignerPolicyServiceFactoryDep = {
   approvalResources: TApprovalResourceRegistry;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   signerPermissionService: TSignerPermissionService;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
@@ -154,7 +154,7 @@ export const signerPolicyServiceFactory = ({
   approvalResources,
   identityGroupMembershipDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   signerPermissionService,
   inAppNotificationService,
   smtpService
@@ -188,7 +188,7 @@ export const signerPolicyServiceFactory = ({
       return { name: userId, email: "" };
     }
     if (identityId) {
-      const i = await identityDAL.findById(identityId);
+      const i = await machineIdentityService.findById(identityId);
       return { name: i?.name || identityId, email: "" };
     }
     return { name: "", email: "" };

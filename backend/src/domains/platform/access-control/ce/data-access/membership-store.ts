@@ -1036,6 +1036,33 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async recordIdentityLogin({
+    identityId,
+    orgId,
+    projectId,
+    authMethod,
+    at
+  }: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.Membership)
+        .where(
+          projectId
+            ? { scope: AccessScope.Project, scopeOrgId: orgId, scopeProjectId: projectId, actorIdentityId: identityId }
+            : { scope: AccessScope.Organization, scopeOrgId: orgId, actorIdentityId: identityId }
+        )
+        .update({ lastLoginAuthMethod: authMethod, lastLoginTime: at });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Record identity login" });
+    }
+  }
+
   async acceptUserInvitation({
     userId,
     orgId,

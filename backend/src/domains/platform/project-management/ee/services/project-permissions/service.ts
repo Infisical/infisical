@@ -3,7 +3,7 @@ import { EntityNotFoundError } from "@app/domains/lib/errors";
 import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TProjectPrivilegeLookupStore } from "../dependencies";
+import { TPrivilegeIdentityReader, TProjectPrivilegeLookupStore } from "../dependencies";
 
 export type TProjectPermissionsView = {
   permissions: unknown[];
@@ -19,7 +19,8 @@ export type TProjectPermissionsService = {
 export class ProjectPermissionsService implements TProjectPermissionsService {
   constructor(
     private readonly secretsPermissionService: TSecretsPermissionService,
-    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore
+    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
+    private readonly identityReader: TPrivilegeIdentityReader
   ) {}
 
   async getMyPermissions({ actor, projectId }: { actor: TActorContext; projectId: string }) {
@@ -38,7 +39,7 @@ export class ProjectPermissionsService implements TProjectPermissionsService {
     if (!assumed || assumed.projectId !== projectId) return undefined;
 
     if (assumed.actorType === ActorType.IDENTITY) {
-      const identity = await this.projectPrivilegeLookupStore.findIdentity(assumed.actorId);
+      const identity = await this.identityReader.findById(assumed.actorId);
       if (!identity) throw new EntityNotFoundError({ message: `Identity with ID ${assumed.actorId} not found` });
       return { actorId: assumed.actorId, actorType: assumed.actorType, actorName: identity.name, actorEmail: "" };
     }

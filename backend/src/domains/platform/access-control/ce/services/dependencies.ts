@@ -242,6 +242,15 @@ export type TMembershipStore = {
   saveProjectFavorites(membership: Membership): Promise<void>;
   // Stamps the sign-in on the user's own org membership. Nothing happens without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
+  // Stamps the login on the identity's own membership where it lives: its project when projectId is set, else its
+  // org. Nothing happens without one.
+  recordIdentityLogin(input: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void>;
   // Sets the user's own org membership to accepted: only an invited one when onlyIfInvited, else whatever its status.
   // Nothing happens without one.
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
@@ -375,12 +384,15 @@ export type TGroupMemberStore = {
 };
 
 // identity_metadata: the attributes a user or identity holds in one org.
+export type TActorAttribute = { id: string; key: string; value: string };
+
 export type TIdentityAttributeStore = {
+  // Returns the rows it inserted.
   replace(input: {
     orgId: string;
     actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
-  }): Promise<void>;
+  }): Promise<TActorAttribute[]>;
   deleteForActor(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
 };
 

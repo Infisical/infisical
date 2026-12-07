@@ -5,6 +5,7 @@ import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-v
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
@@ -14,7 +15,6 @@ import {
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -68,7 +68,7 @@ type TAgentVaultDelegationServiceFactoryDep = {
     "getAgentVaultPermission" | "getAccessBundlePermission"
   >;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
 };
 
@@ -110,7 +110,7 @@ export const agentVaultDelegationServiceFactory = ({
   userGroupMembershipDAL,
   accessBundlePermissionService,
   actorContextService,
-  identityDAL,
+  machineIdentityService,
   userDAL
 }: TAgentVaultDelegationServiceFactoryDep) => {
   // A delegation says whom an identity can act as, so managing one is managing the identity, which in Agent Vault only
@@ -227,7 +227,7 @@ export const agentVaultDelegationServiceFactory = ({
   }) => {
     try {
       const actorCtx = await agentVaultActorContext(
-        { actorContextService, userDAL, identityDAL },
+        { actorContextService, userDAL, machineIdentityService },
         { actor, orgId: requester.org.id, requester }
       );
       const { accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({

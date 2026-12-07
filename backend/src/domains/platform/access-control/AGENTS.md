@@ -108,7 +108,7 @@ permission from what Access Control returns.
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
   resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
-  membership) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
+  membership, a machine identity and its memberships in Machine Identities' `IdentityLifecycle`) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
   `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
   `applicationMembershipCleanupService`, `detachGroupFromOrg`, the super-admin bootstrap, org create and join, and the
   ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
@@ -148,9 +148,11 @@ permission from what Access Control returns.
   time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
   single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
   `listUserOrgMemberships` returns each membership's `status` and `isActive`, which sign-in reads for the invited and
-  inactive checks.
+  inactive checks. `recordIdentityLogin` stamps the same two columns on an identity's own membership where it lives
+  (its project when project-managed, else its org); Machine Identities' login calls it, debounced on its side.
 - **Invitation reads and writes** for Org Management's invitation service: `getMembersByActors` (the actors' own rows in a
-  scope), `findUsersWithActiveOrgAccess`, `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
+  scope), `findUsersWithActiveOrgAccess` (and `findIdentitiesWithActiveOrgAccess`, the same rule for identities, used by
+  Project Management's identity add), `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
   `lastInvitedAt`). Invitations never write `memberships` any other way; the add itself goes through Organizations'
   `addUserMember`.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
@@ -158,9 +160,6 @@ permission from what Access Control returns.
   - User Accounts and federation: SCIM user update and replace and group delete
     (`ee/services/scim/scim-user-change-service.ts`; its user delete uses `deleteOrgMembershipsFn`) and
     `auth-signup-service.completeAccount` (accepts the invitations).
-  - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
-    metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
-    `project-service.createProject` adds from a template.
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
     project bootstraps and resolvers. Also, under their product: PAM `ee/services/pam-folder/pam-folder-service`
     (folder admin grants, folder delete) and `ee/services/pam-account/pam-account-service` (account delete); Agent

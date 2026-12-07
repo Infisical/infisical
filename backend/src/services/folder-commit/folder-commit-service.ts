@@ -6,8 +6,10 @@ import { Knex } from "knex";
 import { TSecretFolders, TSecretFolderVersions, TSecretV2TagJunctionInsert, TSecretVersionsV2 } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { DomainError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { EventModificationType, TEventInput } from "@app/domains/platform/events/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -23,7 +25,6 @@ import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpo
 import { TFolderCommitChangesDALFactory } from "../folder-commit-changes/folder-commit-changes-dal";
 import { TFolderTreeCheckpointResourcesDALFactory } from "../folder-tree-checkpoint-resources/folder-tree-checkpoint-resources-dal";
 import { TFolderTreeCheckpointDALFactory } from "../folder-tree-checkpoint/folder-tree-checkpoint-dal";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -164,7 +165,7 @@ type TFolderCommitServiceFactoryDep = {
   folderTreeCheckpointDAL: TFolderTreeCheckpointDALFactory;
   folderTreeCheckpointResourcesDAL: TFolderTreeCheckpointResourcesDALFactory;
   userDAL: TUserDALFactory;
-  identityDAL: TIdentityDALFactory;
+  machineIdentityService: Pick<TIdentityService, "findById" | "within">;
   folderDAL: TSecretFolderDALFactory;
   eventEmitter: TEventEmitter;
   folderVersionDAL: TSecretFolderVersionDALFactory;
@@ -231,7 +232,7 @@ export const folderCommitServiceFactory = ({
   folderTreeCheckpointDAL,
   folderCheckpointResourcesDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   folderDAL,
   folderVersionDAL,
   secretVersionV2BridgeDAL,
@@ -923,7 +924,10 @@ export const folderCommitServiceFactory = ({
       }
 
       if (data.actor.type === ActorType.IDENTITY && data.actor.metadata?.id) {
-        const identity = await identityDAL.findById(data.actor.metadata?.id, tx);
+        const identities = tx?.isTransaction
+          ? machineIdentityService.within(sealKnexTransaction(tx))
+          : machineIdentityService;
+        const identity = await identities.findById(data.actor.metadata?.id);
         metadata.name = identity?.name;
       }
 

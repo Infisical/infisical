@@ -95,7 +95,7 @@ const createService = ({ revocationFailing = false } = {}) => {
       }))
     } as never,
     userDAL: { findById: vi.fn(async () => undefined) } as never,
-    identityDAL: { findById: vi.fn(async () => undefined) } as never,
+    machineIdentityService: { findById: vi.fn(async () => null) } as never,
     secretValidationRuleService: { findConstraintsForGeneratedSecret: vi.fn(async () => ({ ruleNames: [] })) } as never
   });
 

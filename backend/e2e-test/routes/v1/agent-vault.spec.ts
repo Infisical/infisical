@@ -5,10 +5,12 @@ import * as x509 from "@peculiar/x509";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { startStandaloneKmsCore } from "@app/domains/domains";
+import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Plan, TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
+import { IdentityStore } from "@app/domains/platform/machine-identities/ce/data-access/identity-store";
 import { agentVaultServiceCustomHeaderDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-custom-header-dal";
 import { agentVaultServiceDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-dal";
 import { agentVaultServiceSubstitutionDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-substitution-dal";
@@ -36,7 +38,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { UnauthorizedError } from "@app/lib/errors";
 import { initLogger, logger } from "@app/lib/logger";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -93,7 +94,7 @@ const deleteOrgIdentity = async (identityId: string) => {
 
 const buildProxyPermissionDeps = () => ({
   ...buildPermissionDomains(testDb, testKeyStore),
-  identityDAL: identityDALFactory(testDb)
+  machineIdentityService: new IdentityStore(singleStoreConnection(testDb))
 });
 
 const grantRows = (

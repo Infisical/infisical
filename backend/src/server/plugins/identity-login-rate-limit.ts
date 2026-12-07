@@ -2,13 +2,13 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
 
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { RateLimitError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { isUuidV4 } from "@app/lib/validator";
 import { DEFAULT_RATE_LIMITS } from "@app/server/config/rateLimiter";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 
 const WINDOW_IN_SECONDS = 60;
 const FAILURE_LOG_INTERVAL_MS = 10_000;
@@ -19,7 +19,7 @@ export type TIdentityLoginRateLimit = (req: FastifyRequest, reply: FastifyReply,
 
 type TIdentityLoginRateLimitOptions = {
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "incrementByWithFixedExpiry" | "ttl">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  identityService: Pick<TIdentityService, "findById">;
   licenseService: Pick<TLicenseService, "getPlan">;
   organizationsService: Pick<TOrganizationsService, "resolveRootOrgId">;
 };
@@ -29,7 +29,7 @@ type TIdentityLoginRateLimitOptions = {
 // on their root's plan, so they share its count, or each one would add another full limit. It runs as a preHandler,
 // after the route's identityLoginLimit, so the lookups it makes are capped per IP by that cheaper limit.
 export const identityLoginRateLimit = fp<TIdentityLoginRateLimitOptions>(
-  async (server, { keyStore, identityDAL, licenseService, organizationsService }) => {
+  async (server, { keyStore, identityService, licenseService, organizationsService }) => {
     if (!server.hasDecorator("createRateLimit")) {
       server.decorate<TIdentityLoginRateLimit>("identityLoginRateLimit", async () => {});
       return;
@@ -51,7 +51,7 @@ export const identityLoginRateLimit = fp<TIdentityLoginRateLimitOptions>(
       const cached = await keyStore.getItem(cacheKey);
       if (cached !== null) return cached || null;
 
-      const identity = await identityDAL.findById(identityId);
+      const identity = await identityService.findById(identityId);
       const rootOrgId = identity?.orgId
         ? await organizationsService.resolveRootOrgId(identity.orgId)
         : NO_ORG_CACHE_VALUE;

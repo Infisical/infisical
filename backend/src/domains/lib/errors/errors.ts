@@ -40,6 +40,10 @@ export class DependencyTimeoutError extends ExternalSystemError {}
 // A quota counted over a period (a day's invitations) is used up. Retrying once the period resets may work.
 export class QuotaExceededError extends DomainError {}
 
+// Too many attempts right now (a lock another attempt holds, a per-window cap). Retrying shortly may work. Not a quota
+// counted over a period: that is QuotaExceededError.
+export class RateLimitedError extends DomainError {}
+
 // The caller's credentials were refused: a missing, expired or revoked token, a locked account, an unknown OAuth
 // client. Not a permission refusal: the caller isn't who it claims, or can't prove it.
 export class AuthenticationRefusedError extends DomainError {}
