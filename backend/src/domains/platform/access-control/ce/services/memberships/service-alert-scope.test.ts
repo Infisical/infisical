@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipStatus, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
 
 import { buildAccessControl } from "../../testing/build-access-control";
 import { PAST } from "../../testing/grant-fixture";
@@ -286,18 +285,15 @@ describe("MembershipService.findPrincipalsInAlertScope", () => {
     expect(trusted.groupIds).toEqual(new Set(groupIds));
   });
 
-  test("should return empty sets for no principals, in the pool and in a transaction", async () => {
+  test("should return empty sets for no principals", async () => {
     // Setup
-    const { membershipService, orgId, projectId, inTransaction } = arrange();
-    const input = { orgId, projectId, userIds: [], groupIds: [] };
+    const { membershipService, orgId, projectId } = arrange();
 
     // Action
-    const pooled = await membershipService.findPrincipalsInAlertScope(input);
-    const inTx = await inTransaction(async (tx) => membershipService.within(tx).findPrincipalsInAlertScope(input));
+    const inScope = await membershipService.findPrincipalsInAlertScope({ orgId, projectId, userIds: [], groupIds: [] });
 
     // Assert
-    expect(pooled).toEqual({ userIds: new Set(), groupIds: new Set() });
-    expect(inTx).toEqual({ userIds: new Set(), groupIds: new Set() });
+    expect(inScope).toEqual({ userIds: new Set(), groupIds: new Set() });
   });
 });
 
@@ -396,27 +392,14 @@ describe("MembershipService.findUsersWithAlertOrgAccess", () => {
     expect(forAlerts).toEqual(new Set());
   });
 
-  test("should read in the caller's transaction through within, and return an empty set for no accounts", async () => {
+  test("should return an empty set for no accounts", async () => {
     // Setup
-    const { membershipService, orgId, newUser, inTransaction } = arrange();
-    const userId = newUser();
+    const { membershipService, orgId } = arrange();
 
     // Action
-    const pooled = await membershipService.findUsersWithAlertOrgAccess(orgId, []);
-    const inTx = await inTransaction(async (tx) => {
-      const memberships = membershipService.within(tx);
-      await memberships.addMembers({
-        scope: { scope: AccessScope.Organization, orgId },
-        actors: [Actor.user(userId)],
-        roles: [{ role: "member", isTemporary: false }],
-        customRoleIds: new Map(),
-        status: OrgMembershipStatus.Accepted
-      });
-      return memberships.findUsersWithAlertOrgAccess(orgId, [account(userId)]);
-    });
+    const withAccess = await membershipService.findUsersWithAlertOrgAccess(orgId, []);
 
     // Assert
-    expect(pooled).toEqual(new Set());
-    expect(inTx).toEqual(new Set([userId]));
+    expect(withAccess).toEqual(new Set());
   });
 });

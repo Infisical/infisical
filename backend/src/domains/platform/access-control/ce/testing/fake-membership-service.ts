@@ -3,9 +3,14 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TPrincipalScope, TReachableProjectsPage, TUserIdPage } from "../services/dependencies";
+import {
+  TAlertScopeInput,
+  TPrincipalScope,
+  TReachableProjectsPage,
+  TUserAccountState,
+  TUserIdPage
+} from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
-import { TAlertScopeInput, TUserAccountState } from "../services/memberships/principal-scope-reads";
 import {
   TAddMembersRequest,
   TChangeMembershipRequest,
