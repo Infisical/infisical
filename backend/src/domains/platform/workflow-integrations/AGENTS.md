@@ -48,7 +48,9 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
   is made and again when Slack redirects back, so the redirect can't be pointed at another org or site.
 - **Another org's integration reads as missing** in `findInOrg`, `listInOrg` and every `chatDeliveryService` call. The integration routes look an
   id up across orgs and then check Settings permission in the integration's org, so another org's id gets the
-  org-permission 403, as it always has.
+  org-permission 403, as it always has. `workflowIntegrationService.findById` is the one unscoped read, for Secrets'
+  project chat settings, whose API answers another org's integration with a 403 instead of a 404; use `findInOrg`
+  everywhere else.
 - **No call to Slack or Microsoft inside a transaction.** A Teams token refresh issues the token first, then saves it in
   its own short transaction on the row as it is then (`microsoftTeamsToken` in `services/helpers/`), so it never
   reverts a rename or status change made meanwhile. Every write reads the row with `findByIdForUpdate` inside `run`.

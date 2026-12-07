@@ -39,6 +39,9 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 - **`AlertingQueues` names and `TAlertDispatchJob` are frozen** (`ce/services/helpers/dispatch-queue.ts`): pods of the previous
   release share the queue during a rolling deploy, so add only optional job fields. One job per alert id at a time
   (`jobId: alert-dispatch-<alertId>`), so an alert still queued from the last run is not queued twice.
+- **Approvals' Slack DM close reads `alertProviderRegistry`** (from `ce/module.ts`, wired in `server/routes/index.ts`)
+  and the Slack message helpers exported beside it, so its DMs take their closing wording from each provider's
+  `messageResolver`. Keep `get` and `messageClosingKeys` on it.
 - **Providers live with the code that owns their resource and import only `ce/module.ts`.** Tests outside the domain
   may also import the fakes in `ce/testing/` (`FakeAlertLifecycleService`, `FakeAlertRecipientService`, `buildAlerting`).
 - **Config comes in through `TAlertingConfig`** (`siteUrl`, `isCloud`, the webhook HTTP and internal IP switches);
