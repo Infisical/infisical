@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { format } from "date-fns";
 import {
   AlertTriangleIcon,
   CalendarCheckIcon,
@@ -11,6 +10,7 @@ import {
   XIcon
 } from "lucide-react";
 
+import { RelativeTime } from "@app/components/utilities/RelativeTime";
 import {
   Badge,
   HoverCard,
@@ -100,7 +100,7 @@ export const SecretSyncStatusBadge = ({ status, lastSyncedAt, lastSyncMessage }:
                 <div className="text-xs">Last Synced</div>
               </div>
               <div className="rounded-sm bg-surface-active p-2 text-xs">
-                {format(new Date(lastSyncedAt), "yyyy-MM-dd, hh:mm aaa")}
+                <RelativeTime date={lastSyncedAt} />
               </div>
             </div>
           )}

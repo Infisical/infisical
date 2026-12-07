@@ -49,6 +49,7 @@ type Props = {
   showFilters?: boolean;
   pageView?: boolean;
   project?: Project;
+  relativeTimestamps?: boolean;
 };
 
 const LogsSectionComponent = ({
@@ -56,7 +57,8 @@ const LogsSectionComponent = ({
   refetchInterval,
   showFilters = true,
   pageView = false,
-  project
+  project,
+  relativeTimestamps
 }: Props) => {
   const { subscription } = useSubscription();
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp(["upgradePlan"] as const);
@@ -189,7 +191,8 @@ const LogsSectionComponent = ({
               />
               {searchFilters.length > 0 && (
                 <p className="mt-2 text-xs text-muted">
-                  {searchFilters.length} active filter{searchFilters.length !== 1 ? "s" : ""}
+                  {searchFilters.length} active filter
+                  {searchFilters.length !== 1 ? "s" : ""}
                 </p>
               )}
             </div>
@@ -216,6 +219,7 @@ const LogsSectionComponent = ({
               limit: 15
             }}
             timezone={timezone}
+            relativeTimestamps={relativeTimestamps}
           />
         </CardContent>
         <UpgradeGate
@@ -306,6 +310,7 @@ const LogsSectionComponent = ({
           actor: logFilter?.actor
         }}
         timezone={timezone}
+        relativeTimestamps={relativeTimestamps}
       />
       <UpgradeGate
         paywallKey="organization.logs"
