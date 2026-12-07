@@ -1,21 +1,31 @@
 /* eslint-disable no-bitwise */
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { AsnConvert } from "@peculiar/asn1-schema";
 import * as asn1x509 from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { getCaCertChains } from "@app/services/certificate-authority/certificate-authority-fns";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { getCaCertChain, getCaCertChains } from "@app/services/certificate-authority/certificate-authority-fns";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import {
   decodeAsn1ChallengePasswordValue,
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
+  getScepUnsupportedReason,
   isSignerCertIssuedByCa,
   ScepRenewalDenyReason
 } from "./pki-scep-fns";
 
 vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/certificate-authority/certificate-authority-fns")>()),
+  getCaCertChain: vi.fn(),
   getCaCertChains: vi.fn()
 }));
 
@@ -588,5 +598,102 @@ describe("isSignerCertIssuedByCa", () => {
     vi.mocked(getCaCertChains).mockResolvedValueOnce([]);
 
     await expect(check(signerCert, true)).resolves.toBe(false);
+  });
+});
+
+describe("getScepUnsupportedReason", () => {
+  const deps = {
+    certificateAuthorityDAL: { findById: vi.fn() },
+    certificateAuthorityCertDAL: { findById: vi.fn() },
+    kmsDataKeyService: {} as TKmsDataKeyService,
+    kmsKeyService: {} as TKmsKeyService
+  };
+  const pems: Record<string, string> = {};
+  let isPqcOpensslAvailable = false;
+
+  beforeAll(async () => {
+    await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
+    const issue = async (name: string) => {
+      const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+      const cert = await x509.X509CertificateGenerator.createSelfSigned({
+        name,
+        keys,
+        signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+      });
+      return cert.toString("pem");
+    };
+    pems.intermediate = await issue("CN=Intermediate CA");
+    pems.classicalRoot = await issue("CN=Classical Root CA");
+    if (isPqcOpensslAvailable) {
+      const { tests } = JSON.parse(
+        readFileSync(join(__dirname, "../../../lib/crypto/pqc/composite/fixtures/rfc10073-vectors.json"), "utf8")
+      ) as { tests: { tcId: string; x5c: string }[] };
+      const compositeDer = Buffer.from(
+        tests.find(({ tcId }) => tcId === "id-MLDSA44-ECDSA-P256-SHA256")!.x5c,
+        "base64"
+      );
+      pems.compositeRoot = new x509.X509Certificate(compositeDer).toString("pem");
+    }
+  });
+
+  afterAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  const classicalCa = {
+    name: "issuing-ca",
+    internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P256, activeCaCertId: "ca-cert-1" }
+  };
+
+  test("refuses a composite CA without reading its chain", async () => {
+    vi.mocked(getCaCertChain).mockClear();
+
+    await expect(
+      getScepUnsupportedReason(
+        {
+          name: "composite-ca",
+          internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, activeCaCertId: "x" }
+        },
+        deps
+      )
+    ).resolves.toMatch("can't use composite certificate authority 'composite-ca'");
+    expect(getCaCertChain).not.toHaveBeenCalled();
+  });
+
+  test("allows a CA with no certificate installed yet", async () => {
+    vi.mocked(getCaCertChain).mockClear();
+
+    await expect(
+      getScepUnsupportedReason({ name: "pending-ca", internalCa: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 } }, deps)
+    ).resolves.toBeNull();
+    expect(getCaCertChain).not.toHaveBeenCalled();
+  });
+
+  test("allows a classical CA whose chain is classical", async () => {
+    vi.mocked(getCaCertChain).mockResolvedValueOnce({
+      caId: "ca-1",
+      caCert: pems.intermediate,
+      caCertChain: pems.classicalRoot
+    } as Awaited<ReturnType<typeof getCaCertChain>>);
+
+    await expect(getScepUnsupportedReason(classicalCa, deps)).resolves.toBeNull();
+    expect(getCaCertChain).toHaveBeenLastCalledWith(expect.objectContaining({ caCertId: "ca-cert-1" }));
+  });
+
+  test("refuses a classical CA with a composite certificate in its chain", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    vi.mocked(getCaCertChain).mockResolvedValueOnce({
+      caId: "ca-1",
+      caCert: pems.intermediate,
+      caCertChain: pems.compositeRoot
+    } as Awaited<ReturnType<typeof getCaCertChain>>);
+
+    await expect(getScepUnsupportedReason(classicalCa, deps)).resolves.toMatch(
+      "its certificate chain has a composite certificate"
+    );
   });
 });

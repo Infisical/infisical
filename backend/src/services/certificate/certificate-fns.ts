@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import type { KeyObject } from "crypto";
@@ -7,6 +9,7 @@ import * as pkijs from "pkijs";
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -523,6 +526,14 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   return { keyAlgorithm, signatureAlgorithm };
 };
 
+export const containsCompositeCertificate = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap((pemText) => (pemText ? splitPemChain(pemText) : []))
+    .some((certificatePem) => {
+      const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(Buffer.from(certificatePem));
+      return isCompositeAlgorithm(keyAlgorithm) || isCompositeAlgorithm(signatureAlgorithm);
+    });
+
 /**
  * Extract certificate fields including subject attributes, fingerprints, and basic constraints.
  * Returns all parsed fields as separate properties.
@@ -796,4 +807,16 @@ export const linkRenewedCertificate = async (
 
   await certificateDAL.updateById(latestCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
   return latestCertificateId;
+};
+
+export const assertSignatureAlgorithmsMatch = (certificates: x509.X509Certificate[]) => {
+  const mismatched = certificates.find((certificate) => {
+    const { tbsCertificate, signatureAlgorithm } = AsnConvert.parse(certificate.rawData, Certificate);
+    return !tbsCertificate.signature.isEqual(signatureAlgorithm);
+  });
+  if (mismatched) {
+    throw new BadRequestError({
+      message: `Certificate '${mismatched.subject}' names a different signature algorithm inside its signed content than outside it, so its signature can't be trusted. Import the certificate exactly as its issuer produced it.`
+    });
+  }
 };

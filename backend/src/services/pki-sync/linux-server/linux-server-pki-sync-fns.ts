@@ -298,7 +298,8 @@ const reconcileLinuxServerRemovals = async (args: {
     if (
       !record.certificateId ||
       activeCertificateIds.has(record.certificateId) ||
-      stillActiveIds.has(record.certificateId)
+      stillActiveIds.has(record.certificateId) ||
+      (record.externalIdentifier && pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier))
     ) {
       // eslint-disable-next-line no-continue
       continue;
@@ -307,7 +308,9 @@ const reconcileLinuxServerRemovals = async (args: {
     const files = metadataFiles?.length
       ? metadataFiles
       : [record.externalIdentifier].filter((p): p is string => Boolean(p));
-    const filesToDelete = files.filter((filePath) => !deliveredPaths.has(filePath));
+    const filesToDelete = files.filter(
+      (filePath) => !deliveredPaths.has(filePath) && !pkiSync.retainedDestinationIdentifiers?.has(filePath)
+    );
     try {
       for (const filePath of filesToDelete) {
         await unlinkIfExists(sftp, filePath);

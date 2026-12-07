@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Control, Controller } from "react-hook-form";
+import { Control, Controller, useWatch } from "react-hook-form";
 
 import {
   PostQuantumCertificatesUpgradeIntent,
@@ -20,9 +20,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useSubscription } from "@app/context";
+import { useServerConfig, useSubscription } from "@app/context";
 import {
-  getCaSignatureIncompatibilityReason,
+  getCaKeyIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
   isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
 
@@ -37,10 +40,23 @@ type AlgorithmOptionsProps = {
   options: AlgorithmOption[];
   nonePlaceholder?: string;
   caKeyAlgorithm?: string | null;
+  isExternalCa?: boolean;
+  getIncompatibilityReason: (
+    algorithm: string,
+    caKeyAlgorithm?: string | null,
+    isExternalCa?: boolean
+  ) => string | undefined;
 };
 
-const AlgorithmOptions = ({ options, nonePlaceholder, caKeyAlgorithm }: AlgorithmOptionsProps) => {
+const AlgorithmOptions = ({
+  options,
+  nonePlaceholder,
+  caKeyAlgorithm,
+  isExternalCa,
+  getIncompatibilityReason
+}: AlgorithmOptionsProps) => {
   const { subscription } = useSubscription();
+  const { config } = useServerConfig();
 
   return (
     <>
@@ -49,13 +65,16 @@ const AlgorithmOptions = ({ options, nonePlaceholder, caKeyAlgorithm }: Algorith
         const isGated = isPqcAlgorithm(algorithm.value) && !subscription?.pkiPqc;
         const incompatibilityReason = isGated
           ? undefined
-          : getCaSignatureIncompatibilityReason(algorithm.value, caKeyAlgorithm);
+          : getIncompatibilityReason(algorithm.value, caKeyAlgorithm, isExternalCa);
 
         const item = (
           <SelectItem
             key={algorithm.value}
             value={algorithm.value}
-            disabled={Boolean(incompatibilityReason)}
+            disabled={
+              Boolean(incompatibilityReason) ||
+              isAlgorithmUnavailableInFips(algorithm.value, config.fipsEnabled)
+            }
           >
             <span className="flex items-center gap-2">
               {algorithm.label}
@@ -176,6 +195,8 @@ type AlgorithmSelectorsProps = {
   keyAlgorithmRequired?: boolean;
   keyAlgorithmPlaceholder?: string;
   caKeyAlgorithm?: string | null;
+  isExternalCa?: boolean;
+  requiredKeyUsages?: string[];
 };
 
 export const AlgorithmSelectors = ({
@@ -193,42 +214,67 @@ export const AlgorithmSelectors = ({
   keyAlgorithmDisabledReason,
   keyAlgorithmRequired = isRequired,
   keyAlgorithmPlaceholder = "Select key algorithm",
-  caKeyAlgorithm
-}: AlgorithmSelectorsProps) => (
-  <div className={hideSignatureAlgorithm ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4"}>
-    {!hideSignatureAlgorithm && (
+  caKeyAlgorithm,
+  isExternalCa,
+  requiredKeyUsages
+}: AlgorithmSelectorsProps) => {
+  const selectedKeyAlgorithm = useWatch({ control, name: keyFieldName }) as
+    | string
+    | null
+    | undefined;
+
+  return (
+    <div className={hideSignatureAlgorithm ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4"}>
+      {!hideSignatureAlgorithm && (
+        <AlgorithmSelect
+          control={control}
+          name={signatureFieldName}
+          label="Signature Algorithm"
+          options={availableSignatureAlgorithms}
+          error={signatureError}
+          shouldUnregister={shouldUnregister}
+          isRequired={isRequired}
+          nonePlaceholder={nonePlaceholder}
+          selectPlaceholder="Select signature algorithm"
+        >
+          <AlgorithmOptions
+            options={availableSignatureAlgorithms}
+            nonePlaceholder={nonePlaceholder}
+            caKeyAlgorithm={caKeyAlgorithm}
+            getIncompatibilityReason={(algorithm, signingCaKeyAlgorithm) =>
+              getSignatureIncompatibilityReason(
+                algorithm,
+                signingCaKeyAlgorithm,
+                selectedKeyAlgorithm
+              )
+            }
+          />
+        </AlgorithmSelect>
+      )}
+
       <AlgorithmSelect
         control={control}
-        name={signatureFieldName}
-        label="Signature Algorithm"
-        options={availableSignatureAlgorithms}
-        error={signatureError}
+        name={keyFieldName}
+        label="Key Algorithm"
+        options={availableKeyAlgorithms}
+        error={keyError}
         shouldUnregister={shouldUnregister}
-        isRequired={isRequired}
+        isRequired={keyAlgorithmRequired}
         nonePlaceholder={nonePlaceholder}
-        selectPlaceholder="Select signature algorithm"
+        selectPlaceholder={keyAlgorithmPlaceholder}
+        disabledReason={keyAlgorithmDisabledReason}
       >
         <AlgorithmOptions
-          options={availableSignatureAlgorithms}
+          options={availableKeyAlgorithms}
           nonePlaceholder={nonePlaceholder}
           caKeyAlgorithm={caKeyAlgorithm}
+          isExternalCa={isExternalCa}
+          getIncompatibilityReason={(keyAlgorithm, keyCaAlgorithm, isKeyCaExternal) =>
+            getRequiredKeyUsageIncompatibilityReason(keyAlgorithm, requiredKeyUsages) ??
+            getCaKeyIncompatibilityReason(keyAlgorithm, keyCaAlgorithm, isKeyCaExternal)
+          }
         />
       </AlgorithmSelect>
-    )}
-
-    <AlgorithmSelect
-      control={control}
-      name={keyFieldName}
-      label="Key Algorithm"
-      options={availableKeyAlgorithms}
-      error={keyError}
-      shouldUnregister={shouldUnregister}
-      isRequired={keyAlgorithmRequired}
-      nonePlaceholder={nonePlaceholder}
-      selectPlaceholder={keyAlgorithmPlaceholder}
-      disabledReason={keyAlgorithmDisabledReason}
-    >
-      <AlgorithmOptions options={availableKeyAlgorithms} nonePlaceholder={nonePlaceholder} />
-    </AlgorithmSelect>
-  </div>
-);
+    </div>
+  );
+};

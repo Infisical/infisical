@@ -44,8 +44,10 @@ import {
   CertSubjectAlternativeNameType
 } from "@app/services/certificate-common/certificate-constants";
 import {
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
@@ -89,6 +91,7 @@ import {
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
   getScepCapabilities,
+  getScepUnsupportedReason,
   isSignerCertIssuedByCa,
   ScepRenewalDenyReason,
   TScepRenewalAuthResult
@@ -244,6 +247,17 @@ export const pkiScepServiceFactory = ({
       });
     }
 
+    const scepUnsupportedReason = await getScepUnsupportedReason(ca, {
+      certificateAuthorityDAL,
+      certificateAuthorityCertDAL,
+      kmsDataKeyService,
+      kmsKeyService
+    });
+    if (scepUnsupportedReason) {
+      logger.warn(`SCEP request refused [profileId=${profileId}] [caId=${ca.id}]: ${scepUnsupportedReason}`);
+      throw new BadRequestError({ message: "SCEP enrollment is not available for this profile." });
+    }
+
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(profile.projectId);
     const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
     const raPrivateKeyDer = await kmsDecryptor({ cipherTextBlob: scepConfig.encryptedRaPrivateKey });
@@ -380,7 +394,7 @@ export const pkiScepServiceFactory = ({
     clientIp,
     applicationId
   }: THandlePkiOperationDTO): Promise<Buffer> => {
-    const { profile, scepConfig, project, caType, raPrivateKeyDer, raCertDer } = await loadScepContext(
+    const { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer } = await loadScepContext(
       profileId,
       applicationId
     );
@@ -395,6 +409,7 @@ export const pkiScepServiceFactory = ({
           scepConfig,
           project,
           caType,
+          caName: ca.name,
           raPrivateKeyDer,
           raCertDer,
           parsed,
@@ -409,6 +424,7 @@ export const pkiScepServiceFactory = ({
           scepConfig,
           project,
           caType,
+          caName: ca.name,
           raPrivateKeyDer,
           raCertDer,
           parsed,
@@ -436,6 +452,7 @@ export const pkiScepServiceFactory = ({
     scepConfig,
     project,
     caType,
+    caName,
     raPrivateKeyDer,
     raCertDer,
     parsed,
@@ -446,6 +463,7 @@ export const pkiScepServiceFactory = ({
     scepConfig: TScepContext["scepConfig"];
     project: TScepContext["project"];
     caType: CaType;
+    caName: string;
     raPrivateKeyDer: Buffer;
     raCertDer: Buffer;
     parsed: TParsedScepMessage;
@@ -518,6 +536,7 @@ export const pkiScepServiceFactory = ({
             scepConfig,
             project,
             caType,
+            caName,
             raPrivateKeyDer,
             raCertDer,
             parsed,
@@ -550,6 +569,7 @@ export const pkiScepServiceFactory = ({
         profile,
         project,
         caType,
+        caName,
         parsed,
         csrPem,
         applicationId,
@@ -651,6 +671,7 @@ export const pkiScepServiceFactory = ({
     scepConfig,
     project,
     caType,
+    caName,
     raPrivateKeyDer,
     raCertDer,
     parsed,
@@ -661,6 +682,7 @@ export const pkiScepServiceFactory = ({
     scepConfig: TScepContext["scepConfig"];
     project: TScepContext["project"];
     caType: CaType;
+    caName: string;
     raPrivateKeyDer: Buffer;
     raCertDer: Buffer;
     parsed: TParsedScepMessage;
@@ -828,6 +850,7 @@ export const pkiScepServiceFactory = ({
         profile,
         project,
         caType,
+        caName,
         parsed,
         csrPem,
         applicationId,
@@ -949,6 +972,7 @@ export const pkiScepServiceFactory = ({
     profile,
     project,
     caType,
+    caName,
     parsed,
     csrPem,
     ttl,
@@ -960,6 +984,7 @@ export const pkiScepServiceFactory = ({
     profile: TScepContext["profile"];
     project: TScepContext["project"];
     caType: CaType;
+    caName: string;
     parsed: TParsedScepMessage;
     csrPem: string;
     ttl: string;
@@ -1004,6 +1029,8 @@ export const pkiScepServiceFactory = ({
     if (!profile.certificatePolicyId) {
       throw new BadRequestError({ message: "Certificate policy is required for external CA issuance" });
     }
+
+    await assertCsrKeyIssuable({ caName, caKeyAlgorithm: undefined, csr: parseCsr(csrPem), hideCaName: true });
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);

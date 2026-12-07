@@ -36,7 +36,11 @@ import {
   CERTIFICATE_AUTHORITIES_TYPE_MAP
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
-import { extractSubjectAltNames } from "@app/services/certificate-common/certificate-csr-utils";
+import {
+  assertCompositeCsrSignature,
+  extractSubjectAltNames,
+  parseCsr
+} from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   TProfileCustomExtension,
@@ -82,9 +86,11 @@ import {
   mapKeyUsageToLegacy
 } from "../certificate-common/certificate-constants";
 import {
+  assertSelfSignedSignatureMatchesKey,
   detectSanType,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
+  isSelfSignedSignatureAllowed,
   isValidRenewalTiming,
   resolveEffectiveApiConfig,
   resolveRenewedCertificateRenewBeforeDays,
@@ -100,6 +106,7 @@ import {
 import { TCertificateQuotaDeps } from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
 import {
+  assertKeyIssuable,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
   normalizeDateForApi,
@@ -1623,6 +1630,7 @@ export const certificateRenewalServiceFactory = ({
     let csrNamesRequest: TCertificateRequest | null = null;
     if (keySource === CertificateRenewalKeySource.Csr && csr) {
       assertCsrRenewalAttributes(attributes, { isStoredCsr });
+      await assertCompositeCsrSignature(parseCsr(csr));
       csrNamesRequest = buildCsrRenewalCertificateRequest({ csr, attributes });
       csrRenewalRequest = isStoredCsr ? withIssuedRenewalNames(csrNamesRequest, issuedNames) : csrNamesRequest;
     }
@@ -1776,11 +1784,19 @@ export const certificateRenewalServiceFactory = ({
           notAfter
         });
 
+        const renewalKeyAlgorithm = certificateRequest.keyAlgorithm || originalKeyAlgorithm;
+        const isInheritedSignatureUnusable =
+          issuerType === IssuerType.SELF_SIGNED &&
+          !attributes?.signatureAlgorithm &&
+          Boolean(certificateRequest.signatureAlgorithm && renewalKeyAlgorithm) &&
+          !isSelfSignedSignatureAllowed(certificateRequest.signatureAlgorithm!, renewalKeyAlgorithm!);
         const { signatureAlgorithm: effectiveSignatureAlgorithm, keyAlgorithm: effectiveKeyAlgorithm } =
           getEffectiveAlgorithms(
-            certificateRequest.signatureAlgorithm as CertSignatureAlgorithm,
+            (isInheritedSignatureUnusable
+              ? undefined
+              : certificateRequest.signatureAlgorithm) as CertSignatureAlgorithm,
             certificateRequest.keyAlgorithm as CertKeyAlgorithm,
-            originalSignatureAlgorithm,
+            isInheritedSignatureUnusable ? undefined : originalSignatureAlgorithm,
             originalKeyAlgorithm
           );
         const renewalAltNames = certificateRequest.subjectAlternativeNames ?? [];
@@ -1795,6 +1811,16 @@ export const certificateRenewalServiceFactory = ({
           validateAlgorithmCompatibility(ca, { algorithms: policy?.algorithms } as {
             algorithms?: { signature?: string[] };
           });
+        }
+
+        assertKeyIssuable({
+          caName: ca?.name,
+          caKeyAlgorithm: ca?.internalCa?.keyAlgorithm,
+          keyAlgorithm: effectiveKeyAlgorithm,
+          keyUsages: certificateRequest.keyUsages
+        });
+        if (issuerType === IssuerType.SELF_SIGNED) {
+          assertSelfSignedSignatureMatchesKey(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
         }
 
         const approvalSnapshot = buildRenewalApprovalSnapshot({

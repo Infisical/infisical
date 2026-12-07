@@ -998,6 +998,7 @@ export const f5BigIpPkiSyncFactory = ({
               if (
                 syncRecord.externalIdentifier &&
                 !activeExternalIdentifiers.has(syncRecord.externalIdentifier) &&
+                !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier) &&
                 existingCertNames.has(syncRecord.externalIdentifier)
               ) {
                 certNamesToRemove.add(syncRecord.externalIdentifier);
@@ -1011,6 +1012,7 @@ export const f5BigIpPkiSyncFactory = ({
                 if (
                   managedCertNamePattern.test(certName) &&
                   !activeExternalIdentifiers.has(certName) &&
+                  !pkiSync.retainedDestinationIdentifiers?.has(certName) &&
                   !certNamesToRemove.has(certName) &&
                   !certName.endsWith(F5_BIG_IP_CHAIN_SUFFIX)
                 ) {

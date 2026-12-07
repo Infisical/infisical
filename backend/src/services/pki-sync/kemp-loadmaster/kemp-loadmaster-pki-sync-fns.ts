@@ -628,6 +628,7 @@ export const kempLoadMasterPkiSyncFactory = ({
         if (
           syncRecord.externalIdentifier &&
           !activeIdentifiers.has(syncRecord.externalIdentifier) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier) &&
           existingCertNames.has(syncRecord.externalIdentifier) &&
           !(syncRecord.certificateId && managedCertificateIds.has(syncRecord.certificateId))
         ) {
@@ -643,6 +644,7 @@ export const kempLoadMasterPkiSyncFactory = ({
           if (
             managedCertNamePattern.test(certName) &&
             !activeIdentifiers.has(certName) &&
+            !pkiSync.retainedDestinationIdentifiers?.has(certName) &&
             !attemptedIdentifiers.has(certName)
           ) {
             removalCandidates.add(certName);

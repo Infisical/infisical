@@ -35,7 +35,10 @@ import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useGetCertificatePolicyById } from "@app/hooks/api/certificatePolicies";
 import { EnrollmentType, useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { buildExtendedKeyUsageToggleSchema } from "@app/hooks/api/certificates/constants";
+import {
+  buildExtendedKeyUsageToggleSchema,
+  getSignatureIncompatibilityReason
+} from "@app/hooks/api/certificates/constants";
 import { CertificateRequestStatus, CertKeyUsage } from "@app/hooks/api/certificates/enums";
 import { useUnifiedCertificateIssuance } from "@app/hooks/api/certificates/mutations";
 import { useListPkiApplicationProfiles } from "@app/hooks/api/pkiApplications";
@@ -375,6 +378,7 @@ export const CertificateIssuanceModal = ({
 
   const actualSelectedProfileId = watch("profileId");
   const watchedIsCA = watch("basicConstraints.isCA") || false;
+  const watchedKeyAlgorithm = watch("keyAlgorithm");
   const actualSelectedProfile = useMemo(
     () => availableProfiles.find((p) => p.id === actualSelectedProfileId),
     [availableProfiles, actualSelectedProfileId]
@@ -387,6 +391,21 @@ export const CertificateIssuanceModal = ({
   useEffect(() => {
     setValue("customExtensions", []);
   }, [actualSelectedProfileId, setValue]);
+
+  const watchedSignatureAlgorithm = watch("signatureAlgorithm");
+  const profileCaKeyAlgorithm = actualSelectedProfile?.certificateAuthority?.keyAlgorithm;
+  useEffect(() => {
+    if (!watchedSignatureAlgorithm) return;
+    if (
+      getSignatureIncompatibilityReason(
+        watchedSignatureAlgorithm,
+        profileCaKeyAlgorithm,
+        watchedKeyAlgorithm
+      )
+    ) {
+      setValue("signatureAlgorithm", "");
+    }
+  }, [watchedSignatureAlgorithm, profileCaKeyAlgorithm, watchedKeyAlgorithm, setValue]);
 
   const externalCaType = actualSelectedProfile?.certificateAuthority?.externalType;
   const isAdcsProfile = isExternalTemplateCa(externalCaType);
@@ -874,6 +893,8 @@ export const CertificateIssuanceModal = ({
                 availableSignatureAlgorithms={availableSignatureAlgorithms}
                 availableKeyAlgorithms={availableKeyAlgorithms}
                 caKeyAlgorithm={actualSelectedProfile?.certificateAuthority?.keyAlgorithm}
+                isExternalCa={actualSelectedProfile?.certificateAuthority?.isExternal}
+                requiredKeyUsages={constraints.requiredKeyUsages}
                 hideSignatureAlgorithm={isAdcsProfile}
                 signatureError={
                   (formState.errors as { signatureAlgorithm?: { message?: string } })
@@ -893,6 +914,7 @@ export const CertificateIssuanceModal = ({
                     namePrefix="keyUsages"
                     options={filteredKeyUsages}
                     requiredUsages={constraints.requiredKeyUsages}
+                    keyAlgorithm={watchedKeyAlgorithm}
                   />
                   <KeyUsageSection
                     control={control}

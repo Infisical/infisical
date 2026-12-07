@@ -1,4 +1,6 @@
-import { getKmipServerAltNameType, kmipServerHostnamesOrIpsField } from "./kmip-fns";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+
+import { getKmipServerAltNameType, kmipKeyAlgorithmField, kmipServerHostnamesOrIpsField } from "./kmip-fns";
 
 describe("getKmipServerAltNameType", () => {
   test.each([
@@ -29,5 +31,21 @@ describe("kmipServerHostnamesOrIpsField", () => {
 
   test("rejects an entry a certificate cannot carry", () => {
     expect(kmipServerHostnamesOrIpsField.safeParse("kmip.example.com, admin@example.com").success).toBe(false);
+  });
+});
+
+describe("kmipKeyAlgorithmField", () => {
+  it("accepts the RSA and ECDSA keys Infisical can generate for KMIP", () => {
+    [CertKeyAlgorithm.RSA_2048, CertKeyAlgorithm.ECDSA_P384].forEach((keyAlgorithm) =>
+      expect(kmipKeyAlgorithmField.safeParse(keyAlgorithm).success).toBe(true)
+    );
+  });
+
+  it("refuses ML-DSA and composite keys and points to a CSR", () => {
+    [CertKeyAlgorithm.ML_DSA_65, CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512].forEach((keyAlgorithm) => {
+      const result = kmipKeyAlgorithmField.safeParse(keyAlgorithm);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toMatch(/send a certificate signing request instead/);
+    });
   });
 });

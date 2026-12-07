@@ -601,7 +601,10 @@ export const netScalerPkiSyncFactory = ({
               excludePkiSyncId: pkiSync.id,
               destination: pkiSync.destination
             });
-            const certKeysToRemove = [...removalCandidates].filter((certKeyName) => !ownedByOtherSync.has(certKeyName));
+            const certKeysToRemove = [...removalCandidates].filter(
+              (certKeyName) =>
+                !ownedByOtherSync.has(certKeyName) && !pkiSync.retainedDestinationIdentifiers?.has(certKeyName)
+            );
 
             for (const certKeyName of certKeysToRemove) {
               try {

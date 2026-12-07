@@ -11,6 +11,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { containsCompositeCertificate } from "@app/services/certificate/certificate-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { AWS_CERTIFICATE_MANAGER_PKI_SYNC_LIST_OPTION } from "./aws-certificate-manager/aws-certificate-manager-pki-sync-constants";
@@ -67,7 +68,7 @@ import {
 } from "./pki-sync-certificate-name-fns";
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
-import { isExportFormatBlockedByFips, PkiSyncExportFormat } from "./pki-sync-export-fns";
+import { isExportFormatBlockedByFips, isKeystoreExportFormat, PkiSyncExportFormat } from "./pki-sync-export-fns";
 import { hasAnyPkiSyncFilter, PKI_SYNC_FILTER_KINDS, TPkiSyncFilterKind } from "./pki-sync-filter-fns";
 import { getHealthCheckCommand } from "./pki-sync-health-check-command-fns";
 import {
@@ -76,7 +77,7 @@ import {
   HostCommandKind,
   THostCommandResult
 } from "./pki-sync-host-command-fns";
-import { getPkiSyncConnectionApps, PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
+import { getPkiSyncConnectionApps, PKI_SYNC_COMPOSITE_KEY_SUPPORT_MAP, PKI_SYNC_NAME_MAP } from "./pki-sync-maps";
 import { getPostSyncCommand } from "./pki-sync-post-sync-command-fns";
 import {
   TCertificateMap,
@@ -233,6 +234,33 @@ const checkPkiSyncDestination = (pkiSync: TPkiSyncWithCredentials, destination: 
   }
 };
 
+const excludeUnsupportedCompositeCertificates = (pkiSync: TPkiSyncWithCredentials, certificateMap: TCertificateMap) => {
+  const isKeystoreExport = isKeystoreExportFormat(pkiSync.syncOptions?.exportFormat);
+  if (PKI_SYNC_COMPOSITE_KEY_SUPPORT_MAP[pkiSync.destination] && !isKeystoreExport) {
+    return {
+      syncableCertificateMap: certificateMap,
+      skippedCertificates: [],
+      skippedCertificateIds: new Set<string>()
+    };
+  }
+
+  const reason = isKeystoreExport
+    ? "PKCS#12 and JKS exports can't hold composite ML-DSA certificates. Use the PEM export format instead."
+    : `${PKI_SYNC_NAME_MAP[pkiSync.destination]} doesn't support composite ML-DSA certificates.`;
+  const syncableCertificateMap: TCertificateMap = {};
+  const skippedCertificates: { name: string; reason: string }[] = [];
+  const skippedCertificateIds = new Set<string>();
+  Object.entries(certificateMap).forEach(([name, entry]) => {
+    if (containsCompositeCertificate(entry.cert, entry.fullCertificateChain ?? entry.certificateChain)) {
+      skippedCertificates.push({ name, reason });
+      if (entry.certificateId) skippedCertificateIds.add(entry.certificateId);
+    } else {
+      syncableCertificateMap[name] = entry;
+    }
+  });
+  return { syncableCertificateMap, skippedCertificates, skippedCertificateIds };
+};
+
 export const PkiSyncFns = {
   getCertificates: async (
     pkiSync: TPkiSyncWithCredentials,
@@ -331,6 +359,34 @@ export const PkiSyncFns = {
       instanceConfigService: TInstanceConfigService;
     }
   ): Promise<TPkiSyncSyncResult> => {
+    const { syncableCertificateMap, skippedCertificates, skippedCertificateIds } =
+      excludeUnsupportedCompositeCertificates(pkiSync, certificateMap);
+    if (skippedCertificates.length) {
+      const syncRecords = skippedCertificateIds.size
+        ? await dependencies.certificateSyncDAL.findByPkiSyncId(pkiSync.id)
+        : [];
+      const retainedDestinationIdentifiers = new Set<string>();
+      syncRecords.forEach((record) => {
+        if (!record.certificateId || !skippedCertificateIds.has(record.certificateId)) return;
+        if (record.externalIdentifier) retainedDestinationIdentifiers.add(record.externalIdentifier);
+        (record.syncMetadata as { files?: string[] } | null)?.files?.forEach((file) =>
+          retainedDestinationIdentifiers.add(file)
+        );
+      });
+      const result = await PkiSyncFns.syncCertificates(
+        retainedDestinationIdentifiers.size ? { ...pkiSync, retainedDestinationIdentifiers } : pkiSync,
+        syncableCertificateMap,
+        dependencies
+      );
+      return {
+        ...result,
+        skipped: result.skipped + skippedCertificates.length,
+        details: {
+          ...result.details,
+          skippedCertificates: [...(result.details?.skippedCertificates ?? []), ...skippedCertificates]
+        }
+      };
+    }
     switch (pkiSync.destination) {
       case PkiSync.AzureKeyVault: {
         checkPkiSyncDestination(pkiSync, PkiSync.AzureKeyVault as PkiSync);

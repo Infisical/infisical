@@ -197,7 +197,8 @@ const reconcileWindowsServerRemovals = async (args: {
     (record) =>
       record.certificateId &&
       !activeCertificateIds.has(record.certificateId) &&
-      !stillActiveIds.has(record.certificateId)
+      !stillActiveIds.has(record.certificateId) &&
+      !(record.externalIdentifier && pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier))
   );
   if (orphans.length === 0) return { removed, failedRemovals };
 
@@ -206,7 +207,7 @@ const reconcileWindowsServerRemovals = async (args: {
       const files = (record.syncMetadata as TSyncMetadata)?.files;
       return files?.length ? files : [record.externalIdentifier].filter((p): p is string => Boolean(p));
     })
-    .filter((filePath) => !deliveredPaths.has(filePath));
+    .filter((filePath) => !deliveredPaths.has(filePath) && !pkiSync.retainedDestinationIdentifiers?.has(filePath));
 
   try {
     if (orphanPaths.length > 0) {

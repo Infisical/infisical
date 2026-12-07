@@ -231,7 +231,13 @@ export type TAuditLogCertKeyAlgorithm =
   | "SLH-DSA-SHAKE-192f"
   | "SLH-DSA-SHAKE-192s"
   | "SLH-DSA-SHAKE-256f"
-  | "SLH-DSA-SHAKE-256s";
+  | "SLH-DSA-SHAKE-256s"
+  | "MLDSA87-ECDSA-P384-SHA512"
+  | "MLDSA65-ECDSA-P256-SHA512"
+  | "MLDSA44-ECDSA-P256-SHA256"
+  | "MLDSA65-RSA3072-PSS-SHA512"
+  | "MLDSA65-Ed25519-SHA512"
+  | "MLDSA44-Ed25519-SHA512";
 
 export type TAuditLogCertKeyUsage =
   | "digitalSignature"

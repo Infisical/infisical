@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName, TCertificates, TCertificatesInsert } from "@app/db/schemas";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
+import { COMPOSITE_COMBINATIONS } from "@app/lib/crypto/pqc/composite";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
@@ -40,7 +41,8 @@ import { CertKeyAlgorithm, CertStatus } from "./certificate-types";
 export const PQC_KEY_ALGORITHMS: string[] = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
+  CertKeyAlgorithm.ML_DSA_87,
+  ...Object.keys(COMPOSITE_COMBINATIONS)
 ];
 
 export const NON_PQC_KEY_ALGORITHMS: string[] = [

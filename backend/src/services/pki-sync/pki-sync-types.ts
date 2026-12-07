@@ -114,6 +114,7 @@ export type TPkiSyncWithCredentials = TPkiSync & {
     gatewayPoolId?: string | null;
   };
   syncCredentials?: { exportPassword?: string };
+  retainedDestinationIdentifiers?: Set<string>;
 };
 
 export type TPkiSyncListItem = TPkiSync & {

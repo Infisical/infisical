@@ -481,7 +481,10 @@ export const azureKeyVaultPkiSyncFactory = ({
         destination: pkiSync.destination
       });
       certificatesToRemove.push(
-        ...[...removalCandidates].filter((certificateName) => !ownedByOtherSync.has(certificateName))
+        ...[...removalCandidates].filter(
+          (certificateName) =>
+            !ownedByOtherSync.has(certificateName) && !pkiSync.retainedDestinationIdentifiers?.has(certificateName)
+        )
       );
     }
 

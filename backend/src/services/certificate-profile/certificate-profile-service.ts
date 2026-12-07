@@ -25,12 +25,17 @@ import { findTemplatePolicyProblem } from "@app/ee/services/microsoft-autoenroll
 import { buildUrl } from "@app/ee/services/pki-acme/pki-acme-fns";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import { TScepDynamicChallengeDALFactory } from "@app/ee/services/pki-scep/pki-scep-dynamic-challenge-dal";
-import { generateAndEncryptScepRaCertificate, resolveScepRaSigning } from "@app/ee/services/pki-scep/pki-scep-fns";
+import {
+  assertCaSupportsScep,
+  generateAndEncryptScepRaCertificate,
+  resolveScepRaSigning
+} from "@app/ee/services/pki-scep/pki-scep-fns";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import type { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
@@ -54,7 +59,11 @@ import {
   resolveCustomExtensions,
   TCustomExtensionRule
 } from "../certificate-common/certificate-extension-fns";
-import { isSignatureAlgorithmCompatibleWithCaKey } from "../certificate-common/certificate-issuance-utils";
+import {
+  assertSelfSignedSignatureMatchesKey,
+  isSignatureAlgorithmCompatibleWithCaKey
+} from "../certificate-common/certificate-issuance-utils";
+import { assertKeyIssuable } from "../certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
 import {
   certificatePolicyNotFoundError,
@@ -128,21 +137,58 @@ const validateIssuerTypeConstraints = (
   }
 };
 
+const withPolicyRequiredKeyUsages = (
+  keyUsages: string[] | undefined,
+  policy: Pick<TCertificatePolicy, "keyUsages"> | null | undefined
+) => {
+  const required = policy?.keyUsages?.required ?? [];
+  return required.length ? Array.from(new Set([...(keyUsages ?? []), ...required])) : keyUsages;
+};
+
 /**
  * A default the issuing CA cannot sign is worse than an invalid request: it is stored, and then every
  * request that omits a signature algorithm inherits it and fails at issuance.
  */
-const validateDefaultSignatureAlgorithmAgainstCa = async (
-  signatureAlgorithm: string | undefined,
+const validateDefaultsAgainstCa = async (
+  {
+    signatureAlgorithm,
+    keyAlgorithm,
+    keyUsages,
+    usesScep
+  }: {
+    signatureAlgorithm?: string;
+    keyAlgorithm?: string;
+    keyUsages?: string[];
+    usesScep: boolean;
+  },
   caId: string | null | undefined,
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">
+  {
+    certificateAuthorityDAL,
+    ...scepChainDeps
+  }: {
+    certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
+    certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
+    kmsDataKeyService: TKmsDataKeyService;
+    kmsKeyService: TKmsKeyService;
+  }
 ) => {
-  if (!signatureAlgorithm || !caId) return;
+  const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
+  if (!caId) {
+    assertKeyIssuable({ keyAlgorithm, keyUsages: explicitKeyUsages });
+    assertSelfSignedSignatureMatchesKey(signatureAlgorithm, keyAlgorithm);
+    return;
+  }
+  if (!signatureAlgorithm && !(keyAlgorithm && isPqcAlgorithm(keyAlgorithm)) && !usesScep) return;
 
   const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
-  const caKeyAlgorithm = ca?.internalCa?.keyAlgorithm;
+  if (!ca) throw caNotFoundError(caId);
+  const caKeyAlgorithm = ca.internalCa?.keyAlgorithm;
+
+  assertKeyIssuable({ caName: ca.name, caKeyAlgorithm, keyAlgorithm, keyUsages: explicitKeyUsages });
+  if (usesScep) await assertCaSupportsScep(ca, { certificateAuthorityDAL, ...scepChainDeps });
+
   // External CAs pick their own signing key, so there is nothing to check against here.
-  if (!caKeyAlgorithm) return;
+  if (!signatureAlgorithm || !caKeyAlgorithm) return;
 
   if (!isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlgorithm)) {
     throw new BadRequestError({
@@ -345,7 +391,7 @@ type TCertificateProfileServiceFactoryDep = {
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
-  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find">;
+  certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "findById" | "findOne">;
   projectPermissionService: TProjectPermissionService;
@@ -581,10 +627,15 @@ export const certificateProfileServiceFactory = ({
 
     validateProfileDefaultSanReferences({ policy, defaults: data.defaults });
 
-    await validateDefaultSignatureAlgorithmAgainstCa(
-      data.defaults?.signatureAlgorithm,
+    await validateDefaultsAgainstCa(
+      {
+        signatureAlgorithm: data.defaults?.signatureAlgorithm,
+        keyAlgorithm: data.defaults?.keyAlgorithm,
+        keyUsages: withPolicyRequiredKeyUsages(data.defaults?.keyUsages, policy),
+        usesScep: enrollmentType === EnrollmentType.SCEP
+      },
       data.caId,
-      certificateAuthorityDAL
+      { certificateAuthorityDAL, certificateAuthorityCertDAL, kmsDataKeyService, kmsKeyService }
     );
 
     // Validate external configs
@@ -967,11 +1018,23 @@ export const certificateProfileServiceFactory = ({
 
     validateProfileDefaultSanReferences({ policy: finalCertificatePolicy, defaults: finalDefaults });
 
-    await validateDefaultSignatureAlgorithmAgainstCa(
-      data.defaults?.signatureAlgorithm,
-      finalCaId,
-      certificateAuthorityDAL
-    );
+    if (
+      finalCaId !== existingProfile.caId ||
+      finalCertificatePolicyId !== existingProfile.certificatePolicyId ||
+      data.defaults !== undefined ||
+      finalEnrollmentType !== existingProfile.enrollmentType
+    ) {
+      await validateDefaultsAgainstCa(
+        {
+          signatureAlgorithm: data.defaults?.signatureAlgorithm,
+          keyAlgorithm: finalDefaults?.keyAlgorithm,
+          keyUsages: withPolicyRequiredKeyUsages(finalDefaults?.keyUsages, finalCertificatePolicy),
+          usesScep: finalEnrollmentType === EnrollmentType.SCEP
+        },
+        finalCaId,
+        { certificateAuthorityDAL, certificateAuthorityCertDAL, kmsDataKeyService, kmsKeyService }
+      );
+    }
 
     const updatedData =
       finalIssuerType === IssuerType.SELF_SIGNED && existingProfile.caId ? { ...data, caId: null } : data;

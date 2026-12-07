@@ -15,6 +15,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import type { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
@@ -45,7 +46,8 @@ vi.mock("@app/lib/crypto/cryptography", () => ({
     hashing: () => ({
       createHash: vi.fn().mockResolvedValue("mocked-hash")
     }),
-    generateRandomPassword: vi.fn().mockReturnValue("mocked-password")
+    generateRandomPassword: vi.fn().mockReturnValue("mocked-password"),
+    isFipsModeEnabled: vi.fn().mockReturnValue(false)
   }
 }));
 
@@ -461,6 +463,87 @@ describe("CertificateProfileService", () => {
       });
     });
 
+    describe("with a composite key algorithm default or a composite certificate authority", () => {
+      const caWithKey = (keyAlgorithm: CertKeyAlgorithm) => {
+        (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+          id: "ca-123",
+          name: "issuing-ca",
+          externalCa: null,
+          internalCa: { keyAlgorithm }
+        });
+      };
+      const createWithDefaults = (data: object) =>
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: { ...validProfileData, ...data } as never
+        });
+
+      it("refuses a composite default key algorithm on a profile whose CA is not composite", async () => {
+        caWithKey(CertKeyAlgorithm.ECDSA_P384);
+
+        await expect(
+          createWithDefaults({ defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
+        ).rejects.toThrow(/composite/);
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses a composite default key with a Key Encipherment default usage", async () => {
+        caWithKey(CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512);
+
+        await expect(
+          createWithDefaults({
+            defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, keyUsages: ["key_encipherment"] }
+          })
+        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses a composite default key when the policy requires Key Encipherment", async () => {
+        caWithKey(CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512);
+        const policy = await mockCertificatePolicyDAL.findById("policy-123");
+        (mockCertificatePolicyDAL.findById as any).mockResolvedValueOnce({
+          ...policy,
+          keyUsages: { required: ["key_encipherment"] }
+        });
+
+        await expect(
+          createWithDefaults({ defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
+        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("saves a Key Encipherment default with no default key on a PQC CA, since requests can bring their own key", async () => {
+        caWithKey(CertKeyAlgorithm.ML_DSA_65);
+
+        await createWithDefaults({ defaults: { keyUsages: ["key_encipherment"] } });
+        expect(mockCertificateProfileDAL.create).toHaveBeenCalled();
+      });
+
+      it("refuses SCEP enrollment on a composite CA", async () => {
+        caWithKey(CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512);
+
+        await expect(createWithDefaults({ enrollmentType: EnrollmentType.SCEP })).rejects.toThrow(/composite/);
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses an Ed25519 composite default key in FIPS mode, with or without a CA", async () => {
+        vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(true);
+        caWithKey(CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512);
+        const defaults = { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ED25519_SHA512 };
+
+        try {
+          await expect(createWithDefaults({ defaults })).rejects.toThrow(/FIPS mode/);
+          await expect(
+            createWithDefaults({ issuerType: IssuerType.SELF_SIGNED, caId: undefined, defaults })
+          ).rejects.toThrow(/FIPS mode/);
+          expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+        } finally {
+          vi.mocked(crypto.isFipsModeEnabled).mockReturnValue(false);
+        }
+      });
+    });
+
     it("refuses a default SAN copying the common name when the policy allows no common name or no SAN of that type", async () => {
       const createUnderPolicy = (policy: object) => {
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, ...policy });
@@ -767,6 +850,82 @@ describe("CertificateProfileService", () => {
       expect(result.slug).toBe("updated-profile");
       expect(mockCertificateProfileDAL.findByIdWithOwnerOrgId).toHaveBeenCalledWith("profile-123");
       expect(mockCertificateProfileDAL.updateById).toHaveBeenCalledWith("profile-123", updateData, undefined);
+    });
+
+    it("renames a profile whose stored composite default its CA can't issue, but refuses saving that default", async () => {
+      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
+        inActorOrg({ ...sampleProfile, defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
+      );
+      (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+        id: "ca-123",
+        name: "issuing-ca",
+        externalCa: null,
+        internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P384 }
+      });
+
+      await service.updateProfile({ ...mockActor, profileId: "profile-123", data: { slug: "renamed-profile" } });
+      expect(mockCertificateProfileDAL.updateById).toHaveBeenCalled();
+
+      await expect(
+        service.updateProfile({
+          ...mockActor,
+          profileId: "profile-123",
+          data: { defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } }
+        })
+      ).rejects.toThrow(/composite/);
+    });
+
+    describe("revalidating a stored composite default when only its context changes", () => {
+      const compositeCa = { id: "ca-123", name: "issuing-ca", externalCa: null, projectId: "project-123" };
+
+      beforeEach(() => {
+        (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
+          inActorOrg({ ...sampleProfile, defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
+        );
+        (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+          ...compositeCa,
+          internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
+        });
+        (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
+      });
+
+      it("refuses moving it to a policy that requires Key Encipherment", async () => {
+        (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+          ...samplePolicy,
+          id: "policy-456",
+          keyUsages: { required: ["key_encipherment"] }
+        });
+
+        await expect(
+          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
+        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+      });
+
+      it("refuses moving it to a classical CA", async () => {
+        (mockCertificateAuthorityDAL.findById as any).mockResolvedValue({ ...compositeCa, id: "ca-456" });
+        (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+          ...compositeCa,
+          id: "ca-456",
+          internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P384 }
+        });
+
+        await expect(
+          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { caId: "ca-456" } })
+        ).rejects.toThrow(/composite/);
+        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+      });
+
+      it("refuses switching it to SCEP enrollment on its composite CA", async () => {
+        await expect(
+          service.updateProfile({
+            ...mockActor,
+            profileId: "profile-123",
+            data: { enrollmentType: EnrollmentType.SCEP } as never
+          })
+        ).rejects.toThrow(/composite/);
+        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+      });
     });
 
     it("should throw NotFoundError when profile not found", async () => {

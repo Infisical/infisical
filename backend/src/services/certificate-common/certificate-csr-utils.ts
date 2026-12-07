@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { COMPOSITE_COMBINATIONS, isCompositeAlgorithm, isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 
 import {
@@ -33,6 +34,7 @@ import {
   isReservedExtensionOid,
   TIssuedCustomExtension
 } from "./certificate-extension-fns";
+import { assertCompositeAlgorithmAvailable, assertKeyIssuable } from "./certificate-utils";
 
 /**
  * Extracts certificate request data from a CSR string
@@ -65,9 +67,11 @@ const namesIn = (subject: x509.X509Certificate | x509.Pkcs10CertificateRequest):
 };
 
 const toCanonicalSpki = (publicKey: x509.PublicKey) =>
-  crypto.nativeCrypto
-    .createPublicKey({ key: Buffer.from(publicKey.rawData), format: "der", type: "spki" })
-    .export({ format: "der", type: "spki" });
+  isPqcAlgorithm(publicKey.algorithm.name)
+    ? Buffer.from(publicKey.rawData)
+    : crypto.nativeCrypto
+        .createPublicKey({ key: Buffer.from(publicKey.rawData), format: "der", type: "spki" })
+        .export({ format: "der", type: "spki" });
 
 export const isCsrKeyOfCertificate = (csr: x509.Pkcs10CertificateRequest, certificate: x509.X509Certificate) => {
   try {
@@ -107,6 +111,38 @@ export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x
       message: `The certificate signing request includes ${unknownNames.map((name) => `'${name}'`).join(", ")}, which the certificate doesn't. Supply the CSR the certificate was issued from.`
     });
   }
+};
+
+export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest) => {
+  const csrKeyAlgorithm = csr.publicKey.algorithm.name;
+  assertCompositeAlgorithmAvailable(csrKeyAlgorithm);
+  if (isCompositeAlgorithm(csrKeyAlgorithm) && csr.signatureAlgorithm.name !== csrKeyAlgorithm) {
+    throw new BadRequestError({
+      message: `The certificate signing request has a ${csrKeyAlgorithm} public key but is signed with ${csr.signatureAlgorithm.name}. A composite key must sign its own request with the same algorithm. Supply the CSR exactly as it was generated.`
+    });
+  }
+  if (isCompositeAlgorithm(csrKeyAlgorithm) && !(await csr.verify().catch(() => false))) {
+    throw new BadRequestError({
+      message: `The certificate signing request's ${csrKeyAlgorithm} signature is invalid, so it can't be shown to come from the private key of its public key. Supply the CSR exactly as it was generated.`
+    });
+  }
+};
+
+export const assertCsrKeyIssuable = async ({
+  caName,
+  caKeyAlgorithm,
+  csr,
+  keyUsages,
+  hideCaName
+}: {
+  caName: string;
+  caKeyAlgorithm: string | null | undefined;
+  csr: x509.Pkcs10CertificateRequest;
+  keyUsages?: string[];
+  hideCaName?: boolean;
+}) => {
+  assertKeyIssuable({ caName, caKeyAlgorithm, keyAlgorithm: csr.publicKey.algorithm.name, keyUsages, hideCaName });
+  await assertCompositeCsrSignature(csr);
 };
 
 export const extractSubjectAltNames = (
@@ -328,9 +364,11 @@ export const extractAlgorithmsFromCSR = (csr: string) => {
           message: `Unsupported SLH-DSA variant in CSR: ${publicKey.algorithm.name}. Supported: SLH-DSA-SHA2-128f/s, SLH-DSA-SHA2-192f/s, SLH-DSA-SHA2-256f/s, SLH-DSA-SHAKE-128f/s, SLH-DSA-SHAKE-192f/s, SLH-DSA-SHAKE-256f/s`
         });
     }
+  } else if (isCompositeAlgorithm(publicKey.algorithm.name)) {
+    keyAlgorithm = publicKey.algorithm.name;
   } else {
     throw new BadRequestError({
-      message: `Unsupported key algorithm in CSR: ${publicKey.algorithm.name}. Supported: RSASSA-PKCS1-v1_5, ECDSA, ML-DSA, SLH-DSA`
+      message: `Unsupported key algorithm in CSR: ${publicKey.algorithm.name}. Supported: RSASSA-PKCS1-v1_5, ECDSA, ML-DSA, SLH-DSA, composite ML-DSA`
     });
   }
 
@@ -430,9 +468,11 @@ export const extractAlgorithmsFromCSR = (csr: string) => {
           message: `Unsupported SLH-DSA variant in CSR: ${signatureAlgorithm}. Supported: SLH-DSA-SHA2-128f/s, SLH-DSA-SHA2-192f/s, SLH-DSA-SHA2-256f/s, SLH-DSA-SHAKE-128f/s, SLH-DSA-SHAKE-192f/s, SLH-DSA-SHAKE-256f/s`
         });
     }
+  } else if (isCompositeAlgorithm(signatureAlgorithm)) {
+    normalizedSignatureAlg = COMPOSITE_COMBINATIONS[signatureAlgorithm].signatureAlgorithm;
   } else {
     throw new BadRequestError({
-      message: `Unsupported signature algorithm in CSR: ${signatureAlgorithm}. Supported: RSASSA-PKCS1-v1_5, ECDSA, ML-DSA, SLH-DSA`
+      message: `Unsupported signature algorithm in CSR: ${signatureAlgorithm}. Supported: RSASSA-PKCS1-v1_5, ECDSA, ML-DSA, SLH-DSA, composite ML-DSA`
     });
   }
 

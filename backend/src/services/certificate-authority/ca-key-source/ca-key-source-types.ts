@@ -16,7 +16,13 @@ export type TExternalCaKeyInput = {
 
 export type TExternalCaKeyReference = Pick<
   TCertificateAuthoritySecret,
-  "hsmConnectorId" | "appConnectionId" | "externalKeyId" | "hsmKeyId" | "publicKeySpki"
+  | "hsmConnectorId"
+  | "appConnectionId"
+  | "externalKeyId"
+  | "hsmKeyId"
+  | "publicKeySpki"
+  | "postQuantumExternalKeyId"
+  | "postQuantumHsmKeyId"
 >;
 
 export type TCaKeyDetails = {
@@ -26,6 +32,7 @@ export type TCaKeyDetails = {
   appConnectionId?: string;
   appConnectionName?: string;
   externalKeyId?: string;
+  postQuantumExternalKeyId?: string;
   region?: string;
 };
 

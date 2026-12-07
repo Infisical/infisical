@@ -52,13 +52,13 @@ const SanitizedSuperAdminSchema = z.object({
   allowedStorageHostnames: z.string().array().nullable().optional(),
   // Populated on self-hosted instances when a newer release than the running version exists
   latestAvailableVersion: z.string().nullable().optional(),
+  fipsEnabled: z.boolean().optional(),
   // Super admin-only fields (omitted for non-super-admin callers)
   instanceId: z.string().uuid().optional(),
   createdAt: z.date().optional(),
   trustLdapEmails: z.boolean().nullish(),
   onboardingCompleted: z.boolean().optional(),
   adminIdentityIds: z.string().array().nullable().optional(),
-  fipsEnabled: z.boolean().optional(),
   isMigrationModeOn: z.boolean().optional(),
   isSecretScanningDisabled: z.boolean().optional(),
   isPublicSecretSharingDisabled: z.boolean().optional(),
@@ -148,7 +148,8 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
             isClickhouseAuditLogEnabled,
             isInstanceSetupTokenRequired,
             maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
-            latestAvailableVersion
+            latestAvailableVersion,
+            ...(req.auth ? { fipsEnabled: crypto.isFipsModeEnabled() } : {})
           }
         };
       }

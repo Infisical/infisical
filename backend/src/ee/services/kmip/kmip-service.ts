@@ -13,6 +13,7 @@ import { ProjectPermissionKmipActions, ProjectPermissionSub } from "@app/domains
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import {
@@ -480,14 +481,20 @@ export const kmipServiceFactory = ({
       // CSR mode - sign the provided CSR
       const csrObj = new x509.Pkcs10CertificateRequest(csr);
 
+      // Extract key algorithm from CSR
+      const { keyAlgorithm: csrKeyAlgorithm } = extractAlgorithmsFromCSR(csr);
+      if (isCompositeAlgorithm(csrKeyAlgorithm)) {
+        throw new BadRequestError({
+          message: `KMIP client certificates can't use composite ${csrKeyAlgorithm} keys. Generate the CSR with an RSA, ECDSA or ML-DSA key.`
+        });
+      }
+
       // Validate CSR signature
       const isValid = await csrObj.verify();
       if (!isValid) {
         throw new BadRequestError({ message: "Invalid CSR signature" });
       }
 
-      // Extract key algorithm from CSR
-      const { keyAlgorithm: csrKeyAlgorithm } = extractAlgorithmsFromCSR(csr);
       effectiveKeyAlgorithm = csrKeyAlgorithm;
 
       // Extract additional subject fields from CSR (O, L, ST, C) and build DN with proper escaping

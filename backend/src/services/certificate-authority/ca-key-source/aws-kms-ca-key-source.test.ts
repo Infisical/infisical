@@ -143,6 +143,52 @@ const mlDsaKms = async (algorithm: string) => {
   });
 };
 
+const COMPOSITE_ML_DSA_ARN = "arn:aws:kms:us-east-1:111122223333:key/11111111-bac6-4ef2-8790-7413567cad8c";
+const COMPOSITE_CLASSICAL_ARN = "arn:aws:kms:us-east-1:111122223333:key/22222222-bac6-4ef2-8790-7413567cad8c";
+
+const compositeKms = async ({ failClassicalCreation = false, malformedClassicalPublicKey = false } = {}) => {
+  const mlDsaPrivateKeyDer = await opensslGenpkey("ML-DSA-65");
+  const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const publicKeys: Record<string, Buffer> = {
+    [COMPOSITE_ML_DSA_ARN]: await opensslDerivePublicKey(mlDsaPrivateKeyDer),
+    [COMPOSITE_CLASSICAL_ARN]: malformedClassicalPublicKey ? Buffer.from("not a public key") : spkiOf(publicKey)
+  };
+  const createdKeySpecs: string[] = [];
+  const signCalls: (TSignInput & { KeyId: string })[] = [];
+  const deletedKeyIds: string[] = [];
+
+  const send = async (command: unknown) => {
+    if (command instanceof CreateKeyCommand) {
+      const { KeySpec } = command.input as { KeySpec: string };
+      createdKeySpecs.push(KeySpec);
+      if (KeySpec !== "ML_DSA_65" && failClassicalCreation) {
+        throw Object.assign(new Error("limit exceeded"), { name: "LimitExceededException" });
+      }
+      return { KeyMetadata: { Arn: KeySpec === "ML_DSA_65" ? COMPOSITE_ML_DSA_ARN : COMPOSITE_CLASSICAL_ARN } };
+    }
+    if (command instanceof GetPublicKeyCommand) return { PublicKey: publicKeys[command.input.KeyId as string] };
+    if (command instanceof CreateAliasCommand) return {};
+    if (command instanceof ScheduleKeyDeletionCommand) {
+      deletedKeyIds.push(command.input.KeyId as string);
+      return {};
+    }
+    if (command instanceof SignCommand) {
+      const input = command.input as TSignInput & { KeyId: string };
+      signCalls.push(input);
+      return {
+        Signature:
+          input.KeyId === COMPOSITE_ML_DSA_ARN
+            ? opensslPkeySign(mlDsaPrivateKeyDer, Buffer.from(input.Message), ["mu:1"])
+            : nodeCrypto.sign("sha256", Buffer.from(input.Message), { key: privateKey, dsaEncoding: "der" })
+      };
+    }
+    throw new Error("unexpected KMS command");
+  };
+  vi.spyOn(KMSClient.prototype, "send").mockImplementation(send as never);
+
+  return { createdKeySpecs, signCalls, deletedKeyIds };
+};
+
 const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
   const dir = mkdtempSync(join(tmpdir(), "kms-verify-"));
   try {
@@ -440,19 +486,20 @@ describe("AWS KMS CA key source", () => {
     expect(await resolve(CertKeySource.Infisical, CertKeyAlgorithm.ECDSA_P384)).toBe("ECDSA-SHA256");
   });
 
-  test("the registry rejects algorithms a key source cannot hold", async () => {
+  test("the registry rejects algorithms a key source cannot hold, including non-ECDSA composites on HSM", async () => {
     const service = caKeySourceServiceFactory(buildDeps());
-
-    await expect(
+    const createHsmKey = (keyAlgorithm: CertKeyAlgorithm) =>
       service.createKey({
         keySource: CertKeySource.Hsm,
         projectId: "project",
         caName: "root-ca",
-        keyAlgorithm: CertKeyAlgorithm.ECDSA_P521,
+        keyAlgorithm,
         input: { hsmConnectorId: "connector" }
-      })
-    ).rejects.toThrow(/not supported for HSM-backed/);
+      });
 
+    await expect(createHsmKey(CertKeyAlgorithm.ECDSA_P521)).rejects.toThrow(/not supported for HSM-backed/);
+    await expect(createHsmKey(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512)).rejects.toThrow(BadRequestError);
+    await expect(createHsmKey(CertKeyAlgorithm.MLDSA44_ED25519_SHA512)).rejects.toThrow(BadRequestError);
     await expect(
       service.createKey({
         keySource: CertKeySource.AwsKms,
@@ -462,5 +509,53 @@ describe("AWS KMS CA key source", () => {
         input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
       })
     ).rejects.toThrow(/not supported for AWS KMS-backed/);
+  });
+
+  test("a composite CA keeps an ML-DSA key and a classical key in KMS and signs with both", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    await initializePqcSupport();
+    try {
+      const { createdKeySpecs, signCalls } = await compositeKms();
+
+      const { reference, signer, certificate } = await createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512);
+
+      expect(createdKeySpecs).toEqual(["ML_DSA_65", "ECC_NIST_P256"]);
+      expect(reference).toMatchObject({
+        externalKeyId: COMPOSITE_CLASSICAL_ARN,
+        postQuantumExternalKeyId: COMPOSITE_ML_DSA_ARN
+      });
+      expect(
+        signCalls.map(({ KeyId, MessageType, SigningAlgorithm }) => ({ KeyId, MessageType, SigningAlgorithm }))
+      ).toEqual(
+        expect.arrayContaining([
+          { KeyId: COMPOSITE_ML_DSA_ARN, MessageType: "EXTERNAL_MU", SigningAlgorithm: "ML_DSA_SHAKE_256" },
+          { KeyId: COMPOSITE_CLASSICAL_ARN, MessageType: "RAW", SigningAlgorithm: "ECDSA_SHA_256" }
+        ])
+      );
+      const parsed = AsnConvert.parse(certificate.rawData, Certificate);
+      expect(parsed.signatureAlgorithm.algorithm).toBe("1.3.6.1.5.5.7.6.45");
+      expect(parsed.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm).toBe("1.3.6.1.5.5.7.6.45");
+      expect(await certificate.verify({ publicKey: signer.caPublicKey, signatureOnly: true })).toBe(true);
+    } finally {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    }
+  });
+
+  test("releases the ML-DSA key when the classical key of a composite CA cannot be created", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    const { deletedKeyIds } = await compositeKms({ failClassicalCreation: true });
+
+    await expect(createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512)).rejects.toThrow(BadRequestError);
+
+    expect(deletedKeyIds).toEqual([COMPOSITE_ML_DSA_ARN]);
+  });
+
+  test("releases both keys when the composite public key cannot be assembled from them", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    const { deletedKeyIds } = await compositeKms({ malformedClassicalPublicKey: true });
+
+    await expect(createAndSignRoot(CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512)).rejects.toThrow();
+
+    expect(deletedKeyIds.sort()).toEqual([COMPOSITE_ML_DSA_ARN, COMPOSITE_CLASSICAL_ARN].sort());
   });
 });

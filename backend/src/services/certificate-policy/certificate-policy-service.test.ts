@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import {
@@ -172,6 +173,83 @@ describe("CertificatePolicyService", () => {
 
   afterEach(() => {
     vi.resetAllMocks();
+  });
+
+  describe("composite algorithms in FIPS mode", () => {
+    const compositePolicy = { algorithms: { keyAlgorithm: ["MLDSA65-Ed25519-SHA512"] } };
+
+    it("refuses to create a policy that allows an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      try {
+        await expect(
+          service.createPolicy({
+            ...mockActor,
+            projectId: "project-123",
+            data: { name: "composite-policy", ...compositePolicy }
+          })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+
+    it("refuses to update a policy to allow an Ed25519 composite algorithm", async () => {
+      const fipsSpy = vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(true);
+      mockCertificatePolicyDAL.findById.mockResolvedValue(sampleTemplate);
+      try {
+        await expect(
+          service.updatePolicy({ ...mockActor, policyId: "policy-123", data: compositePolicy })
+        ).rejects.toThrow(/MLDSA65-Ed25519-SHA512 is not available because this instance runs in FIPS mode/);
+        expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+      } finally {
+        fipsSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("signature-only key allowlists", () => {
+    const signatureOnlyAlgorithms = { keyAlgorithm: ["MLDSA44-ECDSA-P256-SHA256", "ML-DSA-65"] };
+
+    it("refuses to create a policy that allows only signature-only keys but requires key encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "signature-only-policy",
+            algorithms: signatureOnlyAlgorithms,
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).rejects.toThrow(/requires the key_encipherment key usage, so no certificate could meet it/);
+      expect(mockCertificatePolicyDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses to narrow a policy that requires key agreement to signature-only keys", async () => {
+      mockCertificatePolicyDAL.findById.mockResolvedValue({
+        ...sampleTemplate,
+        keyUsages: { required: [CertKeyUsageType.KEY_AGREEMENT] }
+      });
+      await expect(
+        service.updatePolicy({ ...mockActor, policyId: "policy-123", data: { algorithms: signatureOnlyAlgorithms } })
+      ).rejects.toThrow(/requires the key_agreement key usage/);
+      expect(mockCertificatePolicyDAL.updateById).not.toHaveBeenCalled();
+    });
+
+    it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      await expect(
+        service.createPolicy({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            name: "mixed-policy",
+            algorithms: { keyAlgorithm: [...signatureOnlyAlgorithms.keyAlgorithm, "RSA_2048"] },
+            keyUsages: { required: [CertKeyUsageType.KEY_ENCIPHERMENT] }
+          }
+        })
+      ).resolves.not.toThrow();
+    });
   });
 
   describe("createPolicy", () => {

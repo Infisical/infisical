@@ -294,7 +294,10 @@ export const impervaPkiSyncFactory = ({
     // Keyed on the slot rather than the certificate, so repointing the sync to another website
     // still clears the slot the certificate used to occupy on the old one.
     const orphanedRecords = existingSyncRecords.filter(
-      (record: TCertificateSyncs) => record.externalIdentifier && !occupiedSlots.has(record.externalIdentifier)
+      (record: TCertificateSyncs) =>
+        record.externalIdentifier &&
+        !occupiedSlots.has(record.externalIdentifier) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier)
     );
 
     const ownedByOtherSync = await certificateSyncDAL.findExternalIdentifiersInUse(

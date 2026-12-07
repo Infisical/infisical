@@ -1,9 +1,19 @@
+import { webcrypto } from "node:crypto";
+
+import { CertificationRequest } from "@peculiar/asn1-csr";
+import { AsnConvert } from "@peculiar/asn1-schema";
 import * as x509 from "@peculiar/x509";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { COMPOSITE_COMBINATIONS, getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { CertSubjectAlternativeNameType } from "./certificate-constants";
 import {
+  assertCsrKeyIssuable,
   assertCsrMatchesCertificate,
+  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
   extractSubjectAltNames
 } from "./certificate-csr-utils";
@@ -227,5 +237,66 @@ describe("extractSubjectAltNames", () => {
       { type: CertSubjectAlternativeNameType.URI, value: "https://app.example.com/a,b" },
       { type: CertSubjectAlternativeNameType.DNS_NAME, value: "app.example.com" }
     ]);
+  });
+});
+
+describe("composite CSRs", () => {
+  const ALG = { name: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 };
+
+  let isPqcOpensslAvailable = false;
+
+  beforeAll(async () => {
+    await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
+  });
+
+  afterAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  const generateKeys = () => getPqcCrypto().subtle.generateKey(ALG, true, ["sign", "verify"]) as Promise<CryptoKeyPair>;
+
+  const buildCsr = (keys: CryptoKeyPair) =>
+    x509.Pkcs10CertificateRequestGenerator.create({ name: "CN=web.example.com", keys, signingAlgorithm: ALG });
+
+  it("names the key and the signature by their combination", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const csr = await buildCsr(await generateKeys());
+
+    expect(extractAlgorithmsFromCSR(csr.toString("pem"))).toEqual({
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+  });
+
+  it("is issuable only by a composite CA and only with an intact signature", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const csr = await buildCsr(await generateKeys());
+    const damaged = new Uint8Array(csr.rawData.slice(0));
+    damaged[damaged.length - 1] = 255 - damaged[damaged.length - 1];
+    const compositeCa = { caName: "composite-ca", caKeyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 };
+
+    await expect(assertCsrKeyIssuable({ ...compositeCa, csr })).resolves.toBeUndefined();
+    await expect(
+      assertCsrKeyIssuable({ ...compositeCa, csr: new x509.Pkcs10CertificateRequest(damaged.buffer) })
+    ).rejects.toThrow("signature is invalid");
+    await expect(
+      assertCsrKeyIssuable({ caName: "ec-ca", caKeyAlgorithm: CertKeyAlgorithm.ECDSA_P384, csr })
+    ).rejects.toThrow("Only a composite certificate authority");
+  });
+
+  it("refuses a CSR whose signature algorithm is a different composite than its key", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const csr = await buildCsr(await generateKeys());
+    const relabelled = AsnConvert.parse(csr.rawData, CertificationRequest);
+    relabelled.signatureAlgorithm.algorithm = COMPOSITE_COMBINATIONS[CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512].oid;
+
+    await expect(
+      assertCsrKeyIssuable({
+        caName: "composite-ca",
+        caKeyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
+        csr: new x509.Pkcs10CertificateRequest(AsnConvert.serialize(relabelled))
+      })
+    ).rejects.toThrow("has a MLDSA65-ECDSA-P256-SHA512 public key but is signed with MLDSA87-ECDSA-P384-SHA512");
   });
 });

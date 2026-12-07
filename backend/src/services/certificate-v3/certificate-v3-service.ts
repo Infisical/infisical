@@ -100,11 +100,14 @@ import {
   POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
 } from "../certificate-common/certificate-constants";
 import {
+  assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  parseCsr
 } from "../certificate-common/certificate-csr-utils";
 import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certificate-extension-fns";
 import {
+  assertSelfSignedSignatureMatchesKey,
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
@@ -120,6 +123,7 @@ import {
 } from "../certificate-common/certificate-permission-fns";
 import { reportCertificateIssued } from "../certificate-common/certificate-telemetry-fns";
 import {
+  assertKeyIssuable,
   bufferToString,
   buildCertificateSubjectFromTemplate,
   buildSubjectAlternativeNamesFromTemplate,
@@ -688,6 +692,20 @@ export const certificateV3ServiceFactory = ({
       quotaDeps: $quotaDeps
     });
 
+    const profileCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
+    assertKeyIssuable({
+      caName: profileCa?.name,
+      caKeyAlgorithm: profileCa?.internalCa?.keyAlgorithm,
+      keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm,
+      keyUsages: certificateRequestWithDefaults.keyUsages
+    });
+    if (!profile.caId) {
+      assertSelfSignedSignatureMatchesKey(
+        certificateRequestWithDefaults.signatureAlgorithm,
+        certificateRequestWithDefaults.keyAlgorithm
+      );
+    }
+
     if (approvalPolicy) {
       const mappedCertificateRequestForValidation = mapEnumsForValidation({
         ...certificateRequestWithDefaults,
@@ -1099,11 +1117,11 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    if (!profile.caId) {
+    if (!profileCa) {
       throw profileHasNoCaError(profile.slug);
     }
 
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
+    const ca = profileCa;
 
     assertCaInProfileProject(ca, profile);
 
@@ -1427,6 +1445,14 @@ export const certificateV3ServiceFactory = ({
     mappedCertificateRequest.keyAlgorithm = extractedKeyAlgorithm;
     mappedCertificateRequest.signatureAlgorithm = extractedSignatureAlgorithm;
 
+    await assertCsrKeyIssuable({
+      caName: ca.name,
+      caKeyAlgorithm: ca.internalCa?.keyAlgorithm,
+      csr: parseCsr(csr),
+      keyUsages: mappedCertificateRequest.keyUsages,
+      hideCaName: enrollmentType !== EnrollmentType.API
+    });
+
     // Also the gate for the ACME and SCEP internal-CA branches, which sign through here. Their
     // external-CA branches queue issuance instead and are gated in their own services.
     const quotaUsage = await validateCertificateRequestLicense({
@@ -1736,6 +1762,7 @@ export const certificateV3ServiceFactory = ({
         keyAlgorithm: effectiveKeyAlgorithm,
         customExtensions: resolvedCustomExtensions,
         isFromProfile: true,
+        hideCaName: enrollmentType !== EnrollmentType.API,
         onPersisted: async (newCert, tx) => {
           const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
             { apiConfig: effectiveApiConfig },
@@ -2024,6 +2051,13 @@ export const certificateV3ServiceFactory = ({
       projectDAL,
       licenseService,
       quotaDeps: $quotaDeps
+    });
+
+    assertKeyIssuable({
+      caName: preflightCa?.name,
+      caKeyAlgorithm: preflightCa?.internalCa?.keyAlgorithm,
+      keyAlgorithm: mappedCertificateRequest.keyAlgorithm,
+      keyUsages: mappedCertificateRequest.keyUsages
     });
 
     const validationResult = await certificatePolicyService.validateCertificateRequest(

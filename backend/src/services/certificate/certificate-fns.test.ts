@@ -1,5 +1,7 @@
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import forge from "node-forge";
@@ -13,6 +15,7 @@ import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   assertCertificateNotRevoked,
+  assertSignatureAlgorithmsMatch,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
   extractCertificateFields,
@@ -960,5 +963,26 @@ describe("generatePkcs12FromCertificate", () => {
         alias: "leaf"
       })
     ).rejects.toThrow("Password is required for PKCS12 keystore generation");
+  });
+});
+
+describe("assertSignatureAlgorithmsMatch", () => {
+  test("refuses a certificate whose outer signature algorithm differs from the signed one", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=Signer",
+      serialNumber: "01",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(certificate.rawData, Certificate);
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const relabelled = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(() => assertSignatureAlgorithmsMatch([certificate])).not.toThrow();
+    expect(() => assertSignatureAlgorithmsMatch([certificate, relabelled])).toThrow(BadRequestError);
   });
 });

@@ -607,6 +607,7 @@ export const paloAltoNetworksPkiSyncFactory = ({
     for (const name of possibleOrphans) {
       if (
         !activeNames.has(name) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(name) &&
         existingCertificates.has(name) &&
         (await isIssuedByInfisical(client, config, pkiSync.projectId, name))
       ) {

@@ -587,6 +587,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
       const { externalIdentifier, certificateId } = record;
       if (!externalIdentifier || !certificateId) return [];
       if (activeResourceNames.has(externalIdentifier) || !existingCertificates.has(externalIdentifier)) return [];
+      if (pkiSync.retainedDestinationIdentifiers?.has(externalIdentifier)) return [];
       if (trackedCertificateIds.has(certificateId) && !uploadedCertificateIds.has(certificateId)) return [];
 
       return [
