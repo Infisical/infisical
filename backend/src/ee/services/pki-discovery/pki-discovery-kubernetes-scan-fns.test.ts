@@ -10,7 +10,9 @@ import {
   isGeneratedKubernetesInstallationName,
   isWithinRequestedNamespaces,
   KubernetesCertificateScanResponseSchema,
+  limitToNamespaces,
   MAX_KUBERNETES_SCAN_SECRETS,
+  namespacesStillScanned,
   recordRemovedInstallations,
   removeMissingKubernetesSecrets,
   selectKubernetesSecretsToRemove,
@@ -220,6 +222,60 @@ describe("selectKubernetesSecretsToRemove", () => {
       truncatedReason: HostScanTruncationReason.MaxFiles
     });
     expect(selectKubernetesSecretsToRemove(existing, scan)).toEqual([]);
+  });
+});
+
+describe("namespacesStillScanned", () => {
+  test("returns the namespaces the job scans through the connection now", () => {
+    const job = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], namespaces: ["prod"] } };
+    expect(namespacesStillScanned(job, CONNECTION_ID)).toEqual(["prod"]);
+  });
+
+  test("returns null once the job is gone, paused, or no longer scans the connection", () => {
+    const targetConfig = { connectionIds: [CONNECTION_ID], namespaces: [] };
+    expect(namespacesStillScanned(undefined, CONNECTION_ID)).toBeNull();
+    expect(namespacesStillScanned({ isActive: false, targetConfig }, CONNECTION_ID)).toBeNull();
+    expect(namespacesStillScanned({ isActive: true, targetConfig }, OTHER_CONNECTION_ID)).toBeNull();
+  });
+});
+
+describe("limitToNamespaces", () => {
+  test("drops the scopes and secrets of namespaces the job no longer scans", () => {
+    const scan = response({
+      scopes: [
+        { namespace: "dev", status: KubernetesScanScopeStatus.Ok },
+        { namespace: "prod", status: KubernetesScanScopeStatus.Forbidden }
+      ],
+      secrets: [secret("dev", "api-tls"), secret("prod", "db-tls")]
+    });
+
+    const limited = limitToNamespaces(scan, ["dev"]);
+    expect(limited.scopes).toEqual([{ namespace: "dev", status: KubernetesScanScopeStatus.Ok }]);
+    expect(limited.secrets?.map(({ name }) => name)).toEqual(["api-tls"]);
+    expect(summarizeKubernetesScanIssues(limited).join(" ")).not.toContain("prod");
+  });
+
+  test("turns a listing of every namespace into one scope per namespace the job now names", () => {
+    const scan = response({
+      scopes: [{ namespace: ALL_NAMESPACES, status: KubernetesScanScopeStatus.Ok }],
+      secrets: [secret("dev", "api-tls"), secret("prod", "db-tls")]
+    });
+
+    const limited = limitToNamespaces(scan, ["dev", "qa"]);
+    expect(limited.scopes).toEqual([
+      { namespace: "dev", status: KubernetesScanScopeStatus.Ok },
+      { namespace: "qa", status: KubernetesScanScopeStatus.Ok }
+    ]);
+    expect(limited.secrets?.map(({ name }) => name)).toEqual(["api-tls"]);
+    expect(selectKubernetesSecretsToRemove([installation("in-prod", "prod", "gone-tls")], limited)).toEqual([]);
+  });
+
+  test("keeps everything when the job scans every namespace", () => {
+    const scan = response({
+      scopes: [{ namespace: "dev", status: KubernetesScanScopeStatus.Ok }],
+      secrets: [secret("dev", "api-tls")]
+    });
+    expect(limitToNamespaces(scan, [])).toBe(scan);
   });
 });
 

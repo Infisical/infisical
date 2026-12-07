@@ -358,18 +358,41 @@ export const selectKubernetesSecretsToRemove = (
 
 type TRemovedInstallation = { id: string; name?: string | null };
 
-// The job can be paused, edited or deleted while the gateway lists the cluster. A scan removes an installation only
-// while the job is active, still scans the connection the listing came from, and still scans the installation's
-// namespace.
+type TDiscoveryJobScope = Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined;
+
+// The job can be paused, edited or deleted while the gateway lists the cluster, so a scan writes and removes only what
+// the job scans when it gets there. Returns the namespaces the job scans through the connection now (empty for every
+// namespace), or null when it scans nothing there: the job is gone or paused, or no longer lists the connection.
+export const namespacesStillScanned = (job: TDiscoveryJobScope, connectionId: string): string[] | null => {
+  if (!job?.isActive) return null;
+  const target = KubernetesTargetConfigSchema.safeParse(job.targetConfig);
+  if (!target.success || !target.data.connectionIds.includes(connectionId)) return null;
+  return target.data.namespaces;
+};
+
+export const limitToNamespaces = (
+  response: TKubernetesCertificateScanResponse,
+  namespaces: string[]
+): TKubernetesCertificateScanResponse => {
+  if (namespaces.length === 0) return response;
+  const everyNamespace = response.scopes.find((scope) => scope.namespace === ALL_NAMESPACES);
+  return {
+    ...response,
+    // A listing of every namespace covers each namespace the job now names.
+    scopes: everyNamespace
+      ? namespaces.map((namespace) => ({ ...everyNamespace, namespace }))
+      : response.scopes.filter((scope) => namespaces.includes(scope.namespace)),
+    secrets: (response.secrets ?? []).filter((secret) => namespaces.includes(secret.namespace))
+  };
+};
+
 export const selectStillScannedByJob = (
-  job: Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined,
+  job: TDiscoveryJobScope,
   connectionId: string,
   installations: { id: string; namespace: string | null }[]
 ): string[] => {
-  if (!job?.isActive) return [];
-  const target = KubernetesTargetConfigSchema.safeParse(job.targetConfig);
-  if (!target.success || !target.data.connectionIds.includes(connectionId)) return [];
-  const { namespaces } = target.data;
+  const namespaces = namespacesStillScanned(job, connectionId);
+  if (!namespaces) return [];
   return installations
     .filter(({ namespace }) => namespaces.length === 0 || (namespace !== null && namespaces.includes(namespace)))
     .map(({ id }) => id);
@@ -538,10 +561,10 @@ const scanKubernetesConnection = async (
   const issues: string[] = [];
   try {
     const cluster = await resolveKubernetesCluster(connection, run.orgId, deps);
-    const response = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
+    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
       runKubernetesCertificateScan(cluster, run.targetConfig.namespaces, deps)
     );
-    if (!isWithinRequestedNamespaces(response, run.targetConfig.namespaces)) {
+    if (!isWithinRequestedNamespaces(listing, run.targetConfig.namespaces)) {
       return {
         issues,
         failure: {
@@ -550,25 +573,42 @@ const scanKubernetesConnection = async (
         }
       };
     }
-    const scanIssues = summarizeKubernetesScanIssues(response);
-
-    if (!response.scopes.some((scope) => LISTED_SCOPE_STATUSES.includes(scope.status))) {
-      return { issues, failure: { label, message: scanIssues[0] ?? "The cluster's secrets could not be listed" } };
-    }
-    issues.push(...scanIssues.map((issue) => `${cluster.clusterName}: ${issue}`));
-
-    const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
-    const secrets = response.secrets ?? [];
-    const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
-    // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
-    const importable = countItemsWithinChainBudget(secrets, pool, MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
-    if (importable < secrets.length) {
-      issues.push(
-        `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - importable).toLocaleString("en-US")} secrets were not checked`
+    // Every cluster in the run waits its turn to write, so the job is read again once this cluster's turn comes. It
+    // can be paused, edited or deleted while the gateway lists the cluster, and only what it still scans is written.
+    return await run.writeLimit(async () => {
+      const job = await deps.pkiDiscoveryConfigDAL.findById(
+        run.discoveryId,
+        deps.pkiCertificateInstallationDAL.primaryNode()
       );
-    }
+      const namespaces = namespacesStillScanned(job, cluster.connectionId);
+      const response = namespaces ? limitToNamespaces(listing, namespaces) : null;
+      if (!response || response.scopes.length === 0) {
+        return {
+          issues,
+          failure: {
+            label,
+            message: "The job changed while this cluster was being scanned, so Infisical ignored the results."
+          }
+        };
+      }
+      const scanIssues = summarizeKubernetesScanIssues(response);
 
-    await run.writeLimit(async () => {
+      if (!response.scopes.some((scope) => LISTED_SCOPE_STATUSES.includes(scope.status))) {
+        return { issues, failure: { label, message: scanIssues[0] ?? "The cluster's secrets could not be listed" } };
+      }
+      issues.push(...scanIssues.map((issue) => `${cluster.clusterName}: ${issue}`));
+
+      const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
+      const secrets = response.secrets ?? [];
+      const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
+      // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
+      const importable = countItemsWithinChainBudget(secrets, pool, MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
+      if (importable < secrets.length) {
+        issues.push(
+          `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - importable).toLocaleString("en-US")} secrets were not checked`
+        );
+      }
+
       for (const secret of secrets.slice(0, importable)) {
         try {
           // eslint-disable-next-line no-await-in-loop
@@ -612,8 +652,8 @@ const scanKubernetesConnection = async (
         );
         issues.push(`${cluster.clusterName}: Secrets that were deleted could not be removed from the list. ${message}`);
       }
+      return { issues };
     });
-    return { issues };
   } catch (error) {
     const message = toHostScanErrorMessage(
       error,
