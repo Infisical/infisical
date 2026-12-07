@@ -220,8 +220,8 @@ export type TAlertSlackMessageStore = {
   deleteCreatedBefore(before: Date): Promise<number>;
 };
 
-// The channel test cooldown, in the key store under KeyStorePrefixes.AlertChannelTestCooldown with its TTL.
-export type TAlertChannelTestCooldown = {
+// One channel test per actor, org and channel type at a time, in the key store.
+export type TAlertChannelTestCooldownCache = {
   claim(input: {
     orgId: string;
     actorId: string;
@@ -232,7 +232,7 @@ export type TAlertChannelTestCooldown = {
 export type TAlertRecipientSweepPosition = { channelId: string; userId: string };
 
 // Where the out-of-scope recipient sweep stopped, so the next run carries on from there.
-export type TAlertRecipientSweepCursor = {
+export type TAlertRecipientSweepCursorCache = {
   load(): Promise<TAlertRecipientSweepPosition | undefined>;
   save(position: TAlertRecipientSweepPosition | undefined): Promise<void>;
 };

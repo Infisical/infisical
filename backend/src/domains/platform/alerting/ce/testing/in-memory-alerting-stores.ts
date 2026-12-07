@@ -2,8 +2,8 @@ import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-k
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
-import { AlertChannelTestCooldown } from "../data-access/alert-channel-test-cooldown";
-import { AlertRecipientSweepCursor } from "../data-access/alert-recipient-sweep-cursor";
+import { AlertChannelTestCooldownCache } from "../data-access/alert-channel-test-cooldown-cache";
+import { AlertRecipientSweepCursorCache } from "../data-access/alert-recipient-sweep-cursor-cache";
 import { TAlertingLocks, TAlertingStores } from "../services/dependencies";
 import { InMemoryAlertChannelStore } from "./in-memory-alert-channel-store";
 import { InMemoryAlertHistoryStore } from "./in-memory-alert-history-store";
@@ -16,7 +16,7 @@ const alertingLocksOver = (locks: TStoreLocks): TAlertingLocks => ({
 });
 
 // Alerting's stores in memory: one state behind the transaction runner and the stores used outside a transaction.
-// A rolled-back run restores alerts and channels only; history and stored Slack messages keep what it wrote.
+// A rolled-back run restores every store's rows.
 export class InMemoryAlertingStores {
   readonly state: InMemoryAlertingState;
 
@@ -28,9 +28,9 @@ export class InMemoryAlertingStores {
 
   readonly alertSlackMessageStore: InMemoryAlertSlackMessageStore;
 
-  readonly channelTestCooldown: AlertChannelTestCooldown;
+  readonly alertChannelTestCooldownCache: AlertChannelTestCooldownCache;
 
-  readonly recipientSweepCursor: AlertRecipientSweepCursor;
+  readonly alertRecipientSweepCursorCache: AlertRecipientSweepCursorCache;
 
   readonly transactionRunner: InMemoryTransactionRunner<TAlertingStores>;
 
@@ -52,9 +52,14 @@ export class InMemoryAlertingStores {
       };
     });
     const keyStore = new InMemoryKeyStore(() => now().getTime());
-    this.channelTestCooldown = new AlertChannelTestCooldown(keyStore);
-    this.recipientSweepCursor = new AlertRecipientSweepCursor(keyStore);
-    this.transactionRunner = new InMemoryTransactionRunner<TAlertingStores>(this.state, (locks) => ({
+    this.alertChannelTestCooldownCache = new AlertChannelTestCooldownCache(keyStore);
+    this.alertRecipientSweepCursorCache = new AlertRecipientSweepCursorCache(keyStore);
+    const stores = [this.state, this.alertHistoryStore, this.alertSlackMessageStore];
+    const everyStore = {
+      snapshot: () => stores.map((store) => store.snapshot()),
+      restore: (snapshot: unknown) => stores.forEach((store, index) => store.restore((snapshot as unknown[])[index]))
+    };
+    this.transactionRunner = new InMemoryTransactionRunner<TAlertingStores>(everyStore, (locks) => ({
       alertStore: this.alertStore,
       alertChannelStore: this.alertChannelStore,
       alertHistoryStore: this.alertHistoryStore,

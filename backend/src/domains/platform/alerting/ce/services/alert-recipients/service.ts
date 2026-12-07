@@ -15,7 +15,7 @@ import {
   TAlertMembershipLookup,
   TAlertProjectLookup,
   TAlertRecipient,
-  TAlertRecipientSweepCursor,
+  TAlertRecipientSweepCursorCache,
   TAlertUserDirectory
 } from "../dependencies";
 import { isLiveProject } from "../helpers/pending-deletion";
@@ -61,7 +61,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     private readonly groupMemberService: TAlertGroupMemberLookup,
     private readonly emailDomainService: TAlertEmailDomainLookup,
     private readonly projectsService: TAlertProjectLookup,
-    private readonly sweepCursor: TAlertRecipientSweepCursor,
+    private readonly alertRecipientSweepCursorCache: TAlertRecipientSweepCursorCache,
     private readonly now: () => Date = () => new Date()
   ) {}
 
@@ -182,7 +182,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     const found = new Map<string, { orgId: string; userId: string }>();
     // Carries on where the last run stopped, so rows that use up the budget at the start of the table never keep the
     // sweep from reaching later ones. Reaching the end starts the next run from the beginning.
-    let after = await this.sweepCursor.load();
+    let after = await this.alertRecipientSweepCursorCache.load();
 
     while (found.size < limit && this.now().getTime() < deadline) {
       // eslint-disable-next-line no-await-in-loop -- pages follow a cursor
@@ -212,7 +212,7 @@ export class AlertRecipientService implements TAlertRecipientService {
       }
       after = { channelId: checked.channelId, userId: checked.principalId };
     }
-    await this.sweepCursor.save(after);
+    await this.alertRecipientSweepCursorCache.save(after);
     return [...found.values()];
   }
 

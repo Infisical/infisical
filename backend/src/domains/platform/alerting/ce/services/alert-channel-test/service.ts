@@ -14,7 +14,7 @@ import {
   TAlertChannelSender,
   TAlertChannelSenders,
   TAlertChannelStore,
-  TAlertChannelTestCooldown,
+  TAlertChannelTestCooldownCache,
   TAlertPayload,
   TAlertProjectLookup,
   TAlertRecipient,
@@ -85,7 +85,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: Pick<TAlertChannelService, "validateRecipients" | "assertActorMayUseConfig">,
     private readonly alertRecipientService: Pick<TAlertRecipientService, "resolveMany">,
-    private readonly alertChannelTestCooldown: TAlertChannelTestCooldown,
+    private readonly alertChannelTestCooldownCache: TAlertChannelTestCooldownCache,
     // The test payload's view link.
     private readonly siteUrl: string | undefined
   ) {}
@@ -246,7 +246,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     }
 
     // Last, so a rejected config or an unresolvable recipient doesn't spend the window.
-    const cooldown = await this.alertChannelTestCooldown.claim({
+    const cooldown = await this.alertChannelTestCooldownCache.claim({
       orgId: input.actor.org.id,
       actorId: input.actor.principal.id,
       channelType: input.channelType

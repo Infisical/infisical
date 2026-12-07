@@ -86,7 +86,7 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   project's SecretManager data key, or the org's data key for an org alert, and is called outside any transaction
   since it may call KMS. Cache a cipher per run, not in the service: the data key can rotate.
 - **Test sends use generic sample data at info severity** (`buildTestPayload`), so a test never pages an on-call
-  rotation, and the cooldown (`AlertChannelTestCooldown`, one test per actor, org and channel type) is claimed last so
+  rotation, and the cooldown (`AlertChannelTestCooldownCache`, one test per actor, org and channel type) is claimed last so
   a rejected config doesn't spend it.
 
 ## Slack app messages
@@ -167,7 +167,7 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
 - **Recipient cleanup runs in the caller's transaction** (`AlertRecipientTransaction`), so it sees a removal before
   it commits; emptying a directed channel disables it. `findOutOfScopeUserRecipients` serves the group exit sweep:
   it pages recipient rows from the replica and stops at `limit` or when `budgetMs` runs out, and keeps where it stopped
-  in the key store (`AlertRecipientSweepCursor`) so the next run carries on from there instead of rechecking the
+  in the key store (`AlertRecipientSweepCursorCache`) so the next run carries on from there instead of rechecking the
   same leading rows.
 
 ## Stores

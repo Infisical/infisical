@@ -12,6 +12,17 @@ export class InMemoryAlertHistoryStore implements TAlertHistoryStore {
   // now stands in for the database default that sets triggeredAt.
   constructor(private readonly now: () => Date = () => new Date()) {}
 
+  // Rows are replaced, never edited in place, so copying each wrapper is enough to roll back.
+  snapshot(): unknown {
+    return { entries: [...this.entries.values()].map((stored) => ({ ...stored })), nextSequence: this.nextSequence };
+  }
+
+  restore(snapshot: unknown): void {
+    const state = snapshot as { entries: TStoredEntry[]; nextSequence: number };
+    this.entries = new Map(state.entries.map((stored) => [stored.record.id, { ...stored }]));
+    this.nextSequence = state.nextSequence;
+  }
+
   async create(entry: AlertHistoryEntry): Promise<void> {
     const record = entry.toJSON();
     if (this.entries.has(record.id)) throw new Error(`Alert history entry ${record.id} already exists`);

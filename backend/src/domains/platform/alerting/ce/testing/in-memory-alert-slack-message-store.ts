@@ -19,6 +19,17 @@ export class InMemoryAlertSlackMessageStore implements TAlertSlackMessageStore {
   // lookupSource stands in for the joins on alerts, alert_channels and alert_channel_memberships.
   constructor(private readonly lookupSource: TAlertSlackMessageSourceLookup) {}
 
+  // Rows are replaced, never edited in place, so copying each wrapper is enough to roll back.
+  snapshot(): unknown {
+    return { messages: [...this.messages.values()].map((stored) => ({ ...stored })), nextSequence: this.nextSequence };
+  }
+
+  restore(snapshot: unknown): void {
+    const state = snapshot as { messages: TStoredMessage[]; nextSequence: number };
+    this.messages = new Map(state.messages.map((stored) => [stored.record.id, { ...stored }]));
+    this.nextSequence = state.nextSequence;
+  }
+
   async create(message: AlertSlackMessage): Promise<void> {
     const record = message.toJSON();
     if (this.messages.has(record.id)) throw new Error(`Alert slack message ${record.id} already exists`);

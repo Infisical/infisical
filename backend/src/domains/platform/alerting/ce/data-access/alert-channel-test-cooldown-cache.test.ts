@@ -1,6 +1,9 @@
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 
-import { ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS, AlertChannelTestCooldown } from "./alert-channel-test-cooldown";
+import {
+  ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS,
+  AlertChannelTestCooldownCache
+} from "./alert-channel-test-cooldown-cache";
 
 const clock = () => {
   let now = 1_000_000;
@@ -14,10 +17,10 @@ const clock = () => {
 
 const claim = { orgId: "org-1", actorId: "actor-1", channelType: "email" };
 
-describe("AlertChannelTestCooldown", () => {
+describe("AlertChannelTestCooldownCache", () => {
   test("should grant the first claim", async () => {
     // Setup
-    const cooldown = new AlertChannelTestCooldown(new InMemoryKeyStore());
+    const cooldown = new AlertChannelTestCooldownCache(new InMemoryKeyStore());
 
     // Action
     const result = await cooldown.claim(claim);
@@ -29,7 +32,7 @@ describe("AlertChannelTestCooldown", () => {
   test("should refuse a second claim with the seconds left", async () => {
     // Setup
     const time = clock();
-    const cooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(time.now));
+    const cooldown = new AlertChannelTestCooldownCache(new InMemoryKeyStore(time.now));
     await cooldown.claim(claim);
     time.advance(20_000);
 
@@ -43,7 +46,7 @@ describe("AlertChannelTestCooldown", () => {
   test("should grant a claim again once the window has passed", async () => {
     // Setup
     const time = clock();
-    const cooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(time.now));
+    const cooldown = new AlertChannelTestCooldownCache(new InMemoryKeyStore(time.now));
     await cooldown.claim(claim);
     time.advance(ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS * 1000);
 
@@ -56,7 +59,7 @@ describe("AlertChannelTestCooldown", () => {
 
   test("should keep actors and channel types apart", async () => {
     // Setup
-    const cooldown = new AlertChannelTestCooldown(new InMemoryKeyStore());
+    const cooldown = new AlertChannelTestCooldownCache(new InMemoryKeyStore());
     await cooldown.claim(claim);
 
     // Action

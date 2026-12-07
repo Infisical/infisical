@@ -1,6 +1,6 @@
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
-import { TAlertChannelTestCooldown } from "../services/dependencies";
+import { TAlertChannelTestCooldownCache } from "../services/dependencies";
 
 // The key name is frozen: old pods share the cooldown during a rolling deploy.
 const cooldownKey = (orgId: string, actorId: string, channelType: string) =>
@@ -8,7 +8,7 @@ const cooldownKey = (orgId: string, actorId: string, channelType: string) =>
 
 export const ALERT_CHANNEL_TEST_COOLDOWN_IN_SECONDS = 60;
 
-export class AlertChannelTestCooldown implements TAlertChannelTestCooldown {
+export class AlertChannelTestCooldownCache implements TAlertChannelTestCooldownCache {
   constructor(private readonly keyStore: TDomainKeyStore) {}
 
   async claim(input: {

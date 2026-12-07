@@ -26,7 +26,7 @@ import { FakeWebhookClient } from "../../testing/fake-webhook-client";
 import { InMemoryAlertSlackMessageStore } from "../../testing/in-memory-alert-slack-message-store";
 import { buildAlertChannelSenders } from "../channels/senders";
 import {
-  TAlertChannelTestCooldown,
+  TAlertChannelTestCooldownCache,
   TAlertPermissionInput,
   TAlertRecipient,
   TAlertRecipientScope,
@@ -84,7 +84,7 @@ const savedChannel = (overrides: Partial<Parameters<typeof AlertChannel.restore>
   });
 };
 
-class FakeCooldown implements TAlertChannelTestCooldown {
+class FakeCooldown implements TAlertChannelTestCooldownCache {
   readonly claimed = new Set<string>();
 
   async claim({ orgId, actorId, channelType }: { orgId: string; actorId: string; channelType: string }) {

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 
-import { TAlertRecipientSweepCursor, TAlertRecipientSweepPosition } from "../services/dependencies";
+import { TAlertRecipientSweepCursorCache, TAlertRecipientSweepPosition } from "../services/dependencies";
 
 // The key name is frozen: old pods share the cursor during a rolling deploy.
 const CURSOR_KEY = "alert-recipient-sweep-cursor";
@@ -12,7 +12,7 @@ const CURSOR_TTL_IN_SECONDS = 7 * 24 * 60 * 60;
 
 const positionSchema = z.object({ channelId: z.string().uuid(), userId: z.string() });
 
-export class AlertRecipientSweepCursor implements TAlertRecipientSweepCursor {
+export class AlertRecipientSweepCursorCache implements TAlertRecipientSweepCursorCache {
   constructor(private readonly keyStore: TDomainKeyStore) {}
 
   async load(): Promise<TAlertRecipientSweepPosition | undefined> {

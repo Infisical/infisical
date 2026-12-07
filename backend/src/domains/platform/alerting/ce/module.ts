@@ -18,9 +18,9 @@ import { PagerDutyClient } from "./clients/pagerduty/client";
 import { SlackWebhookClient } from "./clients/slack-webhook/client";
 import { WebhookClient } from "./clients/webhook/client";
 import { AlertChannelStore } from "./data-access/alert-channel-store";
-import { AlertChannelTestCooldown } from "./data-access/alert-channel-test-cooldown";
+import { AlertChannelTestCooldownCache } from "./data-access/alert-channel-test-cooldown-cache";
 import { AlertHistoryStore } from "./data-access/alert-history-store";
-import { AlertRecipientSweepCursor } from "./data-access/alert-recipient-sweep-cursor";
+import { AlertRecipientSweepCursorCache } from "./data-access/alert-recipient-sweep-cursor-cache";
 import { AlertSlackMessageStore } from "./data-access/alert-slack-message-store";
 import { AlertStore } from "./data-access/alert-store";
 import { PostgresAlertingLocks } from "./data-access/alerting-locks";
@@ -37,8 +37,8 @@ import { TAlertEventPayload } from "./services/consumers/alert-event-payload";
 import { AlertMessageResolutionConsumer } from "./services/consumers/alert-message-resolution-consumer";
 import {
   TAlertChannelStore,
-  TAlertChannelTestCooldown,
-  TAlertRecipientSweepCursor,
+  TAlertChannelTestCooldownCache,
+  TAlertRecipientSweepCursorCache,
   TAlertEmailDomainLookup,
   TAlertGroupMemberLookup,
   TAlertHistoryStore,
@@ -130,8 +130,8 @@ type TAlertingStoreAccess = {
   alertChannelStore: TAlertChannelStore;
   alertHistoryStore: TAlertHistoryStore;
   alertSlackMessageStore: TAlertSlackMessageStore;
-  channelTestCooldown: TAlertChannelTestCooldown;
-  recipientSweepCursor: TAlertRecipientSweepCursor;
+  alertChannelTestCooldownCache: TAlertChannelTestCooldownCache;
+  alertRecipientSweepCursorCache: TAlertRecipientSweepCursorCache;
 };
 
 export type TAlertingDeps = (
@@ -182,8 +182,8 @@ const buildStoreAccess = (db: TDbClient, keyStore: TDomainKeyStore): TAlertingSt
   alertChannelStore: new AlertChannelStore(poolStoreConnection(db)),
   alertHistoryStore: new AlertHistoryStore(poolStoreConnection(db)),
   alertSlackMessageStore: new AlertSlackMessageStore(poolStoreConnection(db)),
-  channelTestCooldown: new AlertChannelTestCooldown(keyStore),
-  recipientSweepCursor: new AlertRecipientSweepCursor(keyStore)
+  alertChannelTestCooldownCache: new AlertChannelTestCooldownCache(keyStore),
+  alertRecipientSweepCursorCache: new AlertRecipientSweepCursorCache(keyStore)
 });
 
 // Alerts on resources other products own: their CRUD, channels and recipients, scheduled and event-triggered
@@ -219,8 +219,8 @@ export class AlertingModule {
       alertChannelStore,
       alertHistoryStore,
       alertSlackMessageStore,
-      channelTestCooldown,
-      recipientSweepCursor
+      alertChannelTestCooldownCache,
+      alertRecipientSweepCursorCache
     } = "db" in deps ? buildStoreAccess(deps.db, deps.keyStore) : deps;
     const { config, userService, membershipService, groupMemberService, projectsService, emailDomainService } = deps;
     const now = deps.now ?? (() => new Date());
@@ -260,7 +260,7 @@ export class AlertingModule {
       groupMemberService,
       emailDomainService,
       projectsService,
-      recipientSweepCursor,
+      alertRecipientSweepCursorCache,
       now
     );
     this.alertService = new AlertService(
@@ -292,7 +292,7 @@ export class AlertingModule {
       ciphers,
       alertChannelService,
       this.alertRecipientService,
-      channelTestCooldown,
+      alertChannelTestCooldownCache,
       config.siteUrl
     );
     const alertMessageResolutionService = new AlertMessageResolutionService(
