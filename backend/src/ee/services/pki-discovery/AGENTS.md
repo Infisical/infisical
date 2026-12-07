@@ -32,6 +32,11 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
   it: a redeployed gateway gets a new id, and the same cluster can be reached through several connections.
   `clusterName` is the connection's name and never affects identity. A name the scan generated (it ends with the
   secret's path) follows it; a name the user set is kept.
+- `parseCertificateDer` names algorithms through `extractCertificateAlgorithms`, the same helper import uses, so
+  discovered certificates carry the `CertKeyAlgorithm` values (`RSA_2048`, `EC_prime256v1`, `ML-DSA-65`) the PQC views
+  and the Algorithm filter match on. Do not reintroduce a discovery-only mapping.
+- A scan that finds an existing `source = discovered` certificate refreshes its key and signature algorithms when they
+  differ; certificates from any other source are never rewritten by discovery.
 - Host scans only add or refresh certificate links, never remove them. A certificate that left a file keeps its
   old `lastSeenAt`.
 - A Kubernetes scan is the one that removes. A secret read whole replaces its installation's certificate links,

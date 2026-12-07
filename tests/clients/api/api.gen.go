@@ -42307,13 +42307,14 @@ type CreateCertificateInventoryViewJSONBody struct {
 	ApplicationId *openapi_types.UUID                              `json:"applicationId,omitempty"`
 	Columns       *[]CreateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters       *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -42359,13 +42360,14 @@ type CreateCertificateInventoryViewJSONBody_Filters_Source struct {
 type UpdateCertificateInventoryViewJSONBody struct {
 	Columns *[]UpdateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -44051,6 +44053,9 @@ type SearchCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]SearchCertificatesJSONBodyEnrollmentTypes `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm List of key algorithms to leave out, for example ['ML-DSA-65']. Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
@@ -58075,6 +58080,9 @@ type SearchProjectCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]string `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm Leave out certificates with these key algorithms (e.g. ['ML-DSA-65']). Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
