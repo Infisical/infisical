@@ -1,4 +1,3 @@
-import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 
 import { AlertChannel } from "../models/alert-channel";
@@ -59,7 +58,7 @@ export class InMemoryAlertChannelStore implements TAlertChannelStore {
   async save(channel: AlertChannel) {
     const { recipients, ...record } = channel.toJSON();
     const existing = this.state.channels.get(record.id);
-    if (!existing) throw new EntityNotFoundError({ message: `Alert channel with ID '${record.id}' not found` });
+    if (!existing) return null;
     this.state.channels.set(record.id, {
       ...existing,
       name: record.name,

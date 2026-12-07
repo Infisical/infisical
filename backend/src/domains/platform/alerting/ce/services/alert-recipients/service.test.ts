@@ -714,4 +714,15 @@ describe("findOutOfScopeUserRecipients", () => {
     expect(sorted([...first, ...second].map((row) => row.userId))).toEqual(sorted(leavers));
     expect(await w.stores.recipientSweepCursor.load()).toBeUndefined();
   });
+
+  test("starts the next run over when the limit is reached on the last row", async () => {
+    const w = buildWorld();
+    const leavers = await Promise.all(Array.from({ length: 2 }, () => w.member()));
+    await w.storeChannel(leavers.map((id) => user(id)));
+
+    const found = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+
+    expect(sorted(found.map((row) => row.userId))).toEqual(sorted(leavers));
+    expect(await w.stores.recipientSweepCursor.load()).toBeUndefined();
+  });
 });

@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { TableName, TAlerts, TAlertsInsert } from "@app/db/schemas";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
@@ -359,7 +359,7 @@ export class AlertStore implements TAlertStore {
     }
   }
 
-  async save(alert: Alert): Promise<Alert> {
+  async save(alert: Alert): Promise<Alert | null> {
     const record = alert.toJSON();
     let row: TAlerts | undefined;
     try {
@@ -383,8 +383,7 @@ export class AlertStore implements TAlertStore {
     } catch (error) {
       throw new DatabaseError({ error, name: "Save alert" });
     }
-    if (!row) throw new EntityNotFoundError({ message: `Alert with ID '${record.id}' not found` });
-    return toModel(row, record.channelIds);
+    return row ? toModel(row, record.channelIds) : null;
   }
 
   async moveToResource(input: { resourceType: string; fromResourceId: string; toResourceId: string }): Promise<void> {
@@ -403,6 +402,12 @@ export class AlertStore implements TAlertStore {
     if (!ids.length) return 0;
     try {
       const knex = this.connection.writer();
+      // Locked in id order first, as an edit locks its alert before its channels, so two deletes never deadlock.
+      await knex(A)
+        .where(inList(knex, `${A}.id`, ids, "uuid"))
+        .orderBy(`${A}.id`, "asc")
+        .select(`${A}.id`)
+        .forUpdate();
       return await knex(A)
         .where(inList(knex, `${A}.id`, ids, "uuid"))
         .delete();

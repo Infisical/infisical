@@ -2,7 +2,6 @@ import { Knex } from "knex";
 
 import { TableName, TAlertChannels, TAlertChannelsInsert } from "@app/db/schemas";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 
@@ -216,7 +215,7 @@ export class AlertChannelStore implements TAlertChannelStore {
     }
   }
 
-  async save(channel: AlertChannel): Promise<AlertChannel> {
+  async save(channel: AlertChannel): Promise<AlertChannel | null> {
     const record = channel.toJSON();
     let row: TAlertChannels | undefined;
     try {
@@ -234,17 +233,17 @@ export class AlertChannelStore implements TAlertChannelStore {
         await knex(R).where(`${R}.channelId`, record.id).delete();
         await insertRecipients(knex, record.id, record.recipients);
       }
-      if (row) return (await withRecipients(knex, [row]))[0];
+      return row ? (await withRecipients(knex, [row]))[0] : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Save alert channel" });
     }
-    throw new EntityNotFoundError({ message: `Alert channel with ID '${record.id}' not found` });
   }
 
   async deleteByIds(ids: string[]): Promise<void> {
     if (!ids.length) return;
     try {
       const knex = this.connection.writer();
+      await lockChannels(knex, ids);
       await knex(C)
         .where(inList(knex, `${C}.id`, ids, "uuid"))
         .delete();
@@ -321,8 +320,13 @@ export class AlertChannelStore implements TAlertChannelStore {
         knex(R)
           .where(`${R}.principalType`, input.principalType)
           .where(inList(knex, `${R}.principalId`, input.principalIds, "text"));
-      await lockChannels(knex, await matching().distinct().pluck<string[]>(`${R}.channelId`));
-      const deleted = (await matching().delete().returning("channelId")) as { channelId: string }[];
+      const channelIds = await matching().distinct().pluck<string[]>(`${R}.channelId`);
+      await lockChannels(knex, channelIds);
+      // Only the channels locked above: a row added to another channel since then would be deleted unlocked.
+      const deleted = (await matching()
+        .where(inList(knex, `${R}.channelId`, channelIds, "uuid"))
+        .delete()
+        .returning("channelId")) as { channelId: string }[];
       await disableChannelsWithoutRecipients(knex, deleted);
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete alert recipients by principals" });

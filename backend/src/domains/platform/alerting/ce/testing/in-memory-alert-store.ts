@@ -1,4 +1,4 @@
-import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 
 import { Alert } from "../models/alert";
@@ -168,7 +168,7 @@ export class InMemoryAlertStore implements TAlertStore {
   async save(alert: Alert) {
     const { channelIds, ...record } = alert.toJSON();
     const existing = this.state.alerts.get(record.id);
-    if (!existing) throw new EntityNotFoundError({ message: `Alert with ID '${record.id}' not found` });
+    if (!existing) return null;
     this.state.alerts.set(record.id, {
       ...existing,
       name: record.name,

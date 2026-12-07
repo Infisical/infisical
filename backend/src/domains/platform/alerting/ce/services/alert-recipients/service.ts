@@ -197,7 +197,7 @@ export class AlertRecipientService implements TAlertRecipientService {
         }
       }
 
-      if (found.size < limit && page.length < SWEEP_PAGE_SIZE) {
+      if (page.length < SWEEP_PAGE_SIZE && checked === page[page.length - 1]) {
         after = undefined;
         break;
       }

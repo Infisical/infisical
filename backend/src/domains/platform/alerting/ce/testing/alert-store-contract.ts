@@ -642,7 +642,7 @@ export const describeAlertStoreContract = (name: string, setup: () => Promise<TA
 
         // Assert
         const found = await harness.alertStore.findById(created.id);
-        expect(found?.toJSON()).toEqual(saved.toJSON());
+        expect(found?.toJSON()).toEqual(saved?.toJSON());
         expect(found).toMatchObject({ name: "renamed", description: "now described", enabled: false });
         expect(found?.condition).toEqual({ alertBefore: "1d" });
         expect(found!.updatedAt.getTime()).toBeGreaterThan(created.updatedAt.getTime());
@@ -657,7 +657,21 @@ export const describeAlertStoreContract = (name: string, setup: () => Promise<TA
         const saved = await harness.alertStore.save(created);
 
         // Assert
-        expect(() => saved.assertUnchangedSince(created.updatedAt)).toThrow(StateConflictError);
+        expect(() => saved!.assertUnchangedSince(created.updatedAt)).toThrow(StateConflictError);
+      });
+
+      test("should return null when the alert is gone", async () => {
+        // Setup
+        const harness = await setup();
+        const { alert: created } = await createAlertWithChannels(harness, { orgId: await harness.newOrgId() });
+        await harness.alertStore.deleteByIds([created.id]);
+        created.rename("renamed");
+
+        // Action
+        const saved = await harness.alertStore.save(created);
+
+        // Assert
+        expect(saved).toBeNull();
       });
 
       test("should replace the channel list, keeping the channels it drops", async () => {

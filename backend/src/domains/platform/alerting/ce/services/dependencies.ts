@@ -106,7 +106,8 @@ export type TAlertStore = {
   // RuleViolationError "An alert for this resource and event already exists".
   create(alert: Alert): Promise<Alert>;
   // Writes every alert field and the channel list. The update trigger bumps updatedAt even when nothing changed.
-  save(alert: Alert): Promise<Alert>;
+  // Null when the row is gone.
+  save(alert: Alert): Promise<Alert | null>;
   moveToResource(input: { resourceType: string; fromResourceId: string; toResourceId: string }): Promise<void>;
   // Memberships go with them (FK cascade). Returns how many alerts were deleted.
   deleteByIds(ids: string[]): Promise<number>;
@@ -137,8 +138,9 @@ export type TAlertChannelStore = {
   ): Promise<{ alertId: string; projectId: string | null }[]>;
   // Inserts the channel, its recipients and its membership of the alert.
   create(channel: AlertChannel, alertId: string): Promise<AlertChannel>;
-  // Writes the channel row and replaces its recipient rows.
-  save(channel: AlertChannel): Promise<AlertChannel>;
+  // Writes the channel row, and its recipient rows only when the channel's recipients were replaced. Null when the
+  // row is gone.
+  save(channel: AlertChannel): Promise<AlertChannel | null>;
   deleteByIds(ids: string[]): Promise<void>;
   // Unlocked: the delete that follows decides.
   listRecipientsByPrincipals(

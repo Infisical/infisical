@@ -218,7 +218,22 @@ export const describeAlertChannelStoreContract = (name: string, setup: () => Pro
         const found = await harness.alertChannelStore.findById(loaded.id);
         expect(found?.name).toBe("renamed");
         expect(found?.recipients.toJSON()).toEqual([kept]);
-        expect(saved.recipients.toJSON()).toEqual([kept]);
+        expect(saved?.recipients.toJSON()).toEqual([kept]);
+      });
+
+      test("should return null when the channel is gone", async () => {
+        // Setup
+        const harness = await setup();
+        const { channels } = await createAlertWithChannels(harness, { orgId: await harness.newOrgId() });
+        const loaded = (await harness.alertChannelStore.findById(channels[0].id))!;
+        await harness.alertChannelStore.deleteByIds([loaded.id]);
+        loaded.rename("renamed");
+
+        // Action
+        const saved = await harness.alertChannelStore.save(loaded);
+
+        // Assert
+        expect(saved).toBeNull();
       });
     });
 

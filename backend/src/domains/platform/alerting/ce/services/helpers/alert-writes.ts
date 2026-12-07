@@ -386,7 +386,11 @@ const applyUpdate = async (
   if (patch.enabled === true) current.enable();
   if (patch.enabled === false) current.disable();
 
-  if (!plan.channels) return stores.alertStore.save(current);
+  if (!plan.channels) {
+    const saved = await stores.alertStore.save(current);
+    if (!saved) throw alertNotFound(plan.alertId);
+    return saved;
+  }
 
   const { channelIds, deleteChannelIds, changes, creates } = plan.channels;
   const fresh = new Map(
@@ -394,6 +398,7 @@ const applyUpdate = async (
   );
   current.replaceChannels(channelIds);
   const saved = await stores.alertStore.save(current);
+  if (!saved) throw alertNotFound(plan.alertId);
 
   if (deleteChannelIds.length) await stores.alertChannelStore.deleteByIds(deleteChannelIds);
   for (const change of changes) {
@@ -401,7 +406,7 @@ const applyUpdate = async (
     if (!channel) throw changedWhileSaving();
     alertChannelService.applyChange(channel, change);
     // eslint-disable-next-line no-await-in-loop -- one transaction connection; writes are serial
-    await stores.alertChannelStore.save(channel);
+    if (!(await stores.alertChannelStore.save(channel))) throw changedWhileSaving();
   }
   for (const channel of creates) {
     // eslint-disable-next-line no-await-in-loop -- one transaction connection; writes are serial
