@@ -1,5 +1,5 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { AlertSlackMessage } from "../models/alert-slack-message";
@@ -105,7 +105,7 @@ export class AlertSlackMessageStore implements TAlertSlackMessageStore {
         })
         .where(`${TableName.AlertSlackMessage}.orgId`, input.orgId)
         .where(`${TableName.AlertSlackMessage}.resourceType`, input.resourceType)
-        .whereIn(`${TableName.AlertSlackMessage}.targetId`, input.targetIds)
+        .where(inList(knex, `${TableName.AlertSlackMessage}.targetId`, input.targetIds, "text"))
         .select(
           `${TableName.AlertSlackMessage}.*`,
           knex.ref("enabled").withSchema(TableName.Alert).as("alertEnabled"),

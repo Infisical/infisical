@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -175,8 +175,9 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
   async listByIds(ids: string[], options?: TReadOptions): Promise<WorkflowIntegration[]> {
     if (!ids.length) return [];
     try {
+      const knex = this.connection.reader(options);
       const rows = (await oldestFirst(
-        joined(this.connection.reader(options)).whereIn(`${TableName.WorkflowIntegrations}.id`, ids)
+        joined(knex).where(inList(knex, `${TableName.WorkflowIntegrations}.id`, ids, "uuid"))
       )) as TJoinedRow[];
       return rows.map(toModel);
     } catch (error) {

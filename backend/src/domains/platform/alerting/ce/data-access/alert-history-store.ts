@@ -43,14 +43,14 @@ export class AlertHistoryStore implements TAlertHistoryStore {
   ): Promise<TRecentlyAlertedTarget[]> {
     if (input.targetIds.length === 0) return [];
     try {
-      return (await this.connection
-        .reader(options)(`${TableName.AlertHistory} as hist`)
+      const knex = this.connection.reader(options);
+      return (await knex(`${TableName.AlertHistory} as hist`)
         .join(`${TableName.AlertHistoryTarget} as tgt`, "hist.id", "tgt.alertHistoryId")
         .where("hist.alertId", input.alertId)
         .where("hist.triggeredAt", ">=", input.since)
         .where("tgt.status", AlertRunStatus.Success)
         .whereNotNull("tgt.channelId")
-        .whereIn("tgt.targetId", input.targetIds)
+        .where(inList(knex, "tgt.targetId", input.targetIds, "text"))
         .distinct("tgt.channelId", "tgt.targetId")
         .select("tgt.channelId", "tgt.targetId")) as TRecentlyAlertedTarget[];
     } catch (error) {
@@ -90,7 +90,7 @@ export class AlertHistoryStore implements TAlertHistoryStore {
         .join(`${TableName.AlertHistoryTarget} as tgt`, "hist.id", "tgt.alertHistoryId")
         .where("hist.alertId", alertId)
         .where("tgt.status", AlertRunStatus.Success)
-        .whereIn("tgt.channelId", channelIds)
+        .where(inList(knex, "tgt.channelId", channelIds, "uuid"))
         .where(inList(knex, "tgt.targetId", targetIds, "text"))
         .groupBy("tgt.targetId")
         .havingRaw(`count(distinct "tgt"."channelId") >= ?`, [channelIds.length])
@@ -118,9 +118,9 @@ export class AlertHistoryStore implements TAlertHistoryStore {
   ): Promise<{ alertId: string; triggeredAt: Date; status: AlertRunStatus }[]> {
     if (alertIds.length === 0) return [];
     try {
-      return (await this.connection
-        .reader(options)(TableName.AlertHistory)
-        .whereIn("alertId", alertIds)
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.AlertHistory)
+        .where(inList(knex, "alertId", alertIds, "uuid"))
         .distinctOn("alertId")
         .select("alertId", "triggeredAt", "status")
         .orderBy([{ column: "alertId" }, { column: "triggeredAt", order: "desc" }])) as {
