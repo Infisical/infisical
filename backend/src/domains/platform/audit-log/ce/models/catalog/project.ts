@@ -63,6 +63,7 @@ export interface AddBatchProjectMemberEvent {
       userId: string;
       email: string;
     }>;
+    roles?: string[];
   };
 }
 

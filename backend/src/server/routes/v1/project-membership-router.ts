@@ -469,7 +469,8 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
               userId: actorUserId || "",
               membershipId: id,
               email: ""
-            }))
+            })),
+            roles: roles.map(({ role }) => role)
           }
         }
       });

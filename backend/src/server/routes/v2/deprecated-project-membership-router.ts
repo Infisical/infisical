@@ -65,7 +65,7 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
         }
       });
 
-      const { memberships } = await server.services.membershipUser.createMembership({
+      const { memberships, roles } = await server.services.membershipUser.createMembership({
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -88,7 +88,8 @@ export const registerDeprecatedProjectMembershipRouter = async (server: FastifyZ
               userId: actorUserId || "",
               membershipId: id,
               email: ""
-            }))
+            })),
+            roles: roles.map(({ role }) => role)
           }
         }
       });

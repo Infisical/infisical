@@ -139,7 +139,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
               continue;
             }
 
-            const { memberships } = await server.services.membershipUser.createMembership({
+            const { memberships, roles } = await server.services.membershipUser.createMembership({
               actor: req.actor,
               scopeData: {
                 scope: AccessScope.Project,
@@ -164,7 +164,8 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
                       userId: actorUserId || "",
                       membershipId: id,
                       email: ""
-                    }))
+                    })),
+                    roles: roles.map(({ role }) => role)
                   }
                 }
               });
