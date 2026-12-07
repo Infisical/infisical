@@ -89,7 +89,11 @@ const KubernetesSecretScanSchema = z.object({
 
 export const KubernetesCertificateScanResponseSchema = z.object({
   cluster: z.object({ id: z.string().refine((value) => CLUSTER_ID.test(value)) }),
-  pool: z.array(z.string()).nullish(),
+  // No response can reference more certificates than its secrets, chains and chain lengths allow.
+  pool: z
+    .array(z.string())
+    .max(MAX_KUBERNETES_SCAN_SECRETS * MAX_KUBERNETES_CHAINS_PER_SECRET * MAX_KUBERNETES_CHAIN_LENGTH)
+    .nullish(),
   secrets: z.array(KubernetesSecretScanSchema).max(MAX_KUBERNETES_SCAN_SECRETS).nullish(),
   scopes: z
     .array(
@@ -413,6 +417,17 @@ export const recordRemovedInstallations = async (
   }
 };
 
+// The gateway reports exactly the namespaces it was asked for, or one scope for every namespace when the job lists
+// none. A response that names others is refused before anything is written, because removal trusts its scopes.
+export const isWithinRequestedNamespaces = (response: TKubernetesCertificateScanResponse, namespaces: string[]) => {
+  const requested = new Set(namespaces.length > 0 ? namespaces : [ALL_NAMESPACES]);
+  const scopesMatch =
+    response.scopes.length === requested.size && response.scopes.every((scope) => requested.has(scope.namespace));
+  const secretsMatch =
+    namespaces.length === 0 || (response.secrets ?? []).every((secret) => requested.has(secret.namespace));
+  return scopesMatch && secretsMatch;
+};
+
 const listItems = (items: string[]) => {
   const listed = items.slice(0, MAX_LISTED_ITEMS).join(", ");
   const more = items.length - MAX_LISTED_ITEMS;
@@ -497,6 +512,15 @@ const scanKubernetesConnection = async (
     const response = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
       runKubernetesCertificateScan(cluster, run.targetConfig.namespaces, deps)
     );
+    if (!isWithinRequestedNamespaces(response, run.targetConfig.namespaces)) {
+      return {
+        issues,
+        failure: {
+          label,
+          message: "The gateway returned results for namespaces the job does not scan, so Infisical ignored the scan."
+        }
+      };
+    }
     const scanIssues = summarizeKubernetesScanIssues(response);
 
     if (!response.scopes.some((scope) => LISTED_SCOPE_STATUSES.includes(scope.status))) {

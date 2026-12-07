@@ -8,6 +8,7 @@ import {
   computeKubernetesSecretFingerprint,
   describeKubernetesScanFailure,
   isGeneratedKubernetesInstallationName,
+  isWithinRequestedNamespaces,
   KubernetesCertificateScanResponseSchema,
   MAX_KUBERNETES_SCAN_SECRETS,
   recordRemovedInstallations,
@@ -75,6 +76,17 @@ describe("KubernetesTargetConfigSchema", () => {
       namespaces: ["prod"]
     });
     expect(DiscoveryTargetConfigInputSchema.parse({ domains: ["example.com"] })).not.toHaveProperty("namespaces");
+  });
+});
+
+describe("KubernetesCertificateScanResponseSchema pool", () => {
+  test("refuses a pool larger than any response could reference", () => {
+    const base = { cluster: { id: CLUSTER_ID }, scopes: [{ namespace: ALL_NAMESPACES, status: "ok" }] };
+    expect(KubernetesCertificateScanResponseSchema.safeParse({ ...base, pool: ["AA=="] }).success).toBe(true);
+    expect(
+      KubernetesCertificateScanResponseSchema.safeParse({ ...base, pool: Array.from({ length: 500_001 }, () => "") })
+        .success
+    ).toBe(false);
   });
 });
 
@@ -352,6 +364,42 @@ describe("isGeneratedKubernetesInstallationName", () => {
     const generated = buildKubernetesInstallationName({ clusterName: "prod", namespace: "ingress", secretName }) ?? "";
     expect(generated.length).toBeLessThan(`prod:ingress/${secretName}`.length);
     expect(isGeneratedKubernetesInstallationName(stored(generated, "prod"), "ingress", secretName)).toBe(true);
+  });
+});
+
+describe("isWithinRequestedNamespaces", () => {
+  test("accepts the namespaces the job asked for, or one cluster-wide scope when it asked for none", () => {
+    const scoped = response({
+      scopes: [
+        { namespace: "dev", status: KubernetesScanScopeStatus.Ok },
+        { namespace: "web", status: KubernetesScanScopeStatus.Forbidden }
+      ],
+      secrets: [secret("dev", "api-tls")]
+    });
+    expect(isWithinRequestedNamespaces(scoped, ["dev", "web"])).toBe(true);
+
+    const clusterWide = response({
+      scopes: [{ namespace: ALL_NAMESPACES, status: KubernetesScanScopeStatus.Ok }],
+      secrets: [secret("prod", "web-tls")]
+    });
+    expect(isWithinRequestedNamespaces(clusterWide, [])).toBe(true);
+  });
+
+  test("refuses a broader scope, another namespace, or a secret from outside the request", () => {
+    const clusterWide = response({ scopes: [{ namespace: ALL_NAMESPACES, status: KubernetesScanScopeStatus.Ok }] });
+    expect(isWithinRequestedNamespaces(clusterWide, ["dev"])).toBe(false);
+
+    const otherNamespace = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
+    expect(isWithinRequestedNamespaces(otherNamespace, ["dev"])).toBe(false);
+
+    const strayed = response({
+      scopes: [{ namespace: "dev", status: KubernetesScanScopeStatus.Ok }],
+      secrets: [secret("prod", "web-tls")]
+    });
+    expect(isWithinRequestedNamespaces(strayed, ["dev"])).toBe(false);
+
+    const scopedForClusterWide = response({ scopes: [{ namespace: "dev", status: KubernetesScanScopeStatus.Ok }] });
+    expect(isWithinRequestedNamespaces(scopedForClusterWide, [])).toBe(false);
   });
 });
 
