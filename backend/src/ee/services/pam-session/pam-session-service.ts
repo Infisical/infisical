@@ -64,6 +64,7 @@ import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permissi
 import {
   buildPamPolicyRules,
   resultPolicyGatewayOptions,
+  resultPolicyNames,
   PamPolicyType,
   policyAppliesTo,
   resolveAccessControls,
@@ -263,7 +264,7 @@ export const pamSessionServiceFactory = ({
     const gateway = await gatewayV2DAL.findById(gatewayId);
     if (!gateway || !filter(gateway)) {
       throw new BadRequestError({
-        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's Output Masking and Max Rows Returned policies`
+        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's ${resultPolicyNames(account)}`
       });
     }
   };

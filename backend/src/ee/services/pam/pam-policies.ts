@@ -526,6 +526,14 @@ const resultPolicyCapabilities = (account: { accountType: string; templatePolici
 };
 
 // An older gateway ignores rules it does not know, so a session with result rules only goes to a gateway that enforces them.
+// How an error names the result policies an account uses, such as "output masking and row limit".
+export const resultPolicyNames = (account: { accountType: string; templatePolicies: unknown }): string => {
+  const required = resultPolicyCapabilities(account);
+  const masks = required.some((capability) => capability !== "maxRowsReturned");
+  const limits = required.includes("maxRowsReturned");
+  return [masks && "output masking", limits && "row limit"].filter(Boolean).join(" and ");
+};
+
 export const resultPolicyGatewayOptions = (account: {
   accountType: string;
   templatePolicies: unknown;
@@ -533,9 +541,7 @@ export const resultPolicyGatewayOptions = (account: {
   const required = resultPolicyCapabilities(account);
   if (required.length === 0) return {};
 
-  const masks = required.some((capability) => capability !== "maxRowsReturned");
-  const limits = required.includes("maxRowsReturned");
-  const policies = [masks && "output masking", limits && "row limit"].filter(Boolean).join(" and ");
+  const policies = resultPolicyNames(account);
   return {
     filter: (gateway) => {
       const capabilities = (gateway.capabilities ?? {}) as Record<string, unknown>;
