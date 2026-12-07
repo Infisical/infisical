@@ -19,10 +19,13 @@ import { toTeamsPostRefusal } from "./errors";
 import { checkTenantOfTokens, ConsentRequiredError } from "./tenant-consent";
 
 const CONSENT_ERROR = "AADSTS65001";
-const GRAPH_SCOPE = "https://graph.microsoft.com/.default";
+const GRAPH_ORIGIN = "https://graph.microsoft.com";
+const GRAPH_SCOPE = `${GRAPH_ORIGIN}/.default`;
 
 type TNamedItem = { displayName: string; id: string };
 type TPage<T> = { value: T[]; "@odata.nextLink"?: string };
+
+const UNEXPECTED_GRAPH_CURSOR = "Microsoft Graph returned a next page link outside graph.microsoft.com.";
 
 // Graph pages through @odata.nextLink. A cursor that never clears must not hang the request.
 const GRAPH_MAX_PAGES = 50;
@@ -43,6 +46,10 @@ const listGraphPages = async <T>(
     items.push(...response.data.value);
     if (isDone?.(response.data.value)) return items;
     next = response.data["@odata.nextLink"] || "";
+    // The request carries the tenant's Graph token, so it may only follow a cursor back to Graph.
+    if (next && URL.parse(next)?.origin !== GRAPH_ORIGIN) {
+      throw new ExternalSystemError({ message: UNEXPECTED_GRAPH_CURSOR });
+    }
   }
   if (next) {
     logger.warn(`Microsoft Graph listing stopped after ${GRAPH_MAX_PAGES} pages [url=${sanitizeUrlForLog(firstUrl)}]`);
