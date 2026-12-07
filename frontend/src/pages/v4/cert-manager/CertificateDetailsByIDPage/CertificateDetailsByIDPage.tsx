@@ -240,7 +240,7 @@ const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChang
   );
 };
 
-// Who revoked, renewed or deleted the certificate, when, and how.
+// Who revoked or deleted the certificate, when, and how.
 const statusChangeItems = (cert: TCertificate): DataListItem[] => {
   const revokedAtNote = getRevokedAtNote(cert.revokedVia);
   const revocationReason =
@@ -271,22 +271,6 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
           ...when(revocationReason, ["Revocation reason", revocationReason])
         ]
       : []),
-    ...(cert.renewedByCertificateId
-      ? [
-          [
-            "Renewal requested by",
-            <ChangeValue
-              key="renewed-by-actor"
-              change={{
-                actorType: cert.renewedByActorType,
-                actorName: cert.renewedByActorName,
-                via: cert.renewedVia
-              }}
-            />
-          ] as DataListItem,
-          ...when(cert.renewedAt, ["Renewed at", dateTime(cert.renewedAt)])
-        ]
-      : []),
     ...(cert.deletedAt
       ? [
           [
@@ -305,6 +289,22 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
       : [])
   ];
 };
+
+// Who asked for the renewal that replaced this certificate, and when; shown under the link to the replacement.
+const renewalItems = (cert: TCertificate): DataListItem[] => [
+  [
+    "Renewal requested by",
+    <ChangeValue
+      key="renewed-by-actor"
+      change={{
+        actorType: cert.renewedByActorType,
+        actorName: cert.renewedByActorName,
+        via: cert.renewedVia
+      }}
+    />
+  ],
+  ...when(cert.renewedAt, ["Renewed at", dateTime(cert.renewedAt)])
+];
 
 const overviewItems = (
   cert: TCertificate,
@@ -352,15 +352,20 @@ const overviewItems = (
       applicationName={applicationName}
     />
   ]),
-  ...when(cert.renewedByCertificateId, [
-    "Renewed by",
-    <LinkedCertificate
-      key="renewed-by"
-      orgId={orgId}
-      certificateId={cert.renewedByCertificateId ?? ""}
-      applicationName={applicationName}
-    />
-  ])
+  ...(cert.renewedByCertificateId
+    ? [
+        [
+          "Replaced by",
+          <LinkedCertificate
+            key="renewed-by"
+            orgId={orgId}
+            certificateId={cert.renewedByCertificateId ?? ""}
+            applicationName={applicationName}
+          />
+        ] as DataListItem,
+        ...renewalItems(cert)
+      ]
+    : [])
 ];
 
 const issuerOf = (cert: TCertificate, org: string) =>

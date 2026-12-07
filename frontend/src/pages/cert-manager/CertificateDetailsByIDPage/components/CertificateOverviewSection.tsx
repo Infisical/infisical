@@ -417,7 +417,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
             )}
             {certificate.renewedByCertificateId && (
               <Detail>
-                <DetailLabel>Renewed By</DetailLabel>
+                <DetailLabel>Replaced By</DetailLabel>
                 <DetailValue>
                   <Link
                     to="/organizations/$orgId/cert-manager/certificates/$certificateId"

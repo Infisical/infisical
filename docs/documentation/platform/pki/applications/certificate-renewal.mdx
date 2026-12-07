@@ -172,7 +172,7 @@ If an **Issuance** or **Renewal** [approval policy](/documentation/platform/pki/
 
 The renewal produces a new certificate with its own serial number, linked to the one it replaced.
 
-- The previous certificate reports a status of **Renewed** rather than **Active**, and links to its replacement under **Renewed by**. The replacement links back under **Renewed from**.
+- The previous certificate reports a status of **Renewed** rather than **Active**, and links to its replacement under **Replaced by**. The replacement links back under **Renewed from**.
 - The previous certificate stays valid until its own expiry, so you can roll over on your own schedule. The exception is a [DigiCert reissue](#reissuing-a-digicert-certificate) that removes or changes a name: DigiCert revokes the previous certificate within 72 hours. The previous certificate can't be renewed a second time.
 - Because it's no longer the current certificate, it drops out of the active count on the dashboard and out of expiry alerts. Filter the inventory by the **Renewed** status, or open the **Renewed** view, to list every certificate that has been superseded.
 - Metadata carries over to the renewed certificate.
