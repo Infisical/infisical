@@ -259,6 +259,11 @@ describe("cert manager CA alert provider", () => {
     expect(payload.items[0].fields?.map((field) => field.label)).toEqual(["Common Name", "Expires"]);
   });
 
+  test("leaves out the common name field when the CA has none", () => {
+    const payload = buildProvider().buildPayload(caAlert, [expiringCa({ commonName: "" })], "https://example.com");
+    expect(payload.items[0].fields?.map((field) => field.label)).toEqual(["Serial Number", "Expires"]);
+  });
+
   test("maps alert creation to PKI alert telemetry", () => {
     expect(
       buildProvider().getTelemetryEvent?.({
