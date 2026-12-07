@@ -60,15 +60,26 @@ jobs:
       contents: read
       packages: read
     steps:
+      # The job reads only backend/ and the compose files, Makefile and pins at the root.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: backend
       - uses: KengoTODA/actions-setup-docker-compose@477353946803dd64eaa44008b865b6bfc88cab4e # v1.2.4
         if: ${{ env.ACT }}
         name: Install `docker compose` for local simulations
         with:
           version: "2.14.2"
+      # In the background, so the pull overlaps the toolchain and the image build while Oracle
+      # still boots before the wait below. Its exit status and output land in RUNNER_TEMP for
+      # the wait step to check; `set +e` so a failure still writes its status, and the output
+      # goes to the log so the step doesn't wait on the background process.
       - name: Start Secret Rotation testing databases
-        run: docker compose -f docker-compose.e2e-dbs.yml up -d
+        run: |
+          (set +e
+            docker compose -f docker-compose.e2e-dbs.yml up -d
+            echo $? > "$RUNNER_TEMP/e2e-dbs.status") > "$RUNNER_TEMP/e2e-dbs.log" 2>&1 &
       - name: Log in to GHCR
         continue-on-error: true
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -105,7 +116,12 @@ jobs:
         if: always()
         run: df -h /
       - name: Wait for Secret Rotation testing databases
-        run: docker compose -f docker-compose.e2e-dbs.yml up -d --wait --wait-timeout 300
+        run: |
+          timeout 600 sh -c 'until [ -f "$RUNNER_TEMP/e2e-dbs.status" ]; do sleep 2; done' ||
+            echo "::error::Starting the rotation databases did not finish within 10 minutes"
+          cat "$RUNNER_TEMP/e2e-dbs.log"
+          [ "$(cat "$RUNNER_TEMP/e2e-dbs.status" 2>/dev/null)" = 0 ]
+          docker compose -f docker-compose.e2e-dbs.yml up -d --wait --wait-timeout 300
       # The same command a developer runs. The rotation databases above share the test stack's
       # compose project, so the suite reaches them by service name and CI needs no networking of
       # its own. Connection strings, mounts and the image build all live in the compose files.
