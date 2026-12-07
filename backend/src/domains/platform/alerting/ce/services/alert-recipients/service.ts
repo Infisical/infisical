@@ -97,10 +97,8 @@ export class AlertRecipientService implements TAlertRecipientService {
     // Project-wide recipients skip findPrincipalsInScopes: its own-org-row check would drop everyone in a sub-org,
     // where people get in through a linked root group.
     const projectWideIds = known(new Set([...memberIds, ...adminIds]));
-    const [[inScope], withOrgAccess] = await Promise.all([
-      this.membershipService.findPrincipalsInScopes({
-        scopes: [{ orgId: scope.orgId, projectId, userIds: known(namedUserIds), groupIds }]
-      }),
+    const [inScope, withOrgAccess] = await Promise.all([
+      this.findNamedInScope(scope.orgId, projectId, known(namedUserIds), groupIds),
       projectWideIds.length
         ? this.membershipService.findUsersWithAcceptedOrgAccess(
             scope.orgId,
@@ -217,6 +215,21 @@ export class AlertRecipientService implements TAlertRecipientService {
       { readFrom: ReadFrom.Primary }
     );
     return keepInScope(scope, recipients, inScope);
+  }
+
+  // A project awaiting deletion has no named recipients, as validation refuses them; the membership read ignores
+  // deletion so that cleanup keeps them for a restore.
+  private async findNamedInScope(
+    orgId: string,
+    projectId: string | null,
+    userIds: string[],
+    groupIds: string[]
+  ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    if (projectId && !(await isLiveProject(this.projectsService, projectId))) return NO_PRINCIPALS;
+    const [inScope] = await this.membershipService.findPrincipalsInScopes({
+      scopes: [{ orgId, projectId, userIds, groupIds }]
+    });
+    return inScope;
   }
 
   within(tx: TTransaction): TAlertRecipientTransaction {

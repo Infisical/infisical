@@ -63,6 +63,29 @@ describe("groupExitSweepQueueFactory", () => {
     expect(result).toEqual({ actors: 0, alertRecipients: ACTORS_PER_CLEANUP_TX + 2 });
   });
 
+  test("should count only the batches that went through, leaving a failed one for the next run", async () => {
+    // Setup
+    const { sweep, alertRecipientService } = arrange();
+    alertRecipientService.outOfScopeUserRecipients = [
+      { orgId: ORG_ID, userId: uuid(10) },
+      { orgId: OTHER_ORG_ID, userId: uuid(11) }
+    ];
+    const prune = alertRecipientService.within.bind(alertRecipientService);
+    let calls = 0;
+    alertRecipientService.within = (tx) => {
+      const view = prune(tx);
+      calls += 1;
+      return calls === 1 ? { ...view, pruneOutOfScope: async () => Promise.reject(new Error("lock timeout")) } : view;
+    };
+
+    // Action
+    const result = await sweep.runSweep();
+
+    // Assert
+    expect(alertRecipientService.pruned.map(({ userIds }) => userIds)).toEqual([[uuid(11)]]);
+    expect(result).toEqual({ actors: 0, alertRecipients: 1 });
+  });
+
   test("should still emit an org membership removal for actors with project leftovers", async () => {
     // Setup
     const { sweep, alertRecipientService, emitted } = arrange({

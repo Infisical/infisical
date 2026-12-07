@@ -318,8 +318,9 @@ export type TAlertChannelSenders = Readonly<Record<AlertChannelType, TAlertChann
 
 export type TAlertUserDirectory = Pick<TUserService, "listUsersByIds">;
 
-// Validation, send and the prune all judge named users and groups with findPrincipalsInScopes (callers leave out ghost
-// users); the prune reads it in the caller's transaction, so it sees a removal not yet committed. Project-wide
+// Validation, send and the prune all judge named users and groups with findPrincipalsInScopes; the prune reads it in
+// the caller's transaction, so it sees a removal not yet committed. Validation and send leave out ghost users first and
+// treat a project awaiting deletion as empty; the prune does neither, so a restore finds its recipients intact. Project-wide
 // recipients use findUsersWithAcceptedOrgAccess, which also lets a sub-org's members in through a linked group.
 export type TAlertMembershipLookup = Pick<
   TMembershipService,
