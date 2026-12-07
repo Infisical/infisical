@@ -30,7 +30,7 @@ import { TPkiDiscoveryConfigDALFactory } from "./pki-discovery-config-dal";
 import { validateTargetConfig } from "./pki-discovery-fns";
 import { hostConnectionWithoutGatewayMessage } from "./pki-discovery-host-fns";
 import { LINUX_SERVER_SCAN } from "./pki-discovery-host-scan-fns";
-import { KUBERNETES_SCAN } from "./pki-discovery-kubernetes-scan-fns";
+import { KUBERNETES_SCAN, widensKubernetesNamespaces } from "./pki-discovery-kubernetes-scan-fns";
 import { TPkiDiscoveryScanHistoryDALFactory } from "./pki-discovery-scan-history-dal";
 import {
   formatTargetConfigIssue,
@@ -358,9 +358,20 @@ export const pkiDiscoveryServiceFactory = ({
 
     $assertJobGatewayAllowed(discoveryType, Boolean(gatewayId || gatewayPoolId));
 
-    const existingConnectionIds = isHostDiscoveryType(discoveryType)
-      ? hostConnectionIds(discoveryType, discovery.targetConfig)
-      : undefined;
+    // A connection the job already uses skips the Connect check, unless the edit lets the scan read more of the
+    // cluster through it: then everyone the job's connections reach is checked again.
+    const existingConnectionIds =
+      isHostDiscoveryType(discoveryType) &&
+      !(
+        discoveryType === PkiDiscoveryType.Kubernetes &&
+        targetConfig &&
+        widensKubernetesNamespaces(
+          (discovery.targetConfig as TKubernetesTargetConfig).namespaces ?? [],
+          (targetConfig as TKubernetesTargetConfig).namespaces ?? []
+        )
+      )
+        ? hostConnectionIds(discoveryType, discovery.targetConfig)
+        : undefined;
 
     const validatedTargetConfig = targetConfig
       ? await $validateTarget({

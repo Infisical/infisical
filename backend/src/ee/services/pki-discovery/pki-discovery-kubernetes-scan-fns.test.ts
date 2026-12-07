@@ -15,7 +15,8 @@ import {
   removeMissingKubernetesSecrets,
   selectKubernetesSecretsToRemove,
   summarizeKubernetesScanIssues,
-  TKubernetesCertificateScanResponse
+  TKubernetesCertificateScanResponse,
+  widensKubernetesNamespaces
 } from "./pki-discovery-kubernetes-scan-fns";
 import { DiscoveryTargetConfigInputSchema, KubernetesTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -364,6 +365,20 @@ describe("isGeneratedKubernetesInstallationName", () => {
     const generated = buildKubernetesInstallationName({ clusterName: "prod", namespace: "ingress", secretName }) ?? "";
     expect(generated.length).toBeLessThan(`prod:ingress/${secretName}`.length);
     expect(isGeneratedKubernetesInstallationName(stored(generated, "prod"), "ingress", secretName)).toBe(true);
+  });
+});
+
+describe("widensKubernetesNamespaces", () => {
+  test("is true when an edit scans every namespace or adds one", () => {
+    expect(widensKubernetesNamespaces(["dev"], [])).toBe(true);
+    expect(widensKubernetesNamespaces(["dev"], ["dev", "prod"])).toBe(true);
+  });
+
+  test("is false when the edit keeps or narrows the namespaces, or the job already scans every one", () => {
+    expect(widensKubernetesNamespaces(["dev", "prod"], ["dev"])).toBe(false);
+    expect(widensKubernetesNamespaces(["dev"], ["dev"])).toBe(false);
+    expect(widensKubernetesNamespaces([], [])).toBe(false);
+    expect(widensKubernetesNamespaces([], ["dev"])).toBe(false);
   });
 });
 

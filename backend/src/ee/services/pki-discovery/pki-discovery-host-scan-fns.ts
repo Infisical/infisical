@@ -349,8 +349,8 @@ export const runGatewayScan = async <TFailure extends TGatewayScanFailure, TResu
   }
 
   if (!response.ok) {
+    // The gateway's own error text is left out: a gateway can echo back the credentials it was sent.
     logger.warn(
-      { failure: response },
       `${logLabel} RPC failed [connectionId=${host.connectionId}] [gatewayId=${host.gatewayId}] [status=${response.status}] [kind=${response.kind ?? "none"}]`
     );
     throw new BadRequestError({ message: describeFailure(response) });

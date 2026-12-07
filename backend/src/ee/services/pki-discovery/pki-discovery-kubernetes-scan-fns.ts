@@ -417,6 +417,10 @@ export const recordRemovedInstallations = async (
   }
 };
 
+// An empty list scans every namespace, so moving to one, or adding a namespace, lets a scan read more of the cluster.
+export const widensKubernetesNamespaces = (previous: string[], next: string[]) =>
+  previous.length > 0 && (next.length === 0 || next.some((namespace) => !previous.includes(namespace)));
+
 // The gateway reports exactly the namespaces it was asked for, or one scope for every namespace when the job lists
 // none. A response that names others is refused before anything is written, because removal trusts its scopes.
 export const isWithinRequestedNamespaces = (response: TKubernetesCertificateScanResponse, namespaces: string[]) => {
