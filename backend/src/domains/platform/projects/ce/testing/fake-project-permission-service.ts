@@ -1,6 +1,6 @@
 /* eslint-disable class-methods-use-this */
 import { ProjectType } from "@app/db/schemas";
-import { roleHolderOf } from "@app/domains/lib/actor-context";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { RuleIdentity, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -34,7 +34,7 @@ export class FakeProjectPermissionService implements TProjectPermissionService {
 
   async findProjectAccess({ actor, projectId, type }: TGetProjectPermissionInput): Promise<ProjectAccess | null> {
     const { principal } = actor;
-    const holder = roleHolderOf(principal, { projectId });
+    const holder = Actor.fromPrincipal(principal, { projectId });
     const project = await this.projectStore.findProject(projectId);
     if (!project) throw new EntityNotFoundError({ message: `Project with ${projectId} not found` });
     project.assertUsableBy({ orgId: actor.org.id, type });

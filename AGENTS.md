@@ -211,13 +211,42 @@ reported.
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
-provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. A
+provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
+a provider or condition, decide whether secrets management policies may use it and list it in
+`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
+nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
+update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
+it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
+(project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy
+service, which checks SecretApproval permissions and passes the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
+condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
+availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /
+after the secret change checks, which read `ctx.changeRequestedAt`). A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved
 requests' evidence and claimed under an advisory lock in the auto-approve transaction. The
 stored evidence holds data fetched from that service, so responses return only its outcome (`autoApproval`),
 never `autoApprovalEvidence`.
+
+Secret change requests evaluate the rules only when the user who opened the request asks, never in the secret write
+endpoints, which must not wait on an external call. The opener calls
+`POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields (a Jira ticket), or with none when the
+policy has a rule that reads no request form field. Each request is checked once, as PAM checks only at creation:
+`$findAutoApprovalBlocker` refuses a request that already has `autoApprovalEvidence`, and a call refused before
+`evaluate` (a malformed or missing field) doesn't count. A request a
+machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
+assignee check only know users. `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on
+`GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.
+Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
+request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
+PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it,
+and the submit response gets only `autoApprovedAt`. An approval sets
+`autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
+merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+`approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
+`claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls

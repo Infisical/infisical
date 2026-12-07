@@ -1769,7 +1769,9 @@ export const DASHBOARD = {
     includeHoneyTokens: "Whether to include honey tokens in the response.",
     includeProxiedServices: "Whether to include proxied services in the response.",
     includeImports: "Whether to include project secret imports in the response.",
-    includeSecretRotations: "Whether to include project secret rotations in the response."
+    includeSecretRotations: "Whether to include project secret rotations in the response.",
+    includeImportDetails:
+      "Whether to add each secret import's source status, replication status and imported secret count to the response."
   },
   SECRET_DETAILS_LIST: {
     projectId: "The ID of the project to list secrets/folders from.",
@@ -3728,6 +3730,10 @@ export const AppConnections = {
         "The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').",
       apiToken: "The Coolify API token used to authenticate."
     },
+    BUILDKITE: {
+      apiToken:
+        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
+    },
     QOVERY: {
       accessToken: "The project access token used to authenticate with Qovery."
     },
@@ -4282,6 +4288,16 @@ export const SecretSyncs = {
       resourceName: "The name of the Coolify resource to sync secrets to.",
       scope:
         "The application variables to sync secrets to: 'production', or 'preview' for the variables Coolify gives preview deployments. Services and databases only have 'production'. Defaults to 'production'."
+    },
+    BUILDKITE: {
+      organizationSlug: "The slug of the Buildkite organization that owns the cluster to sync secrets to.",
+      clusterId: "The ID of the Buildkite cluster to sync secrets to.",
+      clusterName: "The name of the Buildkite cluster to sync secrets to.",
+      pipelines:
+        "The pipelines in the cluster that can read the synced secrets, up to 100. When set, Infisical gives every secret it syncs an access policy that allows only these pipelines, and replaces any other policy the secret has. When empty or omitted, Infisical doesn't set or change access policies, so every pipeline in the cluster can read a new secret.",
+      pipelineId:
+        "The ID of the Buildkite pipeline: the UUID in the pipeline's id field of the Buildkite REST API, not its slug. The access policy matches builds by this ID.",
+      pipelineName: "The name of the Buildkite pipeline. Infisical only shows it in the sync's details."
     }
   }
 };
@@ -6274,6 +6290,9 @@ export const APPROVAL_POLICY_CERT_REQUEST = {
 };
 
 export const SECRET_CHANGE_POLICIES = {
+  autoApproval:
+    "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
+  hasAutoApproval: "Whether the policy has auto-approval rules that can approve change requests without a review.",
   enforceOnSecretImports:
     "When true, imports from the same project into the folders this policy governs must respect approval policies, so changes to their values need approval. Existing imports that read their source directly are not changed and have to be recreated. Imports from other projects are not affected.",
   LIST_IMPORTS: {
@@ -6292,6 +6311,32 @@ export const SECRET_CHANGE_POLICIES = {
     sourceSecretPath: "The path of the folder the import reads its secrets from.",
     isReplication: "True when the import respects approval policies, false when it reads its source directly."
   }
+};
+
+export const SECRET_CHANGE_REQUESTS = {
+  SUBMIT_AUTO_APPROVAL: {
+    description:
+      "Check a secret change request against its policy's auto-approval rules. Only the user who opened the request can call this; requests opened by a machine identity are never auto-approved. Each request is checked once: a call refused before the check, such as one with a malformed field value, doesn't use it, and a request no rule approved can't be submitted again. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
+    id: "The ID of the secret change request to check.",
+    autoApprovalInputs:
+      "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field, which the policy must have.",
+    approval: "The secret change request after the check.",
+    autoApprovedAt: "When a rule approved the request, or null when no rule approved it."
+  },
+  autoApproval:
+    "The result of the most recent auto-approval check on this request: when a rule approved it (approvedAt), and which rules and conditions passed or failed, and why. The rules, conditions and inputs are returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it; anyone else gets only approvedAt, and only when a rule approved the request. Absent when the request was never checked, or the caller can't see the results and no rule approved it.",
+  autoApprovedAt:
+    "When a rule approved the request, or null when no rule approved it. An auto-approved request needs no reviews to be merged.",
+  canSubmitAutoApproval:
+    "Whether the caller can submit the request for auto-approval: true only for the user who opened it, while it is open, not auto-approved or rejected, not checked yet, and its policy has auto-approval rules.",
+  hasFailedAutoApproval:
+    "Whether the request was checked against its auto-approval rules and no rule approved it, so it needs a review from its approvers.",
+  autoApprovalInputs:
+    "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only when canSubmitAutoApproval is true.",
+  isAutoApprovalInputRequired:
+    "Whether submitting the request for auto-approval needs a value for one of autoApprovalInputs, because every rule reads a request form field. False when the caller can't submit the request.",
+  autoApprovalInputsRequiredTogether:
+    "Whether every rule that reads a request form field reads all of autoApprovalInputs, so a rule can approve the request only when each field has a value. False when the caller can't submit the request."
 };
 
 export const HONEY_TOKENS = {

@@ -1,0 +1,9 @@
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cipher-space-overlay-section);
+}
+
+.idle {
+  color: var(--cipher-muted);
+}

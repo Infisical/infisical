@@ -1,0 +1,108 @@
+import { TableName, TEmailDomains } from "@app/db/schemas";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { DatabaseError } from "@app/lib/errors";
+
+import { EmailDomain, EmailDomainStatus } from "../models/email-domain";
+import { TEmailDomainStore } from "../services/dependencies";
+
+export class EmailDomainStore implements TEmailDomainStore {
+  constructor(private readonly connection: TStoreConnection) {}
+
+  async listByOrg(orgId: string, options?: TReadOptions): Promise<EmailDomain[]> {
+    try {
+      const rows = await this.connection.reader(options)<TEmailDomains>(TableName.EmailDomains).where({ orgId });
+      return rows.map((row) => EmailDomain.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListOrgEmailDomains" });
+    }
+  }
+
+  async findInOrg({ id, orgId }: { id: string; orgId: string }, options?: TReadOptions): Promise<EmailDomain | null> {
+    try {
+      const row = await this.connection
+        .reader(options)<TEmailDomains>(TableName.EmailDomains)
+        .where({ id, orgId })
+        .first();
+      return row ? EmailDomain.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOrgEmailDomain" });
+    }
+  }
+
+  async findById(id: string, options?: TReadOptions): Promise<EmailDomain | null> {
+    try {
+      const row = await this.connection.reader(options)<TEmailDomains>(TableName.EmailDomains).where({ id }).first();
+      return row ? EmailDomain.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindEmailDomainById" });
+    }
+  }
+
+  async listByDomain(domain: string, options?: TReadOptions): Promise<EmailDomain[]> {
+    try {
+      const rows = await this.connection.reader(options)<TEmailDomains>(TableName.EmailDomains).where({ domain });
+      return rows.map((row) => EmailDomain.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListEmailDomainsByDomain" });
+    }
+  }
+
+  async countVerifiedInOrg(orgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = (await this.connection
+        .reader(options)(TableName.EmailDomains)
+        .where({ orgId, status: EmailDomainStatus.Verified })
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountVerifiedEmailDomains" });
+    }
+  }
+
+  async isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ id: orgId })
+        .first("authEnforced")) as { authEnforced?: boolean | null } | undefined;
+      return Boolean(row?.authEnforced);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOrgAuthEnforced" });
+    }
+  }
+
+  async insert(domain: EmailDomain): Promise<EmailDomain> {
+    try {
+      const [row] = await this.connection
+        .writer()<TEmailDomains>(TableName.EmailDomains)
+        .insert(domain.toJSON())
+        .returning("*");
+      return EmailDomain.restore(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CreateEmailDomain" });
+    }
+  }
+
+  async save(domain: EmailDomain): Promise<EmailDomain> {
+    const { id, status, verifiedAt } = domain.toJSON();
+    try {
+      const [row] = await this.connection
+        .writer()<TEmailDomains>(TableName.EmailDomains)
+        .where({ id })
+        .update({ status, verifiedAt })
+        .returning("*");
+      return EmailDomain.restore(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateEmailDomain" });
+    }
+  }
+
+  async deleteById(id: string): Promise<void> {
+    try {
+      await this.connection.writer()(TableName.EmailDomains).where({ id }).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteEmailDomain" });
+    }
+  }
+}

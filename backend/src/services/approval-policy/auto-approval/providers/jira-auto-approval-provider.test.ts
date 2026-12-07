@@ -10,13 +10,8 @@ import {
 } from "@app/services/app-connection/jira";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
-import {
-  JIRA_AUTO_APPROVAL_PROVIDER,
-  JIRA_SUBMITTED_TICKET_SUBJECT,
-  JiraTicketConstraint,
-  parseJiraTicket,
-  TJiraTicketFacts
-} from "./jira-auto-approval-provider";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/jira", async (importOriginal) => ({
@@ -38,6 +33,7 @@ const facts = (overrides: Partial<TJiraTicketFacts> = {}): TJiraTicketFacts => (
   projectKey: "PAY",
   issueType: "Change Request",
   labels: ["prod-access"],
+  createdAt: null,
   assignee: null,
   approval: null,
   ...overrides
@@ -151,6 +147,16 @@ describe("resolving a Jira ticket", () => {
   beforeEach(() => {
     vi.mocked(getJiraIssue).mockReset().mockResolvedValue(issue());
     vi.mocked(listJiraIssueApprovals).mockReset();
+  });
+
+  test("reads the ticket's creation time", async () => {
+    vi.mocked(getJiraIssue).mockResolvedValue({
+      ...issue(),
+      fields: { ...issue().fields, created: "2026-01-01T09:00:00.000+0000" }
+    });
+
+    expect((await resolveTicket([])).createdAt).toBe("2026-01-01T09:00:00.000+0000");
+    expect(vi.mocked(getJiraIssue).mock.calls[0][2]).toContain("created");
   });
 
   test("uses Jira's newest approval decision, whatever order it arrives in", async () => {

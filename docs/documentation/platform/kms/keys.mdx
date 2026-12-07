@@ -65,9 +65,10 @@ Each key usage supports the following algorithms:
 | Key usage | API value | Algorithms |
 | --- | --- | --- |
 | Encrypt/Decrypt | `encrypt-decrypt` | AES-256-GCM (default), AES-128-GCM |
-| Sign/Verify | `sign-verify` | RSA-4096 (default), ECC-NIST-P256, ECC-NIST-P384, ECC-NIST-P521, ED25519, ML-DSA-44, ML-DSA-65, ML-DSA-87 |
+| Sign/Verify | `sign-verify` | RSA-2048, RSA-4096 (default), ECC-NIST-P256, ECC-NIST-P384, ECC-NIST-P521, ED25519, ML-DSA-44, ML-DSA-65, ML-DSA-87 |
 | Generate/Verify MAC | `generate-verify-mac` | HMAC-SHA-256 (default), HMAC-SHA-384, HMAC-SHA-512, HMAC-SHA-1, HMAC-SHA-224 |
 
+- RSA-2048 is weaker than RSA-4096, so use it only if another system requires it, such as GitHub, which issues 2048-bit RSA keys for GitHub Apps
 - ECC-NIST-P384 and ECC-NIST-P521 are available only through the API
 - ML-DSA is a post-quantum signature algorithm, and is available under Infisical's [Enterprise](https://infisical.com/pricing) plan
 - HMAC-SHA-1 and HMAC-SHA-224 are marked **Legacy** in Infisical, so use them only if another system requires them

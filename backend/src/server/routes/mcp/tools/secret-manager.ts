@@ -1,15 +1,20 @@
 import { z } from "zod";
 
 import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
-import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  EventType,
+  filterableSecretEvents,
+  SecretApprovalEvent,
+  UserAgentType
+} from "@app/ee/services/audit-log/audit-log-types";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
 import { SECRET_READ_ACTIVITY_WINDOW_DAYS } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
-import { KeyStoreTtls } from "@app/keystore/keystore";
-import { ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
+import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
+import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
-import { ForbiddenRequestError } from "@app/lib/errors";
-import { canonicalizeSecretPath, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -54,6 +59,7 @@ const EnvironmentNameSchema = z.string().trim().min(1).max(255);
 const NewEnvironmentSlugSchema = slugSchema({ max: 64, field: "Environment slug" });
 const PositionSchema = z.number().int().min(1);
 const SecretImportIdSchema = z.string().trim().uuid();
+const AUDIT_LOG_EVENT_TYPES = new Set<string>(Object.values(EventType));
 
 const SecretLocationSchema = z.object({
   projectId: ProjectIdSchema,
@@ -241,7 +247,7 @@ export const registerSecretManagerTools = ({
     },
     async () => {
       $assertCanSeeProjectContents();
-      const { projects } = await server.services.project.getProjects({
+      const { projects } = await server.services.projectManagement.listProjects({
         ...actor,
         includeRoles: false,
         type: ProjectType.SecretManager
@@ -1053,6 +1059,160 @@ export const registerSecretManagerTools = ({
           lastChangedAt: updatedAt
         })),
         totalStaleCount
+      };
+    }
+  );
+
+  registerTool(
+    "list-audit-logs",
+    {
+      description:
+        "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Every call adds a View Audit Logs entry, so to read further pages pass the endDate this call returns, or newer entries shift the pages. Needs a plan that includes audit logs.",
+      inputSchema: z
+        .object({
+          projectId: ProjectIdSchema,
+          environmentSlug: EnvironmentSlugSchema.optional().describe(AUDIT_LOGS.EXPORT.environment),
+          secretPath: z
+            .string()
+            .trim()
+            .max(1024)
+            .transform(prefixWithSlash)
+            .transform(removeTrailingSlash)
+            .optional()
+            .describe(AUDIT_LOGS.EXPORT.secretPath),
+          secretKey: SecretLookupNameSchema.optional().describe(AUDIT_LOGS.EXPORT.secretKey),
+          eventTypes: z
+            .array(
+              z
+                .string()
+                .trim()
+                .max(255)
+                .refine(
+                  (type): type is EventType => AUDIT_LOG_EVENT_TYPES.has(type),
+                  (type) => ({
+                    message: `${type} is not an audit log event type.`
+                  })
+                )
+            )
+            .min(1)
+            .max(50)
+            .optional()
+            .describe(
+              "Only these event types, such as get-secret, get-secrets, create-secret, update-secret or delete-secret."
+            ),
+          startDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
+          endDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
+          offset: z.number().int().min(0).max(10_000).default(0).describe("How many audit logs to skip."),
+          limit: z.number().int().min(1).max(100).default(20).describe("How many audit logs to return.")
+        })
+        // A missing date gets its default before the range is checked, so one date alone can't escape the check.
+        .transform(({ startDate, endDate, ...filters }) => ({
+          ...filters,
+          startDate: startDate || getLastMidnightDateISO(),
+          endDate: endDate || new Date().toISOString()
+        }))
+        .superRefine(({ startDate, endDate, environmentSlug, secretPath, secretKey, eventTypes }, ctx) => {
+          const latestEndDate = new Date(startDate);
+          latestEndDate.setMonth(latestEndDate.getMonth() + 3);
+          if (new Date(endDate) < new Date(startDate)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["endDate"],
+              message:
+                "End date cannot be before start date. Without a start date, the range starts at the start of yesterday (UTC)."
+            });
+          } else if (new Date(endDate) > latestEndDate) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["endDate"],
+              message: "Dates must be within 3 months. Without an end date, the range ends now."
+            });
+          }
+
+          // The audit log store applies these filters only when the event types include a secret event, and would
+          // otherwise drop them without saying so.
+          if (
+            (environmentSlug || secretPath || secretKey) &&
+            eventTypes &&
+            !eventTypes.some((type) => filterableSecretEvents.includes(type))
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["eventTypes"],
+              message: `environmentSlug, secretPath and secretKey only filter these secret events: ${filterableSecretEvents.join(", ")}. Add one of them to eventTypes, or leave those filters out.`
+            });
+          }
+        }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretKey, eventTypes, startDate, endDate, offset, limit }) => {
+      // The connection's scopes are for Secrets Management, so other products' logs stay out of the tool, including
+      // PAM's, which PAM's own permissions decide rather than the project's.
+      const project = await server.services.projectManagement.getProject({
+        ...actor,
+        filter: { projectId }
+      });
+      if (project.type !== ProjectType.SecretManager) {
+        throw new BadRequestError({
+          message: `Project ${projectId} isn't a Secrets Management project. list-audit-logs only reads the audit logs of Secrets Management projects, which list-projects returns.`
+        });
+      }
+
+      const auditLogs = await server.services.auditLog.listAuditLogs({
+        ...actor,
+        filter: {
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          secretKey,
+          eventType: eventTypes,
+          startDate,
+          endDate,
+          offset,
+          limit
+        }
+      });
+
+      // Every page records a view, not only the first as on the REST route: the client picks the offset, so a reader
+      // could otherwise skip the one page that records it.
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId,
+        event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} }
+      });
+
+      const distinctId = getTelemetryDistinctId(req);
+      await sendEvent({
+        event: PostHogEventTypes.AuditLogsViewed,
+        distinctId,
+        organizationId: req.actor.orgId,
+        dedup: {
+          key: KeyStorePrefixes.TelemetryAuditLogsViewed(req.actor.orgId, distinctId),
+          ttlSeconds: KeyStoreTtls.TelemetryAuditLogsViewedInSeconds
+        },
+        properties: {
+          orgId: req.actor.orgId,
+          projectId,
+          resultCount: auditLogs.length,
+          dateRangeStart: startDate,
+          dateRangeEnd: endDate,
+          actorType: req.actor.type
+        }
+      });
+
+      return {
+        startDate,
+        endDate,
+        auditLogs: auditLogs.map(({ id, createdAt, event, actor: logActor, ipAddress, userAgent, userAgentType }) => ({
+          id,
+          createdAt,
+          event: { type: event.type, metadata: event.metadata },
+          actor: logActor,
+          ipAddress,
+          userAgent,
+          userAgentType
+        }))
       };
     }
   );
