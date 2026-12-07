@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataGrid,
@@ -56,6 +57,9 @@ type GridRow = { key: string; isNew: boolean; values: Values };
 const MASKED_VALUE = "[MASKED]";
 const MAX_QUERY_SIZE = 50 * 1024;
 const PAGE_SIZES = [25, 50, 100, 250, 500, 1000];
+
+// The gateway's Max Rows Returned notice, which carries how many rows it let through.
+const ROW_LIMIT_NOTICE = /^Infisical: returned (\d+) .*\(Max Rows Returned\)$/;
 // The grid's status line and footer band sit under its scroll area
 const GRID_CHROME_HEIGHT = 84;
 
@@ -124,7 +128,10 @@ export const BrowseGrid = ({
 }) => {
   const [original, setOriginal] = useState<GridRow[]>([]);
   const [current, setCurrent] = useState<GridRow[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  // Null when output masking hides the count, which is computed rather than read from a column
+  const [totalCount, setTotalCount] = useState<number | null>(0);
+  const [pageRowCount, setPageRowCount] = useState(0);
+  const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = usePageSize("pamDataExplorerTable", 50);
   const [filters, setFilters] = useState<FilterCondition[]>([]);
@@ -145,6 +152,13 @@ export const BrowseGrid = ({
     () => Object.fromEntries(tableColumns.map(({ name, type }) => [name, type])),
     [tableColumns]
   );
+  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
+  const rowCap = rowLimitNotice
+    ? Number(ROW_LIMIT_NOTICE.exec(rowLimitNotice)?.[1] ?? 0) || null
+    : null;
+  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
+  const currentPage = Math.floor(offset / pageStep) + 1;
+  const unknownPageCount = currentPage + (pageRowCount >= pageStep ? 1 : 0);
   const hasMaskedKeys = original.some((row) => hasMaskedKey(row.values, primaryKeys));
   const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const columnNames = tableColumns.map(({ name }) => name);
@@ -201,7 +215,10 @@ export const BrowseGrid = ({
         setOriginal(rows);
         setCurrent(rows);
         setExecutionTimeMs(data.executionTimeMs);
-        setTotalCount(Number(count.rows[0]?.count ?? 0));
+        const total = Number(count.rows[0]?.count ?? 0);
+        setTotalCount(count.rows[0]?.count !== null && Number.isFinite(total) ? total : null);
+        setPageRowCount(rows.length);
+        setRowLimitNotice(data.messages?.find((message) => ROW_LIMIT_NOTICE.test(message)) ?? null);
         setSelectedKeys([]);
         setHasLoaded(true);
         return rows.length;
@@ -332,7 +349,7 @@ export const BrowseGrid = ({
       );
       saved(`Deleted ${persisted.length} ${persisted.length === 1 ? "row" : "rows"}`);
       const shown = await load(query);
-      if (shown === 0 && offset > 0) reload({ offset: Math.max(0, offset - pageSize) });
+      if (shown === 0 && offset > 0) reload({ offset: Math.max(0, offset - pageStep) });
     } catch (error) {
       failed("Delete failed", error);
     }
@@ -469,6 +486,11 @@ export const BrowseGrid = ({
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--cipher-space-8)" }}>
+          {rowLimitNotice && (
+            <Badge tone="warn" reason={rowLimitNotice}>
+              Row limit
+            </Badge>
+          )}
           {executionTimeMs !== null && (
             <span style={{ color: "var(--cipher-muted)", fontVariantNumeric: "tabular-nums" }}>
               {`${executionTimeMs} ms`}
@@ -566,12 +588,13 @@ export const BrowseGrid = ({
                   <Pagination
                     variant="compact"
                     label={`${schema}.${table} pages`}
-                    page={Math.floor(offset / pageSize) + 1}
-                    total={totalCount}
-                    pageSize={pageSize}
-                    pageSizeOptions={PAGE_SIZES}
+                    page={currentPage}
+                    total={totalCount ?? undefined}
+                    pageCount={unknownPageCount}
+                    pageSize={pageStep}
+                    pageSizeOptions={rowCap === null ? PAGE_SIZES : undefined}
                     loading={isLoading}
-                    onPageChange={(page) => reload({ offset: (page - 1) * pageSize })}
+                    onPageChange={(page) => reload({ offset: (page - 1) * pageStep })}
                     onPageSizeChange={(size) => reload({ pageSize: size, offset: 0 })}
                   />
                 </div>
