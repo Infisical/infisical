@@ -15,6 +15,7 @@ import { F5BigIpConnectionMethod } from "@app/hooks/api/appConnections/types/f5-
 import { GoDaddyConnectionMethod } from "@app/hooks/api/appConnections/types/godaddy-connection";
 import { ImpervaConnectionMethod } from "@app/hooks/api/appConnections/types/imperva-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
+import { KubernetesConnectionMethod } from "@app/hooks/api/appConnections/types/kubernetes-connection";
 import { NetScalerConnectionMethod } from "@app/hooks/api/appConnections/types/netscaler-connection";
 import { NutanixPrismCentralConnectionMethod } from "@app/hooks/api/appConnections/types/nutanix-prism-central-connection";
 import { OktaConnectionMethod } from "@app/hooks/api/appConnections/types/okta-connection";
@@ -529,3 +530,96 @@ export const onePassConnectionFormSchema = z.discriminatedUnion("method", [
     })
   })
 ]);
+
+export const KUBERNETES_CLUSTER_URL_EXAMPLE = "https://k8s.example.com:6443";
+
+const kubernetesClusterUrlSchema = z
+  .string()
+  .trim()
+  .min(1, "Cluster URL required")
+  .max(2048)
+  .superRefine((value, ctx) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Cluster URL must be a valid URL, for example ${KUBERNETES_CLUSTER_URL_EXAMPLE}`
+      });
+      return;
+    }
+    if (parsed.protocol !== "https:") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Cluster URL must start with https://"
+      });
+      return;
+    }
+    if (parsed.username || parsed.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Cluster URL cannot contain a username or password"
+      });
+      return;
+    }
+    if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Cluster URL cannot contain a path or query. Enter only the API server address, for example ${KUBERNETES_CLUSTER_URL_EXAMPLE}`
+      });
+    }
+  });
+
+const kubernetesRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.Kubernetes)
+});
+
+export const kubernetesConnectionBaseFormSchema = z.discriminatedUnion("method", [
+  kubernetesRootSchema.extend({
+    method: z.literal(KubernetesConnectionMethod.GatewayServiceAccount),
+    credentials: z.object({})
+  }),
+  kubernetesRootSchema.extend({
+    method: z.literal(KubernetesConnectionMethod.ServiceAccountToken),
+    credentials: z.object({
+      url: kubernetesClusterUrlSchema,
+      token: z.string().trim().min(1, "Service account token required").max(8192),
+      sslRejectUnauthorized: z.boolean(),
+      sslCertificate: z
+        .string()
+        .trim()
+        .max(16384)
+        .refine(
+          (value) => !value || value.includes("-----BEGIN CERTIFICATE-----"),
+          "CA certificate must be in PEM format"
+        )
+        .refine(
+          (value) =>
+            !value ||
+            value
+              .split("-----BEGIN ")
+              .slice(1)
+              .every((block) => block.startsWith("CERTIFICATE-----")),
+          "CA certificate can only contain certificates. Remove the private key or any other block from it."
+        )
+        .optional()
+        .transform((value) => value || undefined)
+    })
+  })
+]);
+
+export const kubernetesConnectionFormSchema = kubernetesConnectionBaseFormSchema.superRefine(
+  (data, ctx) => {
+    if (!data.gatewayId && !data.gatewayPoolId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          data.method === KubernetesConnectionMethod.GatewayServiceAccount
+            ? "Select the gateway that runs inside the cluster"
+            : "Select a gateway that can reach the cluster's API server",
+        path: ["gatewayId"]
+      });
+    }
+  }
+);

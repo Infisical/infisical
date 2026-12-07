@@ -46,6 +46,13 @@ const hostConnections: THostConnection[] = [
     projectId,
     gatewayPoolId: US_POOL,
     app: AppConnection.WinRM
+  },
+  {
+    id: "7585069b-0e1d-4161-90bd-eab36339d051",
+    name: "prod-cluster",
+    projectId,
+    gatewayPoolId: US_POOL,
+    app: AppConnection.Kubernetes
   }
 ];
 
@@ -92,6 +99,7 @@ const EDGE = "1f7c3a95-6e2d-4b81-a0c4-9d5e8f2b7a16";
 const LINUX = "6a2e9d14-8c5b-4f37-b1e0-3d7a9c2f5e84";
 const WINDOWS = "b9d4f2a6-1e7c-4053-8a9b-5c2e0d6f3a71";
 const PARTNER = "e3c8a1f5-9b2d-4e64-a7f0-8d1b6c4e2a95";
+const KUBERNETES = "30da47c9-7701-4919-91c8-5fed471c9729";
 
 const discoveries = createFixtureStore<TPkiDiscovery[]>([
   discovery(
@@ -145,6 +153,18 @@ const discoveries = createFixtureStore<TPkiDiscovery[]>([
       certificatesFound: 1,
       installationsFound: 1,
       lastScannedAt: hoursAgo(25)
+    }
+  ),
+  discovery(
+    KUBERNETES,
+    "prod-cluster-tls",
+    PkiDiscoveryType.Kubernetes,
+    { connectionIds: [hostConnections[3].id], namespaces: ["ingress-nginx", "payments"] },
+    {
+      description: "TLS secrets in the production cluster",
+      certificatesFound: 1,
+      installationsFound: 1,
+      lastScannedAt: hoursAgo(3)
     }
   ),
   discovery(
@@ -207,6 +227,11 @@ const scans = createFixtureStore<TPkiDiscoveryScan[]>([
     [1, 3, 2],
     "2 folders could not be read: /opt/vault, /etc/ssl/private"
   ),
+  scan("5b0e2c41-e1", KUBERNETES, 3, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
+  {
+    ...scan("5b0e2c41-e2", KUBERNETES, 3 + 168, PkiDiscoveryScanStatus.Completed, [1, 2, 2]),
+    installationsRemovedCount: 1
+  },
   scan("5b0e2c41-c1", WINDOWS, 0.1, PkiDiscoveryScanStatus.Running, [0, 0, 0]),
   scan("5b0e2c41-c2", WINDOWS, 25, PkiDiscoveryScanStatus.Completed, [1, 1, 1]),
   scan(
@@ -272,6 +297,7 @@ const DASHBOARD = "70c2e9a4-5b1d-4f86-9e3a-2d8c6b0f4a15";
 const NGINX_FILE = "2d6f9b13-8e4a-4c70-a5b1-9f3e7c2d0a64";
 const KEYSTORE = "9a5c1e70-3f2b-4d98-b6e4-0c7a2d5f8e31";
 const IIS = "c7e2a4b9-6d1f-4053-8b9c-3e5a0f7d2c16";
+const WILDCARD_SECRET = "bda8ea48-02ec-4881-b516-6d8ec2c532ff";
 
 const installationDiscoveries: Record<string, string[]> = {
   [LB]: [EDGE],
@@ -279,7 +305,8 @@ const installationDiscoveries: Record<string, string[]> = {
   [DASHBOARD]: [EDGE],
   [NGINX_FILE]: [LINUX],
   [KEYSTORE]: [LINUX],
-  [IIS]: [WINDOWS]
+  [IIS]: [WINDOWS],
+  [WILDCARD_SECRET]: [KUBERNETES]
 };
 
 const installations = createFixtureStore<TPkiInstallation[]>([
@@ -403,6 +430,32 @@ const installations = createFixtureStore<TPkiInstallation[]>([
           "payments.acme.dev",
           "610BE4935AC7284D",
           13
+        )
+      ]
+    }
+  ),
+  installation(
+    WILDCARD_SECRET,
+    PkiInstallationLocationType.KubernetesSecret,
+    {
+      clusterId: "5c3844e3-5e2a-435c-94ae-c5b9fa64fd48",
+      clusterName: "prod-cluster",
+      namespace: "ingress-nginx",
+      secretName: "wildcard-tls"
+    },
+    {
+      name: "prod-cluster:ingress-nginx/wildcard-tls",
+      type: PkiInstallationType.Container,
+      discoveryName: "prod-cluster-tls",
+      connection: { id: hostConnections[3].id, name: hostConnections[3].name },
+      lastSeenAt: hoursAgo(3),
+      certificates: [
+        cert(
+          WILDCARD_SECRET,
+          "2e5f8c97-0a4b-4d61-8f3c-9b7d1e6a2c58",
+          "*.edge.acme.dev",
+          "0A5FC271E83499D3",
+          27
         )
       ]
     }

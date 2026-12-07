@@ -85,6 +85,18 @@ const targetItems = (discovery: TPkiDiscovery) => {
       ["Folder depth", String(targetConfig.maxFolderDepth ?? "-")],
       ["Include trust stores and CA bundles", enabled(targetConfig.importStandaloneCaCertificates)]
     ] as const;
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes)
+    return [
+      ["Connections", <BadgeList wrap key="clusters" items={connections} max={3} />],
+      [
+        "Namespaces",
+        targetConfig.namespaces?.length ? (
+          <BadgeList wrap key="namespaces" items={targetConfig.namespaces} max={3} mono />
+        ) : (
+          "All namespaces"
+        )
+      ]
+    ] as const;
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return [
       ["Connections", <BadgeList wrap key="hosts" items={connections} max={3} />],
@@ -191,6 +203,17 @@ const ScanRuns = ({
       align: "end",
       render: (scan) => scan.installationsFoundCount
     },
+    ...(discovery.discoveryType === PkiDiscoveryType.Kubernetes
+      ? [
+          {
+            id: "removed",
+            header: "Removed",
+            width: 88,
+            align: "end",
+            render: (scan) => scan.installationsRemovedCount
+          } satisfies DataTableColumn<TPkiDiscoveryScan>
+        ]
+      : []),
     {
       id: "duration",
       header: "Duration",

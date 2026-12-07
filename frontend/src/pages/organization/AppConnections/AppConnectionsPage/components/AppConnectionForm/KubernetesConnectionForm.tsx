@@ -30,108 +30,18 @@ import { OrgGatewayPermissionActions } from "@app/context/OrgPermissionContext/t
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
 import { KubernetesConnectionMethod, TKubernetesConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import {
+  KUBERNETES_CLUSTER_URL_EXAMPLE as CLUSTER_URL_EXAMPLE,
+  kubernetesConnectionFormSchema as formSchema
+} from "@app/lib/schemas/app-connections";
 
 import { AppConnectionFormFooter } from "./AppConnectionFormFooter";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type Props = {
   appConnection?: TKubernetesConnection;
   onSubmit: (formData: FormData) => Promise<void>;
 };
-
-const CLUSTER_URL_EXAMPLE = "https://k8s.example.com:6443";
-
-const clusterUrlSchema = z
-  .string()
-  .trim()
-  .min(1, "Cluster URL required")
-  .max(2048)
-  .superRefine((value, ctx) => {
-    let parsed: URL;
-    try {
-      parsed = new URL(value);
-    } catch {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Cluster URL must be a valid URL, for example ${CLUSTER_URL_EXAMPLE}`
-      });
-      return;
-    }
-    if (parsed.protocol !== "https:") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Cluster URL must start with https://"
-      });
-      return;
-    }
-    if (parsed.username || parsed.password) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Cluster URL cannot contain a username or password"
-      });
-      return;
-    }
-    if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Cluster URL cannot contain a path or query. Enter only the API server address, for example ${CLUSTER_URL_EXAMPLE}`
-      });
-    }
-  });
-
-const rootSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.Kubernetes)
-});
-
-const formSchema = z
-  .discriminatedUnion("method", [
-    rootSchema.extend({
-      method: z.literal(KubernetesConnectionMethod.GatewayServiceAccount),
-      credentials: z.object({})
-    }),
-    rootSchema.extend({
-      method: z.literal(KubernetesConnectionMethod.ServiceAccountToken),
-      credentials: z.object({
-        url: clusterUrlSchema,
-        token: z.string().trim().min(1, "Service account token required").max(8192),
-        sslRejectUnauthorized: z.boolean(),
-        sslCertificate: z
-          .string()
-          .trim()
-          .max(16384)
-          .refine(
-            (value) => !value || value.includes("-----BEGIN CERTIFICATE-----"),
-            "CA certificate must be in PEM format"
-          )
-          .refine(
-            (value) =>
-              !value ||
-              value
-                .split("-----BEGIN ")
-                .slice(1)
-                .every((block) => block.startsWith("CERTIFICATE-----")),
-            "CA certificate can only contain certificates. Remove the private key or any other block from it."
-          )
-          .optional()
-          .transform((value) => value || undefined)
-      })
-    })
-  ])
-  .superRefine((data, ctx) => {
-    if (!data.gatewayId && !data.gatewayPoolId) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          data.method === KubernetesConnectionMethod.GatewayServiceAccount
-            ? "Select the gateway that runs inside the cluster"
-            : "Select a gateway that can reach the cluster's API server",
-        path: ["gatewayId"]
-      });
-    }
-  });
 
 type FormData = z.infer<typeof formSchema>;
 

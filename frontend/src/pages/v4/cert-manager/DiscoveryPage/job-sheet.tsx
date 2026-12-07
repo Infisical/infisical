@@ -18,6 +18,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import {
   getDiscoveryDocsUrl,
   MAX_FOLDER_DEPTH,
+  MAX_KUBERNETES_NAMESPACES,
   PKI_DISCOVERY_TYPE_MAP
 } from "@app/helpers/pkiDiscovery";
 import { isInfisicalCloud } from "@app/helpers/platform";
@@ -55,6 +56,7 @@ import {
   parseTargets,
   SCAN_INTERVAL_OPTIONS,
   updateJobDto,
+  validateKubernetesNamespace,
   validateLinuxFolder
 } from "./job-form";
 
@@ -142,11 +144,13 @@ const HostsStep = ({
   projectId,
   app,
   connectionLabel,
+  unit = "server",
   capability
 }: StepProps & {
   projectId: string;
-  app: AppConnection.SSH | AppConnection.WinRM;
+  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes;
   connectionLabel: string;
+  unit?: "server" | "cluster";
   capability: GatewayCapability;
 }) => {
   const { connections, isPending } = useV4Adapter("pkiDiscovery").useHostConnections(
@@ -181,7 +185,7 @@ const HostsStep = ({
       const reason = unusableReason(connection);
       if (reason === "No gateway") {
         setCreatedError(
-          `${connection.name} has no gateway. Add one to the connection to scan this server.`
+          `${connection.name} has no gateway. Add one to the connection to scan this ${unit}.`
         );
         return;
       }
@@ -219,7 +223,7 @@ const HostsStep = ({
         description={
           !isPending && !connections.length && !create.footer
             ? `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`
-            : "One connection per server. Only connections that use a gateway can be selected."
+            : `One connection per ${unit}. Only connections that use a gateway can be selected.`
         }
         error={createdError ?? errors.connections}
         wide
@@ -407,6 +411,45 @@ const StoresStep = ({ draft, errors, set }: StepProps) => (
   </Stack>
 );
 
+const NamespacesStep = ({ draft, errors, set }: StepProps) => {
+  const [tagError, setTagError] = useState<string>();
+  const message = tagError ?? errors.namespaceDraft ?? errors.namespaces;
+  return (
+    <Field
+      label="Namespaces"
+      optional
+      description={
+        draft.namespaces.length
+          ? "Only these namespaces are scanned in each cluster."
+          : "Every namespace in each cluster is scanned. Add namespaces to scan only those."
+      }
+      error={message}
+      wide
+    >
+      <TagsInput
+        mono
+        label="Namespaces"
+        value={draft.namespaces}
+        draft={draft.namespaceDraft}
+        placeholder="All namespaces"
+        invalid={Boolean(message)}
+        validate={(tag, existing) => {
+          if (existing.includes(tag)) return "This namespace is already in the list";
+          if (existing.length >= MAX_KUBERNETES_NAMESPACES)
+            return `Add up to ${MAX_KUBERNETES_NAMESPACES} namespaces`;
+          return validateKubernetesNamespace(tag);
+        }}
+        onValidationChange={setTagError}
+        onDraftChange={(next) => {
+          set("namespaceDraft", next);
+          if (!next.trim()) setTagError(undefined);
+        }}
+        onValueChange={(next) => set("namespaces", next)}
+      />
+    </Field>
+  );
+};
+
 const DetailsStep = ({ draft, errors, set }: StepProps) => (
   <Stack gap={16}>
     <Field
@@ -508,6 +551,18 @@ const ReviewStep = ({ draft }: { draft: JobDraft }) => {
       ],
       ["Include CA certificates", enabled(draft.importStandaloneCaCertificates)]
     );
+  if (draft.discoveryType === PkiDiscoveryType.Kubernetes)
+    items.push(
+      ["Connections", <BadgeList key="clusters" items={connectionNames} max={4} />],
+      [
+        "Namespaces",
+        draft.namespaces.length ? (
+          <BadgeList key="namespaces" items={draft.namespaces} max={4} mono />
+        ) : (
+          "All namespaces"
+        )
+      ]
+    );
   return <DataList variant="props" density="compact" items={items} />;
 };
 
@@ -517,6 +572,8 @@ const TYPE_STEP_FIELDS: Record<string, (keyof JobDraft)[]> = {
   folders: ["searchFolderPaths", "skipFolderPaths"],
   options: ["maxFolderDepth", "maxFileSizeKb", "importStandaloneCaCertificates"],
   stores: ["certificateStores", "importStandaloneCaCertificates"],
+  clusters: ["connections"],
+  namespaces: ["namespaces", "namespaceDraft"],
   details: ["name", "description", "isAutoScanEnabled", "scanIntervalDays"]
 };
 
@@ -595,6 +652,36 @@ const JobSheet = ({
           ),
           validate: check("options"),
           content: <OptionsStep {...stepProps} />
+        }
+      ];
+    if (type === PkiDiscoveryType.Kubernetes)
+      return [
+        {
+          title: "Clusters",
+          aside: stepAside(
+            "Each Kubernetes connection is one cluster. The scan runs from the gateway on that connection, which reads the cluster's TLS secrets and sends back only the certificates."
+          ),
+          validate: check("clusters"),
+          content: (
+            <HostsStep
+              {...stepProps}
+              projectId={projectId}
+              app={AppConnection.Kubernetes}
+              connectionLabel="Kubernetes"
+              unit="cluster"
+              capability={GatewayCapability.KubernetesCertificateScan}
+            />
+          )
+        },
+        {
+          title: "Namespaces",
+          aside: stepAside(
+            "The scan reads secrets of type kubernetes.io/tls. The gateway sends Infisical only their certificates, so private keys never reach Infisical.",
+            "The service account needs list on secrets in the namespaces it scans, and get on the kube-system namespace, which identifies the cluster.",
+            "After each scan, a renewed secret shows only its current certificate and a deleted secret is removed. Namespaces the service account can't list are reported in the scan and left as they are."
+          ),
+          validate: check("namespaces"),
+          content: <NamespacesStep {...stepProps} />
         }
       ];
     if (type === PkiDiscoveryType.WindowsServer)

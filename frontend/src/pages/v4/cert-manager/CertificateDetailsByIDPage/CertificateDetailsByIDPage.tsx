@@ -109,6 +109,7 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
 };
 
 const endpointOf = ({ locationDetails: details }: TPkiInstallation) => {
+  if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
 };
