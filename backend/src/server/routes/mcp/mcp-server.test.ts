@@ -531,6 +531,22 @@ describe("dynamic secret tools", () => {
     expect(lookUpProject).not.toHaveBeenCalled();
   });
 
+  test("a folder path is looked up and recorded in its canonical form, so an audit search for /db finds it", async () => {
+    const createAuditLog = vi.fn();
+    const listDynamicSecretsByEnv = vi.fn().mockResolvedValue({ dynamicSecrets: [] });
+
+    await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-dynamic-secrets", arguments: { ...location, secretPath: "//db/" } },
+      { dynamicSecret: { listDynamicSecretsByEnv }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
+    );
+
+    expect(listDynamicSecretsByEnv).toHaveBeenCalledWith(expect.objectContaining({ path: "/db" }));
+    const [[auditLog]] = createAuditLog.mock.calls as [[{ event: { metadata: object } }]];
+    expect(auditLog.event.metadata).toMatchObject({ secretPath: "/db" });
+  });
+
   test("create-dynamic-secret-lease returns the new credential with the lease, and records the lease", async () => {
     const createAuditLog = vi.fn();
     const expireAt = new Date("2026-06-01T01:00:00Z");

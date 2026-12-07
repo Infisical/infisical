@@ -50,8 +50,7 @@ const PathSchema = z
   .trim()
   .max(1024)
   .default("/")
-  .transform(prefixWithSlash)
-  .transform(removeTrailingSlash)
+  .transform(canonicalizeSecretPath)
   .describe(
     "The folder path. / is the root folder, which every environment has, and every other folder, such as /app/database, sits under it."
   );
