@@ -7,12 +7,13 @@ import {
   TGatewayRecord,
   TGatewayWithOrgName
 } from "../../../ce/services/dependencies";
-import { TGatewayPoolStore, TGatewayStore } from "../dependencies";
+import { TGatewayPoolStore, TGatewayStore, TRelayStore } from "../dependencies";
 
 export class GatewayReadService implements TGatewayReadService {
   constructor(
     private readonly gatewayStore: TGatewayStore,
-    private readonly gatewayPoolStore: TGatewayPoolStore
+    private readonly gatewayPoolStore: TGatewayPoolStore,
+    private readonly relayStore: TRelayStore
   ) {}
 
   async findGatewayById({ gatewayId, orgId }: { gatewayId: string; orgId?: string }): Promise<TGatewayRecord | null> {
@@ -63,5 +64,17 @@ export class GatewayReadService implements TGatewayReadService {
     // An empty result is terminal for the alert event, so a lagging replica must not produce one.
     const gateways = await this.gatewayStore.listByIds({ orgId, ids: gatewayIds }, { readFrom: ReadFrom.Primary });
     return gateways.map((gateway) => ({ id: gateway.id, name: gateway.name }));
+  }
+
+  async findGatewayForToken(gatewayId: string) {
+    const gateway = await this.gatewayStore.findById(gatewayId);
+    if (!gateway) return null;
+    return { id: gateway.id, orgId: gateway.orgId, tokenVersion: gateway.tokenVersion };
+  }
+
+  async findRelayForToken(relayId: string) {
+    const relay = await this.relayStore.findById(relayId);
+    if (!relay) return null;
+    return { id: relay.id, orgId: relay.orgId, tokenVersion: relay.tokenVersion };
   }
 }

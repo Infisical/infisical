@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
-import { TGatewayPoolRecord, TGatewayReadService, TGatewayRecord, TGatewayWithOrgName } from "../services/dependencies";
+import {
+  TGatewayPoolRecord,
+  TGatewayReadService,
+  TGatewayRecord,
+  TGatewayWithOrgName,
+  TRelayRecord
+} from "../services/dependencies";
 
 // For tests of code that reads gateways and pools. Seed rows with addGateway, addPool and setOrgName; fields left out
 // get defaults.
@@ -10,6 +16,9 @@ export class FakeGatewayReadService implements TGatewayReadService {
   readonly gateways = new Map<string, TGatewayRecord>();
 
   readonly pools = new Map<string, TGatewayPoolRecord>();
+
+  // Only what the token check reads.
+  readonly relays = new Map<string, Pick<TRelayRecord, "id" | "orgId" | "tokenVersion">>();
 
   // orgId -> name, for the reads that return the org's name.
   readonly orgNames = new Map<string, string>();
@@ -84,5 +93,15 @@ export class FakeGatewayReadService implements TGatewayReadService {
   async listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }) {
     const gateways = await this.listGatewaysByIds(input);
     return gateways.map(({ id, name }) => ({ id, name }));
+  }
+
+  async findGatewayForToken(gatewayId: string) {
+    const gateway = this.gateways.get(gatewayId);
+    return gateway ? { id: gateway.id, orgId: gateway.orgId, tokenVersion: gateway.tokenVersion } : null;
+  }
+
+  async findRelayForToken(relayId: string) {
+    const relay = this.relays.get(relayId);
+    return relay ? { ...relay } : null;
   }
 }

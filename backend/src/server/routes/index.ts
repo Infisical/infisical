@@ -4946,7 +4946,7 @@ export const registerRoutes = async (
     kmipOperation: kmipOperationService,
     kmipServer: kmipServerService,
     kmipServerAuth: kmipServerAuthService,
-    gatewayTokenCheck: domains.gatewayEe.gatewayTokenCheckService,
+    gatewayRead: domains.gatewayEe.gatewayReadService,
     secretRotationV2: secretRotationV2Service,
     microsoftTeams: microsoftTeamsService,
     assumePrivileges: assumePrivilegeService,

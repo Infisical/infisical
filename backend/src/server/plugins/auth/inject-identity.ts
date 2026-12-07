@@ -516,7 +516,7 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.GATEWAY_ACCESS_TOKEN: {
-          const gateway = await server.services.gatewayTokenCheck.findGatewayForToken(token.gatewayId);
+          const gateway = await server.services.gatewayRead.findGatewayForToken(token.gatewayId);
           if (!gateway) {
             throw new NotFoundError({ message: `Gateway ${token.gatewayId} not found` });
           }
@@ -540,7 +540,7 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.RELAY_ACCESS_TOKEN: {
-          const relay = await server.services.gatewayTokenCheck.findRelayForToken(token.relayId);
+          const relay = await server.services.gatewayRead.findRelayForToken(token.relayId);
           if (!relay) {
             throw new NotFoundError({ message: `Relay with ID ${token.relayId} not found` });
           }

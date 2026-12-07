@@ -4,12 +4,13 @@ import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
+import { Relay } from "../../models/relay";
 import { buildInMemoryGatewayStores } from "../../testing/in-memory-gateway-stores";
 import { GatewayReadService } from "./service";
 
 const setup = () => {
   const memory = buildInMemoryGatewayStores();
-  const gatewayReadService = new GatewayReadService(memory.gatewayStore, memory.gatewayPoolStore);
+  const gatewayReadService = new GatewayReadService(memory.gatewayStore, memory.gatewayPoolStore, memory.relayStore);
   const addGateway = async (orgId: string, name = `gw-${randomUUID()}`) => {
     const gateway = Gateway.create({ orgId, name });
     await memory.gatewayStore.insert(gateway);
@@ -123,5 +124,57 @@ describe("GatewayReadService.findPoolById", () => {
     // Assert
     expect(found).toEqual(pool.toJSON());
     expect(scoped).toBeNull();
+  });
+});
+
+describe("GatewayReadService.findGatewayForToken", () => {
+  test("should return the gateway's org and current token version", async () => {
+    // Setup
+    const { gatewayReadService, gatewayStore, addGateway } = setup();
+    const gateway = await addGateway(randomUUID(), "edge");
+    await gatewayStore.bumpTokenVersion(gateway.id);
+
+    // Action
+    const found = await gatewayReadService.findGatewayForToken(gateway.id);
+
+    // Assert
+    expect(found).toEqual({ id: gateway.id, orgId: gateway.orgId, tokenVersion: 1 });
+  });
+
+  test("should return null for a gateway that is gone", async () => {
+    // Setup
+    const { gatewayReadService } = setup();
+
+    // Action
+    const found = await gatewayReadService.findGatewayForToken(randomUUID());
+
+    // Assert
+    expect(found).toBeNull();
+  });
+});
+
+describe("GatewayReadService.findRelayForToken", () => {
+  test("should return an instance relay with a null org", async () => {
+    // Setup
+    const { gatewayReadService, relayStore } = setup();
+    const relay = Relay.create({ name: "shared", host: "relay.test", orgId: null });
+    await relayStore.insert(relay);
+
+    // Action
+    const found = await gatewayReadService.findRelayForToken(relay.id);
+
+    // Assert
+    expect(found).toEqual({ id: relay.id, orgId: null, tokenVersion: 0 });
+  });
+
+  test("should return null for a relay that is gone", async () => {
+    // Setup
+    const { gatewayReadService } = setup();
+
+    // Action
+    const found = await gatewayReadService.findRelayForToken(randomUUID());
+
+    // Assert
+    expect(found).toBeNull();
   });
 });

@@ -32,7 +32,8 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 - **Declared readers** outside the domain, until their owners migrate: `services/telemetry/telemetry-dal.ts` counts
   reachable gateways with `buildGatewayReachableSql`, and `ee/services/pam-session/pam-session-dal.ts` joins
   `gateways_v2` for the gateway name on session lists. Add no others; new code reads through `TGatewayReadService`.
-- **Token checks** in `inject-identity.ts` go through `gatewayTokenCheck` (`TGatewayTokenCheck`), on the replica.
+- **Token checks** in `inject-identity.ts` go through `gatewayRead` (`findGatewayForToken` and `findRelayForToken` on
+  `TGatewayReadService`), on the replica.
 - **Tunnels and gateway agent calls** go only through `TGatewayConnectionService`: `withProxy` (and `openProxy` for a
   tunnel the caller holds open) and `agent` (the gateway agent's own endpoints, such as `/v1/exec`, over a port
   `withProxy` opened). Never open a socket to a gateway or relay from outside the module. The module builds one

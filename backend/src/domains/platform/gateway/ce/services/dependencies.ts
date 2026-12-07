@@ -31,6 +31,10 @@ export type TGatewayReadService = {
   findPoolById(input: { poolId: string; orgId?: string }): Promise<TGatewayPoolRecord | null>;
   // Reads on the primary: an empty result is terminal for an alert event.
   listGatewayNamesForAlert(input: { orgId: string; gatewayIds: string[] }): Promise<{ id: string; name: string }[]>;
+  // For the token check in the auth plugin. Replica reads, as the legacy plugin did: a revoke can be missed until the
+  // replica catches up.
+  findGatewayForToken(gatewayId: string): Promise<Pick<TGatewayRecord, "id" | "orgId" | "tokenVersion"> | null>;
+  findRelayForToken(relayId: string): Promise<Pick<TRelayRecord, "id" | "orgId" | "tokenVersion"> | null>;
 };
 
 export type TGetPlatformConnectionDetailsInput = {
@@ -276,12 +280,6 @@ export type TGatewayUsageProvider<K extends GatewayUsageKind = GatewayUsageKind>
 export type TGatewayUsageRegistry = {
   // Open until start(); registering after it throws.
   registerUsageProvider(provider: TGatewayUsageProvider): void;
-};
-
-export type TGatewayTokenCheck = {
-  // Replica reads, as the legacy auth plugin did.
-  findGatewayForToken(gatewayId: string): Promise<Pick<TGatewayRecord, "id" | "orgId" | "tokenVersion"> | null>;
-  findRelayForToken(relayId: string): Promise<Pick<TRelayRecord, "id" | "orgId" | "tokenVersion"> | null>;
 };
 
 export enum GatewayProxyProtocol {

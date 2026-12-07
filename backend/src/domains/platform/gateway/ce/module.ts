@@ -57,7 +57,6 @@ export type {
   TGatewayReadService,
   TGatewayRecord,
   TGatewayRoutingService,
-  TGatewayTokenCheck,
   TGatewayUsageItems,
   TGatewayUsageProvider,
   TGatewayUsageRegistry,

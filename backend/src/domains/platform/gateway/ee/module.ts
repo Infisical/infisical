@@ -22,7 +22,6 @@ import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
-  TGatewayTokenCheck,
   TGatewayUsageProvider
 } from "../ce/services/dependencies";
 import { GatewayAgentClient } from "./clients/gateway-agent/client";
@@ -49,13 +48,12 @@ import { GatewayLoginService, TGatewayLoginService } from "./services/gateway-lo
 import { GatewayPoolService, TGatewayPoolService } from "./services/gateway-pools/service";
 import { GatewayReadService } from "./services/gateway-read/service";
 import { GatewayRoutingService } from "./services/gateway-routing/service";
-import { GatewayTokenCheckService } from "./services/gateway-token-check/service";
 import { GatewayService, TGatewayService } from "./services/gateways/service";
+import { GatewayUsageRegistry } from "./services/helpers/gateway-usage-registry";
 import { KubernetesGatewayReviewService } from "./services/kubernetes-gateway-review/service";
 import { OrgGatewayCaService } from "./services/org-gateway-ca/service";
 import { RelayCaService } from "./services/relay-ca/service";
 import { RelayService, TRelayService } from "./services/relays/service";
-import { GatewayUsageRegistry } from "./services/usage-registry/registry";
 
 export type TGatewayEeDeps = {
   db: TDbClient;
@@ -95,8 +93,6 @@ export class GatewayEeModule {
   readonly gatewayAttachService: TGatewayAttachService;
 
   readonly gatewayReadService: TGatewayReadService;
-
-  readonly gatewayTokenCheckService: TGatewayTokenCheck;
 
   readonly gatewayHealthService: TGatewayHealthService;
 
@@ -171,7 +167,7 @@ export class GatewayEeModule {
       deps.organizationsService,
       kubernetesGatewayReview
     );
-    this.gatewayReadService = new GatewayReadService(gatewayStore, gatewayPoolStore);
+    this.gatewayReadService = new GatewayReadService(gatewayStore, gatewayPoolStore, relayStore);
     this.gatewayService = new GatewayService(
       transactionRunner,
       gatewayStore,
@@ -219,7 +215,6 @@ export class GatewayEeModule {
       this.gatewayAttachService,
       kubernetesGatewayReview
     );
-    this.gatewayTokenCheckService = new GatewayTokenCheckService(gatewayStore, relayStore);
     this.gatewayHealthService = new GatewayHealthService(
       gatewayStore,
       relayStore,
