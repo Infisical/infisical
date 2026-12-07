@@ -584,7 +584,7 @@ export const appConnectionServiceFactory = ({
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
     }
 
-    if (requiresGateway(app) && !gatewayId && !gatewayPoolId) {
+    if (requiresGateway(app, method) && !gatewayId && !gatewayPoolId) {
       throw new BadRequestError({
         message: isGatewayAuthenticatedConnectionMethod(app, method)
           ? GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE
@@ -956,7 +956,7 @@ export const appConnectionServiceFactory = ({
       (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
 
     let credentialsInput = credentials;
-    if (requiresGateway(app) && !effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
+    if (requiresGateway(app, method) && !effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
       throw new BadRequestError({
         message: isGatewayAuthenticatedConnectionMethod(app, method)
           ? `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`

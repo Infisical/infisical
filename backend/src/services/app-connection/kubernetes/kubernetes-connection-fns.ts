@@ -82,16 +82,17 @@ export const isGatewayAuthenticatedConnectionMethod = (app: string, method: stri
 export const requiresCredentialsOnGatewayChange = (app: string, method: string) =>
   app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.ServiceAccountToken;
 
-// Certificate discovery is the only feature that uses a Kubernetes connection, and its scans run on the gateway, so a
-// Service Account Token connection without one could be saved but never used. Relax this for that method once a
-// feature can call the cluster from Infisical directly.
-export const requiresGateway = (app: string) => app === AppConnection.Kubernetes;
+// A method that authenticates as its gateway can't work without one. Every Kubernetes connection needs one too:
+// certificate discovery is the only feature that uses it, and its scans run on the gateway, so a Service Account Token
+// connection without one could be saved but never used. Relax the Kubernetes part for that method once a feature can
+// call the cluster from Infisical directly.
+export const requiresGateway = (app: string, method: string) =>
+  isGatewayAuthenticatedConnectionMethod(app, method) || app === AppConnection.Kubernetes;
 
 export const getKubernetesClusterTarget = (url: string) => {
   const parsed = new URL(url);
   const { hostname } = parsed;
   return {
-    origin: parsed.origin,
     hostHeader: parsed.host,
     host: hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname,
     port: parsed.port ? Number(parsed.port) : KUBERNETES_DEFAULT_API_PORT

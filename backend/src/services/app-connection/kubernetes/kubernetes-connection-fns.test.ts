@@ -57,16 +57,16 @@ describe("isGatewayAuthenticatedConnectionMethod", () => {
 });
 
 describe("requiresGateway", () => {
-  it("is true for Kubernetes connections only", () => {
-    expect(requiresGateway(AppConnection.Kubernetes)).toBe(true);
-    expect(requiresGateway(AppConnection.AWS)).toBe(false);
+  it("is true for both Kubernetes methods and false for an app with neither rule", () => {
+    expect(requiresGateway(AppConnection.Kubernetes, KubernetesConnectionMethod.GatewayServiceAccount)).toBe(true);
+    expect(requiresGateway(AppConnection.Kubernetes, KubernetesConnectionMethod.ServiceAccountToken)).toBe(true);
+    expect(requiresGateway(AppConnection.AWS, "access-key")).toBe(false);
   });
 });
 
 describe("getKubernetesClusterTarget", () => {
   it("defaults the port to 443 and keeps an explicit one", () => {
     expect(getKubernetesClusterTarget("https://k8s.example.com")).toMatchObject({
-      origin: "https://k8s.example.com",
       host: "k8s.example.com",
       port: 443
     });
