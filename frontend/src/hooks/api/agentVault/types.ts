@@ -477,15 +477,15 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
 
 /**
  * An app that signed in to a proxy's MCP endpoint. The name is what the app calls itself, so unless Infisical recognizes
- * the app (`verified`, which also sets `iconKey`) it is shown with the host of its client ID.
+ * the app (`key` is set) it is shown with the host of its client ID.
  */
 export type TAgentVaultMcpApp = {
   id: string;
   name: string;
   /** Null for an OAuth application registered in the organization, whose name an admin set. */
   host: string | null;
-  verified: boolean;
-  iconKey: string | null;
+  /** The recognized app, such as "claude" or "chatgpt". Null when Infisical doesn't recognize the app. */
+  key: string | null;
 };
 
 export type TAgentVaultSession = {
@@ -985,7 +985,7 @@ export type TAgentVaultSessionLogRecord = {
   /** How the request reached the proxy when not through the forward proxy, such as "mcp-endpoint". */
   via?: string;
   /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
-  client?: Pick<TAgentVaultMcpApp, "id" | "name" | "verified"> & { host: string | null };
+  client?: TAgentVaultMcpApp;
 };
 
 export type TAgentVaultSessionLogGapReason =

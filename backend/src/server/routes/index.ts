@@ -2374,7 +2374,8 @@ export const registerRoutes = async (
   });
   oauthResourceProviders[OauthAuthorizationResource.AgentVaultMcp] = agentVaultMcpEndpointOauthResourceFactory({
     agentVaultSessionDAL,
-    agentVaultProxyDAL
+    agentVaultProxyDAL,
+    membershipDAL
   });
 
   const relayService = relayServiceFactory({

@@ -99,7 +99,7 @@ describe("authorization request", () => {
       organization: { id: ORG_A, name: "Acme" },
       project: { name: "Payments" },
       proxy: { name: "prod-proxy", publicUrl: PUBLIC_URL },
-      app: { name: "Claude", host: "claude.ai", verified: true }
+      app: { name: "Claude", host: "claude.ai", key: "claude" }
     });
   });
 

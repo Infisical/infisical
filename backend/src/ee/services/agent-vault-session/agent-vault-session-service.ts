@@ -15,6 +15,7 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -1104,30 +1105,31 @@ export const agentVaultSessionServiceFactory = ({
     // 200 with the original revokedAt, so the second caller is not the one who revoked it.
     if (session.revokedAt) return { session: { ...toSessionView(session), metadata }, revokedNow: false };
 
-    // An MCP session's sign-in is deleted first, so the app's tokens stop working even if the write below fails. That
-    // runs outside the transaction: deleting it sets this row's link to NULL, which would wait on a lock held here. Only
-    // a call that ended the sign-in itself goes on to mark the session revoked; one ended another way already reads as
-    // revoked, and its updatedAt says when.
-    let endedOauthSignIn = false;
-    if (session.source === AgentVaultSessionSource.App) {
-      const current = await agentVaultSessionDAL.findByIdOnPrimary(session.id, projectId);
-      if (current?.oauthTokenSessionId && current.userId && !current.revokedAt) {
-        endedOauthSignIn = await oauthClientService.revokeTokenSession({
-          userId: current.userId,
-          sessionId: current.oauthTokenSessionId
-        });
-      }
-    }
-
     // The timestamp comes from the written row: a read-back could land on a replica that has not seen it.
     const revoked = await agentVaultSessionDAL.transaction(async (tx) => {
-      const row = await agentVaultSessionDAL.revokeIfActive(session.id, new Date(), tx, { endedOauthSignIn });
+      const row = await agentVaultSessionDAL.revokeIfActive(session.id, new Date(), tx);
       // Revoked by this call or found already over, the session can't use its inline services' secrets or its inline
       // skills' files again.
       await agentVaultSessionInlineServiceDAL.deleteSecretsBySessionId(session.id, tx);
       await agentVaultSessionInlineSkillDAL.deleteFilesBySessionId(session.id, tx);
       return row;
     });
+
+    // An MCP session's sign-in is deleted only once the revoke has committed, so the revoke is always recorded, and
+    // outside the transaction, since deleting it sets this row's link to NULL, which would wait on the lock held there.
+    // If the delete fails, resolve already refuses the revoked session and its next refresh is refused, which deletes
+    // the sign-in then.
+    if (revoked?.source === AgentVaultSessionSource.App && revoked.oauthTokenSessionId && revoked.userId) {
+      await oauthClientService
+        .revokeTokenSession({ userId: revoked.userId, sessionId: revoked.oauthTokenSessionId })
+        .catch((error) => {
+          logger.warn(
+            error,
+            `Failed to end the app sign-in of a revoked Agent Vault session [sessionId=${session.id}]`
+          );
+        });
+    }
+
     if (revoked) {
       return {
         session: { ...toSessionView({ ...session, revokedAt: revoked.revokedAt ?? null }), metadata },

@@ -1,7 +1,7 @@
 import { EventType } from "../event-type";
 import type { TAuditLogObjectStorageType } from "./shared";
 
-export type TAgentVaultSessionClientAudit = { id: string; name: string; host: string | null; verified: boolean };
+export type TAgentVaultSessionClientAudit = { id: string; name: string; host: string | null; key: string | null };
 
 export interface AgentVaultProxyRegisterEvent {
   type: EventType.AGENT_VAULT_PROXY_REGISTER;
@@ -672,7 +672,8 @@ export interface AgentVaultSessionMintEvent {
     // Absent on events recorded before app sessions existed, which were all minted.
     source?: string;
     // The app an "app" session was signed in from. host is the client ID's host, null for an OAuth application
-    // registered in the organization; verified says Infisical recognises the client ID.
+    // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
+    // when it recognises none.
     client?: TAgentVaultSessionClientAudit;
     // The proxy whose MCP endpoint the app signed in to, and that endpoint's public address.
     proxyName?: string;
@@ -690,6 +691,10 @@ export interface AgentVaultSessionUpdateEvent {
     metadata?: Record<string, string>;
     sessionOwner: string;
     accessBundleName: string | null;
+    // "token" or "app", as on the mint event. Absent on events recorded before app sessions existed.
+    source?: string;
+    // The app an "app" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;

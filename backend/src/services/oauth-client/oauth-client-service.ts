@@ -739,11 +739,10 @@ export const oauthClientServiceFactory = ({
     return { user, org };
   };
 
-  const $toCallbackUrl = (redirectUri: string, params: { code: string } | { error: string }, state?: string) => {
+  const $toCallbackUrl = (redirectUri: string, params: { code: string; state?: string }) => {
     const callbackUrl = new URL(redirectUri);
-    if ("code" in params) callbackUrl.searchParams.set("code", params.code);
-    else callbackUrl.searchParams.set("error", params.error);
-    if (state) callbackUrl.searchParams.set("state", state);
+    callbackUrl.searchParams.set("code", params.code);
+    if (params.state) callbackUrl.searchParams.set("state", params.state);
     return callbackUrl.toString();
   };
 
@@ -820,7 +819,7 @@ export const oauthClientServiceFactory = ({
     );
 
     return {
-      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code, state: dto.state }),
       clientName: client.name,
       orgId,
       scopes: grantedScopes,
@@ -855,13 +854,11 @@ export const oauthClientServiceFactory = ({
   const getAuthorizeRedirect = async ({
     clientId,
     redirectUri,
-    resource,
-    codeChallengeMethod
+    resource
   }: {
     clientId: string;
     redirectUri: string;
     resource?: string;
-    codeChallengeMethod?: string;
   }) => {
     // The product's page checks the client, redirect URI and PKCE itself after sign-in and explains a refusal there,
     // instead of the browser showing a raw error. The redirect is same-origin, so nothing is ever sent to an
@@ -869,11 +866,6 @@ export const oauthClientServiceFactory = ({
     const provider = $providerFor(resource);
     if (provider) return { requirePkce: false, path: provider.consentPath };
 
-    if (codeChallengeMethod !== undefined && codeChallengeMethod !== "S256") {
-      throw new BadRequestError({
-        message: `Unsupported code_challenge_method '${codeChallengeMethod}'. Only S256 is supported.`
-      });
-    }
     const info = await getAuthorizeInfo({ clientId, redirectUri, resource });
     return { requirePkce: info.requirePkce, path: "/organization/oauth-consent" };
   };
@@ -903,7 +895,10 @@ export const oauthClientServiceFactory = ({
     state?: string;
   }) => {
     await $assertResourceClient(clientId, redirectUri);
-    return $toCallbackUrl(redirectUri, { error: "access_denied" }, state);
+    const callbackUrl = new URL(redirectUri);
+    callbackUrl.searchParams.set("error", "access_denied");
+    if (state) callbackUrl.searchParams.set("state", state);
+    return callbackUrl.toString();
   };
 
   const authorizeResourceConsent = async (dto: TOauthResourceConsentDTO) => {
@@ -961,7 +956,7 @@ export const oauthClientServiceFactory = ({
     );
 
     return {
-      callbackUrl: $toCallbackUrl(dto.redirectUri, { code }, dto.state),
+      callbackUrl: $toCallbackUrl(dto.redirectUri, { code, state: dto.state }),
       clientId: client.clientId,
       clientName: client.name,
       tokenSessionId: tokenSession.id
@@ -1027,7 +1022,7 @@ export const oauthClientServiceFactory = ({
         error instanceof ForbiddenRequestError ||
         error instanceof NotFoundError
       ) {
-        throw refuse(`This sign-in is no longer valid: ${error.message}`);
+        throw refuse(`Sign-in refused: ${error.message}`);
       }
       throw error;
     }
@@ -1445,14 +1440,11 @@ export const oauthClientServiceFactory = ({
 
     // A product's resource is chosen by the session's authorization row, not by the token's claims: a token re-signed by a
     // pod from before the claim existed would otherwise lose it and be recorded below as an Infisical MCP connection.
-    // A consent a moment ago may not have reached the replica yet, and a missing row would end the sign-in.
-    const authorization =
-      (await oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id })) ??
-      (oauthDecodedToken.aud
-        ? await oauthAuthorizationDAL.transaction((tx) =>
-            oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
-          )
-        : undefined);
+    // Read on the primary, since a consent a moment ago may not have reached the replica and a missing row would end
+    // the sign-in.
+    const authorization = await oauthAuthorizationDAL.transaction((tx) =>
+      oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
+    );
     const resourceKind: TOauthProviderResource | undefined =
       authorization?.resource === OauthAuthorizationResource.AgentVaultMcp
         ? OauthAuthorizationResource.AgentVaultMcp

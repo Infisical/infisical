@@ -1,8 +1,9 @@
 import { ReactNode, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PlugIcon, XIcon } from "lucide-react";
 
 import { McpAppIcon } from "@app/components/agent-vault/McpApp";
+import { createNotification } from "@app/components/notifications";
 import {
   Button,
   Card,
@@ -12,19 +13,15 @@ import {
   CardHeader,
   CardTitle,
   CodeBlock,
-  CopyButton,
   DocumentationLinkBadge,
   IconButton,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger
+  SelectValue
 } from "@app/components/v3";
+import { cn } from "@app/components/v3/utils";
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub,
@@ -32,6 +29,7 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useListAgentVaultProxies } from "@app/hooks/api/agentVault";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
@@ -44,67 +42,61 @@ const Mono = ({ children }: { children: ReactNode }) => (
   <code className="font-mono text-xs text-foreground">{children}</code>
 );
 
-type TSetup = { key: string; label: string; render: (mcpUrl: string) => ReactNode };
+type TSetup = {
+  key: string;
+  label: string;
+  // Step 2: how this app takes the URL. Step 3, allowing it on Infisical's page, is the same for every app.
+  add: (mcpUrl: string) => ReactNode;
+};
 
-// What each app asks for, kept to the few steps that differ. Every app then opens Infisical, where the member allows it.
+const Ui = ({ children }: { children: ReactNode }) => (
+  <span className="text-foreground">{children}</span>
+);
+
 const SETUPS: TSetup[] = [
   {
     key: "claude",
     label: "Claude",
-    render: (mcpUrl) => (
-      <ol className="flex list-decimal flex-col gap-1.5 pl-4 text-sm text-label">
-        <li>
-          In Claude, open <span className="text-foreground">Customize &gt; Connectors</span>, select
-          +, then <span className="text-foreground">Add custom connector</span>.
-        </li>
-        <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste{" "}
-          <span className="text-foreground">{mcpUrl}</span> and keep the OAuth client set to{" "}
-          <span className="text-foreground">Use Claude&apos;s published identity</span>.
-        </li>
-        <li>Select Add, then Connect, then Allow on the Infisical page that opens.</li>
-      </ol>
+    add: () => (
+      <>
+        Open <Ui>Customize &gt; Connectors</Ui>, select +, then <Ui>Add custom connector</Ui>. Name
+        it <Mono>{SERVER_NAME}</Mono>, paste the URL, keep{" "}
+        <Ui>Use Claude&apos;s published identity</Ui>, then select Add and Connect.
+      </>
     )
   },
   {
     key: "claude-code",
     label: "Claude Code",
-    render: (mcpUrl) => (
-      <div className="flex flex-col gap-2 text-sm text-label">
+    add: (mcpUrl) => (
+      <div className="flex flex-col gap-2">
         <CodeBlock value={`claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`} />
-        <p>
+        <span>
           Then run <Mono>/mcp</Mono> in Claude Code, select <Mono>{SERVER_NAME}</Mono> and sign in.
-          Select Allow on the Infisical page that opens.
-        </p>
+        </span>
       </div>
     )
   },
   {
     key: "chatgpt",
     label: "ChatGPT",
-    render: (mcpUrl) => (
-      <ol className="flex list-decimal flex-col gap-1.5 pl-4 text-sm text-label">
-        <li>
-          In ChatGPT, open <span className="text-foreground">Plugins</span>, select +, then{" "}
-          <span className="text-foreground">Add custom MCP server</span>.
-        </li>
-        <li>
-          Name it <Mono>{SERVER_NAME}</Mono>, paste{" "}
-          <span className="text-foreground">{mcpUrl}</span> as the Server URL and select OAuth.
-        </li>
-        <li>Select Create as a plugin, install it, then Allow on the Infisical page that opens.</li>
-      </ol>
+    add: () => (
+      <>
+        Open <Ui>Plugins</Ui>, select +, then <Ui>Add custom MCP server</Ui>. Name it{" "}
+        <Mono>{SERVER_NAME}</Mono>, paste the URL as the Server URL, select OAuth, then{" "}
+        <Ui>Create as a plugin</Ui> and install it.
+      </>
     )
   },
   {
     key: "vscode",
     label: "VS Code",
-    render: (mcpUrl) => (
-      <div className="flex flex-col gap-2 text-sm text-label">
-        <p>
-          Add it to <Mono>.vscode/mcp.json</Mono>, or run{" "}
-          <span className="text-foreground">MCP: Add Server</span> from the Command Palette.
-        </p>
+    add: (mcpUrl) => (
+      <div className="flex flex-col gap-2">
+        <span>
+          Add it to <Mono>.vscode/mcp.json</Mono>, or run <Ui>MCP: Add Server</Ui> from the Command
+          Palette, then start the server and sign in when VS Code asks.
+        </span>
         <CodeBlock
           value={JSON.stringify(
             { servers: { [SERVER_NAME]: { type: "http", url: mcpUrl } } },
@@ -112,23 +104,97 @@ const SETUPS: TSetup[] = [
             2
           )}
         />
-        <p>Start the server, sign in when VS Code asks, then select Allow.</p>
       </div>
     )
   },
   {
     key: "codex",
     label: "Codex",
-    render: (mcpUrl) => (
-      <div className="flex flex-col gap-2 text-sm text-label">
-        <CodeBlock
-          value={`codex mcp add ${SERVER_NAME} --url ${mcpUrl}\ncodex mcp login ${SERVER_NAME}`}
-        />
-        <p>Select Allow on the Infisical page that opens.</p>
-      </div>
+    add: (mcpUrl) => (
+      <CodeBlock
+        value={`codex mcp add ${SERVER_NAME} --url ${mcpUrl}\ncodex mcp login ${SERVER_NAME}`}
+      />
+    )
+  },
+  {
+    key: "other",
+    label: "Other app",
+    add: () => (
+      <>
+        Add the URL as a remote MCP server in the app&apos;s settings, with OAuth sign-in, then
+        connect it.
+      </>
     )
   }
 ];
+
+const SetupAppIcon = ({ setup }: { setup: TSetup }) =>
+  setup.key === "other" ? (
+    <span className="flex size-4 shrink-0 items-center justify-center text-muted">
+      <PlugIcon className="size-3.5" />
+    </span>
+  ) : (
+    <McpAppIcon
+      app={{ name: setup.label, key: setup.key }}
+      className="size-4 rounded-sm text-[10px]"
+    />
+  );
+
+const Step = ({
+  number,
+  title,
+  action,
+  isLast,
+  children
+}: {
+  number: number;
+  title: string;
+  action?: ReactNode;
+  isLast?: boolean;
+  children?: ReactNode;
+}) => (
+  <li className="flex gap-4">
+    <div className="flex flex-col items-center">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-xs text-foreground">
+        {number}
+      </span>
+      {!isLast && <span className="my-1 w-px flex-1 bg-border" />}
+    </div>
+    <div className={cn("flex min-w-0 flex-1 flex-col gap-1.5", !isLast && "pb-5")}>
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <span className="text-sm font-medium text-foreground">{title}</span>
+        {action}
+      </div>
+      {children && <div className="text-sm text-label">{children}</div>}
+    </div>
+  </li>
+);
+
+const CopyUrlButton = ({ url }: { url: string }) => {
+  const [isCopied, setIsCopied] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="shrink-0"
+      onClick={async (event) => {
+        try {
+          await copyToClipboard(url, event.currentTarget);
+          setIsCopied(true);
+          setTimeout(() => setIsCopied(false), 2000);
+        } catch {
+          createNotification({
+            type: "error",
+            text: "Couldn't copy the MCP URL. Copy it by hand."
+          });
+        }
+      }}
+    >
+      {isCopied ? <CheckIcon /> : <CopyIcon />}
+      {isCopied ? "Copied" : "Copy MCP URL"}
+    </Button>
+  );
+};
 
 // The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't answer
 // yet, so its URL isn't offered.
@@ -144,7 +210,7 @@ export const useAgentVaultMcpEndpoints = () => {
     ProjectPermissionSub.AgentVaultProxies
   );
 
-  const { data, isPending, isError, refetch } = useListAgentVaultProxies(
+  const { data, isPending, isError } = useListAgentVaultProxies(
     projectId,
     { mcpEndpointEnabled: true, orderBy: "name", orderDirection: "asc", limit: MAX_PROXIES },
     { enabled: canReadProxies, refetchInterval: false }
@@ -163,7 +229,6 @@ export const useAgentVaultMcpEndpoints = () => {
     neverConnectedNames,
     isLoaded: canReadProxies && !isPending,
     isLoadFailed: isError && !data,
-    onRetryLoad: () => refetch(),
     canEditProxies
   };
 };
@@ -172,13 +237,13 @@ type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 
 // Claude and Claude Code share an icon, so the hint shows one of them.
 const HINT_APPS = SETUPS.filter((setup) => ["claude", "chatgpt", "vscode"].includes(setup.key)).map(
-  (setup) => ({ name: setup.label, iconKey: setup.key })
+  (setup) => ({ name: setup.label, key: setup.key })
 );
 
 const AppIcons = () => (
   <div className="flex shrink-0 -space-x-1">
     {HINT_APPS.map((app) => (
-      <McpAppIcon key={app.iconKey} app={app} className="size-7 ring-2 ring-container" />
+      <McpAppIcon key={app.key} app={app} className="size-7 ring-2 ring-container" />
     ))}
   </div>
 );
@@ -208,26 +273,15 @@ export const ConnectAppCard = ({
   neverConnectedNames,
   isLoaded,
   isLoadFailed,
-  onRetryLoad,
   canEditProxies
 }: TMcpEndpoints) => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [setupKey, setSetupKey] = useState(SETUPS[0].key);
   const [isHintDismissed, setIsHintDismissed] = useState(() => readHintDismissed(projectId));
 
-  if (!isLoaded) return null;
-
-  if (isLoadFailed) {
-    return (
-      <div className="mb-6 flex items-center gap-2 text-sm text-label">
-        Couldn&apos;t load the MCP URL.
-        <Button variant="outline" size="xs" onClick={onRetryLoad}>
-          Try Again
-        </Button>
-      </div>
-    );
-  }
+  if (!isLoaded || isLoadFailed) return null;
 
   const proxiesLink = (
     <Link
@@ -280,6 +334,7 @@ export const ConnectAppCard = ({
   }
 
   const selected = endpoints.find((endpoint) => endpoint.id === selectedId) ?? endpoints[0];
+  const setup = SETUPS.find((option) => option.key === setupKey) ?? SETUPS[0];
 
   return (
     <Card className="mb-6">
@@ -289,8 +344,8 @@ export const ConnectAppCard = ({
           <DocumentationLinkBadge href={AgentVaultDocsUrls.appsGuide} />
         </CardTitle>
         <CardDescription>
-          Add this MCP URL to Claude, ChatGPT or another app to use your MCP services from it. You
-          sign in once; credentials stay on the proxy.
+          Use your MCP services from Claude, ChatGPT or another app. You sign in once; credentials
+          stay on the proxy.
         </CardDescription>
         {canEditProxies && (
           <CardAction>
@@ -300,47 +355,54 @@ export const ConnectAppCard = ({
           </CardAction>
         )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center gap-2">
+      <CardContent className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-label">
+          Set up Agent Vault in
+          <Select value={setup.key} onValueChange={setSetupKey}>
+            <SelectTrigger aria-label="App" className="h-8 w-auto gap-2">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {SETUPS.map((option) => (
+                <SelectItem key={option.key} value={option.key}>
+                  <span className="flex items-center gap-2">
+                    <SetupAppIcon setup={option} />
+                    {option.label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {endpoints.length > 1 && (
-            <Select value={selected.id} onValueChange={setSelectedId}>
-              <SelectTrigger aria-label="Proxy" className="w-48 shrink-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {endpoints.map((endpoint) => (
-                  <SelectItem key={endpoint.id} value={endpoint.id}>
-                    {endpoint.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <>
+              through
+              <Select value={selected.id} onValueChange={setSelectedId}>
+                <SelectTrigger aria-label="Proxy" className="h-8 w-auto gap-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {endpoints.map((endpoint) => (
+                    <SelectItem key={endpoint.id} value={endpoint.id}>
+                      {endpoint.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
           )}
-          <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-container pr-1.5 pl-3">
-            <span className="min-w-0 flex-1 truncate text-sm" title={selected.url}>
-              {selected.url}
-            </span>
-            <CopyButton value={selected.url} ariaLabel="Copy the MCP URL" />
-          </div>
         </div>
-        <Tabs defaultValue={SETUPS[0].key}>
-          <TabsList variant="av">
-            {SETUPS.map((setup) => (
-              <TabsTrigger key={setup.key} value={setup.key}>
-                <McpAppIcon
-                  app={{ name: setup.label, iconKey: setup.key }}
-                  className="size-4 rounded-sm text-[10px]"
-                />
-                {setup.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {SETUPS.map((setup) => (
-            <TabsContent key={setup.key} value={setup.key} className="pt-3">
-              {setup.render(selected.url)}
-            </TabsContent>
-          ))}
-        </Tabs>
+        <ol>
+          <Step number={1} title="Copy the MCP URL" action={<CopyUrlButton url={selected.url} />}>
+            <span className="break-all text-foreground">{selected.url}</span>
+          </Step>
+          <Step
+            number={2}
+            title={setup.key === "other" ? "Add it to your app" : `Add it to ${setup.label}`}
+          >
+            {setup.add(selected.url)}
+          </Step>
+          <Step number={3} title="Allow it on the Infisical page that opens" isLast />
+        </ol>
       </CardContent>
     </Card>
   );

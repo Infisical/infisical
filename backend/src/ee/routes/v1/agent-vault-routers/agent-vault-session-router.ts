@@ -23,7 +23,6 @@ import {
   AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/ee/services/agent-vault/agent-vault-enums";
-import { toMcpAppAudit } from "@app/ee/services/agent-vault/agent-vault-known-mcp-apps";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
@@ -62,8 +61,7 @@ const AgentVaultSessionClientSchema = z.object({
   id: z.string(),
   name: z.string(),
   host: z.string().nullable(),
-  verified: z.boolean(),
-  iconKey: z.string().nullable()
+  key: z.string().nullable()
 });
 
 const SessionMetadataReadSchema = z.record(z.string(), z.string()).describe(AGENT_VAULT.SESSION.metadataRead);
@@ -574,7 +572,9 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
               label: session.label,
               previousLabel,
               metadata: session.metadata,
-              ...describeSessionForAudit(session)
+              ...describeSessionForAudit(session),
+              source: session.source,
+              ...(session.client && { client: session.client })
             }
           }
         });
@@ -621,7 +621,7 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
               label: session.label,
               ...describeSessionForAudit(session),
               source: session.source,
-              ...(session.client && { client: toMcpAppAudit(session.client) })
+              ...(session.client && { client: session.client })
             }
           }
         });

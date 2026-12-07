@@ -13,7 +13,7 @@ A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint
 To change these settings, select **Edit Settings** on the proxy's menu on the **Proxies** page. You need the [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in the project.
 
 - **MCP Endpoint:** turns the endpoint on or off (off by default)
-- **Public URL:** the address that apps reach the proxy at, such as `https://mcp.acme.com` (`https://` and a host, with a port if it isn't `443`, and no path), which has to be different for each proxy in the organization
+- **Public URL:** the address that apps reach the proxy at, such as `https://mcp.acme.com`, which has to be different for each proxy in the organization (`https://` and a host with no path; include the port if it isn't `443`, such as `https://mcp.acme.com:8443`)
 
 The MCP URL that members add to their apps is the public URL followed by `/mcp`, such as `https://mcp.acme.com/mcp`. Once the proxy has connected to Infisical, members can copy the MCP URL from the **Use from Claude, ChatGPT and More** card on the **Services** page. On the **Proxies** page, a proxy with the endpoint on has an **MCP** badge, and you can select **Copy MCP URL** on its menu.
 
@@ -61,7 +61,7 @@ Each service's settings still apply:
 
 ### Services you can't use
 
-MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through the MCP endpoint, and the **Services** page marks them **Not for Apps**. HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
+MCP services that use the older HTTP+SSE transport (**SSE** in the service's **Transport**) aren't available through the MCP endpoint, and the **Services** page marks them **Not available to apps**. HTTP API, database, and SSH services aren't available through the MCP endpoint either. Agents that you run can still use all of these services through the proxy with a session.
 
 ## App sessions
 

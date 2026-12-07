@@ -315,7 +315,7 @@ The body describes the hook, the session, the service, and the request or connec
     "onBehalfOf": null,
     "metadata": {},
     "source": "app",
-    "client": { "id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "name": "Claude", "host": "claude.ai", "verified": true }
+    "client": { "id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "name": "Claude", "host": "claude.ai", "key": "claude" }
   },
   "service": {
     "id": "3d8b2f6a-9e1c-4a7d-b5f3-0c2e8a4d6b19",
@@ -443,8 +443,8 @@ Here's a reference for each of the body's fields:
           <ResponseField name="host" type="string | null">
             The host of the client ID, such as `claude.ai`, or `null` if the client ID isn't an `https://` URL.
           </ResponseField>
-          <ResponseField name="verified" type="boolean">
-            `true` if Infisical recognizes the client ID as a known app, such as Claude, Claude Code, ChatGPT, Codex, or VS Code.
+          <ResponseField name="key" type="string | null">
+            The app that Infisical recognizes from the client ID: `claude`, `claude-code`, `chatgpt`, `codex`, or `vscode`. `null` if Infisical doesn't recognize the client ID.
           </ResponseField>
         </Expandable>
       </ResponseField>

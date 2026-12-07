@@ -467,9 +467,9 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
 
   /**
    * What an MCP session with serviceScope 'all' reaches, read live: every MCP service of the project for an owner who
-   * reaches every bundle (accessBundleIds null), otherwise the MCP services in the bundles they reach. One row per
-   * service, credited to its first bundle by name so the same service always reports the same bundle. Empty reach is
-   * nothing, never everything.
+   * reaches every bundle (accessBundleIds null), with no bundle named, otherwise the MCP services in the bundles they
+   * reach. One row per service, credited to its first reached bundle by name so the same service always reports the
+   * same bundle. Empty reach is nothing, never everything.
    */
   const findOwnerMcpServices = async (
     {
@@ -483,48 +483,46 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
     if (accessBundleIds?.length === 0) return [];
     try {
       const conn = tx || (onPrimary ? db : db.replicaNode());
-      const bundleJoin = function joinProjectBundle(this: Knex.JoinClause) {
-        this.on(
-          `${TableName.AgentVaultAccessBundle}.id`,
-          `${TableName.AgentVaultAccessBundleService}.accessBundleId`
-        ).andOn(`${TableName.AgentVaultAccessBundle}.projectId`, `${TableName.AgentVaultService}.projectId`);
-      };
       const query = conn(TableName.AgentVaultService)
         .where(`${TableName.AgentVaultService}.projectId`, projectId)
         .where(`${TableName.AgentVaultService}.type`, AgentVaultServiceType.Mcp)
         .whereNull(`${TableName.AgentVaultService}.sessionId`);
-      if (accessBundleIds) {
+      if (serviceId) void query.where(`${TableName.AgentVaultService}.id`, serviceId);
+      const serviceColumns = SERVICE_COLUMNS.map((column) => db.ref(column).withSchema(TableName.AgentVaultService));
+
+      // An admin reaches every service by role, not through a bundle: naming one that happens to hold the service would
+      // credit it in logs with access it didn't grant.
+      if (!accessBundleIds) {
+        void query.select(
+          ...serviceColumns,
+          db.raw("NULL::uuid AS ??", ["accessBundleId"]),
+          db.raw("NULL::text AS ??", ["accessBundleName"])
+        );
+      } else {
         void query
           .join(
             TableName.AgentVaultAccessBundleService,
             `${TableName.AgentVaultAccessBundleService}.serviceId`,
             `${TableName.AgentVaultService}.id`
           )
-          .join(TableName.AgentVaultAccessBundle, bundleJoin)
-          .whereIn(`${TableName.AgentVaultAccessBundle}.id`, accessBundleIds);
-      } else {
-        void query
-          .leftJoin(
-            TableName.AgentVaultAccessBundleService,
-            `${TableName.AgentVaultAccessBundleService}.serviceId`,
-            `${TableName.AgentVaultService}.id`
+          .join(TableName.AgentVaultAccessBundle, function joinProjectBundle(this: Knex.JoinClause) {
+            this.on(
+              `${TableName.AgentVaultAccessBundle}.id`,
+              `${TableName.AgentVaultAccessBundleService}.accessBundleId`
+            ).andOn(`${TableName.AgentVaultAccessBundle}.projectId`, `${TableName.AgentVaultService}.projectId`);
+          })
+          .whereIn(`${TableName.AgentVaultAccessBundle}.id`, accessBundleIds)
+          .distinctOn(`${TableName.AgentVaultService}.id`)
+          .select(
+            ...serviceColumns,
+            db.ref("id").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleId"),
+            db.ref("name").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleName")
           )
-          .leftJoin(TableName.AgentVaultAccessBundle, bundleJoin);
+          .orderBy(`${TableName.AgentVaultService}.id`, "asc")
+          .orderBy(`${TableName.AgentVaultAccessBundle}.name`, "asc");
       }
-      if (serviceId) void query.where(`${TableName.AgentVaultService}.id`, serviceId);
 
-      const rows = (await query
-        .distinctOn(`${TableName.AgentVaultService}.id`)
-        .select(
-          ...SERVICE_COLUMNS.map((column) => db.ref(column).withSchema(TableName.AgentVaultService)),
-          db.ref("id").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleId"),
-          db.ref("name").withSchema(TableName.AgentVaultAccessBundle).as("accessBundleName")
-        )
-        .orderBy(`${TableName.AgentVaultService}.id`, "asc")
-        .orderByRaw(`?? ASC NULLS LAST`, [`${TableName.AgentVaultAccessBundle}.name`])) as Omit<
-        TResolveServiceRow,
-        "position"
-      >[];
+      const rows = (await query) as unknown as Omit<TResolveServiceRow, "position">[];
 
       return rows
         .sort((a, b) => a.name.localeCompare(b.name))

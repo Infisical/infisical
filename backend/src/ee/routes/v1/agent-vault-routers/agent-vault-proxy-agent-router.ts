@@ -320,9 +320,10 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
           }),
           session: z.object({
             source: z.nativeEnum(AgentVaultSessionSource),
-            // The app an MCP session was signed in from, shown as its name and the client ID's host.
+            // The app an MCP session was signed in from, shown as its name and the client ID's host. key is the app
+            // Infisical recognises it as, null when it recognises none.
             client: z
-              .object({ id: z.string(), name: z.string(), host: z.string().nullable(), verified: z.boolean() })
+              .object({ id: z.string(), name: z.string(), host: z.string().nullable(), key: z.string().nullable() })
               .nullable(),
             label: z.string().nullable(),
             metadata: z.record(z.string(), z.string()),

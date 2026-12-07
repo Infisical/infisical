@@ -5942,7 +5942,7 @@ export const AGENT_VAULT = {
     sourceFilter:
       "Return only sessions created this way: `token`, `app`, or both separated by commas. Leave it out to return both.",
     client:
-      "The app a session from a proxy's MCP endpoint was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), whether Infisical recognises it, and its icon. Null for a session minted with a token.",
+      "The app a session from a proxy's MCP endpoint was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), and `key`, the app Infisical recognises it as (`claude`, `claude-code`, `chatgpt`, `codex` or `vscode`), or null when it recognises none. Null for a session minted with a token.",
     proxyCaFingerprints:
       "The SHA-256 fingerprints of the certificate authorities the Agent Vault proxies in the session's project serve, as `SHA256:AA:BB:...`.",
     sessionId: "The ID of the session.",

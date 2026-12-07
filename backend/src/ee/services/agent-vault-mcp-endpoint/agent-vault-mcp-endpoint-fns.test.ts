@@ -80,8 +80,8 @@ describe("known MCP apps", () => {
     ["https://chatgpt.com/oauth/codex/client.json", "codex"],
     ["https://chatgpt.com/oauth/codex/srv_1/client.json", "codex"],
     ["https://vscode.dev/oauth/client-metadata.json", "vscode"]
-  ])("%s is %s", (clientId, iconKey) => {
-    expect(toMcpAppView({ clientId, clientName: "x" })).toMatchObject({ iconKey, verified: true });
+  ])("%s is %s", (clientId, key) => {
+    expect(toMcpAppView({ clientId, clientName: "x" })).toMatchObject({ key });
   });
 
   test("an unknown app keeps its own name and shows its host", () => {
@@ -89,8 +89,7 @@ describe("known MCP apps", () => {
       id: "https://claude.ai.evil.dev/client.json",
       name: "Claude",
       host: "claude.ai.evil.dev",
-      verified: false,
-      iconKey: null
+      key: null
     });
   });
 });
@@ -120,15 +119,25 @@ describe("refresh check", () => {
     revokedAt: null
   };
   const match = { id: "p-1", projectId: PROJECT_ID, orgId: "org-1" };
-  const provider = (found: unknown, matches: unknown[]) => {
+  const membershipDAL = (isMember: boolean) => {
+    const isUserProjectMember = vi.fn(async () => isMember);
+    return {
+      isUserProjectMember,
+      dal: { transaction: async (cb: (tx: unknown) => unknown) => cb("primary-tx"), isUserProjectMember } as never
+    };
+  };
+  const provider = (found: unknown, matches: unknown[], isMember = true) => {
     const findByMcpPublicUrlInOrgs = vi.fn(async () => matches);
     const findByOauthTokenSessionId = vi.fn(async () => found);
+    const membership = membershipDAL(isMember);
     return {
       findByMcpPublicUrlInOrgs,
       findByOauthTokenSessionId,
+      isUserProjectMember: membership.isUserProjectMember,
       provider: agentVaultMcpEndpointOauthResourceFactory({
         agentVaultSessionDAL: { findByOauthTokenSessionId } as never,
-        agentVaultProxyDAL: { findByMcpPublicUrlInOrgs } as never
+        agentVaultProxyDAL: { findByMcpPublicUrlInOrgs } as never,
+        membershipDAL: membership.dal
       })
     };
   };
@@ -140,16 +149,24 @@ describe("refresh check", () => {
   };
 
   test("allows a live session whose project still has a proxy at the URL, read from the primary in the token's org", async () => {
-    const { provider: p, findByMcpPublicUrlInOrgs, findByOauthTokenSessionId } = provider(session, [match]);
-    await expect(p.checkRefresh(args)).resolves.toEqual({ refused: false });
-    expect(findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
-    // A project waiting to be deleted still counts, so restoring it keeps its apps connected.
-    expect(findByMcpPublicUrlInOrgs).toHaveBeenCalledWith({
+    const built = provider(session, [match]);
+    await expect(built.provider.checkRefresh(args)).resolves.toEqual({ refused: false });
+    expect(built.findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
+    expect(built.isUserProjectMember).toHaveBeenCalledWith({ projectId: PROJECT_ID, userId: "user-1" }, "primary-tx");
+    expect(built.findByMcpPublicUrlInOrgs).toHaveBeenCalledWith({
       orgIds: ["org-1"],
       mcpPublicUrl: "https://mcp.example.com",
-      includeDeletedProjects: true,
       onPrimary: true
     });
+  });
+
+  test("refuses when the owner is no longer a member of the project, directly or through a group", async () => {
+    const { provider: p, findByMcpPublicUrlInOrgs } = provider(session, [match], false);
+    await expect(p.checkRefresh(args)).resolves.toEqual({
+      refused: true,
+      reason: "You're no longer a member of this Agent Vault project, so this app was disconnected."
+    });
+    expect(findByMcpPublicUrlInOrgs).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -172,7 +189,8 @@ describe("refresh check", () => {
           throw new Error("timeout");
         }
       } as never,
-      agentVaultProxyDAL: { findByMcpPublicUrlInOrgs: async () => [] } as never
+      agentVaultProxyDAL: { findByMcpPublicUrlInOrgs: async () => [] } as never,
+      membershipDAL: membershipDAL(true).dal
     });
     await expect(p.checkRefresh(args)).rejects.toThrow("timeout");
   });

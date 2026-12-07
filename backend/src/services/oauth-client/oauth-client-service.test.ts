@@ -496,8 +496,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
 
   test.each([
     ["an unregistered redirect URI", { redirectUri: "https://attacker.example.com/callback" }],
-    ["no PKCE", {}],
-    ["a PKCE method other than S256", { codeChallengeMethod: "plain" }]
+    ["no PKCE", {}]
   ])(
     "/authorize sends a product resource with %s to the product's same-origin page, which explains it",
     async (_label, overrides) => {
@@ -514,19 +513,6 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
       expect(oauthClientDAL.findOne).not.toHaveBeenCalled();
     }
   );
-
-  test("/authorize refuses a PKCE method other than S256 for core's own consent", async () => {
-    const { service } = createAvService();
-
-    await expect(
-      service.getAuthorizeRedirect({
-        clientId: registeredClient.clientId,
-        redirectUri: REDIRECT_URI,
-        resource: MCP_RESOURCE,
-        codeChallengeMethod: "plain"
-      })
-    ).rejects.toThrow("Unsupported code_challenge_method 'plain'. Only S256 is supported.");
-  });
 
   test("/authorize keeps another spelling of the Infisical MCP server's URL with core", async () => {
     const { service } = createAvService();
@@ -758,7 +744,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
     expect(setup.tokenService.revokeMySessionById).not.toHaveBeenCalled();
   });
 
-  test("a refresh right after consent reads the authorization row on the primary when the replica misses it", async () => {
+  test("a refresh reads the authorization row once, on the primary, so one made a moment ago is found", async () => {
     const setup = createAvService();
     mockAvRefreshToken(setup);
     setup.oauthAuthorizationDAL.findOne.mockImplementation(async (_filter: unknown, tx?: unknown) =>
@@ -767,7 +753,8 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
 
     const tokens = (await refreshAv(setup)) as { access_token: string };
 
-    expect(setup.oauthAuthorizationDAL.findOne).toHaveBeenLastCalledWith({ sessionId: "session-id" }, "tx");
+    expect(setup.oauthAuthorizationDAL.findOne).toHaveBeenCalledTimes(1);
+    expect(setup.oauthAuthorizationDAL.findOne).toHaveBeenCalledWith({ sessionId: "session-id" }, "tx");
     expect(setup.tokenService.revokeMySessionById).not.toHaveBeenCalled();
     expect(crypto.jwt().decode(tokens.access_token)).toMatchObject({ oauthResourceKind: "agent-vault-mcp" });
   });
@@ -889,7 +876,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
 
       await expect(verify(setup, sign({}))).rejects.toMatchObject({
         name: "UnauthorizedError",
-        message: "This sign-in is no longer valid: User organization membership is inactive"
+        message: "Sign-in refused: User organization membership is inactive"
       });
     });
 

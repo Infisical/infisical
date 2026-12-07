@@ -1630,7 +1630,7 @@ describe("resolve at the MCP endpoint", () => {
     expect(findResolvableServices).not.toHaveBeenCalled();
     expect(result.expiresAt).toEqual(TOKEN_EXPIRES_AT);
     expect(result.session.source).toBe("app");
-    expect(result.session.client).toEqual({ id: CLAUDE, name: "Claude", host: "claude.ai", verified: true });
+    expect(result.session.client).toEqual({ id: CLAUDE, name: "Claude", host: "claude.ai", key: "claude" });
     expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
   });
 

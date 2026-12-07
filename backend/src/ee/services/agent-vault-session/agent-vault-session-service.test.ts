@@ -8,6 +8,7 @@ import { testFeatures } from "@app/domains/platform/license/ce/testing/test-feat
 import { TProjectRule } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { NotFoundError } from "@app/lib/errors";
+import { initLogger } from "@app/lib/logger";
 
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "../agent-vault-hook/agent-vault-hook-fns";
 import { sha256Hex } from "../agent-vault-skill/agent-vault-skill-fns";
@@ -1030,21 +1031,26 @@ describe("revokeSession, a session an app signed in to", () => {
     stats: null
   };
 
-  const build = ({ endsSignIn = true, linkOnPrimary = "ts-1" as string | null } = {}) => {
+  const build = ({ link = "ts-1" as string | null, deleteFails = false } = {}) => {
     const calls: string[] = [];
     const tx = { marker: "tx" };
     const agentVaultSessionDAL = {
-      transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+      transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+        const result = await fn(tx);
+        calls.push("commit");
+        return result;
+      }),
       findForList: vi.fn().mockResolvedValue({ sessions: [listed], totalCount: 1 }),
-      findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: linkOnPrimary })),
-      revokeIfActive: vi.fn(async (_id: string, revokedAt: Date, _tx: unknown, opts: { endedOauthSignIn: boolean }) => {
+      findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: link })),
+      revokeIfActive: vi.fn(async (_id: string, revokedAt: Date) => {
         calls.push("revokeIfActive");
-        return opts.endedOauthSignIn ? { revokedAt } : undefined;
+        return link ? { ...listed, revokedAt } : undefined;
       })
     };
     const revokeTokenSession = vi.fn(async () => {
       calls.push("revokeTokenSession");
-      return endsSignIn;
+      if (deleteFails) throw new Error("connection terminated");
+      return true;
     });
     const service = agentVaultSessionServiceFactory({
       agentVaultSessionDAL,
@@ -1057,18 +1063,26 @@ describe("revokeSession, a session an app signed in to", () => {
     return { service, calls, revokeTokenSession, agentVaultSessionDAL };
   };
 
-  test("deletes the app's sign-in first, then marks the session revoked", async () => {
+  test("marks the session revoked first, then deletes the app's sign-in once that has committed", async () => {
     const { service, calls, revokeTokenSession } = build();
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
-    expect(calls).toEqual(["revokeTokenSession", "revokeIfActive"]);
+    expect(calls).toEqual(["revokeIfActive", "commit", "revokeTokenSession"]);
     expect(revokeTokenSession).toHaveBeenCalledWith({ userId: "user-1", sessionId: "ts-1" });
     expect(result.revokedNow).toBe(true);
     expect(result.session.source).toBe("app");
-    expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", verified: true });
+    expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", key: "claude" });
+  });
+
+  test("still reports the revoke, so it is audited, when deleting the sign-in fails", async () => {
+    initLogger();
+    const { service, revokeTokenSession } = build({ deleteFails: true });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeTokenSession).toHaveBeenCalled();
+    expect(result.revokedNow).toBe(true);
   });
 
   test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
-    const { service, revokeTokenSession } = build({ linkOnPrimary: null });
+    const { service, revokeTokenSession } = build({ link: null });
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
     expect(revokeTokenSession).not.toHaveBeenCalled();
     expect(result.revokedNow).toBe(false);

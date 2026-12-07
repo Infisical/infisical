@@ -589,20 +589,23 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findByMcpPublicUrlInOrgs`)
   names its orgs: the approval page only the user's root orgs (a registered app only its own), refresh only the token's
   org. Never search URLs across orgs, and never name another org's proxy or project.
-- **Changing or clearing the URL, or deleting the proxy or its project, reaps nothing**: old tokens fail `aud` at once,
-  and the provider's `checkRefresh` refuses the next refresh, which deletes the sign-in. Endpoint off keeps sessions and
-  still allows refresh, and so does a project waiting to be deleted (`includeDeletedProjects`), so restoring it keeps
-  its apps connected.
-- **Revoke** reads the link on the primary, deletes core's sign-in first (`revokeTokenSession`, outside the
-  transaction, since its `SET NULL` would wait on the row lock), then `revokeIfActive(..., { endedOauthSignIn })`. A
-  sign-in that had already ended is not written over.
+- **Changing or clearing the URL, removing the owner from the project (directly and through every group), or deleting
+  the proxy or its project, reaps nothing**: old tokens fail `aud` at once, and the provider's `checkRefresh` refuses
+  the next refresh, which deletes the sign-in. Endpoint off keeps sessions and still allows refresh. URL lookups skip
+  deleted projects, which Agent Vault can't restore, so a deleted project's URL is free at once.
+- **Revoke** commits `revokeIfActive` first, so the revoke is always audited, then deletes core's sign-in
+  (`revokeTokenSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
+  only logged: resolve refuses the revoked session and its next refresh is refused. A sign-in that had already ended is
+  not written over.
 - Core's `/authorize` sends every resource that isn't Infisical's MCP server to the approval page unchecked
-  (same-origin), and the page reports a bad client, redirect URI or PKCE itself, so the browser never shows raw JSON.
+  (same-origin), and the page reports a bad client, redirect URI or missing PKCE itself, so the browser never shows raw
+  JSON. A `code_challenge_method` other than S256 is refused by core's route schema before that.
 - Root orgs only, and turning it on needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
 - Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
-  an icon and `verified`.
+  `key` (null when not recognised). The client block is `{ id, name, host, key }` everywhere: the sessions API, resolve,
+  audit events and the CLI's hook payload and session log.
 
 ## Host and path grammar
 

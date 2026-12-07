@@ -78,6 +78,7 @@ const toMcpOrigin = (value: string) => {
     if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) return null;
     if (url.username || url.password || url.search || url.hash) return null;
     if (url.pathname !== "/") return null;
+    if (url.hostname.endsWith(".")) url.hostname = url.hostname.replace(/\.+$/, "");
     return url.origin;
   } catch {
     return null;
@@ -410,8 +411,9 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
                   isError={Boolean(fieldState.error)}
                 />
                 <FieldDescription>
-                  Apps send your members&apos; sign-in tokens to this address. Use a domain your
-                  organization controls.
+                  {isMcpEndpointEnabled
+                    ? "Apps send your members' sign-in tokens to this address. Use a domain your organization controls."
+                    : "Kept for when you turn the endpoint back on. Clear it to free the URL for another proxy."}
                 </FieldDescription>
                 <FieldError>{fieldState.error?.message}</FieldError>
               </FieldContent>

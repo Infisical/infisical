@@ -97,7 +97,7 @@ import {
   toStoredTrafficPolicy,
   toTrafficPolicyView
 } from "../agent-vault/agent-vault-enums";
-import { toMcpAppAudit, toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
+import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
@@ -323,10 +323,7 @@ export const agentVaultProxyServiceFactory = ({
     }
     if (mcpEndpointEnabled && !mcpPublicUrl) {
       throw new BadRequestError({
-        message:
-          current.mcpEndpointEnabled && requested.mcpEndpointEnabled === undefined
-            ? "Turn off the proxy's MCP endpoint before clearing its public URL."
-            : "Set the proxy's MCP public URL before turning on its MCP endpoint."
+        message: "The MCP endpoint needs a public URL while it's on. Set one, or turn the endpoint off."
       });
     }
     if (mcpEndpointEnabled && !getConfig().SITE_URL) {
@@ -357,15 +354,10 @@ export const agentVaultProxyServiceFactory = ({
     tx: Knex
   ) => {
     const [taken] = await agentVaultProxyDAL.findByMcpPublicUrlInOrgs(
-      { orgIds: [orgId], mcpPublicUrl, excludeProxyId: proxyId, includeDeletedProjects: true },
+      { orgIds: [orgId], mcpPublicUrl, excludeProxyId: proxyId },
       tx
     );
     // Names the project, which org members can already see, but not its proxy, which the caller may have no access to.
-    if (taken?.projectPendingDeletion) {
-      throw new ConflictError({
-        message: `'${mcpPublicUrl}' is still used by a proxy in project '${taken.projectName}', which is waiting to be deleted. Restore or permanently delete project '${taken.projectName}' to free it.`
-      });
-    }
     if (taken) {
       throw new ConflictError({
         message: `'${mcpPublicUrl}' is already used by a proxy in project '${taken.projectName}'. Each proxy needs its own MCP public URL.`
@@ -1743,12 +1735,10 @@ export const agentVaultProxyServiceFactory = ({
         source: isMcpSession ? AgentVaultSessionSource.App : AgentVaultSessionSource.Token,
         client:
           isMcpSession && session.oauthClientId
-            ? toMcpAppAudit(
-                toMcpAppView({
-                  clientId: session.oauthClientId,
-                  clientName: session.oauthClientName ?? session.oauthClientId
-                })
-              )
+            ? toMcpAppView({
+                clientId: session.oauthClientId,
+                clientName: session.oauthClientName ?? session.oauthClientId
+              })
             : null,
         label: session.label ?? null,
         metadata: sessionMetadata,

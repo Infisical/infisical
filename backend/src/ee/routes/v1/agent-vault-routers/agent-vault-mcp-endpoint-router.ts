@@ -5,7 +5,6 @@ import {
   AgentVaultMcpAvailability
 } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
 import { AgentVaultServiceType, AgentVaultSessionSource } from "@app/ee/services/agent-vault/agent-vault-enums";
-import { findKnownMcpApp, toMcpAppAudit } from "@app/ee/services/agent-vault/agent-vault-known-mcp-apps";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -33,8 +32,7 @@ const AuthorizationRequestSchema = z.object({
     id: z.string(),
     name: z.string(),
     host: z.string().nullable(),
-    verified: z.boolean(),
-    iconKey: z.string().nullable()
+    key: z.string().nullable()
   }),
   organization: OrgRefSchema.nullable(),
   organizations: OrgRefSchema.array().optional(),
@@ -141,7 +139,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
         ip: req.realIp
       });
 
-      const client = toMcpAppAudit(result.client);
+      const { client } = result;
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         orgId: req.body.orgId,
@@ -184,7 +182,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
           isOnBehalfOfUser: false,
           source: AgentVaultSessionSource.App,
           // A known app's key, or "other": never the client ID, which is a URL anyone can choose.
-          clientKey: findKnownMcpApp(client.id)?.iconKey ?? "other"
+          clientKey: client.key ?? "other"
         }
       });
 

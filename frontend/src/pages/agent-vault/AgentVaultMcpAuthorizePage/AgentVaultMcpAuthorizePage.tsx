@@ -194,7 +194,6 @@ export const AgentVaultMcpAuthorizePage = () => {
   const isPkceMissing =
     !search.code_challenge ||
     search.code_challenge.length < 43 ||
-    search.code_challenge.length > 128 ||
     search.code_challenge_method !== "S256";
   const refusal = request?.refusal ?? null;
   const appName = request ? mcpAppLabel(request.app) : "This app";
@@ -317,7 +316,7 @@ export const AgentVaultMcpAuthorizePage = () => {
           <p className="max-w-84 text-sm text-label">
             wants to use your Agent Vault services on your behalf.
           </p>
-          {!loadedRequest.app.verified && (
+          {loadedRequest.app.key === null && (
             <p className="max-w-84 text-xs text-accent">
               Infisical doesn&apos;t recognize this app. Allow it only if you added this MCP URL to
               it yourself.
@@ -546,7 +545,7 @@ export const AgentVaultMcpAuthorizePage = () => {
                 <span className="flex min-w-0 items-center gap-1">
                   <span className="truncate">Allow {request.app.name}</span>
                   {/* The host is what tells a lookalike apart, so only the self-chosen name truncates. */}
-                  {!request.app.verified && request.app.host && (
+                  {request.app.key === null && request.app.host && (
                     <span className="flex-none">({request.app.host})</span>
                   )}
                 </span>

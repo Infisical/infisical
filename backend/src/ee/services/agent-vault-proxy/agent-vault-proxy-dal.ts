@@ -18,7 +18,6 @@ export type TAgentVaultMcpProxyMatch = {
   orgId: string;
   mcpEndpointEnabled: boolean;
   mcpPublicUrl: string;
-  projectPendingDeletion: boolean;
 };
 
 export const agentVaultProxyDALFactory = (db: TDbClient) => {
@@ -40,20 +39,19 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
   };
 
   // Proxies whose MCP public URL is this one, only in the given orgs (never searched across all of them, so a URL never
-  // tells anyone about another org's proxies). Live projects only, unless includeDeletedProjects: the uniqueness check
-  // counts a proxy in a project waiting to be deleted, which could still be restored.
+  // tells anyone about another org's proxies). Live projects only: a deleted Agent Vault project can't be restored, so
+  // its URL is free at once. If Agent Vault projects ever get a deletion grace period, the uniqueness check must count
+  // those projects again.
   const findByMcpPublicUrlInOrgs = async (
     {
       orgIds,
       mcpPublicUrl,
       excludeProxyId,
-      includeDeletedProjects = false,
       onPrimary = false
     }: {
       orgIds: string[];
       mcpPublicUrl: string;
       excludeProxyId?: string;
-      includeDeletedProjects?: boolean;
       onPrimary?: boolean;
     },
     tx?: Knex
@@ -64,6 +62,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
         .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
         .where(`${TableName.AgentVaultProxy}.mcpPublicUrl`, mcpPublicUrl)
         .whereIn(`${TableName.Project}.orgId`, orgIds)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
         .select(
           db.ref("id").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.AgentVaultProxy),
@@ -71,19 +71,12 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
           db.ref("mcpEndpointEnabled").withSchema(TableName.AgentVaultProxy),
           db.ref("mcpPublicUrl").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.Project).as("projectName"),
-          db.ref("orgId").withSchema(TableName.Project),
-          db.raw(`(??."softDeletedAt" IS NOT NULL OR ??."deleteAfter" IS NOT NULL) AS "projectPendingDeletion"`, [
-            TableName.Project,
-            TableName.Project
-          ])
+          db.ref("orgId").withSchema(TableName.Project)
         )
         .orderBy(`${TableName.AgentVaultProxy}.id`, "asc")
         // A URL is unique per org, so this only bounds a table the service's lock failed to keep unique.
         .limit(100);
       if (excludeProxyId) void query.whereNot(`${TableName.AgentVaultProxy}.id`, excludeProxyId);
-      if (!includeDeletedProjects) {
-        void query.whereNull(`${TableName.Project}.softDeletedAt`).whereNull(`${TableName.Project}.deleteAfter`);
-      }
       return (await query) as unknown as TAgentVaultMcpProxyMatch[];
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault proxies by MCP public URL" });

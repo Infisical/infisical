@@ -483,16 +483,10 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
   // Conditional so two concurrent revokes cannot both believe they were the one that revoked it. The loser
   // gets no row back, which is what keeps the audit trail down to a single revocation. A session whose owner, or the
   // user it was started on behalf of, was deleted is skipped too: updatedAt is the only record of when, and this write
-  // would move it. So is an MCP session whose sign-in is gone, unless the caller deleted that sign-in a moment ago
-  // (endedOauthSignIn), when updatedAt already says now.
-  const revokeIfActive = async (
-    id: string,
-    revokedAt: Date,
-    tx?: Knex,
-    { endedOauthSignIn = false }: { endedOauthSignIn?: boolean } = {}
-  ) => {
+  // would move it. So is an MCP session whose sign-in is gone.
+  const revokeIfActive = async (id: string, revokedAt: Date, tx?: Knex) => {
     try {
-      const query = (tx || db)(TableName.AgentVaultSession)
+      const [row] = (await (tx || db)(TableName.AgentVaultSession)
         .where({ id })
         .whereNull("revokedAt")
         .where((qb) => {
@@ -500,13 +494,11 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         })
         .where((qb) => {
           void qb.whereNull("onBehalfOfUserName").orWhereNotNull("onBehalfOfUserId");
-        });
-      if (!endedOauthSignIn) {
-        void query.where((qb) => {
+        })
+        .where((qb) => {
           void qb.whereNot("source", AgentVaultSessionSource.App).orWhereNotNull("oauthTokenSessionId");
-        });
-      }
-      const [row] = (await query.update({ revokedAt }, "*")) as TAgentVaultSessions[];
+        })
+        .update({ revokedAt }, "*")) as TAgentVaultSessions[];
       return row as TAgentVaultSessions | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Revoke agent vault session" });

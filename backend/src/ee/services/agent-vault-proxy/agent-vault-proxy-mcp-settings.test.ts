@@ -70,7 +70,7 @@ describe("a proxy's MCP endpoint settings", () => {
   });
 
   test("a URL another proxy in the org uses is a 409 naming its project but not the proxy", async () => {
-    const { update } = setup({ taken: [{ name: "staging", projectName: "Payments", projectPendingDeletion: false }] });
+    const { update } = setup({ taken: [{ name: "staging", projectName: "Payments" }] });
     const result = update({ mcpPublicUrl: "https://mcp.example.com" });
     await expect(result).rejects.toThrow(ConflictError);
     await expect(result).rejects.toMatchObject({
@@ -79,19 +79,17 @@ describe("a proxy's MCP endpoint settings", () => {
     });
   });
 
-  test("a URL held by a project waiting to be deleted says how to free it", async () => {
-    const { update } = setup({ taken: [{ name: "staging", projectName: "Payments", projectPendingDeletion: true }] });
-    await expect(update({ mcpPublicUrl: "https://mcp.example.com" })).rejects.toThrow(
-      "Restore or permanently delete project 'Payments' to free it."
-    );
-  });
-
-  test("clearing the URL while the endpoint is on says to turn the endpoint off first", async () => {
+  test.each([
+    ["clearing the URL while the endpoint is on", { mcpPublicUrl: null }, true],
+    ["turning the endpoint on without a URL", { mcpEndpointEnabled: true }, false]
+  ])("%s says the endpoint needs a URL while it's on", async (_, body, isOn) => {
     const { update } = setup({
-      current: { ...storedProxy, mcpEndpointEnabled: true, mcpPublicUrl: "https://mcp.example.com" }
+      current: isOn
+        ? { ...storedProxy, mcpEndpointEnabled: true, mcpPublicUrl: "https://mcp.example.com" }
+        : storedProxy
     });
-    await expect(update({ mcpPublicUrl: null })).rejects.toThrow(
-      "Turn off the proxy's MCP endpoint before clearing its public URL."
+    await expect(update(body)).rejects.toThrow(
+      "The MCP endpoint needs a public URL while it's on. Set one, or turn the endpoint off."
     );
   });
 
