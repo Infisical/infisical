@@ -28,7 +28,11 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
-import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  getAlgorithmDisplayName,
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
 
 import { useOrgId } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
@@ -734,9 +738,11 @@ const AlgorithmsStep = ({
   restrict,
   setErrors,
   pqcLocked,
+  fipsEnabled,
   onPqcBlocked
 }: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors"> & {
   pqcLocked: boolean;
+  fipsEnabled?: boolean;
   onPqcBlocked: () => void;
 }) => {
   const selected = {
@@ -768,25 +774,32 @@ const AlgorithmsStep = ({
     clear: keyof PolicyErrors
   ) => (
     <Grid columns={2} gap={12}>
-      {options.map((algorithm) => (
-        <Checkbox
-          key={algorithm}
-          label={
-            pqcLocked && isPqcAlgorithm(algorithm) ? (
-              <Inline gap={8} align="center">
-                {algorithm}
-                <Badge size="sm" tone="info">
-                  Enterprise
-                </Badge>
-              </Inline>
-            ) : (
-              algorithm
-            )
-          }
-          checked={selected[key].has(algorithm)}
-          onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
-        />
-      ))}
+      {options.map((algorithm) => {
+        const isSelected = selected[key].has(algorithm);
+        const fipsUnavailable = isAlgorithmUnavailableInFips(algorithm, fipsEnabled);
+        const labelText = getAlgorithmDisplayName(algorithm);
+        return (
+          <Checkbox
+            key={algorithm}
+            label={
+              pqcLocked && isPqcAlgorithm(algorithm) ? (
+                <Inline gap={8} align="center">
+                  {labelText}
+                  <Badge size="sm" tone="info">
+                    Enterprise
+                  </Badge>
+                </Inline>
+              ) : (
+                labelText
+              )
+            }
+            description={fipsUnavailable ? "Not available in FIPS mode" : undefined}
+            checked={isSelected}
+            disabled={!isSelected && fipsUnavailable}
+            onCheckedChange={(checked) => toggleAlgorithm(key, algorithm, checked === true, clear)}
+          />
+        );
+      })}
     </Grid>
   );
   return (
@@ -1116,6 +1129,7 @@ export const CertificatePolicySheet = ({
   onClose: () => void;
 }) => {
   const adapter = useV4Adapter("pkiPolicies");
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const create = adapter.useCreatePolicy();
   const update = adapter.useUpdatePolicy();
   const { data: subscription } = adapter.useSubscription(useOrgId());
@@ -1227,7 +1241,8 @@ export const CertificatePolicySheet = ({
             title: STEP_TITLES[2],
             summary: restrictionSummary(draft.restrict, ["signature", "keyAlgorithm"]),
             aside: stepAside(
-              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose."
+              "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose.",
+              "To require that every certificate under this policy has a composite key and a composite signature, enable both the signature and key restrictions and allow only composite algorithms in each."
             ),
             validate: () => check(2),
             content: (
@@ -1238,6 +1253,7 @@ export const CertificatePolicySheet = ({
                 restrict={restrict}
                 setErrors={setErrors}
                 pqcLocked={!subscription?.pkiPqc}
+                fipsEnabled={serverConfig?.fipsEnabled}
                 onPqcBlocked={onPqcBlocked}
               />
             )

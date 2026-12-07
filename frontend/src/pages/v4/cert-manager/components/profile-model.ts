@@ -12,7 +12,9 @@ import {
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  isCompositeAlgorithm,
   KEY_USAGES_OPTIONS,
+  NON_SIGNING_KEY_USAGES,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 
@@ -164,6 +166,18 @@ export type PolicyConstraints = {
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
+const toAlgorithmOptions = (
+  policyAlgorithms: string[] | undefined,
+  mapToApi: (algorithm: string) => string,
+  options: readonly { value: string; label: string }[]
+) =>
+  policyAlgorithms?.length
+    ? unique(policyAlgorithms.map(mapToApi)).map((value) => ({
+        value,
+        label: options.find((option) => option.value === value)?.label ?? value
+      }))
+    : options.map((option) => ({ value: option.value as string, label: option.label }));
+
 export const policyConstraintsOf = (policy: TCertificatePolicy): PolicyConstraints => {
   const isCA = policy.basicConstraints?.isCA ?? "denied";
   return {
@@ -175,21 +189,12 @@ export const policyConstraintsOf = (policy: TCertificatePolicy): PolicyConstrain
       : EXTENDED_KEY_USAGES_OPTIONS.map((option) => option.value),
     requiredKeyUsages: policy.keyUsages?.required ?? [],
     requiredExtendedKeyUsages: policy.extendedKeyUsages?.required ?? [],
-    signatureAlgorithms: policy.algorithms?.signature?.length
-      ? policy.algorithms.signature.map((algorithm) => {
-          const value = signatureToApi(algorithm);
-          return { value, label: value };
-        })
-      : SIGNATURE_ALGORITHMS_OPTIONS.map((option) => ({
-          value: option.value as string,
-          label: option.label
-        })),
-    keyAlgorithms: policy.algorithms?.keyAlgorithm?.length
-      ? policy.algorithms.keyAlgorithm.map((algorithm) => {
-          const value = keyToApi(algorithm);
-          return { value, label: value };
-        })
-      : certKeyAlgorithms.map((option) => ({ value: option.value as string, label: option.label })),
+    signatureAlgorithms: toAlgorithmOptions(
+      policy.algorithms?.signature,
+      signatureToApi,
+      SIGNATURE_ALGORITHMS_OPTIONS
+    ),
+    keyAlgorithms: toAlgorithmOptions(policy.algorithms?.keyAlgorithm, keyToApi, certKeyAlgorithms),
     subjectTypes: policy.subject
       ? unique(policy.subject.map((rule) => rule.type as SubjectType))
       : SUBJECT_TYPES,
@@ -214,25 +219,33 @@ export const defaultsToApi = (
     externalAdcs,
     customExtensions,
     fixedTtlDays,
-    signatureAlgorithm
+    signatureAlgorithm,
+    keyAlgorithm
   }: {
     constraints?: PolicyConstraints;
     externalAdcs: boolean;
     customExtensions: boolean;
     fixedTtlDays?: number;
     signatureAlgorithm: string;
+    keyAlgorithm: string;
   }
 ): TCertificateProfileDefaults | null => {
   const result: TCertificateProfileDefaults = {};
   const ttl = fixedTtlDays ?? Number.parseInt(defaults.ttlDays, 10);
   if (!externalAdcs && ttl > 0) result.ttlDays = ttl;
   if (!externalAdcs && signatureAlgorithm) result.signatureAlgorithm = signatureAlgorithm;
-  if (defaults.keyAlgorithm) result.keyAlgorithm = defaults.keyAlgorithm;
+  if (keyAlgorithm) result.keyAlgorithm = keyAlgorithm;
   if (!externalAdcs) {
     const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
     const requiredExtended = constraints?.requiredExtendedKeyUsages ?? [];
-    if (defaults.keyUsages || requiredKeyUsages.length)
-      result.keyUsages = unique([...(defaults.keyUsages ?? []), ...requiredKeyUsages]);
+    const filteredKeyUsages =
+      defaults.keyUsages && keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
+        ? defaults.keyUsages.filter(
+            (usage) => !NON_SIGNING_KEY_USAGES.includes(usage) || requiredKeyUsages.includes(usage)
+          )
+        : defaults.keyUsages;
+    if (filteredKeyUsages?.length || requiredKeyUsages.length)
+      result.keyUsages = unique([...(filteredKeyUsages ?? []), ...requiredKeyUsages]);
     if (defaults.extendedKeyUsages || requiredExtended.length)
       result.extendedKeyUsages = unique([
         ...(defaults.extendedKeyUsages ?? []),

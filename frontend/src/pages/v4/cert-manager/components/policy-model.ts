@@ -3,6 +3,7 @@ import type {
   TCreateCertificatePolicyDTO,
   TCustomExtensionRule
 } from "@app/hooks/api/certificatePolicies/types";
+import { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
 
 export const POLICY_DOCS =
   "https://infisical.com/docs/documentation/platform/pki/settings/policies";
@@ -166,7 +167,8 @@ export const SIGNATURE_ALGORITHMS = [
   "SHA512-ECDSA",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 export const KEY_ALGORITHMS = [
@@ -178,7 +180,8 @@ export const KEY_ALGORITHMS = [
   "ECDSA-P521",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 const API_SIGNATURE: Record<string, string> = {

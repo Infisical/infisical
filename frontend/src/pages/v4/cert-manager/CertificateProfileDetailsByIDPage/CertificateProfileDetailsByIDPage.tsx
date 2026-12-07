@@ -31,6 +31,7 @@ import {
   type TCertificateProfileDefaults,
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
+import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
@@ -74,11 +75,19 @@ const Defaults = ({ defaults }: { defaults?: TCertificateProfileDefaults | null 
   const crypto: DataListItem[] = [
     ...(defaults?.ttlDays ? ([["Time to live", `${defaults.ttlDays} days`]] as const) : []),
     ...(defaults?.keyAlgorithm
-      ? ([["Key algorithm", <Values key="key" values={[defaults.keyAlgorithm]} />]] as const)
+      ? ([
+          [
+            "Key algorithm",
+            <Values key="key" values={[getAlgorithmDisplayName(defaults.keyAlgorithm)]} />
+          ]
+        ] as const)
       : []),
     ...(defaults?.signatureAlgorithm
       ? ([
-          ["Signature algorithm", <Values key="sig" values={[defaults.signatureAlgorithm]} />]
+          [
+            "Signature algorithm",
+            <Values key="sig" values={[getAlgorithmDisplayName(defaults.signatureAlgorithm)]} />
+          ]
         ] as const)
       : [])
   ];

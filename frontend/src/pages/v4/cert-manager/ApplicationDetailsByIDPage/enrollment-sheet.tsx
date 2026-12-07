@@ -252,6 +252,7 @@ const EnrollmentView = ({
     "microsoft-autoenrollment": plan?.microsoftAutoenrollment === false
   };
   const unsupported: Partial<Record<EnrollmentMethod, string>> = {
+    scep: state?.scepUnsupportedReason ?? undefined,
     "microsoft-autoenrollment": state?.microsoftAutoenrollmentUnsupportedReason ?? undefined
   };
   const openMethodUpgradeGate = (method: EnrollmentMethod) =>

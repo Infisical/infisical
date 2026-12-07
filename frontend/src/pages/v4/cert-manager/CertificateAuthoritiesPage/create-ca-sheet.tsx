@@ -23,7 +23,12 @@ import type {
   TCreateCertificateAuthorityDTO,
   TUnifiedCertificateAuthority
 } from "@app/hooks/api/ca/types";
-import { certKeyAlgorithms, isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  certKeyAlgorithms,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
@@ -39,7 +44,13 @@ import { hsmKeySourceReason, keySourceOptions } from "../components/key-source";
 import { stepAside } from "../components/step-aside";
 import { AddHsmConnectorSheet } from "../SettingsPage/hsm-connector-wizard";
 import {
+  CA_KEY_TYPE_DESCRIPTIONS,
+  CA_KEY_TYPE_LABELS,
   type CaDraft,
+  CaKeyType,
+  getCaKeyAlgorithmOptions,
+  getCaKeyType,
+  getPreferredCaKeyAlgorithm,
   initialDraft,
   KEY_SOURCE_DESCRIPTIONS,
   PATH_LENGTHS,
@@ -119,7 +130,12 @@ const SubjectStep = ({ draft, errors, patch }: StepProps) => (
   </Stack>
 );
 
-const KeySourceField = ({ draft, patch, plan }: StepProps & { plan?: CaPlan }) => {
+const KeySourceField = ({
+  draft,
+  patch,
+  plan,
+  fipsEnabled
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
   const { permission } = useCaScope();
   const canAttach = permission.can(
     ProjectPermissionHsmConnectorActions.Attach,
@@ -137,11 +153,12 @@ const KeySourceField = ({ draft, patch, plan }: StepProps & { plan?: CaPlan }) =
         })}
         onValueChange={(next) => {
           const source = next as CertKeySource;
+          const keyType = getCaKeyType(draft.keyAlgorithm);
           patch({
             keySource: source,
             keyAlgorithm: supports(source, draft.keyAlgorithm)
               ? draft.keyAlgorithm
-              : CertKeyAlgorithm.ECDSA_P384
+              : getPreferredCaKeyAlgorithm(source, keyType, fipsEnabled)
           });
         }}
       />
@@ -259,22 +276,73 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
   );
 };
 
-const KeyAlgorithmField = ({ draft, errors, set, plan }: StepProps & { plan?: CaPlan }) => {
+const KeyTypeField = ({
+  draft,
+  set,
+  plan,
+  fipsEnabled
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
+  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const keyType = getCaKeyType(draft.keyAlgorithm);
+  const pqcLocked = !plan?.pkiPqc;
+  return (
+    <Field label="Key type" description={CA_KEY_TYPE_DESCRIPTIONS[keyType]} wide>
+      <Select
+        aria-label="Key type"
+        value={keyType}
+        options={Object.values(CaKeyType).map((type) => ({
+          value: type,
+          label: CA_KEY_TYPE_LABELS[type],
+          meta: type !== CaKeyType.Classical && pqcLocked ? "Enterprise plan" : undefined
+        }))}
+        onValueChange={(next) => {
+          const nextKeyType = next as CaKeyType;
+          if (nextKeyType !== CaKeyType.Classical && pqcLocked) {
+            openUpgradeGate({
+              intent: PostQuantumCertificatesUpgradeIntent,
+              paywallKey: "cert-manager.ca-key-algorithm"
+            });
+            return;
+          }
+          set(
+            "keyAlgorithm",
+            getPreferredCaKeyAlgorithm(draft.keySource, nextKeyType, fipsEnabled)
+          );
+        }}
+      />
+      {upgradeGate}
+    </Field>
+  );
+};
+
+const KeyAlgorithmField = ({
+  draft,
+  errors,
+  set,
+  plan,
+  fipsEnabled
+}: StepProps & { plan?: CaPlan; fipsEnabled?: boolean }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const pqcLocked = !plan?.pkiPqc;
+  const keyType = getCaKeyType(draft.keyAlgorithm);
   return (
     <Field label="Key algorithm" error={errors.keyAlgorithm} wide>
       <Select
         aria-label="Key algorithm"
         value={draft.keyAlgorithm}
         invalid={Boolean(errors.keyAlgorithm)}
-        options={certKeyAlgorithms
-          .filter(({ value }) => supports(draft.keySource, value))
-          .map(({ label, value }) => ({
+        options={getCaKeyAlgorithmOptions(draft.keySource, keyType).map(({ label, value }) => {
+          const fipsUnavailable = isAlgorithmUnavailableInFips(value, fipsEnabled);
+          let meta: string | undefined;
+          if (fipsUnavailable) meta = "Not available in FIPS mode";
+          else if (isPqcAlgorithm(value) && pqcLocked) meta = "Enterprise plan";
+          return {
             value,
             label,
-            meta: isPqcAlgorithm(value) && pqcLocked ? "Enterprise plan" : undefined
-          }))}
+            disabledReason: fipsUnavailable ? FIPS_UNAVAILABLE_ALGORITHM_REASON : undefined,
+            meta
+          };
+        })}
         onValueChange={(next) => {
           if (isPqcAlgorithm(next) && pqcLocked) {
             openUpgradeGate({
@@ -322,13 +390,16 @@ const RootValidityFields = ({ draft, errors, set }: StepProps) => (
   </>
 );
 
-const KeyStep = (props: StepProps & { orgId: string; projectId: string; plan?: CaPlan }) => {
+const KeyStep = (
+  props: StepProps & { orgId: string; projectId: string; plan?: CaPlan; fipsEnabled?: boolean }
+) => {
   const { draft } = props;
   return (
     <Stack gap={16}>
       <KeySourceField {...props} />
       {draft.keySource === CertKeySource.Hsm && <HsmConnectorField {...props} />}
       {draft.keySource === CertKeySource.AwsKms && <AwsKeyFields {...props} />}
+      <KeyTypeField {...props} />
       <KeyAlgorithmField {...props} />
       {draft.type === InternalCaType.ROOT && <RootValidityFields {...props} />}
     </Stack>
@@ -414,6 +485,8 @@ export const CreateCaSheet = ({
   onCreated?: (ca: TUnifiedCertificateAuthority) => void;
 }) => {
   const adapter = useV4Adapter("certificateAuthorities");
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
+  const fipsEnabled = serverConfig?.fipsEnabled;
   const { data: plan } = adapter.useCaPlan(orgId);
   const create = adapter.useCreateCa();
   const { stepProps, check, reset, changed } = useCreateCaDraft(plan);
@@ -488,14 +561,24 @@ export const CreateCaSheet = ({
           {
             title: "Key and validity",
             summary: certKeyAlgorithms.find(({ value }) => value === draft.keyAlgorithm)?.label,
-            aside:
-              draft.type === InternalCaType.ROOT
-                ? stepAside(
+            aside: stepAside(
+              "The key type picks classical, post-quantum (ML-DSA) or composite keys. A composite key pairs ML-DSA with a classical key, and its signatures only count if both halves verify. HSM offers only the ECDSA combinations.",
+              ...(draft.type === InternalCaType.ROOT
+                ? [
                     "A root CA is self-signed when it's created, so its validity and path length are set here."
-                  )
-                : undefined,
-            validate: () => check(validateKey),
-            content: <KeyStep {...stepProps} orgId={orgId} projectId={projectId} plan={plan} />
+                  ]
+                : [])
+            ),
+            validate: () => check((current) => validateKey(current, fipsEnabled)),
+            content: (
+              <KeyStep
+                {...stepProps}
+                orgId={orgId}
+                projectId={projectId}
+                plan={plan}
+                fipsEnabled={fipsEnabled}
+              />
+            )
           },
           {
             title: "Distribution",

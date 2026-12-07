@@ -135,11 +135,15 @@ export const CaStatusDialog = ({
 
 const keyNote = (ca: TUnifiedCertificateAuthority) => {
   if (ca.type !== CaType.INTERNAL) return "";
-  const { keySource, externalKeyId } = ca.configuration;
+  const { keySource, externalKeyId, postQuantumExternalKeyId } = ca.configuration;
   if (keySource === CertKeySource.Hsm && externalKeyId)
-    return ` Its key on the HSM (label ${externalKeyId}) is not removed and stays there as an orphaned key.`;
+    return postQuantumExternalKeyId
+      ? ` Its keys on the HSM (labels ${externalKeyId} and ${postQuantumExternalKeyId}) are not removed and stay there as orphaned keys.`
+      : ` Its key on the HSM (label ${externalKeyId}) is not removed and stays there as an orphaned key.`;
   if (keySource === CertKeySource.AwsKms && externalKeyId)
-    return ` Its signing key (${externalKeyId}) is scheduled for deletion in AWS KMS, which you can cancel there within 30 days.`;
+    return postQuantumExternalKeyId
+      ? ` Its signing keys (${externalKeyId} and ${postQuantumExternalKeyId}) are scheduled for deletion in AWS KMS, which you can cancel there within 30 days.`
+      : ` Its signing key (${externalKeyId}) is scheduled for deletion in AWS KMS, which you can cancel there within 30 days.`;
   return "";
 };
 

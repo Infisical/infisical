@@ -2,6 +2,14 @@ import { format } from "date-fns";
 
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import { DEFAULT_CRL_VALIDITY_DAYS } from "@app/hooks/api/ca/types";
+import {
+  certKeyAlgorithms,
+  COMPOSITE_KEY_ALGORITHMS,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  isAlgorithmUnavailableInFips,
+  isCompositeAlgorithm,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -17,7 +25,10 @@ const KEY_SOURCE_ALGORITHMS: Partial<Record<CertKeySource, readonly CertKeyAlgor
     CertKeyAlgorithm.ECDSA_P384,
     CertKeyAlgorithm.ML_DSA_44,
     CertKeyAlgorithm.ML_DSA_65,
-    CertKeyAlgorithm.ML_DSA_87
+    CertKeyAlgorithm.ML_DSA_87,
+    CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+    CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+    CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512
   ],
   [CertKeySource.AwsKms]: [
     CertKeyAlgorithm.RSA_2048,
@@ -28,12 +39,56 @@ const KEY_SOURCE_ALGORITHMS: Partial<Record<CertKeySource, readonly CertKeyAlgor
     CertKeyAlgorithm.ECDSA_P521,
     CertKeyAlgorithm.ML_DSA_44,
     CertKeyAlgorithm.ML_DSA_65,
-    CertKeyAlgorithm.ML_DSA_87
+    CertKeyAlgorithm.ML_DSA_87,
+    ...COMPOSITE_KEY_ALGORITHMS
   ]
 };
 
 export const supports = (source: CertKeySource, algorithm: CertKeyAlgorithm) =>
   KEY_SOURCE_ALGORITHMS[source]?.includes(algorithm) ?? true;
+
+export enum CaKeyType {
+  Classical = "classical",
+  PostQuantum = "post-quantum",
+  Composite = "composite"
+}
+
+export const CA_KEY_TYPE_LABELS: Record<CaKeyType, string> = {
+  [CaKeyType.Classical]: "Classical",
+  [CaKeyType.PostQuantum]: "Post-quantum",
+  [CaKeyType.Composite]: "Composite"
+};
+
+export const CA_KEY_TYPE_DESCRIPTIONS: Record<CaKeyType, string> = {
+  [CaKeyType.Classical]: "RSA or ECDSA keys. Every client supports them.",
+  [CaKeyType.PostQuantum]: "ML-DSA keys. Clients need ML-DSA support.",
+  [CaKeyType.Composite]:
+    "ML-DSA paired with a classical key. A signature only counts if both verify. Few clients support composite yet, so check yours before using it."
+};
+
+export const getCaKeyType = (keyAlgorithm: CertKeyAlgorithm): CaKeyType => {
+  if (isCompositeAlgorithm(keyAlgorithm)) return CaKeyType.Composite;
+  if (isPqcAlgorithm(keyAlgorithm)) return CaKeyType.PostQuantum;
+  return CaKeyType.Classical;
+};
+
+export const getCaKeyAlgorithmOptions = (keySource: CertKeySource, keyType: CaKeyType) =>
+  certKeyAlgorithms.filter(
+    ({ value }) => getCaKeyType(value) === keyType && supports(keySource, value)
+  );
+
+export const getPreferredCaKeyAlgorithm = (
+  keySource: CertKeySource,
+  keyType: CaKeyType,
+  fipsEnabled?: boolean
+) => {
+  const options = getCaKeyAlgorithmOptions(keySource, keyType);
+  const available = options.filter(
+    ({ value }) => !isAlgorithmUnavailableInFips(value, fipsEnabled)
+  );
+  const pool = available.length ? available : options;
+  return pool.find(({ value }) => value === CertKeyAlgorithm.ECDSA_P384)?.value ?? pool[0].value;
+};
 
 export const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
   [CertKeySource.Infisical]: "Infisical generates and manages the CA key pair.",
@@ -101,17 +156,22 @@ export const validateSubject = (draft: CaDraft): FieldErrors => ({
   )
 });
 
-export const validateKey = (draft: CaDraft): FieldErrors => {
+export const validateKey = (draft: CaDraft, fipsEnabled?: boolean): FieldErrors => {
   const hsm = draft.keySource === CertKeySource.Hsm;
   const kms = draft.keySource === CertKeySource.AwsKms;
   return {
     hsmConnectorId: required(hsm && !draft.hsmConnectorId, "Pick an HSM connector"),
     appConnectionId: required(kms && !draft.appConnectionId, "Pick an AWS connection"),
     region: required(kms && !draft.region, "Pick an AWS region"),
-    keyAlgorithm: required(
-      !supports(draft.keySource, draft.keyAlgorithm),
-      "The selected key source doesn't support this algorithm"
-    ),
+    keyAlgorithm:
+      required(
+        !supports(draft.keySource, draft.keyAlgorithm),
+        "The selected key source doesn't support this algorithm"
+      ) ??
+      required(
+        isAlgorithmUnavailableInFips(draft.keyAlgorithm, fipsEnabled),
+        FIPS_UNAVAILABLE_ALGORITHM_REASON
+      ),
     notAfter: required(
       draft.type === InternalCaType.ROOT && Number.isNaN(new Date(draft.notAfter).getTime()),
       "Enter a valid expiry date"

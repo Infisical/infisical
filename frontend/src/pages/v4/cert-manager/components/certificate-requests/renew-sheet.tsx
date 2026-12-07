@@ -43,7 +43,7 @@ import {
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
-  getCaSignatureIncompatibilityReason,
+  getSignatureIncompatibilityReason,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -184,6 +184,7 @@ const initialDraft = (
     defaults.subjectAltNames ?? []
   );
   const signatureAlgorithm = defaults.signatureAlgorithm ?? "";
+  const keyAlgorithm = defaults.keyAlgorithm ?? "";
   return {
     keySource: CertificateRenewalKeySource.New,
     reissue: false,
@@ -192,10 +193,14 @@ const initialDraft = (
     subjectAttributes: keyed(seeded.subjectAttributes),
     subjectAltNames: keyed(seeded.subjectAltNames),
     basicConstraints: defaults.basicConstraints ?? { isCA: false },
-    signatureAlgorithm: getCaSignatureIncompatibilityReason(signatureAlgorithm, caKeyAlgorithm)
+    signatureAlgorithm: getSignatureIncompatibilityReason(
+      signatureAlgorithm,
+      caKeyAlgorithm,
+      keyAlgorithm
+    )
       ? ""
       : signatureAlgorithm,
-    keyAlgorithm: defaults.keyAlgorithm ?? "",
+    keyAlgorithm,
     keyUsages: defaults.keyUsages ?? {},
     extendedKeyUsages: defaults.extendedKeyUsages ?? {},
     customExtensions: keyed(
@@ -564,9 +569,25 @@ const RenewWizard = ({
         <Field label="Key pair" group>
           <RadioGroup
             value={draft.keySource}
-            onValueChange={(keySource) =>
-              patch({ keySource: keySource as CertificateRenewalKeySource })
-            }
+            onValueChange={(next) => {
+              const keySource = next as CertificateRenewalKeySource;
+              if (keySource === CertificateRenewalKeySource.Reuse) {
+                const signatureIncompatible =
+                  draft.signatureAlgorithm &&
+                  getSignatureIncompatibilityReason(
+                    draft.signatureAlgorithm,
+                    caKeyAlgorithm,
+                    initial.keyAlgorithm
+                  );
+                patch({
+                  keySource,
+                  keyAlgorithm: initial.keyAlgorithm,
+                  ...(signatureIncompatible ? { signatureAlgorithm: "" } : {})
+                });
+                return;
+              }
+              patch({ keySource });
+            }}
           >
             {keySourceOptions.map((option) => (
               <RadioGroupCard
@@ -658,11 +679,32 @@ const RenewWizard = ({
           )}
           signatureAlgorithm={draft.signatureAlgorithm}
           keyAlgorithm={draft.keyAlgorithm}
-          onChange={(next) => patch(next)}
+          onChange={(next) => {
+            const nextKeyAlgorithm =
+              next.keyAlgorithm !== undefined ? next.keyAlgorithm : draft.keyAlgorithm;
+            const nextSignatureAlgorithm =
+              next.signatureAlgorithm !== undefined
+                ? next.signatureAlgorithm
+                : draft.signatureAlgorithm;
+            if (
+              nextSignatureAlgorithm &&
+              getSignatureIncompatibilityReason(
+                nextSignatureAlgorithm,
+                caKeyAlgorithm,
+                nextKeyAlgorithm
+              )
+            ) {
+              patch({ ...next, signatureAlgorithm: "" });
+              return;
+            }
+            patch(next);
+          }}
           signatureError={errors.signatureAlgorithm}
           keyError={errors.keyAlgorithm}
           hideSignatureAlgorithm={isExternalTemplate}
           caKeyAlgorithm={caKeyAlgorithm}
+          isExternalCa={profile?.certificateAuthority?.isExternal}
+          requiredKeyUsages={constraints.requiredKeyUsages}
           keyDisabledReason={
             draft.keySource === CertificateRenewalKeySource.Reuse
               ? "The key algorithm is fixed while the existing key pair is reused."
@@ -685,6 +727,7 @@ const RenewWizard = ({
               )}
               required={constraints.requiredKeyUsages}
               value={draft.keyUsages}
+              keyAlgorithm={draft.keyAlgorithm}
               onChange={(keyUsages) => patch({ keyUsages })}
             />
             <UsageChecks

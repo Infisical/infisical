@@ -1,5 +1,10 @@
 import * as x509 from "@peculiar/x509";
 
+import {
+  certKeyAlgorithmToNameMap,
+  compositeAlgorithmOidMap
+} from "@app/hooks/api/certificates/constants";
+
 const MAX_SUBJECT_LENGTH = 512;
 
 export type TCertificatePemSummary = {
@@ -20,8 +25,27 @@ const describePublicKey = (cert: x509.X509Certificate) => {
   };
   if (algorithm.modulusLength) return `RSA ${algorithm.modulusLength}`;
   if (algorithm.namedCurve) return `EC ${algorithm.namedCurve}`;
+  const compositeAlgorithm = compositeAlgorithmOidMap[algorithm.name];
+  if (compositeAlgorithm) return certKeyAlgorithmToNameMap[compositeAlgorithm];
   return algorithm.name;
 };
+
+export const hasCompositeCertificateInPem = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap(
+      (pemText) =>
+        pemText?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []
+    )
+    .some((certificatePem) => {
+      try {
+        return (
+          new x509.X509Certificate(certificatePem).signatureAlgorithm.name in
+          compositeAlgorithmOidMap
+        );
+      } catch {
+        return false;
+      }
+    });
 
 const readAltNames = (cert: x509.X509Certificate) => {
   const extension = cert.extensions.find((ext) => ext.type === "2.5.29.17");

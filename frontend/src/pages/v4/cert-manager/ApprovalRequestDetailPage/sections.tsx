@@ -14,6 +14,7 @@ import {
 import {
   certKeyAlgorithmToNameMap,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getAlgorithmDisplayName,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
@@ -133,7 +134,7 @@ export const CertificateSections = ({
               ],
               Boolean(certRequest?.signatureAlgorithm) && [
                 "Signature algorithm",
-                certRequest?.signatureAlgorithm
+                getAlgorithmDisplayName(certRequest?.signatureAlgorithm ?? "")
               ],
               Boolean(ttl) && !notBefore && !notAfter && ["Validity", formatValidity(ttl ?? "")],
               Boolean(notBefore || notAfter) && [
