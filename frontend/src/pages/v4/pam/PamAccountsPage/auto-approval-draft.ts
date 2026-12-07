@@ -305,3 +305,19 @@ export const defaultRuleConditions = (
       }));
   });
 };
+
+export const inputRemovalBlocker = (
+  rules: { name: string; conditions: { connectionId: string | null; subject: string }[] }[],
+  connectionId: string,
+  subject: string
+) => {
+  const names = rules
+    .filter((rule) =>
+      rule.conditions.some(
+        (condition) => condition.connectionId === connectionId && condition.subject === subject
+      )
+    )
+    .map((rule) => rule.name.trim() || "an unnamed rule");
+  if (!names.length) return undefined;
+  return `${new Intl.ListFormat("en").format(names)} ${names.length === 1 ? "checks" : "check"} this field. Remove those conditions first.`;
+};
