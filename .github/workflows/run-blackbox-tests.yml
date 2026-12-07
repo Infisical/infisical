@@ -161,13 +161,13 @@ jobs:
             shared: "/suites/pam(/|$)"
             isolated: "/suitesisolated/pam(/|$)"
           - group: Platform
-            exclude: true
+            invert: true
             shared: "/suites/(secretmanager|pki|pam)(/|$)"
             isolated: "/suitesisolated/(pki|pam)(/|$)"
     env:
       INFISICAL_TEST_IMAGE: infisical-test:ci
       GROUP: ${{ matrix.group }}
-      EXCLUDE: ${{ matrix.exclude }}
+      INVERT: ${{ matrix.invert }}
       SHARED: ${{ matrix.shared }}
       ISOLATED: ${{ matrix.isolated }}
     steps:
@@ -196,21 +196,34 @@ jobs:
       - name: Load backend image
         run: docker load --input "${{ runner.temp }}/infisical-test.tar"
 
-      # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
-      # they fail by design until it does (tests/AGENTS.md). An empty package list would
-      # make `go test` run the module root instead, so it fails the step.
-      - name: Run suites
+      - name: List the group's packages
         run: |
           set -o pipefail
-          select=-E; [ "$EXCLUDE" = true ] && select=-vE
-          pkgs=$(go list ./suites/... | grep $select "$SHARED") || { echo "::error::Listing the $GROUP group's shared packages failed or found none"; exit 1; }
-          make test-suites PKGS="$(echo $pkgs)" TEST_FLAGS="-skip KnownIssues"
+          select=-E; [ "$INVERT" = true ] && select=-vE
+          # list <kind> <pattern> <go list roots...>
+          list() {
+            go list "${@:3}" | grep $select "$2" | tr '\n' ' ' && return
+            echo "::error::Listing the $GROUP group's $1 packages failed or found none" >&2
+            return 1
+          }
+          shared=$(list shared "$SHARED" ./suites/...)
+          echo "SHARED_PKGS=$shared" >> "$GITHUB_ENV"
+          if [ -n "$ISOLATED" ]; then
+            isolated=$(list isolated "$ISOLATED" ./suitesisolated/... ./harnesstest/isolated/...)
+            echo "ISOLATED_PKGS=$isolated" >> "$GITHUB_ENV"
+          fi
+        working-directory: tests
+
+      # KnownIssues tests assert behaviour a backend fix has not landed for yet, so
+      # they fail by design until it does (tests/AGENTS.md).
+      - name: Run suites
+        run: make test-suites PKGS="$SHARED_PKGS" TEST_FLAGS="-skip KnownIssues"
         working-directory: tests
 
       # The shared stack is gone once the step above ends (its make target takes it
       # down). Prune what it left so the isolated run starts with the disk it needs.
       - name: Free disk before isolated suites
-        if: ${{ !cancelled() && matrix.isolated != '' }}
+        if: ${{ !cancelled() && env.ISOLATED_PKGS != '' }}
         run: |
           docker volume prune -af
           docker builder prune -af
@@ -220,12 +233,8 @@ jobs:
       # one at a time. Runs even when the shared suites failed, so one red run does
       # not hide the other.
       - name: Run isolated suites
-        if: ${{ !cancelled() && matrix.isolated != '' }}
-        run: |
-          set -o pipefail
-          select=-E; [ "$EXCLUDE" = true ] && select=-vE
-          pkgs=$(go list ./suitesisolated/... ./harnesstest/isolated/... | grep $select "$ISOLATED") || { echo "::error::Listing the $GROUP group's isolated packages failed or found none"; exit 1; }
-          make test-isolated ISOLATED_PKGS="$(echo $pkgs)"
+        if: ${{ !cancelled() && env.ISOLATED_PKGS != '' }}
+        run: make test-isolated ISOLATED_PKGS="$ISOLATED_PKGS"
         working-directory: tests
 
       - name: Upload container logs
