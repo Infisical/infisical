@@ -308,7 +308,7 @@ const oneSided = v3Side !== v4Side;
 const fails = (oneSided || groups.uncoveredData.length > 0) && !hasEscape;
 
 const display = (path) => path.replace(/[^\w./@$()[\]+-]/g, "?");
-const list = (paths) => paths.map((path) => `  - ${display(path)}`).join("\n");
+const list = (paths) => paths.map((path) => `  - \`${display(path)}\``).join("\n");
 const summary = [
   `v3 files: ${groups.v3.length}, v4 files: ${groups.v4.length}, data hooks with v4 wiring: ${groups.data.length}, data hooks without v4 wiring: ${groups.uncoveredData.length}, shared files: ${groups.shared.length}`
 ];
@@ -327,7 +327,7 @@ if (!fails && !oneSided) {
       groups.uncoveredData
         .map(
           ({ path, domains }) =>
-            `  - ${display(path)} (${domains.length ? `read by v4 data domains: ${domains.join(", ")}` : "no v4 data domain reads it yet"})`
+            `  - \`${display(path)}\` (${domains.length ? `read by v4 data domains: ${domains.join(", ")}` : "no v4 data domain reads it yet"})`
         )
         .join("\n")
     );
