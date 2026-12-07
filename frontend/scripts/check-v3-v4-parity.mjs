@@ -327,7 +327,7 @@ if (!fails && !oneSided) {
       groups.uncoveredData
         .map(
           ({ path, domains }) =>
-            `  - \`${display(path)}\` (${domains.length ? `read by v4 data domains: ${domains.join(", ")}` : "no v4 data domain reads it yet"})`
+            `  - \`${display(path)}\` (${domains.length ? `read by v4 data domains: ${domains.map(display).join(", ")}` : "no v4 data domain reads it yet"})`
         )
         .join("\n")
     );
