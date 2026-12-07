@@ -124,3 +124,23 @@ jobs:
         if: always()
         run: |
           make down-test-suite-containers
+
+  # The one check branch protection requires, so the jobs above can be split or renamed
+  # without changing it. Runs even when a job above failed or was skipped, so the check
+  # reports failure instead of being left pending.
+  check-be-pr:
+    name: Backend tests
+    if: always()
+    needs: [unit-and-integration, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every backend test job to pass
+        env:
+          UNIT_AND_INTEGRATION: ${{ needs.unit-and-integration.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "Unit and integration tests: $UNIT_AND_INTEGRATION"
+          echo "End-to-end tests: $E2E"
+          [ "$UNIT_AND_INTEGRATION" = success ] && [ "$E2E" = success ]

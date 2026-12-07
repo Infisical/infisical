@@ -62,16 +62,9 @@ test-harness: PKGS = ./harnesstest/shared/...
 # Extra `go test` flags, such as `-run` or `-skip`.
 TEST_FLAGS ?=
 
-# `SHARD=i/n` runs only the i-th of n slices of the packages, so CI can spread them across
-# runners. Packages are dealt out in turn in `go list` order, so each lands in exactly one slice.
-SHARD ?= 1/1
-shard_pkgs = go list $(1) | awk -v shard='$(SHARD)' 'BEGIN { split(shard, s, "/") } (NR - 1) % s[2] == s[1] - 1'
-
 test-suites test-harness:
 	@trap '$(MAKE) --no-print-directory down' EXIT; \
-	pkgs=$$($(call shard_pkgs,$(PKGS))); \
-	if [ -z "$$pkgs" ]; then echo "No packages in shard $(SHARD) of $(PKGS)" >&2; exit 1; fi; \
-	go run ./cmd/inf up && go test $$pkgs -count=1 $(TEST_FLAGS)
+	go run ./cmd/inf up && go test $(PKGS) -count=1 $(TEST_FLAGS)
 
 # Packages on harness.Isolated, which each boot their own Postgres, Redis and Infisical.
 # `-p 1` runs one package at a time, and each removes its containers and volumes before
@@ -82,9 +75,7 @@ ISOLATED_PKGS ?= ./suitesisolated/... ./harnesstest/isolated/...
 
 test-isolated:
 	@trap '$(MAKE) --no-print-directory down' EXIT; \
-	pkgs=$$($(call shard_pkgs,$(ISOLATED_PKGS))); \
-	if [ -z "$$pkgs" ]; then echo "No packages in shard $(SHARD) of $(ISOLATED_PKGS)" >&2; exit 1; fi; \
-	go test -p 1 $$pkgs -count=1 $(TEST_FLAGS)
+	go test -p 1 $(ISOLATED_PKGS) -count=1 $(TEST_FLAGS)
 
 # The shared suites and harness tests, then the isolated ones. The isolated run goes
 # ahead when the shared one fails, so one red run does not hide the other.
