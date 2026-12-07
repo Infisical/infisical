@@ -10,7 +10,7 @@ import {
   XCircleIcon
 } from "lucide-react";
 
-import { mcpAppLabel, McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
+import { McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
 import {
   MCP_APP_UNAVAILABLE_LABEL,
   MCP_APP_UNAVAILABLE_REASONS
@@ -37,6 +37,7 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,

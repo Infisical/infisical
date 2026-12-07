@@ -23,6 +23,7 @@ import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
+import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import {
   displayHostPattern,
   hostPatternOf,
@@ -144,6 +145,19 @@ const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
   );
 };
 
+const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
+  const reason = mcpAppUnavailableReason(service);
+  if (!reason) return null;
+  return (
+    <Badge
+      tone="soft"
+      reason={`${reason} Apps connected through the MCP endpoint can't use it yet.`}
+    >
+      Not available to apps
+    </Badge>
+  );
+};
+
 export const ServicesTable = ({
   orgId,
   projectId,
@@ -156,7 +170,8 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp
+  onSetUp,
+  marksAppAvailability = false
 }: {
   orgId: string;
   projectId: string;
@@ -170,6 +185,8 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  /** Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so. */
+  marksAppAvailability?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -181,6 +198,7 @@ export const ServicesTable = ({
     <>
       <OAuthAttention service={service} />
       <SetupBadge service={service} onSetUp={onSetUp} />
+      {marksAppAvailability && <AppAvailabilityBadge service={service} />}
     </>
   );
 

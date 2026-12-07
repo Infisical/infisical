@@ -9,11 +9,12 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { describeSession } from "./sessions";
+import { appOf, describeSession } from "./sessions";
 
 export const RevokeSessionDialog = ({
   orgId,
@@ -27,6 +28,7 @@ export const RevokeSessionDialog = ({
   onClose: () => void;
 }) => {
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
+  const app = session ? appOf(session) : null;
 
   return (
     <AlertDialog open={Boolean(session)} onOpenChange={(open) => !open && onClose()}>
@@ -36,8 +38,8 @@ export const RevokeSessionDialog = ({
             {session ? `Revoke session ${describeSession(session)}` : "Revoke session"}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Proxies stop attaching credentials for this session at their next poll. This cannot be
-            undone.
+            {app && `This also disconnects ${mcpAppLabel(app)}. `}Proxies stop attaching credentials
+            for this session at their next poll. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

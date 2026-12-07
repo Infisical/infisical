@@ -25,6 +25,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
@@ -33,12 +34,15 @@ import { readableFailure, saved } from "../../access/toast";
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { McpAppLine } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
+import { AppSessionAccess, AppSessionExpiry } from "./app-session";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
 import {
   actorName,
   actorSubtitle,
+  appOf,
   canEditSession,
   formatSessionExpiry,
   formatTimestamp,
@@ -337,8 +341,17 @@ const SessionStrip = ({
   );
   const inlineServices = sessionInlineServices(session);
   const namedServices = sessionNamedServices(session);
+  const app = appOf(session);
   return (
     <Grid gap={16} role="group" aria-label="Session details">
+      {app && (
+        <Detail>
+          <DetailLabel>App</DetailLabel>
+          <DetailValue>
+            <McpAppLine app={app} />
+          </DetailValue>
+        </Detail>
+      )}
       <Detail>
         <DetailLabel>
           {session.actor.type === AgentVaultMemberType.MachineIdentity
@@ -354,6 +367,14 @@ const SessionStrip = ({
           <DetailLabel>On behalf of</DetailLabel>
           <DetailValue>
             <ActorValue actor={{ ...session.onBehalfOf, type: AgentVaultMemberType.User }} />
+          </DetailValue>
+        </Detail>
+      )}
+      {app && (
+        <Detail>
+          <DetailLabel>Services</DetailLabel>
+          <DetailValue>
+            <AppSessionAccess session={session} />
           </DetailValue>
         </Detail>
       )}
@@ -449,15 +470,15 @@ const SessionStrip = ({
       )}
       {session.status !== AgentVaultSessionStatus.Revoked && (
         <Detail>
-          <DetailLabel>{hasExpired ? "Expired" : "Expires"}</DetailLabel>
+          <DetailLabel>{hasExpired && !app ? "Expired" : "Expires"}</DetailLabel>
           <DetailValue>
-            {session.expiresAt ? (
+            {app && <AppSessionExpiry app={app} />}
+            {!app && session.expiresAt && (
               <Tooltip content={formatTimestamp(session.expiresAt)}>
                 <span>{formatSessionExpiry(session.expiresAt)}</span>
               </Tooltip>
-            ) : (
-              <NoExpiry />
             )}
+            {!app && !session.expiresAt && <NoExpiry />}
           </DetailValue>
         </Detail>
       )}
@@ -543,12 +564,13 @@ export const SessionDetailsSheet = ({
   }
   const actions = useHeaderActions(projectId, session, () => setEditing(true), onRevoke);
   const status = session && SESSION_STATUS[session.status];
+  const app = session ? appOf(session) : null;
 
   return (
     <Sheet open={Boolean(sessionId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent size="workspace" onOpenAutoFocus={(event) => event.preventDefault()}>
         <SheetHeader actions={actions}>
-          <SheetTitle>{session?.label ?? "Session"}</SheetTitle>
+          <SheetTitle>{session?.label ?? (app ? mcpAppLabel(app) : "Session")}</SheetTitle>
           {status && (
             <SheetDescription asChild>
               <StatusText tone={status.tone} icon={status.icon} size="sm">

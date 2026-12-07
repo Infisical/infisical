@@ -2,12 +2,15 @@ import {
   AgentVaultCredentialType,
   AgentVaultDelegationScope,
   AgentVaultHttpMethod,
+  AgentVaultMcpAuthorizationRefusal,
+  AgentVaultMcpAvailability,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultServiceType,
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/hooks/api/agentVault/enums";
 import { sessionLogChunkKey } from "@app/hooks/api/agentVault/sessionLogDecrypt";
@@ -17,6 +20,8 @@ import type {
   TAgentVaultActorIdsDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultMcpAuthorizationRequest,
+  TAgentVaultMcpAuthorizationService,
   TAgentVaultSessionLogHistoryPage,
   TAgentVaultSessionLogRecord,
   TAgentVaultProductMember,
@@ -30,6 +35,7 @@ import type {
   TChangeAgentVaultDelegationSubjectsDTO,
   TCompleteAgentVaultOauthAuthorizationDTO,
   TCreateAgentVaultSessionDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TSetAgentVaultDelegationDTO,
   TUpdateAgentVaultMemberRolesDTO,
   TUpdateAgentVaultSessionDTO
@@ -399,25 +405,82 @@ const bundleRef = (bundle: number | null, index: number): TAgentVaultSession["ac
   return index === seeds.length - 1 ? { id: null, name: "Legacy billing" } : null;
 };
 
-seedDemoProject("agent-platform", {
-  sessions: seeds.map(
-    ([label, actor, onBehalfOf, bundle, services, status, created, expires, metadata], index) => ({
-      id: uuid("d1", index + 1),
-      label,
-      metadata: metadata ?? {},
-      actor,
-      onBehalfOf,
-      status,
-      createdAt: at(-created),
-      expiresAt: expires === null ? null : at(expires),
-      revokedAt: status === Revoked ? at(-created + 30) : null,
-      accessBundle: bundleRef(bundle, index),
-      services,
-      skills: SESSION_SKILLS[index] ?? [],
-      stats: null,
-      llmUsage: DEMO_LLM_USAGE[index] ?? null
-    })
+const appSession = (
+  index: number,
+  actor: TAgentVaultSessionActor,
+  client: NonNullable<TAgentVaultSession["client"]>,
+  status: AgentVaultSessionStatus,
+  created: number
+): TAgentVaultSession => ({
+  id: uuid("d5", index),
+  label: null,
+  metadata: {},
+  actor,
+  onBehalfOf: null,
+  source: AgentVaultSessionSource.App,
+  client,
+  status,
+  createdAt: at(-created),
+  expiresAt: at(60 * 24 * 14),
+  revokedAt: status === Revoked ? at(-created + 90) : null,
+  accessBundle: null,
+  services: [],
+  skills: [],
+  stats: null,
+  llmUsage: null
+});
+
+const APP_SESSIONS = [
+  appSession(
+    1,
+    sarah,
+    { id: "claude", name: "Claude", host: "claude.ai", key: "claude" },
+    Active,
+    25
+  ),
+  appSession(
+    2,
+    people[2],
+    { id: "agent.example.dev", name: "Acme Agent", host: "agent.example.dev", key: null },
+    Active,
+    75
+  ),
+  appSession(
+    3,
+    people[1],
+    { id: "chatgpt", name: "ChatGPT", host: "chatgpt.com", key: "chatgpt" },
+    Revoked,
+    60 * 5
   )
+];
+
+seedDemoProject("agent-platform", {
+  sessions: seeds
+    .map(
+      (
+        [label, actor, onBehalfOf, bundle, services, status, created, expires, metadata],
+        index
+      ): TAgentVaultSession => ({
+        id: uuid("d1", index + 1),
+        label,
+        metadata: metadata ?? {},
+        actor,
+        onBehalfOf,
+        source: AgentVaultSessionSource.Token,
+        client: null,
+        status,
+        createdAt: at(-created),
+        expiresAt: expires === null ? null : at(expires),
+        revokedAt: status === Revoked ? at(-created + 30) : null,
+        accessBundle: bundleRef(bundle, index),
+        services,
+        skills: SESSION_SKILLS[index] ?? [],
+        stats: null,
+        llmUsage: DEMO_LLM_USAGE[index] ?? null
+      })
+    )
+    .concat(APP_SESSIONS)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 });
 
 const withBundleNames = (project: TDemoProject) => {
@@ -937,15 +1000,103 @@ const memberName = (member: TAgentVaultProductMember) =>
     ? [member.firstName, member.lastName, member.email, member.username].join(" ")
     : member.name;
 
+const DEMO_MCP_ORG = { id: "demo", name: "Acme" };
+
+const mcpService = (
+  index: number,
+  name: string,
+  hostPattern: string,
+  extra: Partial<TAgentVaultMcpAuthorizationService> = {}
+): TAgentVaultMcpAuthorizationService => ({
+  id: uuid("d6", index),
+  name,
+  type: AgentVaultServiceType.Mcp,
+  hostPattern,
+  needsPersonalSetup: false,
+  personalValuesSet: false,
+  mcpAvailability: AgentVaultMcpAvailability.Available,
+  ...extra
+});
+
+const DEMO_MCP_SERVICES = [
+  mcpService(1, "linear-mcp", "mcp.linear.app:443"),
+  mcpService(2, "notion-mcp", "mcp.notion.com:443", { needsPersonalSetup: true }),
+  mcpService(3, "atlassian-mcp", "mcp.atlassian.com:443", {
+    mcpAvailability: AgentVaultMcpAvailability.UnsupportedTransport
+  }),
+  mcpService(4, "sentry-mcp", "mcp.sentry.dev:443"),
+  mcpService(5, "github-mcp", "api.githubcopilot.com:443", {
+    needsPersonalSetup: true,
+    personalValuesSet: true
+  }),
+  mcpService(6, "stripe-mcp", "mcp.stripe.com:443"),
+  mcpService(7, "zendesk-mcp", "mcp.zendesk.com:443")
+];
+
+const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
+  [AgentVaultMcpAuthorizationRefusal.NotInOrg]:
+    "This MCP URL belongs to an organization you aren't a member of. Ask an admin of that organization to invite you.",
+  [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization this MCP URL belongs to.",
+  [AgentVaultMcpAuthorizationRefusal.SwitchOrg]:
+    "This MCP URL belongs to Acme. Switch to it to continue.",
+  [AgentVaultMcpAuthorizationRefusal.NotAMember]:
+    "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
+  [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
+    "This proxy's MCP endpoint is turned off. Ask a project admin to turn it back on.",
+  [AgentVaultMcpAuthorizationRefusal.SubOrg]:
+    "This MCP URL belongs to Acme. Switch to it to continue."
+};
+
+// The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that
+// code, and anything else names itself.
+const demoMcpAuthorizationRequest = ({
+  clientId,
+  orgId
+}: TGetAgentVaultMcpAuthorizationRequestDTO): TAgentVaultMcpAuthorizationRequest => {
+  const app =
+    clientId === "claude"
+      ? { id: clientId, name: "Claude", host: "claude.ai", key: "claude" }
+      : { id: clientId, name: "Acme Agent", host: "agent.example.dev", key: null };
+  const code = Object.values(AgentVaultMcpAuthorizationRefusal).find(
+    (refusal) => clientId === `demo-${refusal}`
+  );
+  if (code === AgentVaultMcpAuthorizationRefusal.ChooseOrg && !orgId)
+    return {
+      app,
+      organization: null,
+      organizations: [DEMO_MCP_ORG, { id: "demo-labs", name: "Acme Labs" }],
+      refusal: { code, message: DEMO_MCP_REFUSALS[code] }
+    };
+  if (code && code !== AgentVaultMcpAuthorizationRefusal.ChooseOrg)
+    return {
+      app,
+      organization: code === AgentVaultMcpAuthorizationRefusal.NotInOrg ? null : DEMO_MCP_ORG,
+      refusal: { code, message: DEMO_MCP_REFUSALS[code] }
+    };
+  return {
+    app,
+    organization: DEMO_MCP_ORG,
+    refusal: null,
+    project: { id: "agent-platform", name: "Agent Platform" },
+    proxy: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
+    services: DEMO_MCP_SERVICES
+  };
+};
+
 const slice = <T>(rows: T[], limit = 20, offset = 0) => ({
   rows: rows.slice(offset, offset + limit),
   totalCount: rows.length
 });
 
 export const agentVaultDemo: AgentVaultAdapter = {
-  useSessions: (_, projectId, { scope, statuses, search, metadata, limit = 20, offset = 0 }) => {
+  useSessions: (
+    _,
+    projectId,
+    { scope, statuses, sources, search, metadata, limit = 20, offset = 0 }
+  ) => {
     const term = search?.toLowerCase();
     const statusSet = new Set(statuses);
+    const sourceSet = new Set(sources);
     const project = demoProject(agentVaultDemoStore.use(), projectId);
     const matched = project.sessions
       .map(withBundleNames(project))
@@ -953,6 +1104,7 @@ export const agentVaultDemo: AgentVaultAdapter = {
         (session) =>
           (scope !== AgentVaultSessionScope.Mine || isMine(session)) &&
           (!statusSet.size || statusSet.has(session.status)) &&
+          (!sourceSet.size || sourceSet.has(session.source)) &&
           Object.entries(metadata ?? {}).every(([key, value]) => session.metadata[key] === value) &&
           (!term ||
             [
@@ -961,7 +1113,8 @@ export const agentVaultDemo: AgentVaultAdapter = {
               session.actor.type === AgentVaultMemberType.User ? session.actor.email : null,
               session.onBehalfOf ? displayName(session.onBehalfOf) : null,
               session.onBehalfOf?.email,
-              session.accessBundle?.name
+              session.accessBundle?.name,
+              session.client?.name
             ].some((value) => value?.toLowerCase().includes(term)))
       );
     return {
@@ -1018,6 +1171,8 @@ export const agentVaultDemo: AgentVaultAdapter = {
           metadata: metadata ?? {},
           actor: sarah,
           onBehalfOf: null,
+          source: AgentVaultSessionSource.Token,
+          client: null,
           status: Active,
           createdAt: now(),
           expiresAt:
@@ -1501,5 +1656,13 @@ export const agentVaultDemo: AgentVaultAdapter = {
       error: error ? (errorDescription ?? error) : null,
       scopes: []
     })
-  )
+  ),
+  useMcpAuthorizationRequest: (_, params) => ({
+    data: params ? demoMcpAuthorizationRequest(params) : undefined,
+    isPending: false,
+    error: null,
+    refetch: async () => undefined
+  }),
+  useCreateMcpAuthorization: fixtureMutation(() => ({ callbackUrl: "" })),
+  useDenyMcpAuthorization: fixtureMutation(() => ({ callbackUrl: "" }))
 };

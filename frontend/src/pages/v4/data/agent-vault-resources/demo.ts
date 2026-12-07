@@ -349,6 +349,29 @@ const seedServices: TAgentVaultService[] = [
       ]
     },
     hook: null
+  },
+  {
+    ...base(11, "jira-mcp", "Legacy Jira MCP server for the support team", 1),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: "https://mcp.jira.acme.dev/sse",
+    transport: AgentVaultMcpTransport.Sse,
+    hostPattern: "mcp.jira.acme.dev:443",
+    allowedTools: null,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.Connected,
+      issuer: "https://mcp.jira.acme.dev",
+      grantedScopes: [],
+      requiredScopes: [],
+      expiresAt: at(30 * DAY),
+      authorizedAt: at(-1 * DAY),
+      lastError: null
+    },
+    customHeaders: [],
+    variableReferences: [],
+    hook: null
   }
 ];
 
@@ -579,6 +602,13 @@ const seedSkills: TDemoSkill[] = [
   skillSeed(3, "refund-lookup", "Look up an order and its refunds for a support question", 1)
 ];
 
+// As the server answers: the endpoint is set while it is on, and the URL is kept while it is off.
+const mcpEndpointOf = (enabled: boolean, publicUrl: string | null) => ({
+  mcpEndpointEnabled: enabled,
+  mcpPublicUrl: publicUrl,
+  mcpEndpoint: enabled && publicUrl ? { url: `${publicUrl}/mcp` } : null
+});
+
 const seedProxies: TAgentVaultProxy[] = [
   {
     id: uuid("d2", 1),
@@ -591,6 +621,9 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
+    mcpEndpoint: { url: "https://mcp.acme.com/mcp" },
+    mcpEndpointEnabled: true,
+    mcpPublicUrl: "https://mcp.acme.com",
     createdAt: at(-80 * DAY)
   },
   {
@@ -604,6 +637,9 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.AnyHost,
     allowedHosts: "*.acme.dev, registry.npmjs.org",
     pollInterval: 30,
+    mcpEndpoint: null,
+    mcpEndpointEnabled: false,
+    mcpPublicUrl: null,
     createdAt: at(-50 * DAY)
   },
   {
@@ -617,6 +653,9 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
+    mcpEndpoint: null,
+    mcpEndpointEnabled: false,
+    mcpPublicUrl: null,
     createdAt: at(-2 * DAY)
   }
 ];
@@ -633,6 +672,9 @@ const supportProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
+    mcpEndpoint: null,
+    mcpEndpointEnabled: false,
+    mcpPublicUrl: null,
     createdAt: at(-6 * DAY)
   },
   {
@@ -646,6 +688,9 @@ const supportProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
+    mcpEndpoint: { url: "https://mcp-eu.acme.com/mcp" },
+    mcpEndpointEnabled: true,
+    mcpPublicUrl: "https://mcp-eu.acme.com",
     createdAt: at(-1 * DAY)
   }
 ];
@@ -1899,8 +1944,11 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   }),
 
   useProxies: query("proxies", (state, _projectId: string, params = {}) => {
-    const rows = state.proxies.filter((proxy) =>
-      matches(params.search, proxy.name, proxy.description)
+    const rows = state.proxies.filter(
+      (proxy) =>
+        matches(params.search, proxy.name, proxy.description) &&
+        (params.mcpEndpointEnabled === undefined ||
+          Boolean(proxy.mcpEndpointEnabled) === params.mcpEndpointEnabled)
     );
     const sorted = sortBy(
       rows,
@@ -1920,6 +1968,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         trafficPolicy?: AgentVaultTrafficPolicy;
         allowedHosts?: string | null;
         pollInterval?: number;
+        mcpEndpointEnabled?: boolean;
+        mcpPublicUrl?: string | null;
       },
       state
     ) => {
@@ -1936,7 +1986,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         trafficPolicy: dto.trafficPolicy ?? AgentVaultTrafficPolicy.ServiceHosts,
         allowedHosts: dto.allowedHosts ?? null,
         pollInterval: dto.pollInterval ?? 60,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        ...mcpEndpointOf(dto.mcpEndpointEnabled ?? false, dto.mcpPublicUrl ?? null)
       };
       return {
         state: bump({ ...state, proxies: [...state.proxies, proxy] }),
@@ -1947,9 +1998,13 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   useUpdateProxy: mutation(
     ({ proxyId, ...dto }: { proxyId: string } & Partial<TAgentVaultProxy>, state) => {
       const proxy = state.proxies.find((seed) => seed.id === proxyId) ?? notFound("Proxy");
-      const updated = {
+      const merged = {
         ...proxy,
         ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined))
+      };
+      const updated = {
+        ...merged,
+        ...mcpEndpointOf(merged.mcpEndpointEnabled ?? false, merged.mcpPublicUrl ?? null)
       };
       return {
         state: {

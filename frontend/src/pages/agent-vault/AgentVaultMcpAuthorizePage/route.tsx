@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
+import { handoffToV4 } from "@app/helpers/v4Bridge";
 import { projectKeys } from "@app/hooks/api";
 import { getAgentVaultMcpAuthorizationRequestQuery } from "@app/hooks/api/agentVault/queries";
 import { fetchProjectById } from "@app/hooks/api/projects/queries";
@@ -32,7 +33,8 @@ export const Route = createFileRoute(
   validateSearch: zodValidator(AuthorizeSearchSchema),
   // The personal-values dialog and what it opens read the project from route context, as on Agent Vault's
   // org-scoped pages, so the request is read here and its project published once the server names one.
-  beforeLoad: async ({ context, search }) => {
+  beforeLoad: async ({ context, location, search }) => {
+    handoffToV4(location);
     const base = { productType: ProjectType.AgentVault };
     const params = toAuthorizationRequestParams(search);
     if (!params) return base;

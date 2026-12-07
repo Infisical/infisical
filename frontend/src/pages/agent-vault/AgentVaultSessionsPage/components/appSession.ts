@@ -1,5 +1,5 @@
-import { mcpAppLabel } from "@app/components/agent-vault/McpApp";
 import { memberDisplayName } from "@app/components/agent-vault/MemberName";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { AgentVaultSessionSource } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 

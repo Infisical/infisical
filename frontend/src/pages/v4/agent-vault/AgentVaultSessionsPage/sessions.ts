@@ -2,10 +2,12 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { z } from "zod";
 
 import { describeHookNarrowing } from "@app/components/agent-vault/hooks/hookSchema";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canActOnAgentVaultSession } from "@app/helpers/agentVaultPermissions";
 import {
   AgentVaultMemberType,
   AgentVaultServiceType,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -57,13 +59,39 @@ export const describeActor = (actor: TAgentVaultSessionActor) => {
   return name === subtitle ? subtitle : `${name} (${subtitle})`;
 };
 
-export const describeSession = (session: TAgentVaultSession) =>
-  session.label
-    ? `"${session.label}" for "${actorName(session.actor)}"`
-    : `for "${actorName(session.actor)}"`;
+export const SESSION_SOURCE_LABELS: Record<AgentVaultSessionSource, string> = {
+  [AgentVaultSessionSource.App]: "App sign-in",
+  [AgentVaultSessionSource.Token]: "Session token"
+};
 
+// Signed in from an app through a proxy's MCP endpoint rather than created with a session token.
+export const appOf = (session: Pick<TAgentVaultSession, "source" | "client">) =>
+  session.source === AgentVaultSessionSource.App ? session.client : null;
+
+export const APP_SESSION_ACCESS = "All MCP services";
+
+// An app session reaches every MCP service its user reaches, read live, rather than a bundle or a list.
+export const appSessionAccessHint = (session: Pick<TAgentVaultSession, "actor">) =>
+  `Every MCP service ${actorName(session.actor)} can use, including ones added later.`;
+
+// The sign-in slides with use, so there is no date to show; it lasts the org's session length, or the instance default.
+export const appSessionIdleHint = (app: NonNullable<TAgentVaultSession["client"]>) =>
+  `Runs until revoked, or until ${mcpAppLabel(app)} goes unused for longer than your organization's session length.`;
+
+// The label tells sessions apart when one identity holds several, so it leads; an app session without one goes by
+// its app.
+export const describeSession = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  const name = session.label ?? (app ? mcpAppLabel(app) : null);
+  return name ? `"${name}" for "${actorName(session.actor)}"` : `for "${actorName(session.actor)}"`;
+};
+
+// The API refuses edits once the owner, or the user it acts on behalf of, is deleted, and once an app session has
+// ended, since that means its app was disconnected.
 export const canEditSession = (session: TAgentVaultSession) =>
-  session.actor.id !== null && session.onBehalfOf?.id !== null;
+  session.actor.id !== null &&
+  session.onBehalfOf?.id !== null &&
+  !(appOf(session) && session.status === AgentVaultSessionStatus.Revoked);
 
 export const useCanActOnSession = (projectId: string) => {
   const { permission } = useProjectPermission(projectId);

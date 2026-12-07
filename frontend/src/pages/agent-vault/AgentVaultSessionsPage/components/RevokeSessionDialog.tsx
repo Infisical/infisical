@@ -1,8 +1,8 @@
-import { mcpAppLabel } from "@app/components/agent-vault/McpApp";
 import { memberDisplayName } from "@app/components/agent-vault/MemberName";
 import { createNotification } from "@app/components/notifications";
 import { ConfirmationAlertDialog } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { useRevokeAgentVaultSession } from "@app/hooks/api/agentVault";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 

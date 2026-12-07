@@ -1,0 +1,436 @@
+import { type ReactNode, useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
+import { toast, Toaster } from "@infisical/cipher/ui/sonner";
+import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import { isAxiosError } from "axios";
+import { addSeconds, formatISO } from "date-fns";
+
+import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
+import { SessionStorageKeys } from "@app/const";
+import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import {
+  AgentVaultMcpAuthorizationRefusal,
+  AgentVaultMcpAvailability
+} from "@app/hooks/api/agentVault/enums";
+import type {
+  TAgentVaultMcpAuthorizationRequest,
+  TAgentVaultMcpAuthorizationService,
+  TAgentVaultMcpOrgRef,
+  TGetAgentVaultMcpAuthorizationRequestDTO
+} from "@app/hooks/api/agentVault/types";
+import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
+
+import { AuthPage } from "../../auth/components/AuthPage";
+import { ProviderIcon } from "../../components/provider-icon";
+import { useV4Adapter, useV4Mode } from "../../data/adapters";
+import { liveQueryClient } from "../../data/live-query-client";
+import { orgHref, v4Path } from "../../links";
+import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
+
+const ROUTE = v4Path("/agent-vault/mcp/authorize");
+const PAGE_TITLE = "Connect an App";
+const VISIBLE_SERVICES = 5;
+// Long enough to pick an organization and pass its MFA or SSO before returning here.
+const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
+
+type TSearch = {
+  client_id?: string;
+  redirect_uri?: string;
+  scope?: string;
+  resource?: string;
+  orgId?: string;
+};
+
+// Null when the link lacks what the server needs to check the app, which the page explains instead of asking.
+const toRequestParams = (search: TSearch): TGetAgentVaultMcpAuthorizationRequestDTO | null => {
+  if (!search.client_id || !search.redirect_uri || !search.resource) return null;
+  return {
+    clientId: search.client_id,
+    redirectUri: search.redirect_uri,
+    scope: search.scope,
+    resource: search.resource,
+    orgId: search.orgId
+  };
+};
+
+const needsMemberSetup = (service: TAgentVaultMcpAuthorizationService) =>
+  service.mcpAvailability === AgentVaultMcpAvailability.Available &&
+  service.needsPersonalSetup &&
+  !service.personalValuesSet;
+
+const serverMessage = (error: unknown) =>
+  isAxiosError<{ message?: unknown }>(error) && typeof error.response?.data?.message === "string"
+    ? error.response.data.message
+    : null;
+
+const isBadLink = (error: unknown) => {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 429;
+};
+
+const Exchange = ({ request }: { request?: TAgentVaultMcpAuthorizationRequest }) => (
+  <Inline gap={12} align="center" wrap={false}>
+    {request ? <McpAppMedia app={request.app} size="xl" /> : <Skeleton width={40} height={40} />}
+    <Icon name="arrow-right-left" label="connects to" />
+    <ProviderIcon icon="Infisical.png" alt="Infisical" size="xl" />
+  </Inline>
+);
+
+const ServiceRow = ({
+  service,
+  setupHref
+}: {
+  service: TAgentVaultMcpAuthorizationService;
+  setupHref?: string;
+}) => {
+  const isUnavailable = service.mcpAvailability !== AgentVaultMcpAvailability.Available;
+  let meta: ReactNode;
+  if (isUnavailable) {
+    meta = (
+      <Badge
+        tone="soft"
+        reason={
+          MCP_APP_UNAVAILABLE_REASONS[
+            service.mcpAvailability as keyof typeof MCP_APP_UNAVAILABLE_REASONS
+          ]
+        }
+      >
+        Not available to apps
+      </Badge>
+    );
+  } else if (needsMemberSetup(service)) {
+    // The setup dialog needs a project route, which this page doesn't have, so it opens Services in a new tab.
+    meta = setupHref ? (
+      <Button asChild variant="outline" size="xs">
+        <a href={setupHref} target="_blank" rel="noopener noreferrer">
+          Connect
+        </a>
+      </Button>
+    ) : (
+      <StatusText tone="warn" size="sm">
+        Requires your setup
+      </StatusText>
+    );
+  }
+  return (
+    <ListRow
+      value={service.id}
+      label={service.name}
+      title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
+      meta={meta}
+    />
+  );
+};
+
+const McpAuthorize = () => {
+  const mode = useV4Mode();
+  const agentVault = useV4Adapter("agentVault");
+  const search = useSearch({ from: ROUTE });
+  const { organizationId, organizations, accountEmail } = useRouteContext({ from: ROUTE });
+  const navigate = useNavigate();
+  const params = toRequestParams(search);
+  const request = agentVault.useMcpAuthorizationRequest(organizationId ?? "", params);
+  const createAuthorization = agentVault.useCreateMcpAuthorization();
+  const denyAuthorization = agentVault.useDenyMcpAuthorization();
+  const [redirectingTo, setRedirectingTo] = useState<"allow" | "deny" | null>(null);
+  const [showsAllServices, setShowsAllServices] = useState(false);
+
+  const data = params ? request.data : undefined;
+  const refusal = data?.refusal ?? null;
+  const appName = data ? mcpAppLabel(data.app) : "This app";
+  const isPkceMissing =
+    !search.code_challenge ||
+    search.code_challenge.length < 43 ||
+    search.code_challenge_method !== "S256";
+  const isSwitch =
+    refusal?.code === AgentVaultMcpAuthorizationRefusal.SwitchOrg ||
+    refusal?.code === AgentVaultMcpAuthorizationRefusal.SubOrg;
+  // A sub-organization session switches to the parent organization the server names, the same way.
+  const organizationToSwitchTo = isSwitch ? (data?.organization ?? null) : null;
+
+  const returnTo = (callbackUrl: string, outcome: "allow" | "deny") => {
+    setRedirectingTo(outcome);
+    if (mode === "live") window.location.replace(callbackUrl);
+  };
+
+  const handleAllow = async () => {
+    if (!data?.organization || !params || !search.code_challenge) return;
+    try {
+      const { callbackUrl } = await createAuthorization.mutateAsync({
+        clientId: params.clientId,
+        redirectUri: params.redirectUri,
+        state: search.state,
+        codeChallenge: search.code_challenge,
+        codeChallengeMethod: "S256",
+        scope: params.scope,
+        resource: params.resource,
+        orgId: data.organization.id
+      });
+      returnTo(callbackUrl, "allow");
+    } catch (error) {
+      toast.error(serverMessage(error) ?? `Couldn't connect ${appName}. Try again.`);
+    }
+  };
+
+  const handleDeny = async () => {
+    if (!params) return;
+    try {
+      const { callbackUrl } = await denyAuthorization.mutateAsync({
+        clientId: params.clientId,
+        redirectUri: params.redirectUri,
+        state: search.state
+      });
+      returnTo(callbackUrl, "deny");
+    } catch (error) {
+      toast.error(serverMessage(error) ?? "Couldn't deny the request. Try again.");
+    }
+  };
+
+  // The picker issues a token for the organization (after its MFA or SSO) and returns to the stored URL, which asks
+  // again. SSO enforcement is checked first because it would open the picker's full list instead.
+  const handleSwitchOrganization = (organization: TAgentVaultMcpOrgRef) => {
+    const target = organizations.find(({ id }) => id === organization.id);
+    const ssoEnforcementError = target ? getSsoEnforcementError(target) : null;
+    if (ssoEnforcementError) {
+      toast.error(ssoEnforcementError);
+      return;
+    }
+    if (mode !== "live") return;
+    sessionStorage.setItem(
+      SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
+      JSON.stringify({
+        expiry: formatISO(addSeconds(new Date(), ORG_SWITCH_RETURN_TTL_SECONDS)),
+        data: window.location.href
+      })
+    );
+    navigate({ to: v4Path("/login/select-organization"), search: { org_id: organization.id } });
+  };
+
+  const handleChooseOrganization = (organization: TAgentVaultMcpOrgRef) =>
+    navigate({ to: ROUTE, search: { ...search, orgId: organization.id }, replace: true });
+
+  if (redirectingTo && data) {
+    return (
+      <AuthPage
+        variant="focused"
+        pageTitle={PAGE_TITLE}
+        progress={<Exchange request={data} />}
+        title={redirectingTo === "allow" ? `${data.app.name} connected` : "Request denied"}
+      >
+        <StatusText size="md" loading>
+          Returning to {appName}
+        </StatusText>
+      </AuthPage>
+    );
+  }
+
+  const renderBody = () => {
+    if (!params) {
+      return (
+        <Alert
+          tone="bad"
+          title="This sign-in link is missing the app's details. Start connecting again from the app."
+        />
+      );
+    }
+    if (request.isPending) return <Skeleton lines={4} />;
+    if (request.error || !data) {
+      if (isBadLink(request.error)) {
+        return (
+          <Alert
+            tone="bad"
+            title={
+              serverMessage(request.error) ??
+              "This sign-in request is invalid. Start connecting again from the app."
+            }
+          />
+        );
+      }
+      return (
+        <Alert
+          tone="bad"
+          title="Couldn't load this request."
+          actions={
+            <Button variant="outline" size="sm" onClick={() => request.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      );
+    }
+
+    // Services the member has to connect first lead, so a long list never hides them.
+    const services = [...(data.services ?? [])].sort(
+      (a, b) =>
+        Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
+    );
+    const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
+    const setupHref =
+      mode === "live" && data.organization && data.project
+        ? orgHref(data.organization.id, `/projects/agent-vault/${data.project.id}/services`)
+        : undefined;
+
+    return (
+      <>
+        <DataList
+          variant="props"
+          items={[
+            ...(data.organization ? [["Organization", data.organization.name] as const] : []),
+            ...(data.project ? [["Project", data.project.name] as const] : []),
+            ...(data.proxy
+              ? [
+                  [
+                    "MCP URL",
+                    <Meta key="url" title={`${data.proxy.name}: ${data.proxy.publicUrl}/mcp`}>
+                      {data.proxy.publicUrl}/mcp
+                    </Meta>
+                  ] as const
+                ]
+              : []),
+            ["Account", accountEmail]
+          ]}
+        />
+
+        {refusal?.code === AgentVaultMcpAuthorizationRefusal.ChooseOrg &&
+          Boolean(data.organizations?.length) && (
+            <Stack gap={8}>
+              <Text>{refusal.message}</Text>
+              <List label="Organizations" variant="framed">
+                {data.organizations?.map((organization) => (
+                  <ListRow
+                    key={organization.id}
+                    value={organization.id}
+                    label={organization.name}
+                    title={organization.name}
+                    selectable
+                    onClick={() => handleChooseOrganization(organization)}
+                  />
+                ))}
+              </List>
+            </Stack>
+          )}
+
+        {refusal && refusal.code !== AgentVaultMcpAuthorizationRefusal.ChooseOrg && (
+          <Alert tone={isSwitch ? "info" : "bad"}>{refusal.message}</Alert>
+        )}
+
+        {!refusal && (
+          <Stack gap={8}>
+            <Text>{appName} will be able to use:</Text>
+            {services.length ? (
+              <List
+                label="Services"
+                variant="framed"
+                size="sm"
+                footer={
+                  services.length > visibleServices.length ? (
+                    <Inline justify="between" align="center">
+                      <Text muted>+ {services.length - visibleServices.length} more</Text>
+                      <Button variant="ghost" size="xs" onClick={() => setShowsAllServices(true)}>
+                        Show all
+                      </Button>
+                    </Inline>
+                  ) : undefined
+                }
+              >
+                {visibleServices.map((service) => (
+                  <ServiceRow key={service.id} service={service} setupHref={setupHref} />
+                ))}
+              </List>
+            ) : (
+              <Text muted>
+                No MCP services yet. Once your access bundles include one, {appName} can use it
+                without connecting again.
+              </Text>
+            )}
+            {services.length > 0 && (
+              <Meta mono={false}>
+                Includes MCP services you get access to later. You can disconnect it in Sessions.
+              </Meta>
+            )}
+          </Stack>
+        )}
+
+        {!refusal && isPkceMissing && (
+          <Alert tone="bad">
+            {appName} didn&apos;t send an S256 PKCE code challenge, which this sign-in needs. Start
+            connecting again from the app.
+          </Alert>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <AuthPage
+      variant="focused"
+      pageTitle={PAGE_TITLE}
+      progress={<Exchange request={data} />}
+      title={data ? data.app.name : "Connect an app"}
+      description={data ? "wants to use your Agent Vault services on your behalf." : undefined}
+    >
+      <Stack gap={24}>
+        {data && isSelfReportedMcpApp(data.app) && <McpAppHost app={data.app} />}
+        {data && isSelfReportedMcpApp(data.app) && (
+          <Alert tone="warn">
+            Infisical doesn&apos;t recognize this app. Allow it only if you added this MCP URL to it
+            yourself.
+          </Alert>
+        )}
+        {renderBody()}
+        <Inline gap={8} wrap={false}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="flex-1"
+            onClick={handleDeny}
+            loading={denyAuthorization.isPending}
+            disabled={!data || createAuthorization.isPending}
+          >
+            Deny
+          </Button>
+          {organizationToSwitchTo ? (
+            <Button
+              variant="accent"
+              size="lg"
+              className="flex-2"
+              onClick={() => handleSwitchOrganization(organizationToSwitchTo)}
+            >
+              Switch to {organizationToSwitchTo.name}
+            </Button>
+          ) : (
+            <Button
+              variant="accent"
+              size="lg"
+              className="flex-2"
+              onClick={handleAllow}
+              loading={createAuthorization.isPending}
+              disabled={!data || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending}
+            >
+              {/* The host is what tells a lookalike apart, so it stays beside a self-chosen name. */}
+              {data ? `Allow ${mcpAppLabel(data.app)}` : "Allow"}
+            </Button>
+          )}
+        </Inline>
+      </Stack>
+    </AuthPage>
+  );
+};
+
+export const AgentVaultMcpAuthorizePage = () => (
+  <QueryClientProvider client={liveQueryClient}>
+    <TooltipProvider>
+      <McpAuthorize />
+    </TooltipProvider>
+    <Toaster />
+  </QueryClientProvider>
+);

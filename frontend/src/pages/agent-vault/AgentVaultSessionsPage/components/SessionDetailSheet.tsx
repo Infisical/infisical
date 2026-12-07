@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { mcpAppLabel, McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
+import { McpAppIcon, McpAppName } from "@app/components/agent-vault/McpApp";
 import { memberDisplayName, memberSubtitle } from "@app/components/agent-vault/MemberName";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
@@ -33,6 +33,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization, useProject, useProjectPermission, useUser } from "@app/context";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canActOnAgentVaultSession } from "@app/helpers/agentVaultPermissions";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault";
 import { TAgentVaultSession, TAgentVaultSessionSkill } from "@app/hooks/api/agentVault/types";

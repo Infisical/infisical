@@ -11,10 +11,15 @@ import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
-import { useCompleteAgentVaultOauthAuthorization } from "@app/hooks/api/agentVault/mutations";
+import {
+  useCompleteAgentVaultOauthAuthorization,
+  useCreateAgentVaultMcpAuthorization,
+  useDenyAgentVaultMcpAuthorization
+} from "@app/hooks/api/agentVault/mutations";
 import {
   AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS,
   agentVaultKeys,
+  getAgentVaultMcpAuthorizationRequestQuery,
   getSessionLogStorageError,
   type TAgentVaultProxyList,
   type TAgentVaultSessionList
@@ -710,5 +715,15 @@ export const agentVaultLive: AgentVaultAdapter = {
       onSuccess: (delegation, { machineIdentityId }) => writeResult(machineIdentityId, delegation)
     });
   },
-  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization
+  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization,
+  useMcpAuthorizationRequest: (orgId, params) =>
+    useQuery({
+      ...getAgentVaultMcpAuthorizationRequestQuery(
+        orgId,
+        params ?? { clientId: "", redirectUri: "", resource: "" }
+      ),
+      enabled: Boolean(params)
+    }),
+  useCreateMcpAuthorization: useCreateAgentVaultMcpAuthorization,
+  useDenyMcpAuthorization: useDenyAgentVaultMcpAuthorization
 };

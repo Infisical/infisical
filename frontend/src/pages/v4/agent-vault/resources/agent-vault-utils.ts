@@ -25,7 +25,8 @@ export const AgentVaultDocs = {
   memberProvidedValues: `${DOCS}/http-apis#member-provided-values`,
   variables: `${DOCS}/variables`,
   skills: `${DOCS}/skills`,
-  proxies: `${DOCS}/proxies`
+  proxies: `${DOCS}/proxies`,
+  appsGuide: `${DOCS}/guides/apps`
 } as const;
 
 export const formatDay = (value: string) => format(new Date(value), "MMM d, yyyy");

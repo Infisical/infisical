@@ -79,6 +79,7 @@ import { Route as v4OrganizationAuditLogsPageRouteImport } from './pages/v4/orga
 import { Route as v4OrganizationAccessManagementPageRouteImport } from './pages/v4/organization/AccessManagementPage/route'
 import { Route as v4OrganizationNotPortedPageRouteImport } from './pages/v4/organization/NotPortedPage/route'
 import { Route as v4AgentVaultAgentVaultOAuthCallbackPageRouteImport } from './pages/v4/agent-vault/AgentVaultOAuthCallbackPage/route'
+import { Route as v4AgentVaultAgentVaultMcpAuthorizePageRouteImport } from './pages/v4/agent-vault/AgentVaultMcpAuthorizePage/route'
 import { Route as v4AdminIntegrationsPageRouteImport } from './pages/v4/admin/IntegrationsPage/route'
 import { Route as v4AdminEnvironmentPageRouteImport } from './pages/v4/admin/EnvironmentPage/route'
 import { Route as v4AdminEncryptionPageRouteImport } from './pages/v4/admin/EncryptionPage/route'
@@ -1114,6 +1115,13 @@ const v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute =
   v4AgentVaultAgentVaultOAuthCallbackPageRouteImport.update({
     id: '/agent-vault/oauth/callback',
     path: '/agent-vault/oauth/callback',
+    getParentRoute: () => v4RouteRoute,
+  } as any)
+
+const v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute =
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteImport.update({
+    id: '/agent-vault/mcp/authorize',
+    path: '/agent-vault/mcp/authorize',
     getParentRoute: () => v4RouteRoute,
   } as any)
 
@@ -4947,6 +4955,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AdminIntegrationsPageRouteImport
       parentRoute: typeof v4AdminAdminShellRouteImport
     }
+    '/v4/agent-vault/mcp/authorize': {
+      id: '/v4/agent-vault/mcp/authorize'
+      path: '/agent-vault/mcp/authorize'
+      fullPath: '/v4/agent-vault/mcp/authorize'
+      preLoaderRoute: typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteImport
+      parentRoute: typeof v4RouteImport
+    }
     '/v4/agent-vault/oauth/callback': {
       id: '/v4/agent-vault/oauth/callback'
       path: '/agent-vault/oauth/callback'
@@ -8560,6 +8575,7 @@ interface v4RouteRouteChildren {
   v4AuthNoOrgPageRouteRoute: typeof v4AuthNoOrgPageRouteRoute
   v4AuthOrgOnboardingPageRouteRoute: typeof v4AuthOrgOnboardingPageRouteRoute
   v4RedirectsLegacyPamAccessRedirectRouteRoute: typeof v4RedirectsLegacyPamAccessRedirectRouteRoute
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute: typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute: typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute
   v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute
@@ -8581,6 +8597,8 @@ const v4RouteRouteChildren: v4RouteRouteChildren = {
   v4AuthOrgOnboardingPageRouteRoute: v4AuthOrgOnboardingPageRouteRoute,
   v4RedirectsLegacyPamAccessRedirectRouteRoute:
     v4RedirectsLegacyPamAccessRedirectRouteRoute,
+  v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute:
+    v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute,
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute:
     v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute,
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute:
@@ -10064,6 +10082,7 @@ export interface FileRoutesByFullPath {
   '/v4/admin/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -10557,6 +10576,7 @@ export interface FileRoutesByTo {
   '/v4/admin/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -11038,6 +11058,7 @@ export interface FileRoutesById {
   '/v4/admin/_v4-admin-shell/encryption': typeof v4AdminEncryptionPageRouteRoute
   '/v4/admin/_v4-admin-shell/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/_v4-admin-shell/integrations': typeof v4AdminIntegrationsPageRouteRoute
+  '/v4/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
@@ -11547,6 +11568,7 @@ export interface FileRouteTypes {
     | '/v4/admin/encryption'
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -12039,6 +12061,7 @@ export interface FileRouteTypes {
     | '/v4/admin/encryption'
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -12518,6 +12541,7 @@ export interface FileRouteTypes {
     | '/v4/admin/_v4-admin-shell/encryption'
     | '/v4/admin/_v4-admin-shell/environment'
     | '/v4/admin/_v4-admin-shell/integrations'
+    | '/v4/agent-vault/mcp/authorize'
     | '/v4/agent-vault/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
@@ -13025,6 +13049,7 @@ export const routeTree = rootRoute
         "/v4/organizations/none",
         "/v4/organizations/onboarding",
         "/v4/pam/access",
+        "/v4/agent-vault/mcp/authorize",
         "/v4/agent-vault/oauth/callback",
         "/v4/organization/settings/oauth/callback",
         "/v4/organization/app-connections/$appConnection/oauth/callback",
@@ -13529,6 +13554,10 @@ export const routeTree = rootRoute
     "/v4/admin/_v4-admin-shell/integrations": {
       "filePath": "v4/admin/IntegrationsPage/route.tsx",
       "parent": "/v4/admin/_v4-admin-shell"
+    },
+    "/v4/agent-vault/mcp/authorize": {
+      "filePath": "v4/agent-vault/AgentVaultMcpAuthorizePage/route.tsx",
+      "parent": "/v4"
     },
     "/v4/agent-vault/oauth/callback": {
       "filePath": "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx",

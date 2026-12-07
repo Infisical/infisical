@@ -27,6 +27,7 @@ import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
+import { ConnectAppCard, useAgentVaultMcpEndpoints } from "./connect-app-card";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultServicesTable";
@@ -60,6 +61,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
+  const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
   const setRequiringSetup = (next: boolean) => {
     navigate({
@@ -181,6 +183,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
             } Your sessions can't reach ${requiringSetupCount === 1 ? "it" : "them"} until you set ${requiringSetupCount === 1 ? "it" : "them"} up.`}
           </Alert>
         )}
+        <ConnectAppCard orgId={orgId} projectId={projectId} {...mcpEndpoints} />
         <FilterBar
           label="Service filters"
           editor="batched"
@@ -208,6 +211,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           projectId={projectId}
           services={services}
           canManage={canManageServices}
+          marksAppAvailability={mcpEndpoints.endpoints.length > 0}
           loading={isPending || isPermissionPending}
           sort={sort}
           onSortChange={(next) => {

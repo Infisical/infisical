@@ -14,9 +14,13 @@ import type {
   TAgentVaultMintedSession,
   TAgentVaultSessionLogHistoryPage,
   TAgentVaultSessionLogTailPage,
+  TAgentVaultMcpAuthorizationRequest,
   TAgentVaultOauthAuthorization,
   TAgentVaultSession,
   TCompleteAgentVaultOauthAuthorizationDTO,
+  TCreateAgentVaultMcpAuthorizationDTO,
+  TDenyAgentVaultMcpAuthorizationDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TCreateAgentVaultSessionDTO,
   TListAgentVaultProxiesDTO,
   TUpdateAgentVaultSessionDTO,
@@ -224,4 +228,14 @@ export type AgentVaultAdapter = {
     TCompleteAgentVaultOauthAuthorizationDTO,
     TAgentVaultOauthAuthorization
   >;
+  /** What the MCP endpoint's approval page shows. Keyed by the org the session is signed in to, which decides the answer. */
+  useMcpAuthorizationRequest: (
+    orgId: string,
+    params: TGetAgentVaultMcpAuthorizationRequestDTO | null
+  ) => V4QueryResult<TAgentVaultMcpAuthorizationRequest> & { refetch: () => Promise<unknown> };
+  useCreateMcpAuthorization: V4Mutation<
+    TCreateAgentVaultMcpAuthorizationDTO,
+    { callbackUrl: string }
+  >;
+  useDenyMcpAuthorization: V4Mutation<TDenyAgentVaultMcpAuthorizationDTO, { callbackUrl: string }>;
 };

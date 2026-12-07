@@ -38,6 +38,7 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
   route("/organization/oauth-consent", "v4/organization/OauthConsentPage/route.tsx"),
   route("/cli-redirect", "v4/auth/CliRedirectPage/route.tsx"),
   route("/agent-vault/oauth/callback", "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx"),
+  route("/agent-vault/mcp/authorize", "v4/agent-vault/AgentVaultMcpAuthorizePage/route.tsx"),
   route(
     "/organization/app-connections/$appConnection/oauth/callback",
     "v4/redirects/LegacyAppConnectionOauthCallbackRedirect/route.tsx"
