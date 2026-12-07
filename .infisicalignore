@@ -212,3 +212,12 @@ tests/clients/api/api.gen.go:generic-api-key:14257
 tests/clients/api/api.gen.go:generic-api-key:14258
 tests/clients/api/api.gen.go:generic-api-key:14342
 tests/clients/api/api.gen.go:generic-api-key:14343
+frontend/src/pages/v4/data/admin/demo.ts:generic-api-key:656
+frontend/src/pages/v4/data/approval-requests/demo.ts:generic-api-key:155
+frontend/src/pages/v4/data/pki-policies/demo.ts:generic-api-key:124
+frontend/src/pages/v4/data/pki-policies/demo.ts:generic-api-key:145
+frontend/src/pages/v4/data/product-settings/demo.ts:generic-api-key:283
+frontend/src/pages/v4/data/pki-discovery/demo.ts:generic-api-key:272
+frontend/src/pages/v4/data/secrets/fixtures.ts:generic-api-key:42
+frontend/src/pages/v4/project/SettingsPage/general.tsx:generic-api-key:287
+frontend/src/pages/v4/secret-manager/OverviewPage/secrets/import-secrets/import-secrets-sheet.tsx:generic-api-key:174

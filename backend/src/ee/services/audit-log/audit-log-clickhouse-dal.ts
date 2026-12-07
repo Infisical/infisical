@@ -7,6 +7,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { TPamAuditLogScope } from "./audit-log-dal";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -29,6 +30,7 @@ type TClickHouseFindArg = {
   excludeEventType?: EventType[];
   eventMetadata?: Record<string, string>;
   pamScope?: TPamAuditLogScope;
+  certificateFilter?: TAuditLogCertificateFilter;
 };
 
 type TClickHouseCountByDateArg = {
@@ -197,6 +199,33 @@ export const clickhouseAuditLogDALFactory = (clickhouseClient: ClickHouseClient,
         scopeClauses.push("(NOT JSONHas(eventMetadata, 'accountId') AND NOT JSONHas(eventMetadata, 'folderId'))");
       }
       conditions.push(scopeClauses.length ? `(${scopeClauses.join(" OR ")})` : "1 = 0");
+    }
+
+    // Keys are compile-time constants from the catalog, so they are inlined; only the values are bound
+    if (arg.certificateFilter) {
+      const certificateClauses = getCertificateFilterMatchers(arg.certificateFilter).map((matcher, index) => {
+        const param = `certMatch${index}`;
+        switch (matcher.kind) {
+          case "value":
+            params[param] = matcher.values;
+            return `JSONExtractString(eventMetadata, '${matcher.key}') IN ({${param}:Array(String)})`;
+          case "list":
+            params[param] = matcher.values;
+            return `hasAny(JSONExtract(eventMetadata, '${matcher.key}', 'Array(String)'), {${param}:Array(String)})`;
+          case "objectList":
+            params[param] = matcher.values;
+            return `arrayExists(x -> JSONExtractString(x, '${matcher.field}') IN ({${param}:Array(String)}), JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          case "caseInsensitiveValue":
+            params[param] = matcher.value;
+            return `lowerUTF8(JSONExtractString(eventMetadata, '${matcher.key}')) = {${param}:String}`;
+          case "caseInsensitiveObjectList":
+            params[param] = matcher.value;
+            return `arrayExists(x -> lowerUTF8(JSONExtractString(x, '${matcher.field}')) = {${param}:String}, JSONExtractArrayRaw(eventMetadata, '${matcher.key}'))`;
+          default:
+            return "1 = 0";
+        }
+      });
+      conditions.push(certificateClauses.length ? `(${certificateClauses.join(" OR ")})` : "1 = 0");
     }
 
     // Secret-specific filters (environment, secretPath, secretKey)

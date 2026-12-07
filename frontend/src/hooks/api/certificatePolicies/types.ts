@@ -1,8 +1,5 @@
+import { CertExtensionCriticality, CertPolicyState } from "@app/helpers/certificateConstants";
 import type { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
-import {
-  CertExtensionCriticality,
-  CertPolicyState
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 /**
  * A domain_component rule's values are comma-joined ordered sequences ("corp,example,com"), one per

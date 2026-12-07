@@ -27,6 +27,13 @@ import {
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
 import {
+  CertExtensionCriticality,
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType,
+  formatSANType,
+  formatSubjectAttributeType
+} from "@app/helpers/certificateConstants";
+import {
   EXTENDED_KEY_USAGES_OPTIONS,
   FIPS_UNAVAILABLE_ALGORITHM_REASON,
   getCaKeyIncompatibilityReason,
@@ -38,13 +45,6 @@ import {
   NON_SIGNING_KEY_USAGES
 } from "@app/hooks/api/certificates/constants";
 import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
-import {
-  CertExtensionCriticality,
-  CertSubjectAlternativeNameType,
-  CertSubjectAttributeType,
-  formatSANType,
-  formatSubjectAttributeType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 import type { FormData } from "../CreateProfileModal";
 import { CustomExtensionDefaults } from "./CustomExtensionDefaults";

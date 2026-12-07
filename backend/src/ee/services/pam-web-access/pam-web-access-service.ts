@@ -5,6 +5,7 @@ import type WebSocket from "ws";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -18,6 +19,7 @@ import {
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -43,6 +45,8 @@ import {
   webAccessUnavailableReason
 } from "../pam-account/pam-account-schemas";
 import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
+import { TPamSessionEventChunkDALFactory } from "../pam-session-recording/pam-recording-chunk-dal";
+import { assertPostgresRecordingQuota } from "../pam-session-recording/pam-recording-quota-fns";
 import { assertUserStillActiveInOrg } from "../pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { reportPamSessionEnded } from "../pam-session/pam-session-fns";
@@ -87,6 +91,7 @@ type TPamWebAccessServiceFactoryDep = {
     | "isSessionTerminated"
     | "updateById"
     | "transaction"
+    | "countLivePostgresRecordingInOrgTree"
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
@@ -107,6 +112,9 @@ type TPamWebAccessServiceFactoryDep = {
     "findById" | "findRootOrgDetails" | "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess"
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
+  pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
   eventBusService: Pick<TEventBusService, "subscribe">;
 };
 
@@ -150,6 +158,9 @@ export const pamWebAccessServiceFactory = ({
   orgDAL,
   membershipDAL,
   telemetryService,
+  licenseService,
+  keyStore,
+  pamSessionEventChunkDAL,
   eventBusService
 }: TPamWebAccessServiceFactoryDep) => {
   const terminations = createSessionTerminationRegistry(eventBusService);
@@ -267,6 +278,11 @@ export const pamWebAccessServiceFactory = ({
     }
 
     enforceRecordingConfig(account);
+    await assertPostgresRecordingQuota(
+      { licenseService, pamSessionEventChunkDAL, pamSessionDAL, keyStore },
+      account,
+      actor.org
+    );
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {

@@ -4,6 +4,8 @@ import http from "node:http";
 import { Issuer } from "openid-client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import {
   connectTimeAnswer,
   installConnectTimeDns,
@@ -49,6 +51,8 @@ vi.mock("@app/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
+const QA_ORG_ID = "org-qa";
+
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 // Claims that pass openid-client's checks, so validation gets as far as fetching the signing key
@@ -72,6 +76,11 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     targets = await startTargetPair(() =>
       http.createServer((req, res) => {
         res.setHeader("content-type", "application/json");
+        if (req.url?.startsWith("/leaky/")) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ error: "invalid_token", error_description: "echoed qa-secret-credential" }));
+          return;
+        }
         if (req.url?.includes("/.well-known/openid-configuration")) {
           res.end(
             JSON.stringify({
@@ -198,9 +207,45 @@ describe("OIDC SSO requests under DNS rebinding", () => {
   it("discovers from the host that was checked when the parsers disagree on it", async () => {
     connectTimeAnswer.address = PUBLIC_IP;
 
-    await discoverOidcIssuer(parserDifferentialUrl());
+    await discoverOidcIssuer(parserDifferentialUrl(), QA_ORG_ID);
 
     expect(targets.hits).toEqual({ public: 1, internal: 0 });
+  });
+
+  it("refuses with a 400 that does not name the provider host when the discovery URL is unreachable", async () => {
+    connectTimeAnswer.address = PUBLIC_IP;
+    const closed = http.createServer();
+    await new Promise<void>((resolve) => {
+      closed.listen(0, PUBLIC_IP, resolve);
+    });
+    const { port } = closed.address() as { port: number };
+    await new Promise((resolve) => {
+      closed.close(resolve);
+    });
+
+    const err = await discoverOidcIssuer(`http://${REBIND_HOST}:${port}`, QA_ORG_ID).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(BadRequestError);
+    expect((err as Error).message).toContain("could not reach your organization's OIDC provider");
+    expect((err as Error).message).not.toContain(REBIND_HOST);
+    expect((err as Error).message).not.toContain(String(port));
+  });
+
+  it("logs the discovery failure without text the provider sent back", async () => {
+    connectTimeAnswer.address = PUBLIC_IP;
+
+    await expect(discoverOidcIssuer(`${idpBase()}/leaky`, QA_ORG_ID)).rejects.toBeInstanceOf(BadRequestError);
+
+    const warn = vi.mocked(logger.warn);
+    expect(warn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ orgId: QA_ORG_ID, host: `${REBIND_HOST}:${targets.port}`, statusCode: 401 }),
+      `OIDC discovery failed [orgId=${QA_ORG_ID}] [host=${REBIND_HOST}:${targets.port}]`
+    );
+    expect(JSON.stringify(warn.mock.lastCall)).not.toContain("qa-secret-credential");
+  });
+
+  it("keeps the refusal message when discovery is refused for an internal address", async () => {
+    await expect(discoverOidcIssuer(idpBase(), QA_ORG_ID)).rejects.toThrow("Local IPs not allowed as URL");
   });
 
   it("refuses a request to an internal IP literal even when nothing checked the URL first", async () => {

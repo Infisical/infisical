@@ -1,4 +1,5 @@
 /* eslint-disable import/extensions */
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import type { ClickHouseClient } from "@clickhouse/client";
@@ -37,7 +38,7 @@ import { maintenanceMode } from "./plugins/maintenanceMode";
 import { responsePolicyHeaders } from "./plugins/response-policy-headers";
 import { registerResponseSchemaHooks } from "./plugins/response-schema-hooks";
 import { registerServeUI } from "./plugins/serve-ui";
-import { fastifySwagger } from "./plugins/swagger";
+import { fastifySwagger, prebuiltSpecFile } from "./plugins/swagger";
 import { registerRoutes } from "./routes";
 
 type TMain = {
@@ -135,7 +136,18 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
     }
 
     await server.register(fastifyErrHandler);
-    await server.register(fastifySwagger, { fullSpec: appCfg.isOpenApiFullSpec });
+    // npm run build writes the spec here. A server run from source has none and builds it on request.
+    const prebuiltSpecDir = path.join(__dirname, "../openapi");
+    const hasPrebuiltSpec = appCfg.isProductionMode && existsSync(path.join(prebuiltSpecDir, prebuiltSpecFile("json")));
+    if (appCfg.isProductionMode && !hasPrebuiltSpec) {
+      server.log.warn(
+        `No prebuilt OpenAPI spec in '${prebuiltSpecDir}'. The first request for /api/docs/json or /api/docs/yaml will build it and block other requests while it does. Run 'npm run build' to write it.`
+      );
+    }
+    await server.register(fastifySwagger, {
+      fullSpec: appCfg.isOpenApiFullSpec,
+      prebuiltDir: hasPrebuiltSpec ? prebuiltSpecDir : undefined
+    });
     await server.register(fastifyFormBody);
     await server.register(websocket, {
       options: { maxPayload: 64 * 1024 } // 64 KB

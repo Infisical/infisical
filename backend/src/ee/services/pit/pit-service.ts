@@ -25,6 +25,9 @@ import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
+import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
+import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
+import { queueDeferredReferenceSyncs } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretV2BridgeServiceFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-service";
 import { SecretOperations, SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
@@ -54,6 +57,7 @@ type TPitServiceFactoryDep = {
   secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus" | "findProjectBySlug" | "findById">;
   secretV2BridgeService: TSecretV2BridgeServiceFactory;
+  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
 };
@@ -71,6 +75,7 @@ export const pitServiceFactory = ({
   secretChangePolicyService,
   projectDAL,
   secretV2BridgeService,
+  secretV2BridgeDAL,
   folderCommitDAL,
   secretQueueService
 }: TPitServiceFactoryDep) => {
@@ -829,6 +834,11 @@ export const pitServiceFactory = ({
         deleted: Awaited<ReturnType<typeof secretV2BridgeService.deleteManySecret>>;
       } = { created: [], updated: [], deleted: [] };
 
+      const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
+        () => secretV2BridgeDAL.sumSecretBytesInFolder(targetFolder.id, trx),
+        { environment, secretPath }
+      );
+
       if ((changes.secrets?.create?.length ?? 0) > 0) {
         const newSecrets = await secretV2BridgeService.createManySecret({
           secretPath,
@@ -838,6 +848,7 @@ export const pitServiceFactory = ({
           secrets: changes.secrets?.create ?? [],
           tx: trx,
           skipPostProcessing: true,
+          deferFolderSizeCheck: true,
           commitChanges
         });
         secrets.created = newSecrets;
@@ -870,6 +881,7 @@ export const pitServiceFactory = ({
           mode: SecretUpdateMode.FailOnNotFound,
           tx: trx,
           skipPostProcessing: true,
+          deferFolderSizeCheck: true,
           deferredReferenceSyncs,
           commitChanges
         });
@@ -918,6 +930,9 @@ export const pitServiceFactory = ({
           }
         });
       }
+
+      await finishFolderSizeCheck();
+
       if (commitChanges?.length > 0) {
         const commit = await folderCommitService.createCommit(
           {
@@ -981,18 +996,7 @@ export const pitServiceFactory = ({
       }
     }
 
-    await Promise.all(
-      deferredReferenceSyncs.map(async (syncPayload) => {
-        try {
-          await secretQueueService.syncSecrets(syncPayload);
-        } catch (error) {
-          logger.error(
-            error,
-            `Failed to queue secret sync for renamed secret references [projectId=${projectId}] [secretPath=${syncPayload.secretPath}]`
-          );
-        }
-      })
-    );
+    await queueDeferredReferenceSyncs(secretQueueService, deferredReferenceSyncs);
 
     if (approvalSideEffects) {
       try {
