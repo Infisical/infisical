@@ -182,6 +182,7 @@ const scan = (
   targetsScannedCount: counts[0],
   certificatesFoundCount: counts[1],
   installationsFoundCount: counts[2],
+  installationsRemovedCount: 0,
   errorMessage,
   createdAt: hoursAgo(startedHoursAgo),
   updatedAt: hoursAgo(startedHoursAgo)
