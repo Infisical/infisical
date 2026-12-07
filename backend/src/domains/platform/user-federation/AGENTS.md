@@ -129,9 +129,10 @@ import it directly.
 - **Registers with User Accounts:** `domains.ts` passes `orgSsoSettingsService` as the `googleSsoLogins` of
   `userAccounts.register`, so User Accounts can stamp `googleSsoAuthLastUsed` on a Google sign-in without importing
   this domain.
-- **Registers with Organizations:** `domains.ts` passes `ssoMethodService` as the `orgAuthMethodDirectory` of
-  `organizations.register`; `findOrgAuthMethods` reads each config store's `listActiveOrgIds`, so Org Core never reads
-  the config tables.
+- **Answers each org's SSO method:** `ssoMethodService.findOrgAuthMethods` (on the CE port `TSsoMethodDirectory`)
+  gives each org's active method, `saml`, then `oidc`, then `ldap`, from each config store's `listActiveOrgIds`. Org
+  rows don't carry it: Federation's SSO redirect and SCIM read it here, `domains.ts` passes it to Org Management as
+  `TOrgSsoMethods`, and the legacy `scim-user-change-service.ts` takes it from `server/routes/index.ts`.
 - **Read by Org Management:** `domains.ts` passes `oidcService` to Org Management as `TOidcEmailPolicy` (an invitation
   to an org enforcing SSO refuses addresses its OIDC config would) and as `TOidcGroupSync` (the group member routes
   refuse changes an OIDC config manages). Org Management's role delete asks

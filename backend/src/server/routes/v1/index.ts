@@ -187,6 +187,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       });
       await orgRouter.register(registerOrganizationRouter, {
         organizationsService: domains.organizations.organizationsService,
+        orgSsoMethods: domains.userFederationEe.ssoMethodService,
         projectsService: domains.projects.projectsService
       });
       await orgRouter.register(registerIncidentContactRouter, {

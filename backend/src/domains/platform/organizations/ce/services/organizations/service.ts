@@ -22,10 +22,8 @@ import {
   TOrganizationRow,
   TOrganizationStore,
   TOrganizationsStores,
-  TOrganizationWithAuthMethod,
   TOrganizationWithSubOrgs,
   TOrgTree,
-  TOrgAuthMethodDirectory,
   TUserOrganization,
   TSubOrganization,
   TSubOrgListQuery,
@@ -47,14 +45,12 @@ export type TOrganizationsService = {
   findOrganizationBySlug(slug: string): Promise<TOrganization | null>;
   // Missing orgs are left out.
   listOrganizations(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]>;
-  // A root org's row with its active SSO method ("saml", "oidc" or ""), from the replica. Null for a sub-org or a missing
-  // org.
-  findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  // A root org's row, from the replica. Null for a sub-org or a missing org.
+  findRootOrganization(orgId: string): Promise<TOrganizationRow | null>;
   // The root org with this slug, as findRootOrganization reads it. Sub-orgs may reuse a root's slug and never match.
-  findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null>;
-  // The org's own row, root or sub-org, with its active SSO method ("saml", "oidc" or ""), for mail that sends people
-  // to sign in to it. Null when it doesn't exist.
-  findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null>;
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationRow | null>;
+  // The org's own row, root or sub-org. Null when it doesn't exist.
+  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null>;
   // When the org was created. Null when it doesn't exist.
   findCreatedAt(orgId: string): Promise<Date | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
@@ -109,8 +105,7 @@ export class OrganizationsService implements TOrganizationsService {
     private readonly eventEmitterService: TEventEmitterService,
     private readonly orgPermissionService: TOrgPermissionService,
     // JWT_REFRESH_LIFETIME. Used when the org sets no session lifetime.
-    private readonly defaultUserTokenExpiration: string,
-    private readonly orgAuthMethodDirectory: TOrgAuthMethodDirectory
+    private readonly defaultUserTokenExpiration: string
   ) {}
 
   async findRootOrgId(orgId: string): Promise<string | null> {
@@ -142,16 +137,16 @@ export class OrganizationsService implements TOrganizationsService {
     return this.organizationStore.listByIds(unique(orgIds), options);
   }
 
-  async findRootOrganization(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.withAuthMethod(await this.organizationStore.findRootRow(orgId));
+  findRootOrganization(orgId: string): Promise<TOrganizationRow | null> {
+    return this.organizationStore.findRootRow(orgId);
   }
 
-  async findRootOrganizationBySlug(slug: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.withAuthMethod(await this.organizationStore.findRootRowBySlug(slug));
+  findRootOrganizationBySlug(slug: string): Promise<TOrganizationRow | null> {
+    return this.organizationStore.findRootRowBySlug(slug);
   }
 
-  async findOrganizationWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
-    return this.withAuthMethod(await this.organizationStore.findRow(orgId));
+  findOrganizationRow(orgId: string): Promise<TOrganizationRow | null> {
+    return this.organizationStore.findRow(orgId);
   }
 
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null> {
@@ -293,22 +288,9 @@ export class OrganizationsService implements TOrganizationsService {
     }));
   }
 
-  private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationWithAuthMethod>> {
+  private async listOrgsById(orgIds: string[]): Promise<Map<string, TOrganizationRow>> {
     const orgs = await this.organizationStore.listRowsByIds(unique(orgIds));
-    // Callers return a sub-org's id, name and slug only, never its method.
-    const authMethods = await this.findAuthMethods(orgs.filter((org) => !org.rootOrgId));
-    return new Map(orgs.map((org) => [org.id, { ...org, orgAuthMethod: authMethods.get(org.id) ?? "" }]));
-  }
-
-  private async withAuthMethod(org: TOrganizationRow | null): Promise<TOrganizationWithAuthMethod | null> {
-    if (!org) return null;
-    const authMethods = await this.findAuthMethods([org]);
-    return { ...org, orgAuthMethod: authMethods.get(org.id) ?? "" };
-  }
-
-  private async findAuthMethods(orgs: TOrganizationRow[]): Promise<Map<string, string>> {
-    if (!orgs.length) return new Map();
-    return this.orgAuthMethodDirectory.findOrgAuthMethods(orgs.map((org) => org.id));
+    return new Map(orgs.map((org) => [org.id, org]));
   }
 
   async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {

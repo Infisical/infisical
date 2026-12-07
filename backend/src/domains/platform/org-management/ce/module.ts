@@ -19,12 +19,17 @@ import {
 
 import { IncidentContactStore } from "./data-access/incident-contact-store";
 import { InviteQuotaCache } from "./data-access/invite-quota-cache";
-import { TEmailDomainOwnership, TExternalGroupRoleMappings, TOidcEmailPolicy } from "./services/dependencies";
+import {
+  TEmailDomainOwnership,
+  TExternalGroupRoleMappings,
+  TOidcEmailPolicy,
+  TOrgSsoMethods
+} from "./services/dependencies";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
 import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 
-export type { TEmailDomainOwnership, TOidcEmailPolicy } from "./services/dependencies";
+export type { TEmailDomainOwnership, TOidcEmailPolicy, TOrgSsoMethods } from "./services/dependencies";
 export type { TIncidentContactsService } from "./services/incident-contacts/service";
 export type { TInvitationService, TInviteLink, TResentMembership } from "./services/invitations/service";
 export type { TOrgRoleService } from "./services/org-roles/service";
@@ -53,6 +58,7 @@ export type TOrgManagementDeps = {
   externalGroupRoleMappings: TExternalGroupRoleMappings;
   emailDomainOwnership: TEmailDomainOwnership;
   oidcEmailPolicy: TOidcEmailPolicy;
+  orgSsoMethods: TOrgSsoMethods;
   mailer: TDomainMailer;
   invitations: TInvitationConfig;
 };
@@ -81,6 +87,7 @@ export class OrgManagementModule {
     externalGroupRoleMappings,
     emailDomainOwnership,
     oidcEmailPolicy,
+    orgSsoMethods,
     mailer,
     invitations
   }: TOrgManagementDeps) {
@@ -103,6 +110,7 @@ export class OrgManagementModule {
       orgMembershipService,
       membershipService,
       organizationsService,
+      orgSsoMethods,
       licenseService,
       instanceConfigService,
       emailDomainOwnership,

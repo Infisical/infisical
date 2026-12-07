@@ -1340,6 +1340,7 @@ export const registerRoutes = async (
 
   const scimUserChangeService = scimUserChangeServiceFactory({
     scimService: domains.userFederationEe.scimService,
+    ssoMethodService: domains.userFederationEe.ssoMethodService,
     orgMembershipService: domains.organizations.orgMembershipService,
     eventBusService,
     usageMeteringService,

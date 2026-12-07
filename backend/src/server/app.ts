@@ -186,7 +186,6 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
       onProjectAccess: recordProjectAccess
     });
     domains.license.start();
-    domains.organizations.start();
     domains.userAccounts.start();
     domains.userFederation.start();
     domains.kmsCore.start(cronJob);

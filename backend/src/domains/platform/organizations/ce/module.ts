@@ -17,8 +17,7 @@ import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
 import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
-import { TOrganizationsDependents, TOrganizationsStores } from "./services/dependencies";
-import { OrganizationsDependents } from "./services/helpers/organizations-dependents";
+import { TOrganizationsStores } from "./services/dependencies";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
@@ -45,15 +44,13 @@ export type {
   TOrganizationName,
   TOrganizationPage,
   TOrganizationRow,
-  TOrganizationWithAuthMethod,
-  TOrgAuthMethodDirectory,
   TOrgTree,
   TSubOrganization,
   TSubOrgListQuery
 } from "./services/dependencies";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
-export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
+export { sanitizedOrganizationSchema } from "./router/organization-schemas";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
 export type { TOrganizationSettings, TOrgMfaSettings } from "./services/dependencies";
@@ -83,8 +80,6 @@ export class OrganizationsModule {
   readonly actorContextService: TActorContextService<TActorContextBase>;
 
   readonly orgMembershipService: TOrgMembershipService;
-
-  private readonly dependents = new OrganizationsDependents();
 
   constructor({
     db,
@@ -120,8 +115,7 @@ export class OrganizationsModule {
       membershipService,
       eventEmitterService,
       this.orgPermissionService,
-      defaultUserTokenExpiration,
-      this.dependents.orgAuthMethodDirectory
+      defaultUserTokenExpiration
     );
     this.orgMembershipService = new OrgMembershipService(
       this.orgPermissionService,
@@ -133,15 +127,5 @@ export class OrganizationsModule {
       organizationStore,
       transactionRunner
     );
-  }
-
-  // User Federation is built after this domain, so createDomains hands its directory in here, once. start() refuses to
-  // run without it.
-  register(dependents: TOrganizationsDependents): void {
-    this.dependents.register(dependents);
-  }
-
-  start(): void {
-    this.dependents.assertRegistered();
   }
 }

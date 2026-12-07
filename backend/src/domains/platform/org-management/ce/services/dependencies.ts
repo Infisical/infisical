@@ -1,4 +1,5 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { SsoProvider } from "@app/lib/types";
 
 import { TIncidentContact } from "../models/incident-contact";
 import { InviteQuota } from "../models/invite-quota";
@@ -15,6 +16,14 @@ export type TIncidentContactStore = {
 // group maps to can't be deleted.
 export type TExternalGroupRoleMappings = {
   isRoleMapped(input: { orgId: string; roleId: string }): Promise<boolean>;
+};
+
+// User Federation EE's SSO methods (ssoMethodService), passed in by domains.ts: an SSO invitation links to the org's
+// active method, and the org list shows it.
+export type TOrgSsoMethods = {
+  // Each given org's active method, SAML first, then OIDC, then LDAP when more than one is active. Orgs with none are
+  // left out.
+  findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>>;
 };
 
 // Counts a free org's invitations per UTC day. Increments are all or nothing.

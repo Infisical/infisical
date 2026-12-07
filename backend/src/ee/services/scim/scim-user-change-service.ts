@@ -5,6 +5,7 @@ import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { TSsoMethodDirectory } from "@app/domains/platform/user-federation/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
@@ -29,6 +30,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { recordScimOperationMetric, ScimOperation } from "@app/lib/telemetry/metrics";
+import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -41,7 +43,6 @@ import { TProjectAccessRevokeServiceFactory } from "@app/services/membership/pro
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
-import { isScimCapableOrgAuthMethod, OrgAuthMethod } from "@app/services/org/org-types";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -92,6 +93,7 @@ type TScimUserChangeServiceFactoryDep = {
   eventEmitter: TEventEmitter;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
   scimService: Pick<TScimService, "recordEvent" | "within">;
+  ssoMethodService: Pick<TSsoMethodDirectory, "findOrgAuthMethods">;
 };
 
 // The SCIM writes that still run here, on their legacy transactions (user update, replace and delete, group delete).
@@ -119,7 +121,8 @@ export const scimUserChangeServiceFactory = ({
   eventBusService,
   eventEmitter,
   agentVaultPersonalValueDAL,
-  scimService
+  scimService,
+  ssoMethodService
 }: TScimUserChangeServiceFactoryDep): TScimUserChangeServiceFactory => {
   const pamSessionDeps = {
     pamPermissionService,
@@ -225,7 +228,8 @@ export const scimUserChangeServiceFactory = ({
     operations
   }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
+    const authMethod = (await ssoMethodService.findOrgAuthMethods([orgId])).get(orgId);
+    if (authMethod !== SsoProvider.Saml && authMethod !== SsoProvider.Oidc) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -260,7 +264,7 @@ export const scimUserChangeServiceFactory = ({
     const userAliases = await userAliasDAL.find({
       userId: membership.actorUserId,
       orgId,
-      aliasType: org.orgAuthMethod === OrgAuthMethod.OIDC ? UserAliasType.OIDC : UserAliasType.SAML
+      aliasType: authMethod === SsoProvider.Oidc ? UserAliasType.OIDC : UserAliasType.SAML
     });
     const userAliasesIds = userAliases.map((el) => el.id);
     if (!userAliasesIds.length)
@@ -394,7 +398,8 @@ export const scimUserChangeServiceFactory = ({
     externalId
   }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
+    const authMethod = (await ssoMethodService.findOrgAuthMethods([orgId])).get(orgId);
+    if (authMethod !== SsoProvider.Saml && authMethod !== SsoProvider.Oidc) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -427,7 +432,7 @@ export const scimUserChangeServiceFactory = ({
         status: 403
       });
 
-    const aliasType = org.orgAuthMethod === OrgAuthMethod.OIDC ? UserAliasType.OIDC : UserAliasType.SAML;
+    const aliasType = authMethod === SsoProvider.Oidc ? UserAliasType.OIDC : UserAliasType.SAML;
 
     const userAliases = await userAliasDAL.find({
       userId: membership.actorUserId,

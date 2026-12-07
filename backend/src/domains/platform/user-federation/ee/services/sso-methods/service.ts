@@ -7,9 +7,6 @@ import { TLdapConfigStore, TOidcConfigStore, TSamlConfigStore } from "../depende
 
 export type TSsoMethodService = TSsoMethodDirectory & {
   getSelection(orgId: string, options?: TReadOptions): Promise<SsoMethodSelection>;
-  // For Org Core's orgAuthMethod: each given org's active method, SAML first, then OIDC, then LDAP when more than one
-  // is active. Orgs with none are left out.
-  findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>>;
 };
 
 // Reads which of the org's SAML, OIDC and LDAP configs are active, for the org's SSO settings and for a config

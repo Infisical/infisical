@@ -12,10 +12,11 @@ import { TMembershipService } from "@app/domains/platform/access-control/ce/modu
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
-import { isScimCapableOrgAuthMethod } from "@app/services/org/org-types";
 
+import { TSsoMethodDirectory } from "../../../ce/services/dependencies";
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimMember, TVerifiedEmailDomains } from "../dependencies";
@@ -59,7 +60,8 @@ export type TScimUserService = {
 export type TScimUserConfig = { siteUrl?: string };
 
 // The SSO type an org's SCIM aliases are kept under: OIDC when that is the org's active method, else SAML.
-const aliasTypeOf = (orgAuthMethod: string) => (orgAuthMethod === "oidc" ? UserAliasType.OIDC : UserAliasType.SAML);
+const aliasTypeOf = (authMethod?: SsoProvider) =>
+  authMethod === SsoProvider.Oidc ? UserAliasType.OIDC : UserAliasType.SAML;
 
 const DOMAIN_NOT_OWNED =
   "The email you attempted to login in with is not a part of the accepted domains of the selected organization. Please consult with your organization admin for further assistance.";
@@ -85,6 +87,7 @@ export class ScimUserService implements TScimUserService {
     private readonly scimDirectoryStore: TScimDirectoryStore,
     private readonly scimService: TScimService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly ssoMethodDirectory: Pick<TSsoMethodDirectory, "findOrgAuthMethods">,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly membershipService: TMembershipService,
@@ -105,10 +108,10 @@ export class ScimUserService implements TScimUserService {
     limit: number;
     filter?: string;
   }): Promise<TScimList<TScimUser>> {
-    const org = await this.findScimOrg(orgId);
+    const { authMethod } = await this.findScimOrg(orgId);
     assertParsableScimFilter(filter);
 
-    const query = { orgId, aliasType: aliasTypeOf(org.orgAuthMethod), filter };
+    const query = { orgId, aliasType: aliasTypeOf(authMethod), filter };
     const [members, totalResults] = await Promise.all([
       this.scimDirectoryStore.listMembers(
         { ...query, offset: startIndex ? startIndex - 1 : undefined, limit: limit || undefined },
@@ -130,10 +133,10 @@ export class ScimUserService implements TScimUserService {
   }
 
   async getUser({ orgId, orgMembershipId }: { orgId: string; orgMembershipId: string }): Promise<TScimUser> {
-    const org = await this.findScimOrg(orgId);
+    const { authMethod } = await this.findScimOrg(orgId);
     const member = isUuidV4(orgMembershipId)
       ? await this.scimDirectoryStore.findMember(
-          { orgId, aliasType: aliasTypeOf(org.orgAuthMethod), membershipId: orgMembershipId },
+          { orgId, aliasType: aliasTypeOf(authMethod), membershipId: orgMembershipId },
           { readFrom: ReadFrom.Replica }
         )
       : null;
@@ -172,12 +175,12 @@ export class ScimUserService implements TScimUserService {
       throw new RuleViolationError({ message: (error as Error).message, cause: error });
     }
 
-    const org = await this.findScimOrg(orgId);
-    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
+    const { org, authMethod } = await this.findScimOrg(orgId);
+    if (authMethod !== SsoProvider.Saml && authMethod !== SsoProvider.Oidc) {
       throw new RuleViolationError({ message: "Neither SAML or OIDC SSO is configured", details: scimDetails() });
     }
 
-    const ref = { aliasType: aliasTypeOf(org.orgAuthMethod), externalId, orgId };
+    const ref = { aliasType: aliasTypeOf(authMethod), externalId, orgId };
     const alias = await this.federatedAccountService.findAlias(ref);
     await this.assertEmailDomainOwned(email, orgId);
 
@@ -258,10 +261,13 @@ export class ScimUserService implements TScimUserService {
 
   // SCIM provisions only root orgs.
   private async findScimOrg(orgId: string) {
-    const org = await this.organizationsService.findRootOrganization(orgId);
+    const [org, authMethods] = await Promise.all([
+      this.organizationsService.findRootOrganization(orgId),
+      this.ssoMethodDirectory.findOrgAuthMethods([orgId])
+    ]);
     if (!org) throw scimOrgNotFound("Organization not found");
     if (!org.scimEnabled) throw scimDisabled();
-    return org;
+    return { org, authMethod: authMethods.get(orgId) };
   }
 
   private async assertEmailDomainOwned(email: string, orgId: string) {

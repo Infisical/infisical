@@ -364,11 +364,11 @@ describe("OrganizationsService user organization reads on Postgres", () => {
     const organizations = await organizationsService.listUserOrganizations(user.id);
 
     // Assert
-    expect(organizations.map((org) => [org.id, org.userRole, org.userStatus, org.orgAuthMethod]).sort()).toEqual(
+    expect(organizations.map((org) => [org.id, org.userRole, org.userStatus]).sort()).toEqual(
       [
-        [admin.id, "admin", OrgMembershipStatus.Accepted, ""],
-        [admin.id, "custom", OrgMembershipStatus.Accepted, ""],
-        [inactive.id, OrgMembershipRole.Member, OrgMembershipStatus.Accepted, ""]
+        [admin.id, "admin", OrgMembershipStatus.Accepted],
+        [admin.id, "custom", OrgMembershipStatus.Accepted],
+        [inactive.id, OrgMembershipRole.Member, OrgMembershipStatus.Accepted]
       ].sort()
     );
     expect(organizations.every((org) => org.name && org.slug)).toBe(true);
@@ -413,7 +413,7 @@ describe("OrganizationsService user organization reads on Postgres", () => {
         .slice()
         .sort((a, b) => a[0].localeCompare(b[0]))
     );
-    expect(organizations.every((org) => org.userJoinedAt instanceof Date && org.orgAuthMethod === "")).toBe(true);
+    expect(organizations.every((org) => org.userJoinedAt instanceof Date)).toBe(true);
     expect(stranger).toEqual([]);
   });
 

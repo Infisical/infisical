@@ -12,7 +12,6 @@ import {
   TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
-  TOrgAuthMethodDirectory,
   TOrgTree
 } from "../services/dependencies";
 
@@ -133,10 +132,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     };
   }
 
-  // orgId -> "saml", "oidc" or "ldap", what the org auth method directory build-organizations registers reports; tests
-  // set it.
-  readonly authMethods = new Map<string, string>();
-
   async findRow(orgId: string): Promise<TOrganizationRow | null> {
     const org = this.orgs.get(orgId);
     return org ? { ...org.row } : null;
@@ -172,16 +167,6 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       return org ? [{ ...org.row }] : [];
     });
   }
-
-  readonly orgAuthMethodDirectory: TOrgAuthMethodDirectory = {
-    findOrgAuthMethods: async (orgIds) =>
-      new Map(
-        orgIds.flatMap((orgId) => {
-          const method = this.authMethods.get(orgId);
-          return method ? [[orgId, method] as const] : [];
-        })
-      )
-  };
 
   async listMfaEnforcingRoots(orgIds: string[]): Promise<TOrgMfaSettings[]> {
     const rootOrgIds = new Set(

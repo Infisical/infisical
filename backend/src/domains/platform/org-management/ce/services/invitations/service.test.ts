@@ -31,10 +31,11 @@ import {
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { SsoProvider } from "@app/lib/types";
 
 import { InviteQuotaCache } from "../../data-access/invite-quota-cache";
 import { InviteQuota } from "../../models/invite-quota";
-import { TOidcEmailPolicy } from "../dependencies";
+import { TOidcEmailPolicy, TOrgSsoMethods } from "../dependencies";
 import { InvitationService, TInvitationConfig } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -107,6 +108,12 @@ const arrange = async ({
     })
   });
   const oidcEmailPolicy = new FakeOidcEmailPolicy();
+  const ssoMethods = new Map<string, SsoProvider>();
+  const orgSsoMethods: TOrgSsoMethods & { methods: Map<string, SsoProvider> } = {
+    methods: ssoMethods,
+    findOrgAuthMethods: async (orgIds) =>
+      new Map(orgIds.flatMap((orgId) => (ssoMethods.has(orgId) ? [[orgId, ssoMethods.get(orgId)!]] : [])))
+  };
   const service = new InvitationService(
     accounts.userService,
     accounts.inviteeAccountService,
@@ -115,6 +122,7 @@ const arrange = async ({
     orgMembershipService!,
     accessControl.membershipService,
     organizations.organizationsService!,
+    orgSsoMethods,
     licenseService,
     accounts.instanceConfigService,
     accounts.emailDomainOwnership,
@@ -153,6 +161,7 @@ const arrange = async ({
   const tokenOf = (link: string) => new URL(link).searchParams.get("token") as string;
 
   return {
+    orgSsoMethods,
     ...accounts,
     ...accessControl,
     service,
@@ -296,12 +305,12 @@ describe("InvitationService.inviteToOrg", () => {
 
   test("should send invitees of an org enforcing LDAP to its LDAP login form", async () => {
     // Setup
-    const { service, inRoot, root, emailDomainOwnership, organizationStore } = await arrange({
+    const { service, inRoot, root, emailDomainOwnership, orgSsoMethods } = await arrange({
       authEnforced: true,
       invitations: { isSmtpConfigured: false }
     });
     emailDomainOwnership.own(root.id, "corp.com");
-    organizationStore.authMethods.set(root.id, "ldap");
+    orgSsoMethods.methods.set(root.id, SsoProvider.Ldap);
 
     // Action
     const { signUpTokens } = await service.inviteToOrg({ actor: inRoot(), usernames: ["bob@corp.com"] });
@@ -312,12 +321,12 @@ describe("InvitationService.inviteToOrg", () => {
 
   test("should mail the SSO login link of an org enforcing SSO, and return it without SMTP", async () => {
     // Setup
-    const { service, inRoot, root, emailDomainOwnership, organizationStore, mailer } = await arrange({
+    const { service, inRoot, root, emailDomainOwnership, orgSsoMethods, mailer } = await arrange({
       authEnforced: true,
       invitations: { isSmtpConfigured: false }
     });
     emailDomainOwnership.own(root.id, "corp.com");
-    organizationStore.authMethods.set(root.id, "oidc");
+    orgSsoMethods.methods.set(root.id, SsoProvider.Oidc);
 
     // Action
     const { signUpTokens } = await service.inviteToOrg({ actor: inRoot(), usernames: ["bob@corp.com"] });

@@ -21,8 +21,10 @@ import {
   User,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
+import { SsoProvider } from "@app/lib/types";
 
 import { ExternalGroupRoleMappings } from "../../ce/models/external-group-role-mappings";
+import { FakeSsoMethodDirectory } from "../../ce/testing/fake-sso-method-directory";
 import { TUserGroupChange, TUserGroupMemberships, TVerifiedEmailDomains } from "../services/dependencies";
 import { ScimGroupService } from "../services/scim-groups/service";
 import { ScimUserService } from "../services/scim-users/service";
@@ -42,11 +44,11 @@ export const buildScim = () => {
   const { organizationsService, licenseService } = federation;
   organizationsService.orgRows.set(SCIM_ORG_ID, {
     scimEnabled: true,
-    orgAuthMethod: "saml",
     slug: "acme",
     name: "Acme"
   });
   organizationsService.orgRows.set(SCIM_SUB_ORG_ID, { scimEnabled: true, rootOrgId: SCIM_ORG_ID });
+  const ssoMethodDirectory = new FakeSsoMethodDirectory().setMethod(SCIM_ORG_ID, SsoProvider.Saml);
   licenseService.setPlan(SCIM_ORG_ID, { groups: true });
   licenseService.setPlan(SCIM_SUB_ORG_ID, { groups: true });
 
@@ -392,10 +394,12 @@ export const buildScim = () => {
     seedRoleMapping,
     events,
     groupMemberUserIds,
+    ssoMethodDirectory,
     scimUserService: new ScimUserService(
       directory,
       federation.scimService,
       organizationsService,
+      ssoMethodDirectory,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
       orgMembershipService,
       membershipService,

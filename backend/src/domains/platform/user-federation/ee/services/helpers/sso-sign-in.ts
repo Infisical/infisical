@@ -1,6 +1,6 @@
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { LoginMethod, LoginPolicy, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TOrganizationsService, TOrganizationWithAuthMethod } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationRow, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import {
   TExternalAccount,
   TFederatedAccountService,
@@ -22,7 +22,7 @@ export type TSsoSignInStart = {
   ref: { aliasType: UserAliasType; externalId: string; orgId: string };
   sanitizedEmail: string;
   account: TExternalAccount;
-  organization: TOrganizationWithAuthMethod;
+  organization: TOrganizationRow;
   isIdpAuthoritative: boolean;
 };
 

@@ -4,6 +4,7 @@ import type { TOrganizationsService } from "@app/domains/platform/organizations/
 import type { TSignInAuditDeps } from "@app/domains/platform/user-accounts/ce/module";
 import type { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
+import { TSsoMethodDirectory } from "../services/dependencies";
 import { TExternalGroupRoleMappingsService } from "../services/external-group-role-mappings/service";
 import { TOrgSsoSettingsService } from "../services/org-sso-settings/service";
 import { TSocialSignInService } from "../services/social-sign-in/service";
@@ -29,5 +30,6 @@ export type TSocialSignInRouterDeps = TSignInAuditDeps & {
   socialSignInService: TSocialSignInService;
   instanceConfigService: Pick<TInstanceConfigService, "getOverridableEnv" | "getSettings">;
   organizationsService: TOrganizationsService;
+  ssoMethodDirectory: Pick<TSsoMethodDirectory, "findOrgAuthMethods">;
   telemetry: TSocialSignInTelemetry;
 };

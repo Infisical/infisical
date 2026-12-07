@@ -30,8 +30,6 @@ import {
   withTransaction
 } from "@app/lib/knex";
 
-import { OrgAuthMethod } from "./org-types";
-
 export type TOrgDALFactory = ReturnType<typeof orgDALFactory>;
 
 interface CountResult {
@@ -182,39 +180,8 @@ export const orgDALFactory = (db: TDbClient) => {
         .replicaNode()(TableName.Organization)
         .where({ [`${TableName.Organization}.id` as "id"]: orgId })
         .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.LdapConfig, (qb) => {
-          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.LdapConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
         .select(selectAllTableCols(TableName.Organization))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
-              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )
-        .first()) as TOrganizations & { orgAuthMethod?: string };
+        .first()) as TOrganizations;
 
       return org;
     } catch (error) {
@@ -228,39 +195,8 @@ export const orgDALFactory = (db: TDbClient) => {
         .replicaNode()(TableName.Organization)
         .whereNull(`${TableName.Organization}.rootOrgId`)
         .where({ [`${TableName.Organization}.slug` as "slug"]: orgSlug })
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.LdapConfig, (qb) => {
-          qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.LdapConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
         .select(selectAllTableCols(TableName.Organization))
-        .select(
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.SAML}'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.OIDC}'
-              WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN '${OrgAuthMethod.LDAP}'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )
-        .first()) as TOrganizations & { orgAuthMethod?: string };
+        .first()) as TOrganizations;
 
       return org;
     } catch (error) {

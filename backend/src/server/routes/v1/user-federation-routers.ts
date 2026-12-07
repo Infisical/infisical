@@ -53,6 +53,7 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
       getSettings: () => server.services.instanceConfigService.getSettings()
     },
     organizationsService: domains.organizations.organizationsService,
+    ssoMethodDirectory: domains.userFederationEe.ssoMethodService,
     auditLogRecorderService,
     actorContextService,
     telemetry: {

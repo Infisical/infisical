@@ -24,10 +24,10 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { fetchGithubEmails, fetchGithubUser, selectGithubLoginEmail } from "@app/lib/requests/github";
 import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
+import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { ProviderAuthResult } from "@app/services/auth/auth-type";
-import { OrgAuthMethod } from "@app/services/org/org-types";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { TSocialSignInRouterDeps } from "./types";
@@ -695,7 +695,8 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
       if (!org) {
         throw new EntityNotFoundError({ message: `Organization with slug '${req.params.orgSlug}' not found` });
       }
-      if (org.orgAuthMethod === OrgAuthMethod.SAML) {
+      const orgAuthMethod = (await deps.ssoMethodDirectory.findOrgAuthMethods([org.id])).get(org.id);
+      if (orgAuthMethod === SsoProvider.Saml) {
         return res.redirect(
           `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${org.slug}?${
             req.query.callback_port ? `callback_port=${req.query.callback_port}` : ""
@@ -703,7 +704,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         );
       }
 
-      if (org.orgAuthMethod === OrgAuthMethod.OIDC) {
+      if (orgAuthMethod === SsoProvider.Oidc) {
         return res.redirect(
           `${appCfg.SITE_URL}/api/v1/sso/oidc/login?orgSlug=${org.slug}${
             req.query.callback_port ? `&callbackPort=${req.query.callback_port}` : ""
@@ -711,7 +712,7 @@ export const registerSocialSignInRouter = async (server: FastifyZodProvider, dep
         );
       }
 
-      if (org.orgAuthMethod === OrgAuthMethod.LDAP) {
+      if (orgAuthMethod === SsoProvider.Ldap) {
         return res.redirect(
           `${appCfg.SITE_URL}/login/ldap?organizationSlug=${encodeURIComponent(org.slug)}${
             req.query.callback_port ? `&callback_port=${encodeURIComponent(req.query.callback_port)}` : ""

@@ -346,6 +346,7 @@ export class UserFederationEeModule {
       scimDirectoryStore,
       this.scimService,
       organizationsService,
+      this.ssoMethodService,
       federatedAccountService,
       orgMembershipService,
       membershipService,

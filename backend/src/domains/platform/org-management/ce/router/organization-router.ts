@@ -1,19 +1,36 @@
 import { z } from "zod";
 
-import { ProjectType } from "@app/db/schemas";
-import {
-  OrgWithSubOrgsSchema,
-  sanitizedOrganizationSchema,
-  TOrganizationsService
-} from "@app/domains/platform/organizations/ce/module";
+import { OrganizationsSchema, ProjectType } from "@app/db/schemas";
+import { sanitizedOrganizationSchema, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { TOrgSsoMethods } from "../services/dependencies";
+
+const OrgWithSubOrgsSchema = sanitizedOrganizationSchema.extend({
+  // The org's active SSO method (saml, oidc or ldap), or empty when it has none.
+  orgAuthMethod: z.string(),
+  userJoinedAt: z.date().optional().nullable(),
+  subOrganizations: OrganizationsSchema.pick({
+    id: true,
+    name: true,
+    slug: true
+  })
+    .extend({ userJoinedAt: z.date().optional().nullable() })
+    .array()
+});
+
+const withOrgAuthMethods = async <T extends { id: string }>(orgSsoMethods: TOrgSsoMethods, orgs: T[]) => {
+  const authMethods = await orgSsoMethods.findOrgAuthMethods(orgs.map((org) => org.id));
+  return orgs.map((org) => ({ ...org, orgAuthMethod: authMethods.get(org.id) ?? "" }));
+};
+
 // Passed in at mount. Routes never read from server.services.
 export type TOrganizationRouterDeps = {
   organizationsService: TOrganizationsService;
+  orgSsoMethods: TOrgSsoMethods;
   projectsService: Pick<TProjectsService, "findNewestProjectId">;
   // Holds whether the org is on the new privilege system, so an upgrade has to invalidate it.
   auditLogSettingsCache: { invalidate(orgId: string): Promise<void> };
@@ -22,7 +39,11 @@ export type TOrganizationRouterDeps = {
 // Mounted at /api/v1/organization beside the legacy router.
 export const registerOrganizationRouter = async (
   server: FastifyZodProvider,
-  { organizationsService, projectsService }: Pick<TOrganizationRouterDeps, "organizationsService" | "projectsService">
+  {
+    organizationsService,
+    orgSsoMethods,
+    projectsService
+  }: Pick<TOrganizationRouterDeps, "organizationsService" | "orgSsoMethods" | "projectsService">
 ) => {
   server.route({
     method: "GET",
@@ -48,7 +69,7 @@ export const registerOrganizationRouter = async (
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const organizations = await organizationsService.listUserOrganizations(req.actor.id);
-      return { organizations };
+      return { organizations: await withOrgAuthMethods(orgSsoMethods, organizations) };
     }
   });
 
@@ -71,7 +92,7 @@ export const registerOrganizationRouter = async (
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
       const organizations = await organizationsService.listUserOrganizationsWithSubOrgs(req.actor.id);
-      return { organizations };
+      return { organizations: await withOrgAuthMethods(orgSsoMethods, organizations) };
     }
   });
 

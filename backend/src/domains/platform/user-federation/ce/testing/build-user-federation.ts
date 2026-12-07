@@ -2,11 +2,11 @@ import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing
 import { TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
-import { SsoProvider } from "@app/lib/types";
 
 import { TUserFederationStores } from "../services/dependencies";
 import { ExternalGroupRoleMappingsService } from "../services/external-group-role-mappings/service";
 import { OrgSsoSettingsService } from "../services/org-sso-settings/service";
+import { FakeSsoMethodDirectory } from "./fake-sso-method-directory";
 import { InMemoryExternalGroupRoleMappingLocks } from "./in-memory-external-group-role-mapping-locks";
 import { InMemoryExternalGroupRoleMappingStore } from "./in-memory-external-group-role-mapping-store";
 import { InMemoryOrgSsoSettingsStore } from "./in-memory-org-sso-settings-store";
@@ -39,8 +39,8 @@ export const buildUserFederation = ({
   );
   const orgPermissionService = new FakeOrgPermissionService();
   const licenseService = new FakeLicenseService();
-  const activeMethods = new Map<string, { method: SsoProvider; lastUsed: Date | null }[]>();
-  const ssoMethodDirectory = { listActiveMethods: async (orgId: string) => activeMethods.get(orgId) ?? [] };
+  const ssoMethodDirectory = new FakeSsoMethodDirectory();
+  const { activeMethods } = ssoMethodDirectory;
 
   return {
     orgSsoSettingsStore,

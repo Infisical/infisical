@@ -46,10 +46,14 @@ export type TUserFederationStores = {
   locks: TStoreLocks;
 };
 
-// The org's active SAML, OIDC and LDAP configs, each with when it was last signed in through (null for LDAP, which
-// records none). Their tables are EE, so the EE module implements this and createDomains registers it.
+// Reads the orgs' active SAML, OIDC and LDAP configs. Their tables are EE, so the EE module implements this and
+// createDomains registers it.
 export type TSsoMethodDirectory = {
+  // Each active config, with when it was last signed in through (null for LDAP, which records none).
   listActiveMethods(orgId: string): Promise<{ method: SsoProvider; lastUsed: Date | null }[]>;
+  // Each given org's active method, SAML first, then OIDC, then LDAP when more than one is active. Orgs with none are
+  // left out.
+  findOrgAuthMethods(orgIds: string[]): Promise<Map<string, SsoProvider>>;
 };
 
 export type TUserFederationDependents = {

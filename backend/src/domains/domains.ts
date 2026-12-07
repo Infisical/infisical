@@ -420,7 +420,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     userGroupMemberships: userAccountsEe.userGroupMembershipService
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
-  organizations.register({ orgAuthMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ googleSsoLogins: userFederation.orgSsoSettingsService });
   const projects = new ProjectsModule({
     db: deps.db,
@@ -508,6 +507,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     externalGroupRoleMappings: userFederation.externalGroupRoleMappingsService,
     emailDomainOwnership: organizationsEe.emailDomainService,
     oidcEmailPolicy: userFederationEe.oidcService,
+    orgSsoMethods: userFederationEe.ssoMethodService,
     mailer: deps.mailer,
     invitations: {
       siteUrl: deps.envConfig.SITE_URL,

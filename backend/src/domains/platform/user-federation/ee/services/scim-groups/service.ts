@@ -326,7 +326,7 @@ export class ScimGroupService implements TScimGroupService {
 
   // Groups may belong to a sub-org. Returns the org's root, which group membership changes lock on.
   private async findScimOrg(orgId: string): Promise<string> {
-    const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
+    const org = await this.organizationsService.findOrganizationRow(orgId);
     if (!org) throw scimOrgNotFound("Organization Not Found");
     if (!org.scimEnabled) throw scimDisabled();
     return org.rootOrgId ?? org.id;

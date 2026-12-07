@@ -58,11 +58,8 @@ export type TOrganizationPage = { organizations: TOrganization[]; totalCount: nu
 export type TOrganizationRow = TOrganizations;
 export type TNewSubOrganizationRow = { id: string; name: string; slug: string; rootOrgId: string; parentOrgId: string };
 
-// orgAuthMethod is "saml", "oidc" or "ldap" when that SSO config is active, else "".
-export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };
-
 // userRole and userStatus come from the user's direct membership.
-export type TUserOrganization = TOrganizationWithAuthMethod & {
+export type TUserOrganization = TOrganizationRow & {
   userRole: string;
   userStatus: string | null;
   userJoinedAt: Date;
@@ -70,19 +67,9 @@ export type TUserOrganization = TOrganizationWithAuthMethod & {
 
 export type TSubOrganizationSummary = { id: string; name: string; slug: string; userJoinedAt: Date | null };
 
-export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
+export type TOrganizationWithSubOrgs = TOrganizationRow & {
   userJoinedAt: Date | null;
   subOrganizations: TSubOrganizationSummary[];
-};
-
-// The SSO method each org signs in through: "saml", "oidc" or "ldap" for its active config, in that order when more
-// than one is active. Orgs with none are left out. User Federation owns the config tables and registers this.
-export type TOrgAuthMethodDirectory = {
-  findOrgAuthMethods(orgIds: string[]): Promise<Map<string, string>>;
-};
-
-export type TOrganizationsDependents = {
-  orgAuthMethodDirectory: TOrgAuthMethodDirectory;
 };
 
 export type TOrganizationStore = {

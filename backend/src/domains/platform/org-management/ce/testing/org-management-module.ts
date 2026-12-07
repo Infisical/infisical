@@ -13,7 +13,7 @@ import { OrgManagementModule } from "../module";
 import { TInvitationConfig } from "../services/invitations/service";
 
 // For integration tests: Postgres, with Access Control, Organizations and User Accounts on the same DB, an in-memory
-// key store, and neither an OIDC config nor a mapped role.
+// key store, and no SSO config nor a mapped role.
 export const buildOrgManagementModule = (
   db: TDbClient,
   {
@@ -41,6 +41,7 @@ export const buildOrgManagementModule = (
     externalGroupRoleMappings: { isRoleMapped: async () => false },
     emailDomainOwnership: new FakeEmailDomainOwnership(),
     oidcEmailPolicy: { findEmailsRefusedByOidc: async () => [] },
+    orgSsoMethods: { findOrgAuthMethods: async () => new Map() },
     mailer: new FakeMailer(),
     invitations: {
       siteUrl: "https://app.infisical.test",

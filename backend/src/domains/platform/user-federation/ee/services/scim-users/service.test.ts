@@ -8,6 +8,7 @@ import {
 } from "@app/domains/lib/errors";
 import { SmtpTemplates } from "@app/domains/lib/mail";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { SsoProvider } from "@app/lib/types";
 
 import { ScimEventType } from "../../models/scim-event";
 import { buildScim, SCIM_ORG_ID, SCIM_SUB_ORG_ID } from "../../testing/build-scim";
@@ -164,7 +165,7 @@ describe("ScimUserService.getUser", () => {
   test("should use the OIDC alias when the org signs in with OIDC", async () => {
     // Setup
     const scim = buildScim();
-    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: true, orgAuthMethod: "oidc" });
+    scim.ssoMethodDirectory.setMethod(SCIM_ORG_ID, SsoProvider.Oidc);
     const { membership } = scim.seedMember({
       email: "ada@example.com",
       externalId: "ada-oidc",
@@ -332,7 +333,7 @@ describe("ScimUserService.createUser", () => {
   test("should refuse an org that has neither SAML nor OIDC configured", async () => {
     // Setup
     const scim = buildScim();
-    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: true, orgAuthMethod: "" });
+    scim.ssoMethodDirectory.activeMethods.delete(SCIM_ORG_ID);
 
     // Action
     const result = scim.scimUserService.createUser(input);
@@ -344,7 +345,7 @@ describe("ScimUserService.createUser", () => {
   test("should refuse an org whose only SSO config is LDAP", async () => {
     // Setup
     const scim = buildScim();
-    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: true, orgAuthMethod: "ldap" });
+    scim.ssoMethodDirectory.setMethod(SCIM_ORG_ID, SsoProvider.Ldap);
 
     // Action
     const result = scim.scimUserService.createUser(input);
@@ -373,7 +374,7 @@ describe("ScimUserService.createUser", () => {
   test("should refuse an org with SCIM off before provisioning anyone", async () => {
     // Setup
     const scim = buildScim();
-    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: false, orgAuthMethod: "saml" });
+    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: false });
 
     // Action
     const result = scim.scimUserService.createUser(input);

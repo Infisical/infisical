@@ -3,7 +3,7 @@ import { OrganizationsSchema, OrgMembershipRole } from "@app/db/schemas";
 
 import {
   TOrganizationSettings,
-  TOrganizationWithAuthMethod,
+  TOrganizationRow,
   TOrganizationWithSubOrgs,
   TOrgMfaSettings
 } from "../services/dependencies";
@@ -36,30 +36,26 @@ export class FakeOrganizationsService implements TOrganizationsService {
       org ? [org] : []
     );
 
-  // orgId -> row overrides for findOrganizationWithAuthMethod (rootOrgId, authEnforced, orgAuthMethod, ...).
-  orgRows = new Map<string, Partial<TOrganizationWithAuthMethod>>();
+  // orgId -> row overrides for findOrganizationRow (rootOrgId, authEnforced, scimEnabled, ...).
+  orgRows = new Map<string, Partial<TOrganizationRow>>();
 
-  findOrganizationWithAuthMethod: TOrganizationsService["findOrganizationWithAuthMethod"] = async (orgId) => {
+  findOrganizationRow: TOrganizationsService["findOrganizationRow"] = async (orgId) => {
     if (this.missing.has(orgId)) return null;
     const now = new Date();
-    const { orgAuthMethod = "", ...overrides } = this.orgRows.get(orgId) ?? {};
-    return {
-      ...OrganizationsSchema.parse({
-        id: orgId,
-        name: `org ${orgId}`,
-        slug: `org-${orgId}`,
-        createdAt: now,
-        updatedAt: now,
-        ...overrides
-      }),
-      orgAuthMethod
-    };
+    return OrganizationsSchema.parse({
+      id: orgId,
+      name: `org ${orgId}`,
+      slug: `org-${orgId}`,
+      createdAt: now,
+      updatedAt: now,
+      ...this.orgRows.get(orgId)
+    });
   };
 
   // Root orgs only: an org whose root is another org reads as missing, as do slugs missing from rootSlugs.
   findRootOrganization: TOrganizationsService["findRootOrganization"] = async (orgId) => {
     if ((await this.findRootOrgId(orgId)) !== orgId) return null;
-    return this.findOrganizationWithAuthMethod(orgId);
+    return this.findOrganizationRow(orgId);
   };
 
   // slug -> root org id; slugs missing from it don't exist.

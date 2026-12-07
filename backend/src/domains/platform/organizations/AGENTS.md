@@ -36,10 +36,10 @@ built after this domain; something another domain needs stays here.
   through Access Control), and `listRootOrgTrees` (each root among the ids with its sub-org ids) and `listOrgNames`,
   which User Accounts' deletion rules combine with Access Control's membership reads. Answer such questions here with
   org columns only and let the caller pass member ids in or combine the results; never join another domain's table.
-- **Registers from User Federation:** `domains.ts` calls `organizations.register({ orgAuthMethodDirectory })` with
-  User Federation's `ssoMethodService`, which answers each root org's `orgAuthMethod` (`saml`, then `oidc`, then
-  `ldap`), batched for lists. Org Core is built first, so it takes the directory this way rather than in its
-  constructor, and `start()` (called from `server/app.ts`) refuses to run before it is registered.
+- **Org rows carry no SSO method.** Which SAML, OIDC or LDAP config is active is User Federation's, and Org Core is
+  built before it, so Org Core never answers `orgAuthMethod`. A caller that needs it composes the org row with User
+  Federation's `findOrgAuthMethods` (Org Management's org list routes and invitation links, Federation's own SSO
+  redirect and SCIM). Don't add it back here through a register call.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies

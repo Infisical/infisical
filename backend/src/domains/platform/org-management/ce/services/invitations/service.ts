@@ -14,8 +14,8 @@ import { Plan, PlanLimit, TLicenseService } from "@app/domains/platform/license/
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
+  TOrganizationRow,
   TOrganizationsService,
-  TOrganizationWithAuthMethod,
   TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -33,10 +33,11 @@ import { applyJitter } from "@app/lib/dates";
 import { delay } from "@app/lib/delay";
 import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { SsoProvider } from "@app/lib/types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 
 import { InviteQuota } from "../../models/invite-quota";
-import { TEmailDomainOwnership, TInviteQuotaCache, TOidcEmailPolicy } from "../dependencies";
+import { TEmailDomainOwnership, TInviteQuotaCache, TOidcEmailPolicy, TOrgSsoMethods } from "../dependencies";
 
 export type TInvitationConfig = {
   siteUrl?: string;
@@ -111,6 +112,7 @@ export class InvitationService implements TInvitationService {
       | "markInvited"
     >,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoMethods: TOrgSsoMethods,
     private readonly licenseService: TLicenseService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
@@ -229,7 +231,7 @@ export class InvitationService implements TInvitationService {
     permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
 
     const invitingUser = await this.userService.findUser(actor.principal.id);
-    const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
+    const org = await this.organizationsService.findOrganizationRow(orgId);
     const membership = await this.membershipService.getMemberById(membershipId);
     const invitee =
       membership?.isInScope({ scope: AccessScope.Organization, orgId }) && membership.actor.type === ActorType.USER
@@ -282,7 +284,7 @@ export class InvitationService implements TInvitationService {
 
     let callbackUrl: string;
     if (org?.authEnforced) {
-      callbackUrl = this.ssoLoginUrl(org);
+      callbackUrl = await releaseOnFailure(() => this.findSsoLoginUrl(org));
       if (!this.config.isSmtpConfigured) return { signupToken: { email: inviteeEmail, link: callbackUrl } };
     } else {
       const token = await releaseOnFailure(() =>
@@ -330,7 +332,7 @@ export class InvitationService implements TInvitationService {
       throw new RuleViolationError({ message: "No invite email associated with user." });
     }
 
-    const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
+    const org = await this.organizationsService.findOrganizationRow(orgId);
     const serverAdmin = await this.userService.findUser(adminUserId);
     const token = await this.oneTimeTokenService.issue({
       type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
@@ -404,11 +406,11 @@ export class InvitationService implements TInvitationService {
     logger.info(`daily-resource-cleanup: notify invited users started`);
     const due = await this.membershipService.listInvitationsDue();
 
-    const orgs = new Map<string, TOrganizationWithAuthMethod | null>();
+    const orgs = new Map<string, TOrganizationRow | null>();
     for (const { orgId } of due) {
       if (!orgs.has(orgId)) {
         // eslint-disable-next-line no-await-in-loop
-        orgs.set(orgId, await this.organizationsService.findOrganizationWithAuthMethod(orgId));
+        orgs.set(orgId, await this.organizationsService.findOrganizationRow(orgId));
       }
     }
     const invitations = due.flatMap((invitation) => {
@@ -416,6 +418,9 @@ export class InvitationService implements TInvitationService {
       return org && invitation.inviteEmail ? [{ ...invitation, inviteEmail: invitation.inviteEmail, org }] : [];
     });
 
+    const authMethods = await this.orgSsoMethods.findOrgAuthMethods(
+      unique(invitations.filter(({ org }) => org.authEnforced).map(({ org }) => org.id))
+    );
     const tokens = await this.oneTimeTokenService.issueMany(
       invitations
         .filter(({ org }) => !org.authEnforced)
@@ -431,10 +436,10 @@ export class InvitationService implements TInvitationService {
           userId,
           inviteEmail,
           org
-        }: TDueInvitation & { inviteEmail: string; org: TOrganizationWithAuthMethod }) => {
+        }: TDueInvitation & { inviteEmail: string; org: TOrganizationRow }) => {
           let callbackUrl: string;
           if (org.authEnforced) {
-            callbackUrl = this.ssoLoginUrl(org);
+            callbackUrl = this.ssoLoginUrl(org, authMethods.get(org.id));
           } else {
             const token = tokenByUserOrg.get(`${userId}:${org.id}`);
             if (!token) return;
@@ -536,7 +541,7 @@ export class InvitationService implements TInvitationService {
 
   private async mailNewMembers(
     actor: TActorContext,
-    org: TOrganizationWithAuthMethod,
+    org: TOrganizationRow,
     newMembers: User[],
     isEmailLoginEnabled: boolean
   ): Promise<{ signUpTokens: TInviteLink[] }> {
@@ -572,7 +577,7 @@ export class InvitationService implements TInvitationService {
         });
       }
     } else if (org.authEnforced) {
-      const ssoLoginUrl = this.ssoLoginUrl(org);
+      const ssoLoginUrl = await this.findSsoLoginUrl(org);
       const emails = newMembers.map((user) => user.email).filter((email): email is string => Boolean(email));
       if (!this.config.isSmtpConfigured) {
         emails.forEach((email) => signUpTokens.push({ email, link: ssoLoginUrl }));
@@ -645,8 +650,8 @@ export class InvitationService implements TInvitationService {
     return this.config.siteUrl ?? "";
   }
 
-  private async findOrg(orgId: string): Promise<TOrganizationWithAuthMethod> {
-    const org = await this.organizationsService.findOrganizationWithAuthMethod(orgId);
+  private async findOrg(orgId: string): Promise<TOrganizationRow> {
+    const org = await this.organizationsService.findOrganizationRow(orgId);
     if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
     return org;
   }
@@ -679,12 +684,17 @@ export class InvitationService implements TInvitationService {
     return (await this.instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
   }
 
+  private async findSsoLoginUrl(org: TOrganizationRow): Promise<string> {
+    const authMethods = await this.orgSsoMethods.findOrgAuthMethods([org.id]);
+    return this.ssoLoginUrl(org, authMethods.get(org.id));
+  }
+
   // LDAP signs in with credentials and has no redirect, so it goes to the org's LDAP login form.
-  private ssoLoginUrl(org: TOrganizationWithAuthMethod): string {
+  private ssoLoginUrl(org: TOrganizationRow, authMethod: SsoProvider | undefined): string {
     const slug = encodeURIComponent(org.slug);
-    if (org.orgAuthMethod === "oidc") return `${this.siteUrl}/api/v1/sso/oidc/login?orgSlug=${slug}`;
-    if (org.orgAuthMethod === "saml") return `${this.siteUrl}/api/v1/sso/redirect/saml2/organizations/${slug}`;
-    if (org.orgAuthMethod === "ldap") return `${this.siteUrl}/login/ldap?organizationSlug=${slug}`;
+    if (authMethod === SsoProvider.Oidc) return `${this.siteUrl}/api/v1/sso/oidc/login?orgSlug=${slug}`;
+    if (authMethod === SsoProvider.Saml) return `${this.siteUrl}/api/v1/sso/redirect/saml2/organizations/${slug}`;
+    if (authMethod === SsoProvider.Ldap) return `${this.siteUrl}/login/ldap?organizationSlug=${slug}`;
     return `${this.siteUrl}/login`;
   }
 

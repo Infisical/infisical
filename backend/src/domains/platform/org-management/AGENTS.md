@@ -10,7 +10,7 @@ to Org Core.
   `src/domains` except `domains.ts`; only legacy code, routes and `domains.ts` reach it. Its own files import each
   other relatively. It never imports User Federation or another domain's `ee/` either: what it needs from them is a
   port in `services/dependencies.ts` that `domains.ts` fills (`TExternalGroupRoleMappings`, `TEmailDomainOwnership`,
-  `TOidcEmailPolicy`, and in EE `TOidcGroupSync` and `TUserGroupMemberships`).
+  `TOidcEmailPolicy`, `TOrgSsoMethods`, and in EE `TOidcGroupSync` and `TUserGroupMemberships`).
 - **No `server.services` entries.** Its routers and the legacy routers that call it get its services as register
   arguments from `server/routes/v1/index.ts` and `v2/index.ts`.
 - **Tables:** it owns `incident_contacts`, which only its own routes read. Everything else goes through its owner:
@@ -27,8 +27,9 @@ to Org Core.
   It also answers `GET /api/v1/organization/permissions`.
 - **Org routes (`router/organization-router.ts`, ce):** `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
   `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`,
-  over Org Core's `organizationsService` with Org Core's response schemas. `GET /:organizationId` adds `pamProjectId`
-  from Projects' `findNewestProjectId`, which it can take directly because Org Management is built after Projects.
+  over Org Core's `organizationsService` with Org Core's response schemas. `GET /` and `/accessible-with-sub-orgs` add
+  `orgAuthMethod` from `TOrgSsoMethods`, and `GET /:organizationId` adds `pamProjectId` from Projects'
+  `findNewestProjectId`; it can take both directly because Org Management is built after them.
 - **Incident contacts (`incidentContactsService`, ce):** `/api/v1/organization/:organizationId/incidentContactOrg`.
   Each write is one statement, so no transaction.
 - **Invitations (`invitationService`, ce):** `inviteToOrg` (the legacy invite routes and the project and Certificate

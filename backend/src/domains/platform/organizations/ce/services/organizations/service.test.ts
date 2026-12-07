@@ -202,40 +202,23 @@ describe("OrganizationsService.listSubOrganizations", () => {
   });
 });
 
-describe("OrganizationsService org auth methods", () => {
-  test("should give each read the method the directory reports for the org, and none otherwise", async () => {
+describe("OrganizationsService org rows", () => {
+  test("should read a root org by id or slug, never a sub-org as a root, and any org's own row", async () => {
     // Setup
-    const { service, organizationStore, seed, root, subOrg, principal } = await arrange();
-    const other = actorOrg();
-    organizationStore.add(other, "other-slug");
-    organizationStore.authMethods.set(root.id, "oidc");
-    organizationStore.authMethods.set(subOrg.id, "saml");
-    await seed.membership({ scope: AccessScope.Organization, orgId: other.id, actor: { userId: principal.id } });
+    const { service, root, subOrg } = await arrange();
 
     // Action
-    const [asRoot, bySlug, withMethod, subOrgWithMethod, otherRoot] = await Promise.all([
+    const [asRoot, bySlug, subOrgAsRoot, rootRow, subOrgRow] = await Promise.all([
       service.findRootOrganization(root.id),
       service.findRootOrganizationBySlug(`org-${root.id}`),
-      service.findOrganizationWithAuthMethod(root.id),
-      service.findOrganizationWithAuthMethod(subOrg.id),
-      service.findRootOrganization(other.id)
+      service.findRootOrganization(subOrg.id),
+      service.findOrganizationRow(root.id),
+      service.findOrganizationRow(subOrg.id)
     ]);
-    const listed = await service.listUserOrganizations(principal.id);
-    const tree = await service.listUserOrganizationsWithSubOrgs(principal.id);
 
     // Assert
-    expect([asRoot, bySlug, withMethod].map((org) => org?.orgAuthMethod)).toEqual(["oidc", "oidc", "oidc"]);
-    expect(subOrgWithMethod?.orgAuthMethod).toBe("saml");
-    expect(otherRoot?.orgAuthMethod).toBe("");
-    expect(Object.fromEntries(listed.map((org) => [org.id, org.orgAuthMethod]))).toEqual({
-      [root.id]: "oidc",
-      [other.id]: ""
-    });
-    expect(Object.fromEntries(tree.map((org) => [org.id, org.orgAuthMethod]))).toEqual({
-      [root.id]: "oidc",
-      [other.id]: ""
-    });
-    expect(await service.findRootOrganization(subOrg.id)).toBeNull();
+    expect([asRoot?.id, bySlug?.id, rootRow?.id, subOrgRow?.id]).toEqual([root.id, root.id, root.id, subOrg.id]);
+    expect(subOrgAsRoot).toBeNull();
   });
 });
 

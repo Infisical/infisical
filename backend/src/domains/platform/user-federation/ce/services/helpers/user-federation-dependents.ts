@@ -19,7 +19,8 @@ export class UserFederationDependents {
   }
 
   readonly ssoMethodDirectory: TSsoMethodDirectory = {
-    listActiveMethods: async (orgId) => this.require().ssoMethodDirectory.listActiveMethods(orgId)
+    listActiveMethods: async (orgId) => this.require().ssoMethodDirectory.listActiveMethods(orgId),
+    findOrgAuthMethods: async (orgIds) => this.require().ssoMethodDirectory.findOrgAuthMethods(orgIds)
   };
 
   private require(): TUserFederationDependents {
