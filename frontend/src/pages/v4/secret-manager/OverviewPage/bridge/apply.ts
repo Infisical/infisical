@@ -24,7 +24,7 @@ export type SecretHooks = {
 };
 
 export type ApplyScope = { environment: string; path: string };
-export type ApplyResult = { written: ApplyScope[]; held: ApplyScope[] };
+export type ApplyResult = { written: ApplyScope[]; held: (ApplyScope & { requestId?: string })[] };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
@@ -100,8 +100,12 @@ export const useResourceApply = ({
     const record = async (environment: string, path: string, pending?: Promise<unknown>) => {
       if (!pending) return;
       const response = await pending;
-      const held = typeof response === "object" && response !== null && "approval" in response;
-      result[held ? "held" : "written"].push({ environment, path });
+      if (typeof response === "object" && response !== null && "approval" in response) {
+        const { approval } = response as { approval?: { id?: string } | null };
+        result.held.push({ environment, path, requestId: approval?.id });
+        return;
+      }
+      result.written.push({ environment, path });
     };
     const previous = new Map(
       before.map((resource) => [`${resource.kind}:${resource.id}`, resource])

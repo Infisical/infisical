@@ -59,6 +59,7 @@ type TSecretReplicationServiceFactoryDep = {
     | "bulkUpdate"
     | "delete"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "transaction"
     | "invalidateSecretCacheByProjectId"
   >;
@@ -536,6 +537,7 @@ export const secretReplicationServiceFactory = ({
               await secretDAL.transaction(async (tx) => {
                 if (locallyCreatedSecrets.length) {
                   await fnSecretV2BridgeBulkInsert({
+                    replicatedValues: true,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,
                     eventScope: replicationEventScope,
@@ -569,6 +571,7 @@ export const secretReplicationServiceFactory = ({
                 }
                 if (locallyUpdatedSecrets.length) {
                   await fnSecretV2BridgeBulkUpdate({
+                    replicatedValues: true,
                     orgId,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,

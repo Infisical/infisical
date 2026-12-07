@@ -4,6 +4,17 @@
   gap: var(--cipher-space-16);
 }
 
+.createBody {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.createBody > :last-child,
+.createBody > :last-child > fieldset {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
 .editorFrame {
   display: flex;
   min-width: 0;
