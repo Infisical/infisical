@@ -670,12 +670,13 @@ export const GoDaddyCertificateAuthorityFns = ({
       logger.info(
         `GoDaddy certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}]`
       );
-      return;
+      return { alreadyRevoked: true };
     }
 
     logger.info(
       `GoDaddy certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   return {

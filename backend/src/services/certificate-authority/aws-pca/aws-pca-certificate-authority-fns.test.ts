@@ -64,7 +64,7 @@ describe("AWS PCA revokeCertificate", () => {
 
     await expect(
       buildFns().revokeCertificate({ caId: CA_ID, serialNumber: "0a1b", reason: CrlReason.KEY_COMPROMISE })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ alreadyRevoked: true });
   });
 
   it("still surfaces any other AWS error", async () => {

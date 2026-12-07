@@ -2218,7 +2218,12 @@ export const signerServiceFactory = ({
       : null;
   };
 
-  const revokeWithCertificate = async (certificateId: string, revokeCertificate: (tx: Knex) => Promise<boolean>) => {
+  // pendingRequester is who asked for a signer revocation still waiting at DigiCert, so a revocation found by the sync
+  // before the signer's own approval check is still credited to them.
+  const revokeWithCertificate = async (
+    certificateId: string,
+    revokeCertificate: (tx: Knex, context: { pendingRequester: TStoredCertificateChange | null }) => Promise<boolean>
+  ) => {
     const signerIds = (await signerDAL.transaction((tx) => signerDAL.find({ certificateId }, { tx })))
       .map((signer) => signer.id)
       .sort();
@@ -2237,7 +2242,14 @@ export const signerServiceFactory = ({
               lockedSigners.push(lockedSigner);
             }
           }
-          if (!(await revokeCertificate(tx))) return { isCertificateRevoked: false, revokedSigners: [] };
+          let pendingRequester: TStoredCertificateChange | null = null;
+          for (const signer of lockedSigners) {
+            const unsettled = await signerRevocationDAL.findUnsettledForSigner(signer.id, tx);
+            if (unsettled?.caRequestId) pendingRequester ??= $requesterOfRevocation(unsettled);
+          }
+          if (!(await revokeCertificate(tx, { pendingRequester }))) {
+            return { isCertificateRevoked: false, revokedSigners: [] };
+          }
           const currentSigners = await signerDAL.find({ certificateId }, { tx });
           if (currentSigners.some(({ id }) => !signerIds.includes(id))) throw new SignerAttachedDuringRevocationError();
 
@@ -2395,7 +2407,8 @@ export const signerServiceFactory = ({
               status: SignerRevocationStatus.Submitting,
               revocationReason: dto.revocationReason,
               failureReason: null,
-              ...requester
+              // A retry that resumes the request already at DigiCert is still the original requester's revocation.
+              ...(unsettledRevocation.caRequestId ? {} : requester)
             },
             tx
           )

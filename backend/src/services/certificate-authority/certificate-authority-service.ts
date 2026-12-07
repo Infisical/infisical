@@ -1445,24 +1445,20 @@ export const certificateAuthorityServiceFactory = ({
     const caType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
     if (caType === CaType.AWS_PCA) {
-      await awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
-      return { alreadyRevoked: false };
+      return awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.DIGICERT) {
-      // Only DigiCert reports a certificate it had already revoked; the others treat that as a new revocation.
       const { alreadyRevoked } = await digicertFns.revokeCertificate({ caId, serialNumber, reason });
       return { alreadyRevoked };
     }
 
     if (caType === CaType.GODADDY) {
-      await godaddyFns.revokeCertificate({ caId, serialNumber, reason });
-      return { alreadyRevoked: false };
+      return godaddyFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.AWS_ACM_PUBLIC_CA) {
-      await awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
-      return { alreadyRevoked: false };
+      return awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.ADCS) {
@@ -1471,8 +1467,7 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     if (caType === CaType.ACME) {
-      await acmeFns.revokeCertificate({ caId, serialNumber, reason });
-      return { alreadyRevoked: false };
+      return acmeFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     throw new BadRequestError({

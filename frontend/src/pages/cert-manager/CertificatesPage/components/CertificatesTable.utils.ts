@@ -305,6 +305,7 @@ export const getCertificateDisplayStatus = (certificate: TCertificateStatusSourc
 
 type TCertificateChange = {
   actorType?: ActorType | null;
+  actorId?: string | null;
   actorName?: string | null;
   via?: CertificateChangeVia | null;
 };
@@ -340,21 +341,26 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
   [CertificateChangeVia.ApprovalRequest]: { actor: "Approval request" }
 };
 
-// A revocation the certificate authority made outside Infisical is recorded when Infisical finds it, which can be
-// up to a day later, so its time needs saying so.
+// A revocation the certificate authority made outside Infisical is dated when Infisical found it unless OCSP gave the
+// real time, so its time may be up to a day late.
 export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
-  revokedVia === CertificateChangeVia.CertificateAuthority ? "When Infisical detected it" : null;
+  revokedVia === CertificateChangeVia.CertificateAuthority
+    ? "May be when Infisical detected it"
+    : null;
 
 // Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for
 // changes made before Infisical recorded them.
 export const getCertificateChangeSummary = ({
   actorType,
+  actorId,
   actorName,
   via
 }: TCertificateChange): {
   actor: string;
-  // Set for a user or machine identity, which the page marks with an icon rather than words.
+  // Set for a user or machine identity, which the page marks with an icon rather than words. The ID tells apart two
+  // accounts that share a display name.
   actorKind?: "user" | "machine-identity";
+  actorId?: string;
   detail?: string;
 } | null => {
   if (actorType === ActorType.USER || actorType === ActorType.IDENTITY) {
@@ -363,6 +369,7 @@ export const getCertificateChangeSummary = ({
     return {
       actor: actorName || (isIdentity ? "A machine identity" : "A user"),
       actorKind: isIdentity ? "machine-identity" : "user",
+      ...(actorId && { actorId }),
       ...(client && { detail: `via ${client}` })
     };
   }

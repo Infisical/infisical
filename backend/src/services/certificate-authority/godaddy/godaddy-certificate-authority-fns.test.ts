@@ -80,7 +80,7 @@ describe("GoDaddy revokeCertificate", () => {
       status: GoDaddyCertificateStatus.Revoked
     });
 
-    await expect(revoke()).resolves.toBeUndefined();
+    await expect(revoke()).resolves.toEqual({ alreadyRevoked: true });
     expect(client.getCertificate).toHaveBeenCalledWith(GODADDY_CERTIFICATE_ID);
   });
 
@@ -111,7 +111,7 @@ describe("GoDaddy revokeCertificate", () => {
   test("doesn't read the certificate back when the revoke succeeds", async () => {
     client.revokeCertificate.mockResolvedValue(undefined);
 
-    await expect(revoke()).resolves.toBeUndefined();
+    await expect(revoke()).resolves.toEqual({ alreadyRevoked: false });
     expect(client.getCertificate).not.toHaveBeenCalled();
   });
 });

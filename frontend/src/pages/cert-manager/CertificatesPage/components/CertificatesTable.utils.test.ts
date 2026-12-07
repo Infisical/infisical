@@ -714,10 +714,16 @@ describe("getCertificateChangeSummary", () => {
     expect(
       getCertificateChangeSummary({
         actorType: ActorType.IDENTITY,
+        actorId: "identity-1",
         actorName: "terraform-ci",
         via: CertificateChangeVia.Terraform
       })
-    ).toEqual({ actor: "terraform-ci", actorKind: "machine-identity", detail: "via Terraform" });
+    ).toEqual({
+      actor: "terraform-ci",
+      actorKind: "machine-identity",
+      actorId: "identity-1",
+      detail: "via Terraform"
+    });
     expect(
       getCertificateChangeSummary({
         actorType: ActorType.USER,
@@ -787,7 +793,7 @@ describe("canRenewOnExistingKeyPair", () => {
 describe("getRevokedAtNote", () => {
   it("says a revocation the certificate authority made is dated when Infisical detected it", () => {
     expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toBe(
-      "When Infisical detected it"
+      "May be when Infisical detected it"
     );
   });
 

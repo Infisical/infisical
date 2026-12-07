@@ -87,7 +87,7 @@ export const digicertRevocationSyncQueueFactory = ({
     },
     revokedAt = new Date()
   ) => {
-    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx) => {
+    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx, { pendingRequester }) => {
       const lockedCertificate = await certificateDAL.findByIdForUpdate(cert.id, tx);
       if (!lockedCertificate || lockedCertificate.status === CertStatus.REVOKED) return false;
       await certificateDAL.updateById(
@@ -96,8 +96,14 @@ export const digicertRevocationSyncQueueFactory = ({
           status: CertStatus.REVOKED,
           revokedAt,
           revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED),
-          revokedByActorType: ActorType.PLATFORM,
-          revokedVia: CertificateChangeVia.CertificateAuthority
+          ...(pendingRequester
+            ? {
+                revokedByActorType: pendingRequester.actorType,
+                revokedByActorId: pendingRequester.actorId,
+                revokedByActorName: pendingRequester.actorName,
+                revokedVia: pendingRequester.via
+              }
+            : { revokedByActorType: ActorType.PLATFORM, revokedVia: CertificateChangeVia.CertificateAuthority })
         },
         tx
       );

@@ -93,7 +93,12 @@ const CertificateChangeValue = ({
               />
             </TooltipTrigger>
             <TooltipContent>
-              {summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+              <div className="flex flex-col">
+                <span>
+                  {summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+                </span>
+                {summary.actorId && <span className="font-mono text-xs">{summary.actorId}</span>}
+              </div>
             </TooltipContent>
           </Tooltip>
         )}
@@ -198,6 +203,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                     <CertificateChangeValue
                       change={{
                         actorType: certificate.revokedByActorType,
+                        actorId: certificate.revokedByActorId,
                         actorName: certificate.revokedByActorName,
                         via: certificate.revokedVia
                       }}
@@ -235,6 +241,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                     <CertificateChangeValue
                       change={{
                         actorType: certificate.renewedByActorType,
+                        actorId: certificate.renewedByActorId,
                         actorName: certificate.renewedByActorName,
                         via: certificate.renewedVia
                       }}
@@ -259,6 +266,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                     <CertificateChangeValue
                       change={{
                         actorType: certificate.deletedByActorType,
+                        actorId: certificate.deletedByActorId,
                         actorName: certificate.deletedByActorName,
                         via: certificate.deletedVia
                       }}

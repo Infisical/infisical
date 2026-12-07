@@ -222,7 +222,14 @@ const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChang
       <Inline gap={6} align="center">
         {summary.actorKind && (
           <TooltipProvider>
-            <Tooltip content={kindLabel}>
+            <Tooltip
+              content={
+                <Stack gap={0}>
+                  <span>{kindLabel}</span>
+                  {summary.actorId && <code>{summary.actorId}</code>}
+                </Stack>
+              }
+            >
               <span className="inline-flex">
                 <Icon
                   name={summary.actorKind === "machine-identity" ? "machine" : "user"}
@@ -256,6 +263,7 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
               key="revoked-by"
               change={{
                 actorType: cert.revokedByActorType,
+                actorId: cert.revokedByActorId,
                 actorName: cert.revokedByActorName,
                 via: cert.revokedVia
               }}
@@ -279,6 +287,7 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
               key="deleted-by"
               change={{
                 actorType: cert.deletedByActorType,
+                actorId: cert.deletedByActorId,
                 actorName: cert.deletedByActorName,
                 via: cert.deletedVia
               }}
@@ -298,6 +307,7 @@ const renewalItems = (cert: TCertificate): DataListItem[] => [
       key="renewed-by-actor"
       change={{
         actorType: cert.renewedByActorType,
+        actorId: cert.renewedByActorId,
         actorName: cert.renewedByActorName,
         via: cert.renewedVia
       }}
