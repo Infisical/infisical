@@ -72,4 +72,51 @@ describe("dispatchApprovalNotification recipients", () => {
 
     expect(recipients).toEqual([]);
   });
+
+  it("doesn't look up the decider when nobody gets the notice", async () => {
+    const { buildNotification } = await deliver(ApprovalNotificationEvent.Rejected, { actorId: "requester" });
+
+    expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: undefined }));
+  });
+
+  it("sends a PAM requester who rejected their own access request no denial notice", async () => {
+    const { recipients } = await deliver(ApprovalNotificationEvent.Rejected, {
+      decision: { ...request, type: "pam-access" } as TApprovalRequests,
+      actorId: "requester"
+    });
+
+    expect(recipients).toEqual([]);
+  });
+});
+
+describe("dispatchApprovalNotification email", () => {
+  it("returns once the in-app notice is written when the email goes in the background", async () => {
+    const createUserNotifications = vi.fn().mockResolvedValue(undefined);
+    const deps = {
+      userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      userDAL: { find: vi.fn().mockResolvedValue([{ id: "requester", email: "requester@example.com" }]) },
+      inAppNotificationService: { createUserNotifications },
+      smtpService: { sendMail: vi.fn(() => new Promise(() => {})) }
+    } as unknown as TApprovalNotificationDeps;
+    const resource = {
+      buildNotification: async () => ({
+        inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Approved", body: "approved" },
+        email: { subjectLine: "Approved", template: "pkiApprovalRequestDecided", substitutions: {} }
+      })
+    } as unknown as TApprovalResource;
+
+    await dispatchApprovalNotification(
+      {
+        event: ApprovalNotificationEvent.Approved,
+        request,
+        resource,
+        approvers,
+        actorId: "approver-1",
+        emailInBackground: true
+      },
+      deps
+    );
+
+    expect(createUserNotifications).toHaveBeenCalled();
+  });
 });

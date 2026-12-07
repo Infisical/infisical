@@ -378,6 +378,28 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     });
   });
 
+  it("shows only the start of a long comment in the bell, and all of it in the email", async () => {
+    const { resource } = setup(() => Promise.resolve());
+    const comment = "a".repeat(300);
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Rejected,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: { certificateRequestId: "cert-req-1", certificateRequest: { commonName: "a.com" } }
+        }
+      } as never,
+      decidedBy: "Alice Approver",
+      comment
+    });
+
+    expect(notification?.inApp?.body).toContain(`Comment: "${"a".repeat(280)}…"`);
+    expect(notification?.email?.substitutions.comment).toBe(comment);
+  });
+
   it("names the certificate being renewed when a renewal is approved, and leaves the decider out when unknown", async () => {
     const { resource } = setup(() => Promise.resolve());
 

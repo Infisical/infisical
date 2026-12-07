@@ -56,3 +56,7 @@ export const asSentence = (text: string) => {
   const trimmed = text.trim();
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 };
+
+// Shows user-written text literally inside a Markdown notification body. "<" is escaped too, or "<https://...>"
+// would render as a link.
+export const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]()#+\-!<>|~]/g, "\\$&");

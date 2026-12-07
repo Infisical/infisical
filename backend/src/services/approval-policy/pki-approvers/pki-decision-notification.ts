@@ -1,11 +1,23 @@
 import { TApprovalRequests } from "@app/db/schemas";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { escapeMarkdown } from "@app/ee/services/pam-access-request/pam-access-request-fns";
 import { getConfig } from "@app/lib/config/env";
+import { escapeMarkdown } from "@app/lib/fn";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
 import { TApprovalNotification } from "../approval-policy-types";
+import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
+
+// A comment has no length limit, and the bell shows a body in full, so it gets the start of the comment; the email and
+// the request page show all of it.
+const IN_APP_COMMENT_MAX_CHARACTERS = 280;
+
+const truncateComment = (comment: string) => {
+  const characters = [...comment];
+  return characters.length > IN_APP_COMMENT_MAX_CHARACTERS
+    ? `${characters.slice(0, IN_APP_COMMENT_MAX_CHARACTERS).join("").trimEnd()}…`
+    : comment;
+};
 
 // What the requester reads when a Certificate Manager request is approved or rejected. Says "approved" and never
 // "issued": an external CA issues after the approval, and the action can still fail, which sends its own notice.
@@ -32,10 +44,10 @@ export const buildPkiDecisionNotification = ({
   const cfg = getConfig();
   const decision = event === ApprovalNotificationEvent.Approved ? "approved" : "rejected";
   const fullTitle = `${title} ${event === ApprovalNotificationEvent.Approved ? "Approved" : "Rejected"}`;
-  const requestUrl = `${cfg.SITE_URL}/organizations/${request.organizationId}/cert-manager/approvals/${request.id}?policyType=${encodeURIComponent(request.type)}&from=root-requests`;
+  const requestUrl = buildCertManagerApprovalUrl(request);
 
   const inAppRequest = describeRequest((name) => `'${escapeMarkdown(name)}'`);
-  const inAppComment = comment ? ` Comment: "${escapeMarkdown(comment)}"` : "";
+  const inAppComment = comment ? ` Comment: "${escapeMarkdown(truncateComment(comment))}"` : "";
 
   return {
     inApp: {

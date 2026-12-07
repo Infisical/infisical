@@ -3,8 +3,10 @@ import { getConfig } from "@app/lib/config/env";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
+import { isDecision } from "../approval-notification-fns";
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
 import { TApprovalResource } from "../approval-policy-types";
+import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "./pki-decision-notification";
 
@@ -18,7 +20,7 @@ export const buildCertificateActionNotification =
       (request.requestData as { requestData: TNamedCertificate }).requestData
     );
     const cfg = getConfig();
-    const approvalUrl = `${cfg.SITE_URL}/organizations/${request.organizationId}/cert-manager/approvals/${request.id}?policyType=${encodeURIComponent(request.type)}&from=root-requests`;
+    const approvalUrl = buildCertManagerApprovalUrl(request);
 
     if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
       return {
@@ -31,7 +33,7 @@ export const buildCertificateActionNotification =
       };
     }
 
-    if (event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected) {
+    if (isDecision(event)) {
       return buildPkiDecisionNotification({
         event,
         request,

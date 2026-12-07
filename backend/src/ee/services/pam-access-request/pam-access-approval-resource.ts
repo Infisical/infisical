@@ -18,6 +18,7 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { escapeMarkdown } from "@app/lib/fn";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
@@ -87,7 +88,7 @@ import {
 import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
-import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
+import { buildPamAccessRequestSlackMessage, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 

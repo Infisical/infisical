@@ -1,6 +1,7 @@
 import {
   canonicalizeSecretPath,
   canonicalizeSecretPathPattern,
+  escapeMarkdown,
   hasDotPathSegment,
   sanitizeSqlLikeString
 } from "./string";
@@ -76,5 +77,17 @@ describe("sanitizeSqlLikeString", () => {
     ["mix_%\\", "mix\\_\\%\\\\"]
   ])("escapes LIKE wildcards in %p", (input, expected) => {
     expect(sanitizeSqlLikeString(input)).toBe(expected);
+  });
+});
+
+describe("escapeMarkdown", () => {
+  test("escapes an autolink so it shows as text", () => {
+    expect(escapeMarkdown("<https://evil.example|click>")).toBe("\\<https://evil.example\\|click\\>");
+  });
+
+  test("escapes emphasis and links", () => {
+    expect(escapeMarkdown("*bold* [link](https://evil.example)")).toBe(
+      "\\*bold\\* \\[link\\]\\(https://evil.example\\)"
+    );
   });
 });

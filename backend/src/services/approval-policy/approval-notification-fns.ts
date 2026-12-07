@@ -45,7 +45,9 @@ export const expandApproversToUserIds = async (
   return userIds;
 };
 
-const isDecision = (event: ApprovalNotificationEvent) =>
+export const isDecision = (
+  event: ApprovalNotificationEvent
+): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
   event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
 
 const findDeciderName = async (actorId: string, { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">) => {
@@ -88,7 +90,8 @@ const deliverToUsers = async (
   content: TApprovalNotification,
   recipientIds: Set<string>,
   request: TApprovalRequests,
-  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps
+  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps,
+  emailInBackground: boolean
 ) => {
   if (recipientIds.size === 0) return;
 
@@ -99,10 +102,20 @@ const deliverToUsers = async (
   }
 
   if (content.email) {
-    const users = await userDAL.find({ $in: { id: [...recipientIds] } });
-    const recipients = users.map((user) => user.email).filter((email): email is string => Boolean(email));
-    if (recipients.length > 0) {
-      await smtpService.sendMail({ recipients, ...content.email });
+    const { email } = content;
+    const sendEmail = async () => {
+      const users = await userDAL.find({ $in: { id: [...recipientIds] } });
+      const recipients = users.map((user) => user.email).filter((address): address is string => Boolean(address));
+      if (recipients.length > 0) {
+        await smtpService.sendMail({ recipients, ...email });
+      }
+    };
+    if (emailInBackground) {
+      void sendEmail().catch((err: unknown) =>
+        logger.error({ err, requestId: request.id }, `Failed to send approval email [requestId=${request.id}]`)
+      );
+    } else {
+      await sendEmail();
     }
   }
 };
@@ -139,7 +152,8 @@ export const dispatchApprovalNotification = async (
     actorId,
     comment,
     bypassReason,
-    failureReason
+    failureReason,
+    emailInBackground = false
   }: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequests;
@@ -149,6 +163,8 @@ export const dispatchApprovalNotification = async (
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
+    // Doesn't wait for the mail server, for a caller that has work to do once the in-app notice exists.
+    emailInBackground?: boolean;
   },
   deps: TApprovalNotificationDeps
 ) => {
@@ -159,10 +175,9 @@ export const dispatchApprovalNotification = async (
       ? await resource.filterActiveApprovers(request, approvers)
       : approvers;
 
+    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
     const decidedBy =
-      isDecision(event) && actorId && request.requesterId && request.requesterId !== actorId
-        ? await findDeciderName(actorId, deps)
-        : undefined;
+      isDecision(event) && actorId && recipientIds.size > 0 ? await findDeciderName(actorId, deps) : undefined;
     const content = await resource.buildNotification({
       event,
       request,
@@ -173,7 +188,6 @@ export const dispatchApprovalNotification = async (
     });
     if (!content) return;
 
-    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
     if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage) {
       // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
       void sendApprovalSlackDirectMessages(
@@ -192,7 +206,7 @@ export const dispatchApprovalNotification = async (
         logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
       );
     }
-    await deliverToUsers(content, recipientIds, request, deps);
+    await deliverToUsers(content, recipientIds, request, deps, emailInBackground);
     await deliverToChat(content, request, deps);
   } catch (err) {
     logger.error(

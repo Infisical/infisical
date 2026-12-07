@@ -220,6 +220,7 @@ export const approvalPolicyServiceFactory = ({
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
+    emailInBackground?: boolean;
   }) =>
     dispatchApprovalNotification(
       { ...args, approvers: args.approvers ?? [], resource: $resource(args.request.type as ApprovalPolicyType) },
@@ -1889,10 +1890,17 @@ export const approvalPolicyServiceFactory = ({
     const newRequest = { ...finalRequest, steps: finalSteps };
 
     // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
-    // The approval is announced before the routine runs, so a requester told the action failed was told of the
-    // approval first.
+    // The in-app approval notice is written before the routine runs, so a requester told the action failed sees the
+    // approval first when that notice was delivered. Its email goes in the background so the routine never waits on
+    // the mail server.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
-      await $notify({ event: ApprovalNotificationEvent.Approved, request: updatedRequest, actorId: actor.id, comment });
+      await $notify({
+        event: ApprovalNotificationEvent.Approved,
+        request: updatedRequest,
+        actorId: actor.id,
+        comment,
+        emailInBackground: true
+      });
       await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
     }
 
