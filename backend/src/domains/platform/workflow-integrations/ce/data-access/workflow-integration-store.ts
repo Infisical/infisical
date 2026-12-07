@@ -141,12 +141,15 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
 
   async findByIdForUpdate(id: string): Promise<WorkflowIntegration | null> {
     try {
-      // FOR UPDATE is refused on the nullable side of an outer join, so it is scoped to the parent row. Every write
-      // goes through save, which updates the parent too, so this covers the provider row.
-      const row = (await joined(this.connection.writer())
-        .where(`${TableName.WorkflowIntegrations}.id`, id)
-        .forUpdate(TableName.WorkflowIntegrations)
-        .first()) as TJoinedRow | undefined;
+      // Every write goes through save, which updates the parent too, so locking the parent covers the provider row.
+      // The lock is its own statement: a locking join that waited re-reads only the locked row, and would return the
+      // provider row as it was before the transaction it waited on committed.
+      const knex = this.connection.writer();
+      const locked = await knex(TableName.WorkflowIntegrations).where({ id }).select("id").forUpdate().first();
+      if (!locked) return null;
+      const row = (await joined(knex).where(`${TableName.WorkflowIntegrations}.id`, id).first()) as
+        | TJoinedRow
+        | undefined;
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find workflow integration for update" });

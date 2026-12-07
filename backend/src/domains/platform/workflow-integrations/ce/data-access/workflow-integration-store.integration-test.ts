@@ -106,3 +106,45 @@ describe("WorkflowIntegrationStore.findByIdForUpdate", () => {
     expect(await second).toBe("written by first");
   });
 });
+
+describe("WorkflowIntegrationStore.findByIdForUpdate after a provider row write", () => {
+  test("should show the Teams row the first transaction wrote, so a rename does not undo it", async () => {
+    // Setup
+    const orgId = (await h.factories.organization()).id;
+    const integration = microsoftTeamsIntegration({ orgId });
+    await newStore().create(integration);
+    const runner = newRunner();
+    const gate = Promise.withResolvers<void>();
+    const locked = Promise.withResolvers<void>();
+    const first = runner.run(async ({ stores }) => {
+      const found = await stores.workflowIntegrationStore.findByIdForUpdate(integration.id);
+      locked.resolve();
+      await gate.promise;
+      found!.changeMicrosoftTeamsInstallation((installation) => installation.withInternalAppId("reconnected-app"));
+      await stores.workflowIntegrationStore.save(found!);
+    });
+    await locked.promise;
+
+    // Action
+    const second = runner.run(async ({ stores }) => {
+      const found = await stores.workflowIntegrationStore.findByIdForUpdate(integration.id);
+      found!.rename({ description: "renamed" });
+      await stores.workflowIntegrationStore.save(found!);
+    });
+    await vi.waitFor(async () => {
+      const { rows } = await h.db.raw<{ rows: { waiting: number }[] }>(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%workflow_integrations%'`
+      );
+      expect(rows[0].waiting).toBeGreaterThan(0);
+    });
+    gate.resolve();
+    await first;
+    await second;
+
+    // Assert
+    const stored = await newStore().findById(integration.id);
+    expect(stored?.description).toBe("renamed");
+    expect(stored?.microsoftTeamsInstallation().internalTeamsAppId).toBe("reconnected-app");
+  });
+});
