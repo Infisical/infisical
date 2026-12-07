@@ -65,19 +65,21 @@ export const groupExitAgentVaultCleanupConsumerFactory = (
     }
   });
 
-export const groupExitAlertRecipientCleanupConsumerFactory = (
-  deps: TOrgAccessLockDeps & {
-    alertRecipientService: Pick<TAlertRecipientService, "within">;
-  }
-) =>
+export type TAlertRecipientCleanupDeps = TOrgAccessLockDeps & {
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
+};
+
+export const pruneAlertRecipientsInOrg = async (deps: TAlertRecipientCleanupDeps, orgId: string, userIds: string[]) => {
+  if (!userIds.length) return;
+  await withOrgAccessLocks(deps, { orgId, actorIds: userIds }, (tx) =>
+    deps.alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ userIds })
+  );
+};
+
+export const groupExitAlertRecipientCleanupConsumerFactory = (deps: TAlertRecipientCleanupDeps) =>
   groupExitConsumerFactory({
     name: GROUP_EXIT_ALERT_RECIPIENT_CLEANUP_CONSUMER,
-    cleanupOrg: async (orgId, { userIds }) => {
-      if (!userIds.length) return;
-      await withOrgAccessLocks(deps, { orgId, actorIds: userIds }, (tx) =>
-        deps.alertRecipientService.within(sealKnexTransaction(tx)).pruneOutOfScope({ userIds })
-      );
-    }
+    cleanupOrg: (orgId, { userIds }) => pruneAlertRecipientsInOrg(deps, orgId, userIds)
   });
 
 // Neither the gateway nor web access re-checks a running session, so a member who lost LaunchSessions with the group

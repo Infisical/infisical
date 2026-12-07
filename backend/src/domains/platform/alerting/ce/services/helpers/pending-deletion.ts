@@ -15,6 +15,13 @@ export const dropPendingDeletion = async <T extends { projectId: string | null }
   return rows.filter((row) => !row.projectId || live.has(row.projectId));
 };
 
+export const isLiveProject = async (
+  projectsService: TAlertProjectLookup,
+  projectId: string,
+  readFrom?: ReadFrom
+): Promise<boolean> =>
+  (await projectsService.listLiveProjectIds([projectId], readFrom ? { readFrom } : undefined)).has(projectId);
+
 export const findLiveAlert = async (
   alertStore: Pick<TAlertStore, "findById">,
   projectsService: TAlertProjectLookup,

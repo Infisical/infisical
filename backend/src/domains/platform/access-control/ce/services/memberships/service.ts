@@ -9,15 +9,12 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
-  TAlertScopeInput,
   TDueInvitation,
   TEffectiveOrgMembership,
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
-  TOwnOrgMembershipState,
-  TPrincipalIds,
   TPrincipalReach,
   TPrincipalScope,
   TReachingOrgMembership,
@@ -141,34 +138,24 @@ export type TMembershipService = {
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
-  // Alerting's send-time org check, stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must
-  // be active and accepted; without one (a ghost's own row is ignored), an account that finished signup in an active
-  // group holding one, judged as findUsersWithActiveOrgAccess does. The caller loads the accounts from User Accounts.
-  // Reads the replica unless options say otherwise.
-  findUsersWithAlertOrgAccess(
+  // Stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must be active and accepted; without
+  // one, an account that finished signup in an active group holding one. The caller loads the accounts from User
+  // Accounts and leaves out ghost users. Reads the replica unless options say otherwise.
+  findUsersWithAcceptedOrgAccess(
     orgId: string,
     accounts: TUserAccountState[],
     options?: TReadOptions
   ): Promise<Set<string>>;
-  // Per scope, the principals that still reach it: a user's own org row in any state, and at a project its own
-  // project row or a non-pending group path; a group is the org's own, or holds a project row. Alerting prunes
-  // recipients on it. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless
-  // options say otherwise.
-  findPrincipalsStillReaching(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
-  // Alerting's rule for who may receive an alert: users with their own active, accepted org row, then at a project those with a project row of their own or through any group they are in (pending
-  // included), and groups with a project row. Roles and temporary access are not read, so a row whose roles all
-  // expired still counts. A project pending deletion reaches no one. Callers leave out ghost users. Reads the replica
-  // unless options say otherwise.
-  findPrincipalsInAlertScope(input: TAlertScopeInput, options?: TReadOptions): Promise<TPrincipalIds>;
+  // Per scope, the users and groups in it now. A user needs its own active, accepted org row and, at a project, its own
+  // project row or a project row of a group it is in. A group needs to be the org's own at the org scope, or hold a
+  // project row at a project. Roles, temporary access and project deletion are not read, and callers leave out ghost
+  // users. A fixed number of queries for all scopes; one entry per scope, in order. Reads the replica unless options
+  // say otherwise.
+  findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }, options?: TReadOptions): Promise<TPrincipalReach[]>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
 const NOT_AN_ORG_MEMBER = "User does not belong in the organization.";
-
-const activeAcceptedUserIds = (memberships: Map<string, TOwnOrgMembershipState>) =>
-  [...memberships]
-    .filter(([, { isActive, status }]) => isActive && status === OrgMembershipStatus.Accepted)
-    .map(([userId]) => userId);
 
 const roleOwnerOf = (scope: TMembershipScope): TRoleOwner =>
   scope.scope === AccessScope.Organization || scope.scope === RESOURCE_SCOPE
@@ -306,9 +293,8 @@ export class MembershipService implements TMembershipService {
   }
 
   // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't
-  // cleared when its user finishes signup, so that path checks the account instead. A ghost's own row is never read, so
-  // a ghost is judged by the group path alone, as alert recipients always were.
-  async findUsersWithAlertOrgAccess(
+  // cleared when its user finishes signup, so that path checks the account instead.
+  async findUsersWithAcceptedOrgAccess(
     orgId: string,
     accounts: TUserAccountState[],
     options?: TReadOptions
@@ -316,10 +302,14 @@ export class MembershipService implements TMembershipService {
     if (!accounts.length) return new Set();
 
     const own = await this.membershipStore.findOwnUserOrgMemberships(
-      { orgId, userIds: accounts.filter((account) => !account.isGhost).map((account) => account.userId) },
+      { orgId, userIds: accounts.map((account) => account.userId) },
       options
     );
-    const withAccess = new Set(activeAcceptedUserIds(own));
+    const withAccess = new Set(
+      [...own]
+        .filter(([, { isActive, status }]) => isActive && status === OrgMembershipStatus.Accepted)
+        .map(([userId]) => userId)
+    );
 
     const acceptedThroughGroupOnly = accounts
       .filter((account) => !own.has(account.userId) && account.isAccepted)
@@ -334,40 +324,12 @@ export class MembershipService implements TMembershipService {
     return withAccess;
   }
 
-  async findPrincipalsStillReaching(
+  async findPrincipalsInScopes(
     { scopes }: { scopes: TPrincipalScope[] },
     options?: TReadOptions
   ): Promise<TPrincipalReach[]> {
     if (!scopes.length) return [];
-    return this.membershipStore.findPrincipalsStillReaching(scopes, options);
-  }
-
-  // A deactivated or invited user keeps their memberships, so the project rows alone would still match them: users need
-  // their own active, accepted org row first, at every scope.
-  async findPrincipalsInAlertScope(
-    { orgId, projectId, userIds, groupIds, checkGroupsInOrg = false }: TAlertScopeInput,
-    options?: TReadOptions
-  ): Promise<TPrincipalIds> {
-    if (!userIds.length && !groupIds.length) return { userIds: new Set(), groupIds: new Set() };
-
-    const activeUserIds = userIds.length
-      ? activeAcceptedUserIds(await this.membershipStore.findOwnUserOrgMemberships({ orgId, userIds }, options))
-      : [];
-
-    if (projectId) {
-      return this.membershipStore.findProjectSubjectsReaching(
-        { orgId, projectId, userIds: activeUserIds, groupIds },
-        options
-      );
-    }
-
-    if (!checkGroupsInOrg || !groupIds.length) return { userIds: new Set(activeUserIds), groupIds: new Set(groupIds) };
-
-    const groups = await this.grantStore.findGroupsByIds(groupIds, options);
-    return {
-      userIds: new Set(activeUserIds),
-      groupIds: new Set(groups.filter((group) => group.orgId === orgId).map((group) => group.id))
-    };
+    return this.membershipStore.findPrincipalsInScopes(scopes, options);
   }
 
   async resolveRoles({

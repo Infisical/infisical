@@ -245,7 +245,8 @@ export class AlertingModule {
       deps.orgPermissionService,
       membershipService,
       userService,
-      emailDomainService
+      emailDomainService,
+      projectsService
     );
     this.alertRecipientService = new AlertRecipientService(
       transactionRunner,
@@ -254,6 +255,7 @@ export class AlertingModule {
       membershipService,
       groupMemberService,
       emailDomainService,
+      projectsService,
       now
     );
     this.alertService = new AlertService(

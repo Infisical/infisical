@@ -3,13 +3,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import {
-  TAlertScopeInput,
-  TPrincipalScope,
-  TReachableProjectsPage,
-  TUserAccountState,
-  TUserIdPage
-} from "../services/dependencies";
+import { TPrincipalScope, TReachableProjectsPage, TUserAccountState, TUserIdPage } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -98,14 +92,11 @@ export class FakeMembershipService implements TMembershipService {
   findUsersWithActiveOrgAccess = (orgId: string, userIds: string[]) =>
     this.access.membershipService.findUsersWithActiveOrgAccess(orgId, userIds);
 
-  findUsersWithAlertOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
-    this.access.membershipService.findUsersWithAlertOrgAccess(orgId, accounts, options);
+  findUsersWithAcceptedOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
+    this.access.membershipService.findUsersWithAcceptedOrgAccess(orgId, accounts, options);
 
-  findPrincipalsStillReaching = (input: { scopes: TPrincipalScope[] }, options?: TReadOptions) =>
-    this.access.membershipService.findPrincipalsStillReaching(input, options);
-
-  findPrincipalsInAlertScope = (input: TAlertScopeInput, options?: TReadOptions) =>
-    this.access.membershipService.findPrincipalsInAlertScope(input, options);
+  findPrincipalsInScopes = (input: { scopes: TPrincipalScope[] }, options?: TReadOptions) =>
+    this.access.membershipService.findPrincipalsInScopes(input, options);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

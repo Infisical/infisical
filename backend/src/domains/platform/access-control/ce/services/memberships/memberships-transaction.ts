@@ -40,8 +40,8 @@ export type TMembershipsTransaction = {
     ids: string[],
     filter?: { actorType?: Actor["type"] }
   ): Promise<Membership[]>;
-  // As membershipService.findPrincipalsStillReaching, read in the transaction, so a prune sees the removal it follows.
-  findPrincipalsStillReaching(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
+  // As membershipService.findPrincipalsInScopes, read in the transaction, so a prune sees the removal it follows.
+  findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   // Of these users, those holding a membership of any scope or a group membership (pending included). A row inserted
@@ -96,9 +96,9 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     return this.transactionRunner.run(({ stores }) => stores.membershipStore.findByIds(scope, ids, filter));
   }
 
-  findPrincipalsStillReaching({ scopes }: { scopes: TPrincipalScope[] }) {
+  findPrincipalsInScopes({ scopes }: { scopes: TPrincipalScope[] }) {
     return this.transactionRunner.run(async ({ stores }) =>
-      scopes.length ? stores.membershipStore.findPrincipalsStillReaching(scopes) : []
+      scopes.length ? stores.membershipStore.findPrincipalsInScopes(scopes) : []
     );
   }
 

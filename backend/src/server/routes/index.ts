@@ -2815,6 +2815,7 @@ export const registerRoutes = async (
     })
   );
   const groupExitSweepQueue = groupExitSweepQueueFactory({
+    ...groupExitLockDeps,
     cronJob,
     groupMembershipCleanupDAL,
     alertRecipientService,

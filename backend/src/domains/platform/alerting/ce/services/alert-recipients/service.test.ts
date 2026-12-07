@@ -58,6 +58,10 @@ const buildWorld = () => {
     ac.membershipService,
     ac.groupMemberService,
     { listVerifiedDomains: async () => verifiedDomains },
+    {
+      listLiveProjectIds: async (ids: string[]) =>
+        new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)))
+    },
     () => new Date(clock)
   );
 
@@ -148,6 +152,7 @@ const buildWorld = () => {
   return {
     orgId,
     projectId,
+    projects,
     ac,
     stores,
     service,
@@ -440,6 +445,21 @@ describe("filterInScope", () => {
     ]);
   });
 
+  test("in a project awaiting deletion keeps only the project's own project-wide recipients", async () => {
+    const w = buildWorld();
+    const inScope = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const projectGroup = await w.addGroup([], { inProject: true });
+    w.projects[0].deleteAfter = new Date(Date.now() + 60_000);
+
+    expect(
+      await w.service.filterInScope({ orgId: w.orgId, projectId: w.projectId }, [
+        user(inScope),
+        group(projectGroup),
+        projectMembers(w.projectId)
+      ])
+    ).toEqual([projectMembers(w.projectId)]);
+  });
+
   test("at the org scope keeps only the org's own groups and no project-wide recipients", async () => {
     const w = buildWorld();
     const ownGroup = await w.addGroup([]);
@@ -456,6 +476,42 @@ describe("filterInScope", () => {
 });
 
 describe("pruneOutOfScope", () => {
+  test("drops the rows of a user whose org membership was deactivated or never accepted", async () => {
+    const w = buildWorld();
+    const active = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const deactivated = w.addUser();
+    await w.orgMember(deactivated, { isActive: false });
+    const invited = w.addUser();
+    await w.orgMember(invited, { status: OrgMembershipStatus.Invited });
+    const orgChannel = await w.storeChannel([user(active), user(deactivated), user(invited)], { inProject: false });
+
+    await w.inTransaction((tx) => tx.pruneOutOfScope({ userIds: [active, deactivated, invited] }));
+
+    expect(w.stores.state.recipientsOf(orgChannel)).toEqual([user(active)]);
+  });
+
+  test("keeps a user reaching the project through a group whose membership is still marked pending", async () => {
+    const w = buildWorld();
+    const viaGroup = await w.member();
+    await w.addGroup([viaGroup], { inProject: true, pending: [viaGroup] });
+    const channelId = await w.storeChannel([user(viaGroup)]);
+
+    await w.inTransaction((tx) => tx.pruneOutOfScope({ userIds: [viaGroup] }));
+
+    expect(w.stores.state.recipientsOf(channelId)).toEqual([user(viaGroup)]);
+  });
+
+  test("keeps the rows in a project awaiting deletion, since the project can be restored", async () => {
+    const w = buildWorld();
+    const u1 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const channelId = await w.storeChannel([user(u1)]);
+    w.projects[0].deleteAfter = new Date(Date.now() + 60_000);
+
+    await w.inTransaction((tx) => tx.pruneOutOfScope({ userIds: [u1] }));
+
+    expect(w.stores.state.recipientsOf(channelId)).toEqual([user(u1)]);
+  });
+
   test("drops a user's rows in the project they left and keeps their org-level rows", async () => {
     const w = buildWorld();
     const leaver = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });

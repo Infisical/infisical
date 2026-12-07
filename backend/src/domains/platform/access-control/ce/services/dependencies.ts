@@ -217,21 +217,16 @@ export type TMembershipStore = {
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }, options?: TReadOptions): Promise<number>;
   // Of these users, those holding a membership of any scope.
   findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
-  // Per scope, the principals that still reach it, any org row status or active flag: a user needs its own org row and,
-  // at a project, its own project row or a non-pending group member's path through a group's project row; a group
-  // needs to be the org's own at the org scope, or hold a project row at a project. One entry per scope, in order.
-  findPrincipalsStillReaching(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
+  // Per scope, the users and groups in it now. A user needs its own active, accepted org row and, at a project, its own
+  // project row or a project row of a group it is in (isPending is not read). A group needs to be the org's own at the
+  // org scope, or hold a project row at a project. Roles, temporary access and project deletion are not read. One entry
+  // per scope, in order.
+  findPrincipalsInScopes(scopes: TPrincipalScope[], options?: TReadOptions): Promise<TPrincipalReach[]>;
   // The users' own org rows in the org, whatever their status or active flag. Groups are not followed.
   findOwnUserOrgMemberships(
     input: { orgId: string; userIds: string[] },
     options?: TReadOptions
   ): Promise<Map<string, TOwnOrgMembershipState>>;
-  // Of these users and groups, those with a project row in the live project of the org: a user's own, or any group's
-  // it is in, pending included. Roles, temporary access and the row's active flag are not read.
-  findProjectSubjectsReaching(
-    input: { orgId: string; projectId: string; userIds: string[]; groupIds: string[] },
-    options?: TReadOptions
-  ): Promise<TPrincipalIds>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
@@ -289,17 +284,8 @@ export type TPrincipalReach = { orgId: string; projectId: string | null } & TPri
 
 export type TOwnOrgMembershipState = { isActive: boolean; status: string | null };
 
-export type TAlertScopeInput = {
-  orgId: string;
-  projectId: string | null;
-  userIds: string[];
-  groupIds: string[];
-  // At the org scope only: keep just the org's own groups. Off, the group ids come back unchanged.
-  checkGroupsInOrg?: boolean;
-};
-
 // What User Accounts knows about a user, which Access Control doesn't store.
-export type TUserAccountState = { userId: string; isAccepted: boolean; isGhost: boolean };
+export type TUserAccountState = { userId: string; isAccepted: boolean };
 
 export type TProjectResourceActors = {
   projectIds: string[];

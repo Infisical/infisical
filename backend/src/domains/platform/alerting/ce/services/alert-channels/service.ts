@@ -15,10 +15,12 @@ import {
   TAlertChannelSenders,
   TAlertEmailDomainLookup,
   TAlertMembershipLookup,
+  TAlertProjectLookup,
   TAlertRecipientScope,
   TAlertUserDirectory
 } from "../dependencies";
 import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
+import { isLiveProject } from "../helpers/pending-deletion";
 
 export type TChannelRecipientInput = { principalType: AlertPrincipalType; principalId: string };
 
@@ -106,9 +108,10 @@ export class AlertChannelService implements TAlertChannelService {
   constructor(
     private readonly senders: TAlertChannelSenders,
     private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
-    private readonly membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInAlertScope">,
+    private readonly membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes">,
     private readonly userService: TAlertUserDirectory,
-    private readonly emailDomainService: TAlertEmailDomainLookup
+    private readonly emailDomainService: TAlertEmailDomainLookup,
+    private readonly projectsService: TAlertProjectLookup
   ) {}
 
   async prepareCreate(input: TAlertChannelInput, scope: TChannelWriteScope): Promise<AlertChannel> {
@@ -310,21 +313,22 @@ export class AlertChannelService implements TAlertChannelService {
     }
   }
 
-  // Ghost users and ids with no account are left out first: they never count as members.
+  // Ghost users and ids with no account are left out first: they never count as members. A project awaiting deletion
+  // has no members to add.
   private async findPrincipalsInScope(
     orgId: string,
     projectId: string | null,
     userIds: string[],
     groupIds: string[]
   ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
+    if (projectId && !(await isLiveProject(this.projectsService, projectId))) {
+      return { userIds: new Set(), groupIds: new Set() };
+    }
     const accounts = userIds.length ? await this.userService.listUsersByIds(userIds) : [];
-    return this.membershipService.findPrincipalsInAlertScope({
-      orgId,
-      projectId,
-      userIds: accounts.filter((user) => !user.isGhost).map((user) => user.id),
-      groupIds,
-      checkGroupsInOrg: true
+    const [inScope] = await this.membershipService.findPrincipalsInScopes({
+      scopes: [{ orgId, projectId, userIds: accounts.filter((user) => !user.isGhost).map((user) => user.id), groupIds }]
     });
+    return inScope;
   }
 
   private redactConfig(channelType: string, config: Record<string, unknown>): Record<string, unknown> {

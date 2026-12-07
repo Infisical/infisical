@@ -53,7 +53,7 @@ export class AlertRecipientTransaction implements TAlertRecipientTransaction {
     if (!rows.length) return;
 
     const { scopes, stillReaches } = reachScopesOf(rows);
-    const reach = await this.membership.findPrincipalsStillReaching({ scopes });
+    const reach = await this.membership.findPrincipalsInScopes({ scopes });
     const outOfScope = rows.filter((row) => !stillReaches(reach, row));
     if (!outOfScope.length) return;
     await this.transactionRunner.run(({ stores }) => stores.alertChannelStore.deleteRecipients(outOfScope));

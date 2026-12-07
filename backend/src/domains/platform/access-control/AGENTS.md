@@ -83,18 +83,17 @@ permission from what Access Control returns.
   whatever the row's state, by lower(name) then id, with the total) and `findOrgsWithActiveMembership({ actor, orgIds })`
   (an actor's direct org row decides on its own; without one, any active group row does; status accepted or unset:
   `Membership.activeOrgIds`). Both read the replica through `MembershipStore`.
-- **Alerting's recipient scope reads keep two legacy rules apart; don't merge them.** `findPrincipalsStillReaching`
-  (`membershipService` and `within(tx)`, the prune rule) keeps a user with an org row in any state and a non-pending
-  group path into a project. `findPrincipalsInAlertScope` and `findUsersWithAlertOrgAccess` (the send rule) need the
-  user's own active, accepted org row, count pending group members at a project, and read no roles, so expired
-  temporary access still counts. `findUsersWithAlertOrgAccess` is stricter than `findUsersWithActiveOrgAccess`
-  (an invited own row, or a group-only account that never finished signup, gets no access). Access Control never reads
-  `users`: callers load ghost and signup state from User Accounts, leave ghosts out of `findPrincipalsInAlertScope`
-  and pass them to `findUsersWithAlertOrgAccess` as `TUserAccountState`. The group expansion both rules start from is
-  `groupMemberService.listUserIdsByGroupIds`, pending members included.
+- **`findPrincipalsInScopes` is the one rule for who is in an org or project scope now** (`membershipService` and
+  `within(tx)`; Alerting validates, sends and prunes recipients with it, so the three can't disagree). A user needs
+  their own active, accepted org row and, at a project, a project row of their own or of a group they are in. It reads
+  no roles (expired temporary access still counts), no project deletion (a restored project keeps its people), and
+  not `isPending`, which is never cleared after signup and which grants ignore too. Don't add a filter on any of the
+  three. `findUsersWithAcceptedOrgAccess` adds the sub-org path through a linked group and is stricter than
+  `findUsersWithActiveOrgAccess` (an invited own row, or a group-only account that never finished signup, gets no
+  access). Access Control never reads `users`: callers load ghost and signup state from User Accounts, leave ghosts
+  out, and pass signup state as `TUserAccountState`.
 - **Declared exception: `projects` (id, orgId, type, deleteAfter, name).** `MembershipStore.pageReachableProjects`
-  joins it to filter and order the page, `findProjectSubjectsReaching` joins it to skip a project pending deletion, and
-  `PrivilegeStore.deleteForActorsInOrgs` selects an org's projects (pending deletion included) in its delete, so org
+  joins it to filter and order the page, and `PrivilegeStore.deleteForActorsInOrgs` selects an org's projects (pending deletion included) in its delete, so org
   exit never binds every project id of a large org. Nothing here writes it.
 - **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
   `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.

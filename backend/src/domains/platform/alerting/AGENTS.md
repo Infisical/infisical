@@ -149,11 +149,14 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
 ## Recipients
 
 - **Recipients resolve at send time** (`AlertRecipientService.resolveMany`): users and groups through Access
-  Control's `findPrincipalsInAlertScope` (against the org when `recipientPolicy.atOrgScope`), ghost users left out.
+  Control's `findPrincipalsInScopes` (against the org when `recipientPolicy.atOrgScope`), ghost users left out.
+  Validation and cleanup use the same read, so a recipient that can be saved is sent to and survives cleanup. That
+  read ignores project deletion, so a check that must refuse a project awaiting deletion asks `isLiveProject`
+  (`services/helpers/pending-deletion.ts`) first; cleanup never does, because the project can be restored.
 - **`project-members` and `project-admins` name a whole project** (the project id as `principalId`, project alerts
   only; `project-admins` only where `recipientPolicy.allowProjectAdmins`). Members are direct and group members;
   admins are direct members with an active admin role. They skip the direct-org-row check, which would drop everyone
-  in a sub-org, and use `findUsersWithAlertOrgAccess` instead; they still need that check because project memberships
+  in a sub-org, and use `findUsersWithAcceptedOrgAccess` instead; they still need that check because project memberships
   outlive a lost org path until the org access reconcile runs. A new one goes in `PROJECT_WIDE_PRINCIPAL_TYPES` and
   gets its own case in `resolveMany`.
 - **`email` recipients (`AlertPrincipalType.Email`) need `recipientPolicy.allowEmailAddresses`** and an address on

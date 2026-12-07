@@ -13,9 +13,11 @@ import {
   TAlertGroupMemberLookup,
   TAlertingStores,
   TAlertMembershipLookup,
+  TAlertProjectLookup,
   TAlertRecipient,
   TAlertUserDirectory
 } from "../dependencies";
+import { isLiveProject } from "../helpers/pending-deletion";
 import {
   AlertRecipientTransaction,
   TAlertRecipientTransaction,
@@ -52,6 +54,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     private readonly membershipService: TAlertMembershipLookup,
     private readonly groupMemberService: TAlertGroupMemberLookup,
     private readonly emailDomainService: TAlertEmailDomainLookup,
+    private readonly projectsService: TAlertProjectLookup,
     private readonly now: () => Date = () => new Date()
   ) {}
 
@@ -91,23 +94,17 @@ export class AlertRecipientService implements TAlertRecipientService {
     );
     const known = (ids: Iterable<string>) => [...ids].filter((id) => usersById.has(id));
 
-    // Project-wide recipients skip findPrincipalsInAlertScope: its own-org-row check would drop everyone in a
-    // sub-org, where people get in through a linked root group.
+    // Project-wide recipients skip findPrincipalsInScopes: its own-org-row check would drop everyone in a sub-org,
+    // where people get in through a linked root group.
     const projectWideIds = known(new Set([...memberIds, ...adminIds]));
-    const [inScope, withOrgAccess] = await Promise.all([
-      this.membershipService.findPrincipalsInAlertScope({
-        orgId: scope.orgId,
-        projectId,
-        userIds: known(namedUserIds),
-        groupIds
+    const [[inScope], withOrgAccess] = await Promise.all([
+      this.membershipService.findPrincipalsInScopes({
+        scopes: [{ orgId: scope.orgId, projectId, userIds: known(namedUserIds), groupIds }]
       }),
       projectWideIds.length
-        ? this.membershipService.findUsersWithAlertOrgAccess(
+        ? this.membershipService.findUsersWithAcceptedOrgAccess(
             scope.orgId,
-            projectWideIds.map((userId) => {
-              const user = usersById.get(userId)!;
-              return { userId, isAccepted: user.isAccepted, isGhost: user.isGhost };
-            })
+            projectWideIds.map((userId) => ({ userId, isAccepted: usersById.get(userId)!.isAccepted }))
           )
         : new Set<string>()
     ]);
@@ -182,7 +179,7 @@ export class AlertRecipientService implements TAlertRecipientService {
 
       const { scopes, stillReaches } = reachScopesOf(page);
       // eslint-disable-next-line no-await-in-loop -- pages follow a cursor
-      const reach = await this.membershipService.findPrincipalsStillReaching({ scopes });
+      const reach = await this.membershipService.findPrincipalsInScopes({ scopes });
       for (const row of page) {
         if (found.size >= limit) break;
         if (!stillReaches(reach, row)) {
@@ -205,13 +202,18 @@ export class AlertRecipientService implements TAlertRecipientService {
     const requestedUserIds = idsOfType(recipients, AlertPrincipalType.User);
     if (!requestedUserIds.length && !groupIds.length) return keepInScope(scope, recipients, NO_PRINCIPALS);
 
+    const projectId = scope.projectId ?? null;
+    if (projectId && !(await isLiveProject(this.projectsService, projectId, ReadFrom.Primary))) {
+      return keepInScope(scope, recipients, NO_PRINCIPALS);
+    }
+
     const userIds = requestedUserIds.length
       ? (await this.userService.listUsersByIds(requestedUserIds, { readFrom: ReadFrom.Primary }))
           .filter((user) => !user.isGhost)
           .map((user) => user.id)
       : [];
-    const inScope = await this.membershipService.findPrincipalsInAlertScope(
-      { orgId: scope.orgId, projectId: scope.projectId ?? null, userIds, groupIds, checkGroupsInOrg: true },
+    const [inScope] = await this.membershipService.findPrincipalsInScopes(
+      { scopes: [{ orgId: scope.orgId, projectId, userIds, groupIds }] },
       { readFrom: ReadFrom.Primary }
     );
     return keepInScope(scope, recipients, inScope);
