@@ -370,11 +370,21 @@ const applyCreate = async (stores: TAlertingStores, plan: Extract<TAlertWritePla
   return created;
 };
 
-const applyUpdate = async (
-  stores: TAlertingStores,
-  alertChannelService: Pick<TAlertChannelService, "applyChange">,
-  plan: Extract<TAlertWritePlan, { kind: "update" }>
-) => {
+export const applyChannelChange = (channel: AlertChannel, change: TPreparedChannelChange) => {
+  if (change.name !== undefined) channel.rename(change.name);
+  if (change.enabled === true) channel.enable();
+  if (change.enabled === false) channel.disable();
+  if (change.config) {
+    const { encryptedConfig, workflowIntegrationId } = change.config;
+    channel.changeConfig(
+      encryptedConfig,
+      workflowIntegrationId === undefined ? channel.workflowIntegrationId : workflowIntegrationId
+    );
+  }
+  if (change.recipients) channel.replaceRecipients(change.recipients);
+};
+
+const applyUpdate = async (stores: TAlertingStores, plan: Extract<TAlertWritePlan, { kind: "update" }>) => {
   const current = await stores.alertStore.findByIdForUpdate(plan.alertId);
   if (!current) throw alertNotFound(plan.alertId);
   current.assertUnchangedSince(plan.readAt);
@@ -404,7 +414,7 @@ const applyUpdate = async (
   for (const change of changes) {
     const channel = fresh.get(change.channelId);
     if (!channel) throw changedWhileSaving();
-    alertChannelService.applyChange(channel, change);
+    applyChannelChange(channel, change);
     // eslint-disable-next-line no-await-in-loop -- one transaction connection; writes are serial
     if (!(await stores.alertChannelStore.save(channel))) throw changedWhileSaving();
   }
@@ -416,12 +426,8 @@ const applyUpdate = async (
 };
 
 // Only store calls, on the caller's transaction.
-export const applyAlertWritePlan = (
-  stores: TAlertingStores,
-  alertChannelService: Pick<TAlertChannelService, "applyChange">,
-  plan: TAlertWritePlan
-): Promise<Alert> =>
-  plan.kind === "create" ? applyCreate(stores, plan) : applyUpdate(stores, alertChannelService, plan);
+export const applyAlertWritePlan = (stores: TAlertingStores, plan: TAlertWritePlan): Promise<Alert> =>
+  plan.kind === "create" ? applyCreate(stores, plan) : applyUpdate(stores, plan);
 
 // Spreads recipients over as many channels of one type as they need, reusing that type's existing channels in order
 // so their ids, names and settings survive, and keeps every other channel as it is.

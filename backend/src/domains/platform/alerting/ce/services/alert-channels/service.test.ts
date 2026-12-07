@@ -28,6 +28,7 @@ import { FakeWebhookClient } from "../../testing/fake-webhook-client";
 import { InMemoryAlertSlackMessageStore } from "../../testing/in-memory-alert-slack-message-store";
 import { buildAlertChannelSenders } from "../channels/senders";
 import { TAlertChannelCipher, TAlertMembershipLookup, TAlertRecipientScope } from "../dependencies";
+import { applyChannelChange } from "../helpers/alert-writes";
 import { AlertChannelService, TChannelWriteScope } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -664,15 +665,14 @@ describe("AlertChannelService.prepareCreate webhook config", () => {
   });
 });
 
-describe("AlertChannelService.applyChange", () => {
+describe("applyChannelChange", () => {
   test("should apply every prepared field to the channel", () => {
     // Setup
-    const { service } = setup();
     const channel = savedChannel(AlertChannelType.SlackApp, slackAppConfig(), INTEGRATION_ID as never);
     const encryptedConfig = FakeAlertChannelCiphers.encode(slackAppConfig(OTHER_INTEGRATION_ID));
 
     // Action
-    service.applyChange(channel, {
+    applyChannelChange(channel, {
       channelId: channel.id,
       name: "renamed",
       enabled: false,
@@ -686,12 +686,11 @@ describe("AlertChannelService.applyChange", () => {
 
   test("should keep the locked row's integration when the change leaves it out", () => {
     // Setup
-    const { service } = setup();
     const channel = savedChannel(AlertChannelType.SlackApp, slackAppConfig());
     const encryptedConfig = FakeAlertChannelCiphers.encode(slackAppConfig());
 
     // Action
-    service.applyChange(channel, { channelId: channel.id, config: { encryptedConfig } });
+    applyChannelChange(channel, { channelId: channel.id, config: { encryptedConfig } });
 
     // Assert
     expect(channel.workflowIntegrationId).toBeNull();
@@ -699,14 +698,13 @@ describe("AlertChannelService.applyChange", () => {
 
   test("should replace the recipients", () => {
     // Setup
-    const { service } = setup();
     const channel = savedChannel(AlertChannelType.Email, {});
     const recipients = ChannelRecipients.restore([
       { principalType: AlertPrincipalType.Email, principalId: "new@example.com" }
     ]);
 
     // Action
-    service.applyChange(channel, { channelId: channel.id, recipients });
+    applyChannelChange(channel, { channelId: channel.id, recipients });
 
     // Assert
     expect(channel.recipients.toJSON()).toEqual(recipients.toJSON());

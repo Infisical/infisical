@@ -125,7 +125,7 @@ export class AlertService implements TAlertService {
     const { plan, provider, cipher } = await prepareAlertCreate(this.writeDeps, input);
 
     const { created, channels } = await this.transactionRunner.run(async ({ stores }) => {
-      const alert = await applyAlertWritePlan(stores, this.alertChannelService, plan);
+      const alert = await applyAlertWritePlan(stores, plan);
       return { created: alert, channels: await stores.alertChannelStore.listByAlertId(alert.id) };
     });
 
@@ -217,7 +217,7 @@ export class AlertService implements TAlertService {
     const { plan, cipher } = await prepareAlertUpdate(this.writeDeps, alert, existingChannels, provider, input);
 
     const { updated, channels } = await this.transactionRunner.run(async ({ stores }) => {
-      const saved = await applyAlertWritePlan(stores, this.alertChannelService, plan);
+      const saved = await applyAlertWritePlan(stores, plan);
       return { updated: saved, channels: await stores.alertChannelStore.listByAlertId(saved.id) };
     });
 

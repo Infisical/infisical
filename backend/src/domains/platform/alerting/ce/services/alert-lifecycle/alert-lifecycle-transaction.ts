@@ -2,7 +2,6 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { Alert } from "../../models/alert";
 import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
-import { TAlertChannelService } from "../alert-channels/service";
 import { TAlertingStores, TAlertSelector } from "../dependencies";
 import { applyAlertWritePlan, deleteSelectedAlerts, TAlertWritePlan } from "../helpers/alert-writes";
 
@@ -113,14 +112,11 @@ const copyAlerts = async (
 
 // Every method runs on the caller's transaction through the runner it was built with.
 export class AlertLifecycleTransaction implements TAlertLifecycleTransaction {
-  constructor(
-    private readonly transactionRunner: TTransactionRunner<TAlertingStores>,
-    private readonly alertChannelService: Pick<TAlertChannelService, "applyChange">
-  ) {}
+  constructor(private readonly transactionRunner: TTransactionRunner<TAlertingStores>) {}
 
   async applyPreparedAlert(prepared: TPreparedAlert): Promise<void> {
     const plan = planOf(prepared);
-    await this.transactionRunner.run(({ stores }) => applyAlertWritePlan(stores, this.alertChannelService, plan));
+    await this.transactionRunner.run(({ stores }) => applyAlertWritePlan(stores, plan));
   }
 
   deleteAlertsForResource(input: TAlertResourceRef & { orgId: string; projectId?: string }): Promise<number> {

@@ -13,6 +13,7 @@ import { TAlertRecipientService } from "../alert-recipients/service";
 import { TAlertChannelCiphers, TAlertChannelStore, TAlertingStores, TAlertStore } from "../dependencies";
 import {
   channelsWithRecipients,
+  deleteSelectedAlerts,
   parseAlertCondition,
   planAlertCreate,
   prepareAlertCreate,
@@ -215,7 +216,7 @@ export class AlertLifecycleService implements TAlertLifecycleService {
 
   async deleteAlertsForDeletedResources(input: { resourceType: string; resourceIds: string[] }): Promise<number> {
     if (input.resourceIds.length === 0) return 0;
-    return this.transactionRunner.run(({ tx }) => this.within(tx).deleteAlertsForDeletedResources(input));
+    return this.transactionRunner.run(({ stores }) => deleteSelectedAlerts(stores, input, { keepSlackMessages: true }));
   }
 
   listResourceIds(input: { resourceType: string; afterResourceId?: string; limit: number }): Promise<string[]> {
@@ -236,6 +237,6 @@ export class AlertLifecycleService implements TAlertLifecycleService {
   }
 
   within(tx: TTransaction): TAlertLifecycleTransaction {
-    return new AlertLifecycleTransaction(this.transactionRunner.within(tx), this.alertChannelService);
+    return new AlertLifecycleTransaction(this.transactionRunner.within(tx));
   }
 }

@@ -57,7 +57,7 @@ export type TChannelWriteScope = {
   createdBy?: { actorId: string | null; actorType: string };
 };
 
-// A checked change to one saved channel, applied with applyChange to the row as it is locked in the transaction,
+// A checked change to one saved channel, applied with applyChannelChange to the row as it is locked in the transaction,
 // so a prune or integration delete that ran in between is not written back. Undefined leaves a field as it is.
 export type TPreparedChannelChange = {
   channelId: string;
@@ -80,7 +80,6 @@ export type TAlertChannelService = {
     channel: AlertChannel,
     scope: TChannelWriteScope
   ): Promise<TPreparedChannelChange>;
-  applyChange(channel: AlertChannel, change: TPreparedChannelChange): void;
   // An unchanged stored config was already allowed when it was saved, so renames and toggles skip the check.
   assertActorMayUseConfig(input: {
     actor: TActorContext;
@@ -183,21 +182,6 @@ export class AlertChannelService implements TAlertChannelService {
       ...(config ? { config } : {}),
       ...(recipients ? { recipients } : {})
     };
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  applyChange(channel: AlertChannel, change: TPreparedChannelChange): void {
-    if (change.name !== undefined) channel.rename(change.name);
-    if (change.enabled === true) channel.enable();
-    if (change.enabled === false) channel.disable();
-    if (change.config) {
-      const { encryptedConfig, workflowIntegrationId } = change.config;
-      channel.changeConfig(
-        encryptedConfig,
-        workflowIntegrationId === undefined ? channel.workflowIntegrationId : workflowIntegrationId
-      );
-    }
-    if (change.recipients) channel.replaceRecipients(change.recipients);
   }
 
   async assertActorMayUseConfig({
