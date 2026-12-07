@@ -89,7 +89,8 @@ export const columnRuleError = (
   rule: string,
   existing: readonly string[]
 ) => {
-  if (existing.includes(rule)) return `'${rule}' is already listed`;
+  const listed = existing.find((entry) => entry.toLowerCase() === rule.toLowerCase());
+  if (listed) return `'${listed}' is already listed`;
   if (existing.length >= MAX_COLUMN_RULES) return `At most ${MAX_COLUMN_RULES} rules`;
   if (rule.length > MAX_COLUMN_RULE_LENGTH) {
     return `Use at most ${MAX_COLUMN_RULE_LENGTH} characters per rule`;
