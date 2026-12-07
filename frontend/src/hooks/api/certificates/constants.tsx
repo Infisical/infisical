@@ -186,6 +186,14 @@ export const getCaSignatureIncompatibilityReason = (
   return `Incompatible with the profile's CA. Its ${caKeyName} key can only sign ${caFamily} signature algorithms.`;
 };
 
+export const getCaSignatureIncompatibilityGroup = (caKeyAlgorithm?: string | null) => {
+  if (!caKeyAlgorithm) return undefined;
+  const caKeyName =
+    (certKeyAlgorithmToNameMap as Record<string, string | undefined>)[caKeyAlgorithm] ??
+    caKeyAlgorithm;
+  return `Incompatible with ${caKeyName}`;
+};
+
 export const SIGNATURE_ALGORITHMS_OPTIONS = [
   { value: "RSA-SHA256", label: "RSA-SHA256" },
   { value: "RSA-SHA384", label: "RSA-SHA384" },

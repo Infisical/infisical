@@ -569,9 +569,22 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findIdsByCertificateIds = async (certificateIds: string[], tx?: Knex): Promise<string[]> => {
+    if (!certificateIds.length) return [];
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.CertificateRequests)
+        .whereIn("certificateId", certificateIds)
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate request IDs by certificate IDs" });
+    }
+  };
+
   return {
     ...certificateRequestOrm,
     findRequesterOfCertificate,
+    findIdsByCertificateIds,
     findByIdWithCertificate,
     findPendingByProjectId,
     findPendingValidationByCaType,

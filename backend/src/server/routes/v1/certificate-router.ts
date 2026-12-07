@@ -604,6 +604,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION,
           metadata: {
             certificateRequestId: req.params.requestId,
+            ...(result.commonName && { commonName: result.commonName }),
             status: mappedStatus,
             orderStatus
           }

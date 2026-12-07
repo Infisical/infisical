@@ -51542,6 +51542,9 @@ type ListOrganizationAuditLogsParams struct {
 
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
 }
 
 // ListOrganizationAuditLogsParamsActorType defines parameters for ListOrganizationAuditLogs.
@@ -126247,6 +126250,7 @@ func (c *ClientWithResponses) ListOrganizationAuditLogsWithResponse(ctx context.
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
 		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
 	}
 	res := new(ListOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
