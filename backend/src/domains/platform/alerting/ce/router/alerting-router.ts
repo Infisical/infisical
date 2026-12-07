@@ -60,7 +60,7 @@ export const registerAlertingRouter = async (
         eventType: z.string().trim().min(1).max(255).describe(ALERTING.CREATE.eventType),
         condition: z.unknown().optional().describe(ALERTING.CREATE.condition),
         enabled: z.boolean().optional().describe(ALERTING.CREATE.enabled),
-        projectId: z.string().uuid().nullable().optional().describe(ALERTING.CREATE.projectId),
+        projectId: z.string().trim().min(1).max(36).nullable().optional().describe(ALERTING.CREATE.projectId),
         channels: z
           .array(CreateChannelInputSchema)
           .min(1)
@@ -93,7 +93,7 @@ export const registerAlertingRouter = async (
       body: z.object({
         resourceType: z.string().trim().min(1).max(255).describe(ALERTING.TEST_CHANNEL.resourceType),
         resourceId: z.string().uuid().nullable().optional().describe(ALERTING.TEST_CHANNEL.resourceId),
-        projectId: z.string().uuid().nullable().optional().describe(ALERTING.TEST_CHANNEL.projectId),
+        projectId: z.string().trim().min(1).max(36).nullable().optional().describe(ALERTING.TEST_CHANNEL.projectId),
         alertId: z.string().uuid().optional().describe(ALERTING.TEST_CHANNEL.alertId),
         channelId: z.string().uuid().optional().describe(ALERTING.TEST_CHANNEL.channelId),
         channelType: z.nativeEnum(AlertChannelType),
@@ -156,7 +156,7 @@ export const registerAlertingRouter = async (
       querystring: z.object({
         resourceType: z.string().trim().min(1).max(255).describe(ALERTING.LIST.resourceType),
         resourceId: z.string().uuid().optional().describe(ALERTING.LIST.resourceId),
-        projectId: z.string().uuid().optional().describe(ALERTING.LIST.projectId),
+        projectId: z.string().trim().min(1).max(36).optional().describe(ALERTING.LIST.projectId),
         enabled: z
           .enum(["true", "false"])
           .transform((value) => value === "true")
