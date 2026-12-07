@@ -188,7 +188,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
           CertificateRequestStatus.PENDING_VALIDATION,
           CertificateRequestStatus.ISSUED
         ])
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {
@@ -214,7 +219,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
               void issuedWithoutCertificate.where("status", CertificateRequestStatus.ISSUED).whereNull("certificateId");
             });
         })
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {

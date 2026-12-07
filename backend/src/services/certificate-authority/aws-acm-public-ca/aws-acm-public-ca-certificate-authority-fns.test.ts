@@ -112,7 +112,8 @@ describe("AWS ACM public CA renewal", () => {
 
   const renew = (
     canWriteForRenewal: (params: { submitsRenewal: boolean }) => Promise<boolean>,
-    onRenewalAccepted?: () => Promise<void>
+    onRenewalAccepted?: () => Promise<void>,
+    renewalAccepted?: boolean
   ) =>
     AwsAcmPublicCaCertificateAuthorityFns({
       certificateAuthorityDAL: {
@@ -150,7 +151,8 @@ describe("AWS ACM public CA renewal", () => {
       isRenewal: true,
       originalCertificateId: "cert-1",
       canWriteForRenewal,
-      onRenewalAccepted
+      onRenewalAccepted,
+      renewalAccepted
     });
 
   const validation = { DomainValidationOptions: [{ ResourceRecord: { Name: "_x.example.com", Value: "_y.acm" } }] };
@@ -211,6 +213,16 @@ describe("AWS ACM public CA renewal", () => {
     await expect(renew(vi.fn().mockResolvedValue(true), accepted)).rejects.toThrow("Service unavailable");
 
     expect(accepted).not.toHaveBeenCalled();
+  });
+
+  test("only polls once the job saved that ACM accepted the renewal, even before ACM reports it in progress", async () => {
+    respondTo({ DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER, ...validation } }) });
+    const check = vi.fn().mockResolvedValue(true);
+
+    await expect(renew(check, vi.fn(), true)).rejects.toThrow("has not completed yet");
+
+    expect(check).toHaveBeenCalledWith({ submitsRenewal: false });
+    expect(sentCommands()).not.toContain("RenewCertificateCommand");
   });
 
   test("keeps polling a renewal ACM already has without writing the validation record when told not to", async () => {

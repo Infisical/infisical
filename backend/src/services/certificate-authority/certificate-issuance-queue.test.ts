@@ -954,10 +954,14 @@ describe("certificate issuance queue, a renewal retried after its original was d
   test("lets a renewal AWS ACM already has keep polling, without writes, after the original was deleted", async () => {
     const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
     let mayWrite: boolean | undefined;
-    order.mockImplementation(async ({ canWriteForRenewal }: { canWriteForRenewal: TCanWrite }) => {
-      mayWrite = await canWriteForRenewal({ submitsRenewal: false });
-      throw new AcmPendingError("AWS ACM renewal has not completed yet");
-    });
+    let pollOnly: boolean | undefined;
+    order.mockImplementation(
+      async ({ canWriteForRenewal, renewalAccepted }: { canWriteForRenewal: TCanWrite; renewalAccepted: boolean }) => {
+        pollOnly = renewalAccepted;
+        mayWrite = await canWriteForRenewal({ submitsRenewal: false });
+        throw new AcmPendingError("AWS ACM renewal has not completed yet");
+      }
+    );
 
     await expect(
       runJob({ caType: CaType.AWS_ACM_PUBLIC_CA, acmOrderAccepted: true }, "lock-token", {
@@ -967,6 +971,7 @@ describe("certificate issuance queue, a renewal retried after its original was d
     ).rejects.toBeInstanceOf(AcmPendingError);
 
     expect(mayWrite).toBe(false);
+    expect(pollOnly, "ACM is told never to send RenewCertificate again").toBe(true);
   });
 
   test("keeps checking an order the CA already accepted", async () => {

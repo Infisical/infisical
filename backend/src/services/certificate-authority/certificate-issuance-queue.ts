@@ -937,6 +937,7 @@ export const certificateIssuanceQueueFactory = ({
           locality,
           isCancelled,
           onRenewalAccepted: markAcmOrderAccepted,
+          renewalAccepted: isAcmValidationRetry,
           canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
             if (submitsRenewal && (await isCancelled())) throw new CertificateRequestCancelledError();
             const originalCertificate = await findOriginalCertificate();

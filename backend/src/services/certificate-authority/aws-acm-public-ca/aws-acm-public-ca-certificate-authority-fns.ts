@@ -482,7 +482,8 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     extendedKeyUsages = [],
     isCancelled,
     canWriteForRenewal,
-    onRenewalAccepted
+    onRenewalAccepted,
+    renewalAccepted
   }: {
     caId: string;
     profileId?: string;
@@ -504,6 +505,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     isCancelled?: () => Promise<boolean>;
     canWriteForRenewal?: (params: { submitsRenewal: boolean }) => Promise<boolean>;
     onRenewalAccepted?: () => Promise<void>;
+    renewalAccepted?: boolean;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -586,7 +588,8 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       const alreadyRenewedByAws = Boolean(awsSerial && storedSerial && awsSerial !== storedSerial);
 
       if (!alreadyRenewedByAws) {
-        const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
+        const renewalInProgress =
+          Boolean(renewalAccepted) || detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
         const mayWrite = (await canWriteForRenewal?.({ submitsRenewal: !renewalInProgress })) ?? true;
         if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
