@@ -48,6 +48,7 @@ import {
   conditionError,
   defaultRuleConditions,
   findSubject,
+  inputRemovalBlocker,
   isRequesterSubject,
   missingRequiredChecks,
   newKey,
@@ -909,10 +910,12 @@ const RulesSection = ({
 const InputRow = ({
   input,
   catalog,
+  removeBlocker,
   onRemove
 }: {
   input: TAutoApprovalDraft["inputs"][number];
   catalog: TAutoApprovalCatalogConnection[];
+  removeBlocker?: string;
   onRemove: () => void;
 }) => {
   const { connection, subject } = findSubject(catalog, input.connectionId, input.subject);
@@ -931,6 +934,7 @@ const InputRow = ({
           icon="x"
           iconOnly
           aria-label="Remove field"
+          disabledReason={removeBlocker}
           onClick={onRemove}
         />
       }
@@ -940,11 +944,13 @@ const InputRow = ({
 
 const InputList = ({
   inputs,
+  rules,
   catalog,
   hasAiModel,
   onRemove
 }: {
   inputs: TAutoApprovalDraft["inputs"];
+  rules: TAutoApprovalDraft["rules"];
   catalog: TAutoApprovalCatalogConnection[];
   hasAiModel: boolean;
   onRemove: (connectionId: string, subject: string) => void;
@@ -962,6 +968,7 @@ const InputList = ({
       key={`${input.connectionId}:${input.subject}`}
       input={input}
       catalog={catalog}
+      removeBlocker={inputRemovalBlocker(rules, input.connectionId, input.subject)}
       onRemove={() => onRemove(input.connectionId, input.subject)}
     />
   ));
@@ -1025,15 +1032,10 @@ export const AutoApprovalEditor = ({
 
   const removeInput = (connectionId: string, subject: string) =>
     onChange({
+      ...draft,
       inputs: draft.inputs.filter(
         (input) => !(input.connectionId === connectionId && input.subject === subject)
-      ),
-      rules: draft.rules.map((rule) => ({
-        ...rule,
-        conditions: rule.conditions.filter(
-          (condition) => !(condition.connectionId === connectionId && condition.subject === subject)
-        )
-      }))
+      )
     });
 
   const inputLimitReached = draft.inputs.length >= AUTO_APPROVAL_LIMITS.inputs;
@@ -1094,6 +1096,7 @@ export const AutoApprovalEditor = ({
           </Inline>
           <InputList
             inputs={draft.inputs}
+            rules={draft.rules}
             catalog={catalog}
             hasAiModel={Boolean(ai.model)}
             onRemove={removeInput}
