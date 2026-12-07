@@ -145,7 +145,9 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
       </Section>
 
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
-        <Section title={ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersTitle}>
+        <Section
+          title={ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersStep.title}
+        >
           {filterKinds.some((kind) => values[kind]?.length) ? (
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">
               <FilterDetails

@@ -78,7 +78,7 @@ Without filters, the alert covers every active signer under **Code Signing** > *
 
 A **CA Certificate Expiration** alert, in the **Certificate Authorities** group, warns you before an internal [CA's](/documentation/platform/pki/ca/overview) certificate expires. You can only create it as an organization-wide alert. Otherwise, it works like a certificate expiration alert.
 
-Without filters, the alert covers every active or disabled internal CA. To cover only some CAs, add a **Certificate Authorities** filter in the **Filters** step and select up to 100 CAs. CA alerts also differ from certificate alerts in these ways:
+Without filters, the alert covers every internal CA that has a certificate. To cover only some CAs, add a **Certificate Authorities** filter in the **Filters** step and select up to 100 CAs. CA alerts also differ from certificate alerts in these ways:
 
 - The alert doesn't cover external CAs, such as AWS Private CA, Active Directory Certificate Services, or DigiCert, because Infisical doesn't store when their certificates expire
 - A CA that's waiting for its certificate isn't covered until you install one

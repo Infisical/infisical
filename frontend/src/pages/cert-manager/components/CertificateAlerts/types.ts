@@ -85,34 +85,57 @@ export enum CertificateAlertSubject {
   CertificateAuthorities = "certificate-authorities"
 }
 
-export const getAlertSubject = (eventType: TCertificateAlertEventType) => {
-  if (eventType === SignerAlertEventType.CertificateExpiry) return CertificateAlertSubject.Signers;
-  if (eventType === CaAlertEventType.CertificateExpiry)
-    return CertificateAlertSubject.CertificateAuthorities;
-  return CertificateAlertSubject.Certificates;
+const ALERT_SUBJECT_BY_EVENT_TYPE: Record<TCertificateAlertEventType, CertificateAlertSubject> = {
+  [CertificateApplicationAlertEventType.Expiry]: CertificateAlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Issuance]: CertificateAlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Renewal]: CertificateAlertSubject.Certificates,
+  [CertificateApplicationAlertEventType.Revocation]: CertificateAlertSubject.Certificates,
+  [SignerAlertEventType.CertificateExpiry]: CertificateAlertSubject.Signers,
+  [CaAlertEventType.CertificateExpiry]: CertificateAlertSubject.CertificateAuthorities
 };
+
+export const getAlertSubject = (eventType: TCertificateAlertEventType) =>
+  ALERT_SUBJECT_BY_EVENT_TYPE[eventType];
 
 export const ALERT_SUBJECT_DEFINITIONS: Record<
   CertificateAlertSubject,
-  { allLabel: string; filtersTitle: string; filtersHint: string; noFilters: string }
+  {
+    allLabel: string;
+    filtersHint: string;
+    noFilters: string;
+    filtersStep: { shortDescription: string; title: string; subtitle: string };
+  }
 > = {
   [CertificateAlertSubject.Certificates]: {
     allLabel: "All certificates",
-    filtersTitle: "Certificate Filters",
     filtersHint: "A certificate is covered only when it matches every filter below.",
-    noFilters: "No filters. This alert covers every certificate."
+    noFilters: "No filters. This alert covers every certificate.",
+    filtersStep: {
+      shortDescription: "Which certificates",
+      title: "Certificate Filters",
+      subtitle: "Narrow which certificates this alert covers, or leave it on every certificate."
+    }
   },
   [CertificateAlertSubject.Signers]: {
     allLabel: "All signers",
-    filtersTitle: "Signer Filters",
     filtersHint: "The alert covers only the signers selected below.",
-    noFilters: "No filters. This alert covers every active signer."
+    noFilters: "No filters. This alert covers every active signer.",
+    filtersStep: {
+      shortDescription: "Which signers",
+      title: "Signer Filters",
+      subtitle: "Narrow which signers this alert covers, or leave it on every active signer."
+    }
   },
   [CertificateAlertSubject.CertificateAuthorities]: {
     allLabel: "All internal CAs",
-    filtersTitle: "CA Filters",
     filtersHint: "The alert covers only the CAs selected below.",
-    noFilters: "No filters. This alert covers every active or disabled internal CA."
+    noFilters: "No filters. This alert covers every internal CA with a certificate.",
+    filtersStep: {
+      shortDescription: "Which CAs",
+      title: "CA Filters",
+      subtitle:
+        "Narrow which internal CAs this alert covers, or leave it on every internal CA with a certificate."
+    }
   }
 };
 
@@ -339,9 +362,7 @@ const STEP_DEFINITIONS = {
   },
   [CertificateAlertStep.Filters]: {
     name: "Filters",
-    shortDescription: "Which certificates",
-    title: "Certificate Filters",
-    subtitle: "Narrow which certificates this alert covers, or leave it on every certificate."
+    ...ALERT_SUBJECT_DEFINITIONS[CertificateAlertSubject.Certificates].filtersStep
   },
   [CertificateAlertStep.Channels]: {
     name: "Channels",
@@ -354,22 +375,6 @@ const STEP_DEFINITIONS = {
     shortDescription: "Confirm and save",
     title: "Review",
     subtitle: "Check the settings below before saving this alert."
-  }
-};
-
-const FILTERS_STEP_BY_SUBJECT: Partial<
-  Record<CertificateAlertSubject, { shortDescription: string; title: string; subtitle: string }>
-> = {
-  [CertificateAlertSubject.Signers]: {
-    shortDescription: "Which signers",
-    title: "Signer Filters",
-    subtitle: "Narrow which signers this alert covers, or leave it on every active signer."
-  },
-  [CertificateAlertSubject.CertificateAuthorities]: {
-    shortDescription: "Which CAs",
-    title: "CA Filters",
-    subtitle:
-      "Narrow which internal CAs this alert covers, or leave it on every active or disabled internal CA."
   }
 };
 
@@ -386,7 +391,7 @@ export const getSteps = (scope: TCertificateAlertScope, eventType: TCertificateA
     key,
     ...STEP_DEFINITIONS[key],
     ...(key === CertificateAlertStep.Filters
-      ? FILTERS_STEP_BY_SUBJECT[getAlertSubject(eventType)]
+      ? ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].filtersStep
       : {})
   }));
 

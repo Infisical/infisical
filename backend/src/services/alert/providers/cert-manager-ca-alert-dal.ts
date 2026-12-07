@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
-import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 
 import {
   scanExpiringCertificates,
@@ -24,13 +23,12 @@ export type TCaAlertCertificate = {
   notAfter: Date;
 };
 
-// A CA waiting for its certificate has no expiry yet, so only active and disabled CAs are scanned.
-const ALERTABLE_CA_STATUSES = [CaStatus.ACTIVE, CaStatus.DISABLED];
-
 const CA_COLUMNS: TExpiringTargetColumns = {
   id: { table: TableName.CertificateAuthority, column: "id" },
   notAfter: { table: TableName.InternalCertificateAuthority, column: "notAfter" },
-  whereLive: (query) => query.whereIn(`${TableName.CertificateAuthority}.status`, ALERTABLE_CA_STATUSES)
+  // Not filtered by status: a CA's status can be set to pending-certificate while it still has a certificate, and a
+  // CA with no certificate has a null notAfter, which the expiry window already excludes.
+  whereLive: (query) => query
 };
 
 export const certManagerCaAlertDALFactory = (db: TDbClient) => {

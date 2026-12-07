@@ -18,7 +18,7 @@ const scope = {
 };
 
 describe("cert manager CA alert DAL", () => {
-  test("scans the project's internal CAs that are active or disabled, by their certificate's expiry", async () => {
+  test("scans every internal CA in the project by its certificate's expiry, whatever the CA's status", async () => {
     const { dal, queries } = buildDAL();
 
     await dal.findExpiringCas(scope);
@@ -29,13 +29,12 @@ describe("cert manager CA alert DAL", () => {
       'from "certificate_authorities" inner join "internal_certificate_authorities" on "internal_certificate_authorities"."caId" = "certificate_authorities"."id"'
     );
     expect(sql).toContain('"certificate_authorities"."projectId" = ?');
-    expect(sql).toContain('"certificate_authorities"."status" in (?, ?)');
+    expect(sql).not.toMatch(/"certificate_authorities"\."status" (in|=)/);
     expect(sql).toContain('"internal_certificate_authorities"."notAfter" > ?::timestamptz');
     expect(sql).toContain('"certificate_authorities".id::text not in ((select "deliveredTgt"."targetId"');
     expect(sql).toMatch(/order by "internal_certificate_authorities"\."notAfter" asc limit \?$/);
     expect(sql).not.toContain('"certificates"');
-    expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "active", "disabled", "alert-1"]));
-    expect(bindings).not.toContain("pending-certificate");
+    expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "alert-1"]));
   });
 
   test("limits the scan to the filtered CAs", async () => {
