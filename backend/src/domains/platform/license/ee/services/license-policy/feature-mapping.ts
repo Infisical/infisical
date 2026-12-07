@@ -272,6 +272,10 @@ const secretManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "secrets_validation_rules_per_environment_limit",
     v1Field: "secretsValidationRulesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_folders_per_environment_limit",
+    v1Field: "secretsFoldersPerEnvironmentLimit"
   }
 ];
 

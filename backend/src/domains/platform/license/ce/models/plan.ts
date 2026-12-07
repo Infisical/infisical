@@ -135,6 +135,7 @@ export type TPlanFeatures = {
   secretsApprovalPoliciesPerEnvironmentLimit?: number | null;
   secretsProjectTemplatesPerOrgLimit?: number | null;
   secretsValidationRulesPerEnvironmentLimit?: number | null;
+  secretsFoldersPerEnvironmentLimit?: number | null;
   pamFoldersPerOrgLimit?: number | null;
   pamAccountsPerFolderLimit?: number | null;
   pamAccountTemplatesPerOrgLimit?: number | null;
@@ -242,6 +243,7 @@ export enum PlanLimit {
   SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
   SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
   SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit",
+  SecretsFoldersPerEnvironment = "secretsFoldersPerEnvironmentLimit",
   PamFoldersPerOrg = "pamFoldersPerOrgLimit",
   PamAccountsPerFolder = "pamAccountsPerFolderLimit",
   PamAccountTemplatesPerOrg = "pamAccountTemplatesPerOrgLimit",
