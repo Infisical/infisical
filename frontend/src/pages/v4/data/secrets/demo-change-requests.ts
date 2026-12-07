@@ -96,7 +96,7 @@ const merge = (store: DemoStore, id: string, bypassReason?: string, requireAppro
   if (!request) throw refused("The change request no longer exists.");
   if (request.status !== "open") throw refused("This change request is already closed.");
   const missing = request.policy.approvals - approvalsOf(request);
-  if (missing > 0 && (requireApprovals || !bypassReason))
+  if (missing > 0 && !request.autoApproval?.approvedAt && (requireApprovals || !bypassReason))
     throw refused(`Secret approval request needs ${missing} approval(s)`);
   const timestamp = now();
   store.update((state) => {
@@ -305,7 +305,17 @@ export const secretsChangeRequestsDemo: SecretsChangeRequestsAdapter = {
           ...state,
           approvals: state.approvals.map((request) =>
             request.id === id
-              ? { ...request, canSubmitAutoApproval: false, autoApprovedAt }
+              ? {
+                  ...request,
+                  canSubmitAutoApproval: false,
+                  autoApprovedAt,
+                  autoApproval: {
+                    approvedAt: autoApprovedAt,
+                    approvedByRuleId: null,
+                    inputs: [],
+                    rules: []
+                  }
+                }
               : request
           )
         }));

@@ -8,6 +8,10 @@ import {
   type TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import type {
+  TAutoApprovalConfig,
+  TAutoApprovalConfigResponse
+} from "@app/hooks/api/approvalPolicies/types";
 import { DelegatedApprovalPolicyType } from "@app/hooks/api/delegatedApprovals/enums";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import type { ProjectEnv } from "@app/hooks/api/projects/types";
@@ -182,6 +186,25 @@ const newId = () => {
   return `policy-${Date.now()}-${nextId}`;
 };
 
+const storedAutoApproval = (
+  config?: TAutoApprovalConfig
+): TAutoApprovalConfigResponse | undefined =>
+  config && (config.inputs.length || config.rules.length)
+    ? {
+        inputs: config.inputs.map((input) => ({ ...input, id: newId() })),
+        rules: config.rules.map((rule) => ({
+          id: newId(),
+          name: rule.name,
+          conditions: rule.conditions.map((condition) => ({
+            ...condition,
+            id: newId(),
+            prompt: condition.prompt ?? null,
+            contextConnectionIds: condition.contextConnectionIds ?? []
+          }))
+        }))
+      }
+    : undefined;
+
 const DUPLICATE_PATH = (secretPath: string, environment: string) =>
   Object.assign(
     new Error(
@@ -315,7 +338,8 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
           enforcementLevel: dto.enforcementLevel,
           allowedSelfApprovals: dto.allowedSelfApprovals,
           bypassForMachineIdentities: Boolean(dto.bypassForMachineIdentities),
-          enforceOnSecretImports: Boolean(dto.enforceOnSecretImports)
+          enforceOnSecretImports: Boolean(dto.enforceOnSecretImports),
+          autoApproval: storedAutoApproval(dto.autoApproval)
         };
         store.update((state) => ({ ...state, change: [policy, ...state.change] }));
         return { approval: policy };
@@ -332,7 +356,7 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
         projectId: _projectId,
         environments,
         approvers,
-        autoApproval: _autoApproval,
+        autoApproval,
         ...dto
       }) => {
         const current = store.get().change.find((policy) => policy.id === id);
@@ -353,6 +377,7 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
           bypassForMachineIdentities:
             dto.bypassForMachineIdentities ?? current.bypassForMachineIdentities,
           enforceOnSecretImports: dto.enforceOnSecretImports ?? current.enforceOnSecretImports,
+          autoApproval: autoApproval ? storedAutoApproval(autoApproval) : current.autoApproval,
           updatedAt: new Date()
         };
         store.update((state) => ({

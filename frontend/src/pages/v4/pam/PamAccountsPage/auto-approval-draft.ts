@@ -245,6 +245,9 @@ export const isRuleComplete = (
   !ruleError(rule) &&
   !rule.conditions.some((condition) => conditionError(condition, catalog)) &&
   !rule.aiConditions?.some((condition) => aiConditionError(condition)) &&
+  !rule.builtInConditions?.some(
+    (condition) => isRequesterSubject(condition.subject) && condition.values.length === 0
+  ) &&
   missingRequiredChecks(rule, catalog).length === 0;
 
 export const subjectsMissingCheck = (

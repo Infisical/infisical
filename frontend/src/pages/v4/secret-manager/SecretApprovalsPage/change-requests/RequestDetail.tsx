@@ -98,7 +98,7 @@ export const RequestDetail = ({
     )
   );
   const approvals = approvedCount(request);
-  const isAutoApproved = Boolean(request.autoApprovedAt);
+  const isAutoApproved = Boolean(request.autoApproval?.approvedAt);
   const isMergeable = isAutoApproved || policy.approvals <= approvals;
   const mergesOnApprove =
     policy.approvals <=
@@ -376,7 +376,7 @@ export const RequestDetail = ({
           )}
           {request.autoApproval && (
             <Card variant="framed" title="Auto-approval">
-              <AutoApprovalOutcome outcome={request.autoApproval} />
+              <AutoApprovalOutcome outcome={request.autoApproval} showInputs />
             </Card>
           )}
           <Card variant="framed" title="Reviewers" flush>

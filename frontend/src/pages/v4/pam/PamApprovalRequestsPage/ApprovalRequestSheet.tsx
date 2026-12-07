@@ -40,7 +40,7 @@ import {
 } from "@app/hooks/api/pam";
 
 import { failed, toast } from "../../access/toast";
-import { AutoApprovalOutcome } from "../../components/auto-approval-outcome";
+import { AutoApprovalOutcome, LinkedRecord } from "../../components/auto-approval-outcome";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -51,17 +51,6 @@ import {
   isMachineIdentityRequest,
   requestStatus
 } from "./status";
-
-const LinkedValue = ({ input }: { input: TAutoApprovalOutcome["inputs"][number] }) =>
-  input.url ? (
-    <Button variant="link" asChild>
-      <a href={input.url} target="_blank" rel="noopener noreferrer">
-        {input.value}
-      </a>
-    </Button>
-  ) : (
-    input.value
-  );
 
 const AutoApprovalResults = ({ outcome }: { outcome: TAutoApprovalOutcome }) => (
   <DetailGroup>
@@ -195,7 +184,7 @@ const RequestBody = ({
               <Detail key={`${input.label}:${input.value}`}>
                 <DetailLabel>{input.label}</DetailLabel>
                 <DetailValue>
-                  <LinkedValue input={input} />
+                  <LinkedRecord input={input} />
                 </DetailValue>
               </Detail>
             ))}

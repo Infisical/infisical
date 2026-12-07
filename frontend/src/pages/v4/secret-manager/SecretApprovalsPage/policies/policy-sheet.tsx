@@ -39,13 +39,18 @@ import slugify from "@sindresorhus/slugify";
 import { isAxiosError } from "axios";
 import { GripVerticalIcon } from "lucide-react";
 
+import { getMemberLabel } from "@app/helpers/members";
 import {
   ApproverType,
   BypasserType,
   type TAccessApprovalPolicy,
   type TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType as AutoApprovalApproverType
+} from "@app/hooks/api/approvalPolicies";
 import type { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import type { Project } from "@app/hooks/api/projects/types";
@@ -223,6 +228,22 @@ const PolicyForm = ({
       scopeId: project.id
     }),
     [project.id]
+  );
+  const requesterOptions = useMemo(
+    () => [
+      ...members.map((member) => ({
+        value: `${AutoApprovalApproverType.User}:${member.user.id}`,
+        label: getMemberLabel(member),
+        description: member.user.username,
+        group: "Members"
+      })),
+      ...groups.map(({ group }) => ({
+        value: `${AutoApprovalApproverType.Group}:${group.id}`,
+        label: group.name,
+        group: "Groups"
+      }))
+    ],
+    [members, groups]
   );
   const { data: autoApprovalCatalog } =
     useV4Adapter("pamAccess").useAutoApprovalCatalog(autoApprovalScope);
@@ -931,6 +952,7 @@ const PolicyForm = ({
                             onChange={setAutoApproval}
                             showErrors={showAutoApprovalErrors}
                             hasApprovers
+                            requesterOptions={requesterOptions}
                           />
                           <Alert tone="info">
                             Auto-approval approves the change request but never merges it. The

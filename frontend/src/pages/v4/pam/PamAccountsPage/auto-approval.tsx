@@ -18,7 +18,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Item } from "@infisical/cipher/ui/item";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { MultiSelect, type MultiSelectOption } from "@infisical/cipher/ui/multi-select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Heading, Meta, SmallText, StatusText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
@@ -26,6 +26,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
+  AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
   type TAutoApprovalCatalog,
@@ -47,6 +48,7 @@ import {
   conditionError,
   defaultRuleConditions,
   findSubject,
+  isRequesterSubject,
   missingRequiredChecks,
   newKey,
   recordKind,
@@ -54,6 +56,7 @@ import {
   subjectDisplayLabel,
   subjectsMissingCheck,
   type TAutoApprovalDraft,
+  type TBuiltInCondition,
   type TDraftAiCondition,
   type TDraftCondition,
   type TDraftRule,
@@ -375,6 +378,67 @@ const AiConditionRow = ({
   );
 };
 
+const RequesterRow = ({
+  condition,
+  options,
+  showErrors,
+  onChange,
+  onRemove
+}: {
+  condition: TBuiltInCondition;
+  options: MultiSelectOption[];
+  showErrors: boolean;
+  onChange: (condition: TBuiltInCondition) => void;
+  onRemove: () => void;
+}) => {
+  const known = new Set(options.map(({ value }) => value));
+  const error =
+    showErrors && condition.values.length === 0 ? "Choose at least one user or group" : null;
+  return (
+    <Item
+      variant="outline"
+      size="sm"
+      truncate={false}
+      title={
+        <Inline gap={8} align="center">
+          <Badge tone="soft">
+            <Icon name="user" />
+            Requester
+          </Badge>
+          <span>is one of</span>
+        </Inline>
+      }
+      error={error ?? undefined}
+      actions={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          icon="x"
+          iconOnly
+          aria-label="Remove condition"
+          onClick={onRemove}
+        />
+      }
+    >
+      <MultiSelect
+        label="Allowed requesters"
+        size="sm"
+        searchable
+        invalid={Boolean(error)}
+        options={[
+          ...options,
+          ...condition.values
+            .filter((value) => !known.has(value))
+            .map((value) => ({ value, label: value, description: "Not in this project" }))
+        ]}
+        value={condition.values}
+        onChange={(values) => onChange({ ...condition, values })}
+        placeholder="Choose users or groups..."
+      />
+    </Item>
+  );
+};
+
 const RuleCard = ({
   rule,
   inputs,
@@ -382,6 +446,7 @@ const RuleCard = ({
   ai,
   scope,
   showErrors,
+  requesterOptions,
   onChange,
   onRemove,
   onCatalogChange
@@ -392,6 +457,7 @@ const RuleCard = ({
   ai: TAi;
   scope: Scope;
   showErrors: boolean;
+  requesterOptions?: MultiSelectOption[];
   onChange: (rule: TDraftRule) => void;
   onRemove: () => void;
   onCatalogChange: () => void;
@@ -469,12 +535,17 @@ const RuleCard = ({
   const conditionCount =
     rule.conditions.length + aiConditions.length + (rule.builtInConditions?.length ?? 0);
   const canAddAi = aiConditions.length === 0;
+  const builtInConditions = rule.builtInConditions ?? [];
+  const canAddRequester =
+    Boolean(requesterOptions) &&
+    !builtInConditions.some(({ subject }) => isRequesterSubject(subject));
 
   let addBlocker: string | undefined;
   if (conditionCount >= AUTO_APPROVAL_LIMITS.conditions)
     addBlocker = `A rule can have at most ${AUTO_APPROVAL_LIMITS.conditions} conditions`;
-  else if (choices.length === 0 && !canAddAi) addBlocker = "Add a request form field first";
-  else if (menuGroups.length === 0 && !canAddAi)
+  else if (choices.length === 0 && !canAddAi && !canAddRequester)
+    addBlocker = "Add a request form field first";
+  else if (menuGroups.length === 0 && !canAddAi && !canAddRequester)
     addBlocker = "Every available check is already in this rule";
 
   const addCondition = (condition: Omit<TDraftCondition, "key" | "values">) =>
@@ -579,7 +650,31 @@ const RuleCard = ({
                       {index + rule.conditions.length + aiConditions.length > 0 && (
                         <Meta mono={false}>and</Meta>
                       )}
-                      <Meta mono={false}>{builtInConditionLabel(condition)}</Meta>
+                      {requesterOptions && isRequesterSubject(condition.subject) ? (
+                        <RequesterRow
+                          condition={condition}
+                          options={requesterOptions}
+                          showErrors={showErrors}
+                          onChange={(next) =>
+                            onChange({
+                              ...rule,
+                              builtInConditions: builtInConditions.map((entry) =>
+                                entry.key === next.key ? next : entry
+                              )
+                            })
+                          }
+                          onRemove={() =>
+                            onChange({
+                              ...rule,
+                              builtInConditions: builtInConditions.filter(
+                                ({ key }) => key !== condition.key
+                              )
+                            })
+                          }
+                        />
+                      ) : (
+                        <Meta mono={false}>{builtInConditionLabel(condition)}</Meta>
+                      )}
                     </Fragment>
                   ))}
                 </Stack>
@@ -650,10 +745,37 @@ const RuleCard = ({
                         ))}
                       </div>
                     ))}
-                    {canAddAi && (
+                    {canAddRequester && (
                       <>
                         {menuGroups.length > 0 && <DropdownMenuSeparator />}
-                        {menuGroups.length > 0 && <DropdownMenuLabel>AI</DropdownMenuLabel>}
+                        {menuGroups.length > 0 && <DropdownMenuLabel>Requester</DropdownMenuLabel>}
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            onChange({
+                              ...rule,
+                              builtInConditions: [
+                                ...builtInConditions,
+                                {
+                                  key: newKey(),
+                                  subject: AUTO_APPROVAL_REQUESTER_SUBJECT,
+                                  constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT,
+                                  values: []
+                                }
+                              ]
+                            })
+                          }
+                        >
+                          <Icon name="user" />
+                          Requester is one of...
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                    {canAddAi && (
+                      <>
+                        {(menuGroups.length > 0 || canAddRequester) && <DropdownMenuSeparator />}
+                        {(menuGroups.length > 0 || canAddRequester) && (
+                          <DropdownMenuLabel>AI</DropdownMenuLabel>
+                        )}
                         <DropdownMenuItem
                           disabledReason={ai.model ? undefined : NO_AI_MODEL}
                           onSelect={() =>
@@ -699,6 +821,7 @@ const RulesSection = ({
   scope,
   showErrors,
   hasApprovers,
+  requesterOptions,
   onChange,
   onCatalogChange
 }: {
@@ -708,6 +831,7 @@ const RulesSection = ({
   scope: Scope;
   showErrors: boolean;
   hasApprovers: boolean;
+  requesterOptions?: MultiSelectOption[];
   onChange: (draft: TAutoApprovalDraft) => void;
   onCatalogChange: () => void;
 }) => {
@@ -761,6 +885,7 @@ const RulesSection = ({
               ai={ai}
               scope={scope}
               showErrors={showErrors}
+              requesterOptions={requesterOptions}
               onCatalogChange={onCatalogChange}
               onChange={(next) =>
                 onChange({
@@ -846,6 +971,7 @@ type AutoApprovalEditorProps = {
   onChange: Dispatch<SetStateAction<TAutoApprovalDraft>>;
   showErrors: boolean;
   hasApprovers: boolean;
+  requesterOptions?: MultiSelectOption[];
 };
 
 export const AutoApprovalEditor = ({
@@ -853,7 +979,8 @@ export const AutoApprovalEditor = ({
   draft,
   onChange,
   showErrors,
-  hasApprovers
+  hasApprovers,
+  requesterOptions
 }: AutoApprovalEditorProps) => {
   const { data, isPending, error, refetch } =
     useV4Adapter("pamAccess").useAutoApprovalCatalog(scope);
@@ -977,6 +1104,7 @@ export const AutoApprovalEditor = ({
           scope={scope}
           showErrors={showErrors}
           hasApprovers={hasApprovers}
+          requesterOptions={requesterOptions}
           onChange={onChange}
           onCatalogChange={() => refetch()}
         />
