@@ -1,4 +1,5 @@
 import slugify from "@sindresorhus/slugify";
+import RE2 from "re2";
 
 import { ProjectType } from "@app/db/schemas";
 import {
@@ -84,6 +85,8 @@ const findDuplicates = (values: string[]): string[] => {
   });
   return [...duplicates];
 };
+
+const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);
 
 export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
@@ -744,6 +747,22 @@ export const certificatePolicyServiceFactory = ({
       if (wildcardNames.length > 0) {
         errors.push(
           `This policy does not allow wildcard certificates, so the request's ${wildcardNames.join(" and ")} cannot contain *.`
+        );
+      }
+
+      // DNS SANs are encoded keeping only the low byte of each character, so "Ī" (U+012A) is signed as "*".
+      // Refusing non-ASCII names stops them from turning into a wildcard after this check.
+      const nonAsciiNames = [
+        ...(request.commonName && NON_PRINTABLE_ASCII_REGEX.test(request.commonName) ? [request.commonName] : []),
+        ...(request.subjectAlternativeNames ?? [])
+          .filter(
+            (san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && NON_PRINTABLE_ASCII_REGEX.test(san.value)
+          )
+          .map((san) => san.value)
+      ];
+      if (nonAsciiNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the common name and DNS SANs must use ASCII characters only. Write internationalized names in punycode (xn--): ${quotePolicyValues(nonAsciiNames)}.`
         );
       }
     }

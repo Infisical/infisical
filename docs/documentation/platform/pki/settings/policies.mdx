@@ -143,14 +143,16 @@ To add the common name to the SANs without asking requesters to enter it, set a 
 
 **Allow wildcards in the common name and DNS SANs**, on the **Subject** step, is on by default. Turn it off to stop teams that use this policy from getting wildcard certificates, while still letting them request any hostname your subject and SAN rules allow.
 
-If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected.
+If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected. The common name and DNS SANs must also use ASCII characters, so write internationalized domain names in their ASCII `xn--` form, such as `xn--bcher-kva.example.com`.
 
 The setting also applies to:
 
-- Renewals. A renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a wildcard certificate issued before you turned the setting off. A refused renewal, manual or automatic, also stops the certificate from renewing automatically, even after you turn the setting back on. To restart automatic renewal, [renew it manually](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) before it expires: after you turn the setting back on, you can keep the wildcard names; while wildcards are still blocked, replace them with specific names.
-- Requests waiting for approval. A wildcard request approved after you turn the setting off isn't issued.
-- Certificate profile defaults. Creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*`. Turning the setting off doesn't check profiles that already have such a default, but requests that rely on it are refused, so update those profiles' defaults first.
-- Imports linked to a certificate profile. A wildcard certificate can't be imported into a profile whose policy blocks wildcards.
+- Renewals: a renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a certificate issued before you turned the setting off
+- Requests waiting for approval: a wildcard request approved after you turn the setting off isn't issued
+- Certificate profile defaults: creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*` (profiles that already have such a default aren't checked when you turn the setting off, but requests that rely on it are refused)
+- Imports linked to a certificate profile: a wildcard certificate can't be imported into a profile whose policy blocks wildcards
+
+A refused renewal, manual or automatic, also stops the certificate from renewing automatically, even after you turn the setting back on. To restart automatic renewal, [renew it manually](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) before it expires. After you turn the setting back on, you can keep the wildcard names. While wildcards are still blocked, replace them with specific names. Before turning the setting off, update the defaults of any profile that uses a wildcard default.
 
 ### Key & signature algorithms
 

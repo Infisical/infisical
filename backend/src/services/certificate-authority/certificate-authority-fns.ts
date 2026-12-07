@@ -89,21 +89,26 @@ export const assertCaInProfileProject = (ca: { projectId: string }, profile: { p
  * Create an RFC 4514 Distinguished Name string from parts.
  * Uses x509 library's Name class to handle all escaping automatically.
  */
+// x509.Name reads a value that starts with # as hex-encoded DER, so "#0c0d2a2e..." would be signed as
+// "*.example.com". Escaping the # keeps the value literal, matching what the policy checked.
+const escapeLeadingHash = (value: string) => (value.startsWith("#") ? `\\${value}` : value);
+
 export const createDistinguishedName = (parts: TDNParts) => {
   // Build JSON array for x509.Name - the library handles all RFC 4514 escaping
   const jsonName: Array<{ [type: string]: string[] }> = [];
+  const push = (type: string, value: string) => jsonName.push({ [type]: [escapeLeadingHash(value)] });
 
   if (parts.domainComponents) {
     for (const dc of [...parts.domainComponents].reverse()) {
-      if (dc) jsonName.push({ DC: [dc] });
+      if (dc) push("DC", dc);
     }
   }
-  if (parts.country) jsonName.push({ C: [parts.country] });
-  if (parts.organization) jsonName.push({ O: [parts.organization] });
-  if (parts.ou) jsonName.push({ OU: [parts.ou] });
-  if (parts.province) jsonName.push({ ST: [parts.province] });
-  if (parts.commonName) jsonName.push({ CN: [parts.commonName] });
-  if (parts.locality) jsonName.push({ L: [parts.locality] });
+  if (parts.country) push("C", parts.country);
+  if (parts.organization) push("O", parts.organization);
+  if (parts.ou) push("OU", parts.ou);
+  if (parts.province) push("ST", parts.province);
+  if (parts.commonName) push("CN", parts.commonName);
+  if (parts.locality) push("L", parts.locality);
 
   // Create Name object from JSON and convert to properly escaped string
   const name = new x509.Name(jsonName);

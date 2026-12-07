@@ -481,6 +481,28 @@ describe("CertificatePolicyService", () => {
         "This policy does not allow wildcard certificates, so the request's DNS SANs '*.a.com', '*.b.com' cannot contain *."
       ]);
     });
+
+    it("refuses non-ASCII names, which can encode to * when signed", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        commonName: "bücher.example.com",
+        subjectAlternativeNames: [
+          dns("Ī.example.com"),
+          { type: CertSubjectAlternativeNameType.EMAIL, value: "ü@a.com" }
+        ]
+      });
+
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the common name and DNS SANs must use ASCII characters only. Write internationalized names in punycode (xn--): 'bücher.example.com', 'Ī.example.com'."
+      ]);
+    });
+
+    it("accepts non-ASCII names when wildcards are allowed", () => {
+      expect(
+        service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: true }), {
+          subjectAlternativeNames: [dns("bücher.example.com")]
+        }).isValid
+      ).toBe(true);
+    });
   });
 
   describe("partial requests without a common name", () => {
