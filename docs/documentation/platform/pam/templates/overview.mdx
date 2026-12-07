@@ -51,7 +51,7 @@ To use the template, choose it when you [add an account](/documentation/platform
 | **Max Access Duration** | The longest access a user can request, in seconds (60 to 604,800, or 900 to 604,800 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). Without it, users can request up to 7 days. Only available with **Require Approval** |
 | **Command Blocking** | Infisical rejects commands or SQL statements that match one of these regular expressions (SSH, Snowflake, and ClickHouse only) |
 | **Output Masking** | Infisical hides the columns you list, and text that matches the selected presets or your regular expressions, before the user sees it (SSH, PostgreSQL, Snowflake, and MongoDB only; column masking is for databases only) |
-| **Max Rows Returned** | Infisical sends the user at most this many rows from each query (1 to 1,000,000). The query still runs in full, and the user is told how many rows Infisical held back (PostgreSQL, Snowflake, and MongoDB only) |
+| **Max Rows Returned** | Infisical sends the user at most this many rows from each query (1 to 1,000,000). On PostgreSQL and Snowflake, the query still runs in full, and the user is told that Infisical held rows back (PostgreSQL, Snowflake, and MongoDB only) |
 
 **Allow Auto-Approval**, **Allow Break-Glass**, and **Max Access Duration** only work together with **Require Approval**. If you turn off **Require Approval**, Infisical also turns them off.
 
@@ -73,7 +73,7 @@ On accounts that use **Output Masking**, Infisical blocks the output it can't re
 
 - **SSH:** File transfers (SFTP and SCP) and port forwarding
 - **PostgreSQL:** `COPY ... TO STDOUT` and replication (use `SELECT` instead of `COPY`)
-- **MongoDB:** Compressed connections, `mapReduce`, and legacy `OP_QUERY` requests other than the initial handshake
+- **MongoDB:** `mapReduce` and legacy `OP_QUERY` requests other than the initial handshake
 
 Sessions on these accounts fail to start until you update the account's Gateway to the latest version.
 
