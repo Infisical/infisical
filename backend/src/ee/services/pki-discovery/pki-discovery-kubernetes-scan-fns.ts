@@ -576,11 +576,12 @@ const scanKubernetesConnection = async (
     // Every cluster in the run waits its turn to write, so the job is read again once this cluster's turn comes. It
     // can be paused, edited or deleted while the gateway lists the cluster, and only what it still scans is written.
     return await run.writeLimit(async () => {
-      const job = await deps.pkiDiscoveryConfigDAL.findById(
-        run.discoveryId,
-        deps.pkiCertificateInstallationDAL.primaryNode()
-      );
-      const namespaces = namespacesStillScanned(job, cluster.connectionId);
+      const readNamespacesStillScanned = async () =>
+        namespacesStillScanned(
+          await deps.pkiDiscoveryConfigDAL.findById(run.discoveryId, deps.pkiCertificateInstallationDAL.primaryNode()),
+          cluster.connectionId
+        );
+      const namespaces = await readNamespacesStillScanned();
       const response = namespaces ? limitToNamespaces(listing, namespaces) : null;
       if (!response || response.scopes.length === 0) {
         return {
@@ -610,6 +611,16 @@ const scanKubernetesConnection = async (
       }
 
       for (const secret of secrets.slice(0, importable)) {
+        // Read again before each secret, so an edit to the job stops the writes it no longer covers.
+        // eslint-disable-next-line no-await-in-loop
+        const namespacesNow = await readNamespacesStillScanned();
+        if (!namespacesNow) {
+          issues.push(
+            `${cluster.clusterName}: The job changed while this cluster's results were being saved, so the rest were ignored.`
+          );
+          return { issues };
+        }
+        if (namespacesNow.length > 0 && !namespacesNow.includes(secret.namespace)) continue;
         try {
           // eslint-disable-next-line no-await-in-loop
           const result = await writeKubernetesSecret(scannedCluster, secret, pool, run.ctx, deps);
