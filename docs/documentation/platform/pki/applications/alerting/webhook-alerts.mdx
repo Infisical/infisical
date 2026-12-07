@@ -178,7 +178,7 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
 - `cert-manager.application`: an application alert, with the application's ID in `data.alert.resourceId`
 - `cert-manager`: an organization-wide alert
 - `cert-manager.signer`: a signer certificate expiration alert, whose items list the signers in `resource.signerIds` and `resource.signerNames` (only the selected signers, if the alert has a **Signers** filter)
-- `cert-manager.certificate-authority`: a CA certificate expiration alert. Each item's `title` is the CA's name, and `resource` holds the CA's `name`, `type` (`root` or `intermediate`), `status`, `commonName`, `serialNumber`, `notBefore`, and `notAfter`
+- `cert-manager.certificate-authority`: a CA certificate expiration alert. Each item's `title` is the CA's name, and `resource` holds the CA's `id` and `name`, the ID of its current certificate as `certificateId`, and the CA's `type` (`root` or `intermediate`), `status`, `commonName`, `serialNumber`, `notBefore`, and `notAfter`
 
 <Note>
   Alerts created before certificate alerts moved to applications keep sending the older `com.infisical.pki.certificate.*` event types with a `data.certificates` list. If one endpoint receives both, check the `type` field to tell them apart.
@@ -399,6 +399,56 @@ To find out which kind of alert sent a request, read `data.alert.resourceType`:
         "metadata": {
           "totalItems": 1,
           "viewUrl": "https://app.infisical.com/organizations/<org-id>/cert-manager/code-signing"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="CA certificate expiration">
+    ```json expandable
+    {
+      "specversion": "1.0",
+      "type": "com.infisical.cert-manager.certificate-authority.certificate.expiry",
+      "source": "/alerts/4f6a8c0e-2b4d-4e6f-9a1c-3e5a7c9e1b3d",
+      "id": "8d0f2b4c-6e8a-4c1e-9f3b-5d7f9b1d3e5a",
+      "time": "2026-10-05T00:05:00.000Z",
+      "datacontenttype": "application/json",
+      "subject": "cert-manager.certificate-authority.certificate.expiry",
+      "data": {
+        "alert": {
+          "id": "4f6a8c0e-2b4d-4e6f-9a1c-3e5a7c9e1b3d",
+          "name": "issuing-ca-expiry",
+          "resourceType": "cert-manager.certificate-authority",
+          "condition": "30d"
+        },
+        "items": [
+          {
+            "id": "1a3c5e7f-9b2d-4f6a-8c0e-2d4f6a8c0e1b",
+            "title": "issuing-ca",
+            "summary": "Certificate of CA 'issuing-ca' expires on October 25, 2026 at 12:00 AM UTC",
+            "severity": "warning",
+            "url": "https://app.infisical.com/organizations/<org-id>/cert-manager/ca/6b8d0f2a-4c6e-4a8b-9d1f-3a5c7e9b1d2f",
+            "fields": [
+              { "label": "Common Name", "value": "Example Issuing CA" },
+              { "label": "Serial Number", "value": "3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9b" },
+              { "label": "Expires", "value": "October 25, 2026 at 12:00 AM UTC" }
+            ],
+            "resource": {
+              "id": "6b8d0f2a-4c6e-4a8b-9d1f-3a5c7e9b1d2f",
+              "certificateId": "1a3c5e7f-9b2d-4f6a-8c0e-2d4f6a8c0e1b",
+              "name": "issuing-ca",
+              "type": "intermediate",
+              "status": "active",
+              "commonName": "Example Issuing CA",
+              "serialNumber": "3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9b",
+              "notBefore": "2025-10-25T00:00:00.000Z",
+              "notAfter": "2026-10-25T00:00:00.000Z"
+            }
+          }
+        ],
+        "metadata": {
+          "totalItems": 1,
+          "viewUrl": "https://app.infisical.com/organizations/<org-id>/cert-manager/certificate-authorities"
         }
       }
     }

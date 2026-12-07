@@ -310,7 +310,7 @@ export const CERTIFICATE_FILTER_DEFINITIONS: Record<
   },
   [CertificateFilterKind.CertificateAuthorities]: {
     label: "Certificate Authorities",
-    noun: "certificate authority",
+    noun: "internal CA",
     hint: "One of these internal CAs",
     allLabel: "All internal CAs",
     unknownLabel: "Unknown CA"

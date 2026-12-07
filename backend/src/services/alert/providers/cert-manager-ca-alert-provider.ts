@@ -35,7 +35,7 @@ import {
 } from "./cert-manager-alert-fns";
 import { TCaAlertCertificate, TCertManagerCaAlertDALFactory } from "./cert-manager-ca-alert-dal";
 
-const CaFilterSchema = z.object({ caIds: filterIdsSchema("caIds", "certificate authority") });
+const CaFilterSchema = z.object({ caIds: filterIdsSchema("caIds", "CA") });
 
 const CaExpirationConditionSchema = ExpiryFieldsSchema.merge(CaFilterSchema).strict();
 
