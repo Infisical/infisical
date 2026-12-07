@@ -80,7 +80,7 @@ const PRODUCT_ACCESS = [
       },
       { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
       {
-        label: "Create, change and delete dynamic secrets",
+        label: "Create, change and delete dynamic secrets, and attach gateways to them",
         anyOf: ["secrets:write"],
         isSensitive: true
       },

@@ -140,6 +140,8 @@ To create or change a dynamic secret, or to create or renew a lease, your plan h
 - **Create Root Credentials**, **Modify Root Credentials**, or **Remove Root Credentials** to create, change, or delete a dynamic secret
 - **Manage Leases** to create, list, renew, or revoke leases
 
+If a dynamic secret reaches its database through a [gateway](/documentation/platform/gateways/overview), creating or changing it also needs **Attach Gateways** in your organization role, or **Attach Gateway Pools** for a gateway pool.
+
 The access level only limits what your role already allows. For example, if your role can't read secrets in the production environment, an agent with Full Access can't read them either.
 
 <Warning>

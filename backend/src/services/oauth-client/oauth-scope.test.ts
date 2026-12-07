@@ -2,6 +2,8 @@ import { createMongoAbility, subject } from "@casl/ability";
 
 import {
   OrgPermissionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
@@ -281,12 +283,30 @@ describe("applyOauthScopeToOrgRules", () => {
     { action: [OrgPermissionActions.Create], subject: OrgPermissionSubjects.Member }
   ];
 
-  test("secrets:write lets the user create projects and nothing else in the org", () => {
+  test("secrets:write lets the user create projects but not take other org actions, such as inviting members", () => {
     const scoped = applyOauthScopeToOrgRules(orgRules, [OauthScope.SecretsWrite]);
     expect(scoped.map((rule) => rule.subject)).toEqual([
       OrgPermissionSubjects.Workspace,
       OrgPermissionSubjects.Project
     ]);
+  });
+
+  test("secrets:write keeps the user's own gateway attach permissions and nothing else on gateways", () => {
+    const ability = createMongoAbility(
+      applyOauthScopeToOrgRules([{ action: "manage", subject: "all" }], [OauthScope.SecretsWrite])
+    );
+
+    expect(ability.can(OrgPermissionGatewayActions.AttachGateways, OrgPermissionSubjects.Gateway)).toBe(true);
+    expect(ability.can(OrgPermissionGatewayPoolActions.AttachGatewayPools, OrgPermissionSubjects.GatewayPool)).toBe(
+      true
+    );
+    expect(ability.can(OrgPermissionGatewayActions.CreateGateways, OrgPermissionSubjects.Gateway)).toBe(false);
+    expect(
+      createMongoAbility(applyOauthScopeToOrgRules([], [OauthScope.SecretsWrite])).can(
+        OrgPermissionGatewayActions.AttachGateways,
+        OrgPermissionSubjects.Gateway
+      )
+    ).toBe(false);
   });
 
   test("the read scopes grant nothing in the org", () => {

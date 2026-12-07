@@ -105,7 +105,7 @@ const DynamicSecretProviderInputSchema = z
     inputs: z
       .record(z.unknown())
       .describe(
-        "The provider's settings, such as a database's host, port and admin credentials. They are the provider's inputs in https://infisical.com/docs/api-reference/endpoints/dynamic-secrets/create, and a missing or invalid field is named in the error."
+        "The provider's settings, such as a database's host, port and admin credentials. They are the provider's inputs in https://infisical.com/docs/api-reference/endpoints/dynamic-secrets/create, and a missing or invalid field is named in the error. To reach a private database through a gateway or gateway pool, set gatewayId or gatewayPoolId; ask the user for the ID."
       )
   })
   .pipe(DynamicSecretProviderSchema);
@@ -1565,7 +1565,7 @@ export const registerSecretManagerTools = ({
           .boolean()
           .default(false)
           .describe(
-            "Remove the lease without revoking it at the provider, for when its credential was already removed there by hand."
+            "Remove the lease even if revoking it at the provider fails, for when its credential was already removed there by hand."
           )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }

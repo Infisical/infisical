@@ -44,7 +44,7 @@ export const OAUTH_SCOPE_DEFINITIONS: Record<OauthScope, TOauthScopeDefinition> 
   },
   [OauthScope.SecretsWrite]: {
     description:
-      "Create, change and delete secrets, environments, secret imports and dynamic secrets, create, renew and revoke dynamic secret leases, create folders, and create projects",
+      "Create, change and delete secrets, environments, secret imports and dynamic secrets, attach gateways to dynamic secrets, create, renew and revoke dynamic secret leases, create folders, and create projects",
     mcpOnly: true,
     rules: scopeRules(OauthScope.SecretsWrite)
   },
