@@ -12,12 +12,15 @@ const patchOf = ({
   newProjectName,
   newProjectDescription,
   newSlug,
+  defaultMembershipRoleSlug,
   ...rest
 }: Omit<UpdateProjectDTO, "projectId">): Partial<Project> => {
   const patch: Partial<Project> = { ...rest };
   if (newProjectName !== undefined) patch.name = newProjectName;
   if (newProjectDescription !== undefined) patch.description = newProjectDescription;
   if (newSlug !== undefined) patch.slug = newSlug;
+  if (defaultMembershipRoleSlug !== undefined)
+    patch.defaultMembershipRole = defaultMembershipRoleSlug;
   return patch;
 };
 

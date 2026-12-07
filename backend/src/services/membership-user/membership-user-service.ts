@@ -319,7 +319,7 @@ export const membershipUserServiceFactory = ({
       $in: { actorUserId: users.map((el) => el.id) }
     });
     const existingUserIds = new Set(existingMemberships.map((el) => el.actorUserId as string));
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [], roles };
     const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
 
     const addition = await projectMembershipService.authorizeAdd({
@@ -356,7 +356,7 @@ export const membershipUserServiceFactory = ({
     usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
     usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
     await invalidateFolderAccessCache(keyStore, projectId);
-    return { memberships, signUpTokens };
+    return { memberships, signUpTokens, roles };
   };
 
   const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
@@ -516,7 +516,8 @@ export const membershipUserServiceFactory = ({
       withOrgAccess.userIds.forEach((userId) => existingUserIds.add(userId));
     }
 
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id)))
+      return { memberships: [], roles: rolesToUse };
     const isSubOrganization = Boolean(orgDetails.rootOrgId);
 
     const isEmailLoginEnabled = (await instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
@@ -638,7 +639,7 @@ export const membershipUserServiceFactory = ({
 
     const { signUpTokens } = await factory.onCreateMembershipComplete(dto, newMembershipUsers);
 
-    return { memberships: membershipDoc, signUpTokens };
+    return { memberships: membershipDoc, signUpTokens, roles: rolesToUse };
   };
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {

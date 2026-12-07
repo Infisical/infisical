@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -103,7 +104,8 @@ export class ProjectRoleService implements TProjectRoleService {
 
   async deleteRole({ actor, projectId, roleId }: { actor: TActorContext; projectId: string; roleId: string }) {
     await this.assertAllowed(actor, projectId, ProjectPermissionActions.Delete);
-    const project = await this.projectsService.findProject(projectId);
+    // A default set moments ago may not have reached the replica yet.
+    const project = await this.projectsService.findProject(projectId, { readFrom: ReadFrom.Primary });
     if (project?.defaultMembershipRole === roleId) {
       throw new RuleViolationError({
         message: "This role is the project's default role. Set a different default role before deleting it."

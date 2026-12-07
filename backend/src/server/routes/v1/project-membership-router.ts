@@ -446,7 +446,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         }
       });
 
-      const { memberships } = await server.services.membershipUser.createMembership({
+      const { memberships, roles } = await server.services.membershipUser.createMembership({
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -481,7 +481,7 @@ export const registerProjectMembershipRouter = async (server: FastifyZodProvider
         properties: {
           projectId: req.params.projectId,
           userIds: memberships.map((m) => m.actorUserId).filter((id): id is string => Boolean(id)),
-          roles: req.body.roleSlugs ?? []
+          roles: roles.map(({ role }) => role)
         }
       });
 
