@@ -58,7 +58,7 @@ const build = ({
   };
   const service = new AuthMethodAdminService({
     transactionRunner: stores.transactionRunner,
-    listingStore: {
+    identityDirectory: {
       findOrgMemberIdentity: async ({ identityId }: { identityId: string }) => members.get(identityId) ?? null
     },
     orgPermissionService: { getOrgPermission: actorPermission, getGrantPermissions: targetGrants },

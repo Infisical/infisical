@@ -269,6 +269,59 @@ export class InMemoryMembershipStore implements TMembershipStore {
     };
   }
 
+  async listIdentitiesWithActiveOrgAccess(orgId: string): Promise<Set<string>> {
+    const { memberships, identityGroupMembers } = this.grantStore.rows;
+    const orgRows = [...memberships.values()].filter(
+      (membership) => membership.scope === AccessScope.Organization && membership.scopeOrgId === orgId
+    );
+    const activeGroupIds = new Set(
+      orgRows.filter((row) => row.isActive && row.actorGroupId).map((row) => row.actorGroupId as string)
+    );
+    return Membership.activeAccess(
+      orgRows
+        .filter((row) => row.actorIdentityId)
+        .map((row): [string, boolean] => [row.actorIdentityId as string, row.isActive]),
+      [...identityGroupMembers.values()]
+        .filter((member) => activeGroupIds.has(member.groupId))
+        .map((member) => member.identityId)
+    );
+  }
+
+  async listDirectIdentityIds(
+    scope: TMembershipScope,
+    { identityIds }: { identityIds?: string[] }
+  ): Promise<Set<string>> {
+    const wanted = identityIds && new Set(identityIds);
+    return new Set(
+      this.rows()
+        .filter((row) => inScope(row, scope) && row.actorIdentityId && (!wanted || wanted.has(row.actorIdentityId)))
+        .map((row) => row.actorIdentityId as string)
+    );
+  }
+
+  async countIdentitiesInProjects(projectIds: string[]): Promise<number> {
+    const { memberships, identityGroupMembers } = this.grantStore.rows;
+    const projects = new Set(projectIds);
+    const identityIds = new Set<string>();
+    [...memberships.values()]
+      .filter(
+        (membership) =>
+          membership.scope === AccessScope.Project &&
+          membership.isActive &&
+          membership.scopeProjectId &&
+          projects.has(membership.scopeProjectId)
+      )
+      .forEach((membership) => {
+        if (membership.actorIdentityId) identityIds.add(membership.actorIdentityId);
+        if (membership.actorGroupId) {
+          [...identityGroupMembers.values()]
+            .filter((member) => member.groupId === membership.actorGroupId)
+            .forEach((member) => identityIds.add(member.identityId));
+        }
+      });
+    return identityIds.size;
+  }
+
   async findUsersWithActiveOrgMembership({
     orgId,
     userIds

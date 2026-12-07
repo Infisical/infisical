@@ -2,7 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { SecretType, TableName } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Permission, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -81,12 +81,7 @@ type TSecretReadActivityServiceFactoryDep = {
   licenseService: TLicenseService;
   secretReadActivityDAL: Pick<
     TSecretReadActivityDALFactory,
-    | "findLastReads"
-    | "findTrackingStartedAt"
-    | "findAccessSourceDates"
-    | "findAdminActorIds"
-    | "findUserMetadata"
-    | "findIdentityMetadata"
+    "findLastReads" | "findTrackingStartedAt" | "findAccessSourceDates" | "findAdminActorIds"
   >;
   secretReadActivityQueue: Pick<TSecretReadActivityQueueServiceFactory, "recordRead" | "recordBulkRead">;
   folderDAL: Pick<TSecretFolderDALFactory, "findByProjectId">;
@@ -96,6 +91,7 @@ type TSecretReadActivityServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "findSecretReferencesByProjectId">;
   userDAL: Pick<TUserDALFactory, "find">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
+  membershipService: Pick<TMembershipService, "listAttributes">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -116,6 +112,7 @@ export const secretReadActivityServiceFactory = ({
   secretV2BridgeDAL,
   userDAL,
   machineIdentityService,
+  membershipService,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
   kmsDataKeyService,
@@ -313,13 +310,17 @@ export const secretReadActivityServiceFactory = ({
     const [users, identities, userMetadata, identityMetadata] = await Promise.all([
       userIds.length ? userDAL.find({ $in: { id: userIds } }) : [],
       identityIds.length ? machineIdentityService.findByIds(identityIds) : [],
-      withMetadata && userIds.length ? secretReadActivityDAL.findUserMetadata(orgId, userIds) : [],
+      withMetadata && userIds.length
+        ? membershipService.listAttributes({ actorType: ActorType.USER, actorIds: userIds, orgId })
+        : [],
       // An identity's metadata lives under the org that owns it, which a linked group's child org is not, so it is
       // loaded by identity alone, as getProjectPermission does.
-      withMetadata && identityIds.length ? secretReadActivityDAL.findIdentityMetadata(identityIds) : []
+      withMetadata && identityIds.length
+        ? membershipService.listAttributes({ actorType: ActorType.IDENTITY, actorIds: identityIds })
+        : []
     ]);
-    const metadataByUserId = groupBy(userMetadata, (row) => row.userId ?? "");
-    const metadataByIdentityId = groupBy(identityMetadata, (row) => row.identityId ?? "");
+    const metadataByUserId = groupBy(userMetadata, (row) => row.actorId);
+    const metadataByIdentityId = groupBy(identityMetadata, (row) => row.actorId);
     return new Map([
       ...users.map((user) => [user.id, { name: user.username, metadata: metadataByUserId[user.id] ?? [] }] as const),
       ...identities.map(

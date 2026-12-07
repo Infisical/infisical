@@ -17,7 +17,6 @@ import {
   TCreateProjectIdentityRole,
   TFolderGrantPermissions,
   TIdentityDetails,
-  TIdentityListingStore,
   TIdentityMetadataInput,
   TIdentityStore,
   TIdentityWithMetadata,
@@ -26,6 +25,7 @@ import {
   TProjectIdentityService,
   TProjectMemberPolicy
 } from "../dependencies";
+import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle, TRoleAssignment } from "../helpers/identity-lifecycle";
 import {
   assertIdentitySeatAvailable,
@@ -38,7 +38,7 @@ const MEMBER_BY_DEFAULT = new Set<string>([ProjectType.CertificateManager, Proje
 
 export type TProjectIdentityServiceDeps = {
   identityStore: Pick<TIdentityStore, "findById">;
-  listingStore: Pick<TIdentityListingStore, "findIdentityDetails" | "listIdentities">;
+  identityDirectory: Pick<IdentityDirectory, "findIdentityDetails" | "listIdentities">;
   lockoutCache: Pick<TLockoutCache, "listLockedAuthMethods">;
   lifecycle: IdentityLifecycle;
   membershipService: Pick<TMembershipService, "getMember">;
@@ -208,7 +208,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
       fields: { identityId }
     });
 
-    const identity = await this.deps.listingStore.findIdentityDetails({
+    const identity = await this.deps.identityDirectory.findIdentityDetails({
       identityId,
       orgId: actor.org.id,
       projectId
@@ -245,7 +245,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
       subject: ProjectPermissionSub.Identity
     });
 
-    const { docs, count } = await this.deps.listingStore.listIdentities({
+    const { docs, count } = await this.deps.identityDirectory.listIdentities({
       orgId: actor.org.id,
       projectId,
       search,

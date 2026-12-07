@@ -20,11 +20,16 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
-import { projectAdminPermissions, projectNoAccessPermissions } from "@app/domains/platform/projects/ce/module";
+import {
+  projectAdminPermissions,
+  projectNoAccessPermissions,
+  TProjectsService
+} from "@app/domains/platform/projects/ce/module";
 import { TPrincipal } from "@app/lib/auth/principal";
 
 import { Identity, TIdentityRecord } from "../models/identity";
 import { TIdentityListingStore, TProjectMemberPolicy } from "../services/dependencies";
+import { IdentityDirectory } from "../services/helpers/identity-directory";
 import { IdentityLifecycle } from "../services/helpers/identity-lifecycle";
 import { IdentityService } from "../services/identities/service";
 import { ProjectIdentityService } from "../services/project-identities/service";
@@ -122,20 +127,30 @@ export const buildIdentityServices = ({
       .fn<TIdentityListingStore["countScopedIdentityMemberships"]>()
       .mockResolvedValue({}),
     listScopedIdentityRefs: vi.fn<TIdentityListingStore["listScopedIdentityRefs"]>().mockResolvedValue([]),
-    findOrgMemberIdentity: vi.fn<TIdentityListingStore["findOrgMemberIdentity"]>().mockResolvedValue(null),
-    findIdentityDetails: vi.fn<TIdentityListingStore["findIdentityDetails"]>().mockResolvedValue(null),
+    findIdentityWithAuthMethods: vi.fn<TIdentityListingStore["findIdentityWithAuthMethods"]>(async (identityId) => {
+      const identity = await stores.identityStore.findById(identityId);
+      return identity ? { identity: identity.toJSON(), authMethods: [] } : null;
+    }),
+    findIdentityDetails: vi.fn<TIdentityListingStore["findIdentityDetails"]>(
+      async ({ identityId, orgId, projectId }) => {
+        const identity = (await stores.identityStore.findById(identityId))?.toJSON();
+        if (!identity || identity.orgId !== orgId || identity.projectId !== projectId) return null;
+        return { ...identity, authMethods: [] };
+      }
+    ),
     listIdentities: vi.fn<TIdentityListingStore["listIdentities"]>().mockResolvedValue({ docs: [], count: 0 }),
     listIdentityProjectMemberships: vi
       .fn<TIdentityListingStore["listIdentityProjectMemberships"]>()
       .mockResolvedValue({ identityMemberships: [], totalCount: 0 }),
-    findIdentityRootOrg: vi.fn<TIdentityListingStore["findIdentityRootOrg"]>().mockResolvedValue(undefined),
-    listOrgProjectIds: vi.fn<TIdentityListingStore["listOrgProjectIds"]>().mockResolvedValue([]),
-    listActorProjectIds: vi.fn<TIdentityListingStore["listActorProjectIds"]>().mockResolvedValue([]),
-    findIdentityMembership: vi.fn<TIdentityListingStore["findIdentityMembership"]>().mockResolvedValue(null),
+    listOrgLevelIdentitiesByIds: vi.fn<TIdentityListingStore["listOrgLevelIdentitiesByIds"]>(async (identityIds) =>
+      (await stores.identityStore.findByIds(identityIds))
+        .map((identity) => identity.toJSON())
+        .filter((identity) => identity.projectId === null)
+        .map(({ id, name, hasDeleteProtection }) => ({ id, name, hasDeleteProtection }))
+    ),
     pageIdentityMemberships: vi
       .fn<TIdentityListingStore["pageIdentityMemberships"]>()
       .mockResolvedValue({ docs: [], totalCount: 0 }),
-    listAvailableIdentities: vi.fn<TIdentityListingStore["listAvailableIdentities"]>().mockResolvedValue([]),
     listProjectIdentityMembers: vi.fn<TIdentityListingStore["listProjectIdentityMembers"]>().mockResolvedValue([]),
     countProjectIdentityMembers: vi.fn<TIdentityListingStore["countProjectIdentityMembers"]>().mockResolvedValue(0)
   } satisfies TIdentityListingStore;
@@ -168,8 +183,10 @@ export const buildIdentityServices = ({
       id: projectId,
       orgId: ORG_ID,
       type: projectType
-    }))
+    })),
+    listOrgProjects: vi.fn<TProjectsService["listOrgProjects"]>().mockResolvedValue({ projects: [], count: 0 })
   };
+  const identityDirectory = new IdentityDirectory({ listingStore, membershipService });
 
   const lifecycle = new IdentityLifecycle({
     transactionRunner: stores.transactionRunner,
@@ -184,6 +201,7 @@ export const buildIdentityServices = ({
     transactionRunner: stores.transactionRunner,
     identityStore: stores.identityStore,
     listingStore,
+    identityDirectory,
     lockoutCache,
     lifecycle,
     membershipService,
@@ -192,12 +210,13 @@ export const buildIdentityServices = ({
     licenseService,
     usageMeteringService,
     organizationsService,
+    projectsService,
     accessTokenService
   });
 
   const projectIdentityService = new ProjectIdentityService({
     identityStore: stores.identityStore,
-    listingStore,
+    identityDirectory,
     lockoutCache,
     lifecycle,
     membershipService,
@@ -273,6 +292,7 @@ export const buildIdentityServices = ({
     usageMeteringService,
     licenseService,
     organizationsService,
+    projectsService,
     listingStore,
     accessTokenService,
     bumpRevocationVersion,

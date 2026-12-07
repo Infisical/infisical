@@ -1,4 +1,4 @@
-import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
@@ -97,6 +97,18 @@ export class FakeMembershipService implements TMembershipService {
 
   findIdentitiesWithActiveOrgAccess = (orgId: string, identityIds: string[]) =>
     this.access.membershipService.findIdentitiesWithActiveOrgAccess(orgId, identityIds);
+
+  listIdentitiesWithActiveOrgAccess = (orgId: string) =>
+    this.access.membershipService.listIdentitiesWithActiveOrgAccess(orgId);
+
+  listDirectIdentityIds = (scope: TMembershipScope, filter?: { identityIds?: string[] }) =>
+    this.access.membershipService.listDirectIdentityIds(scope, filter);
+
+  countIdentitiesInProjects = (projectIds: string[]) =>
+    this.access.membershipService.countIdentitiesInProjects(projectIds);
+
+  listAttributes = (input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string }) =>
+    this.access.membershipService.listAttributes(input);
 
   findUsersWithAcceptedOrgAccess = (orgId: string, accounts: TUserAccountState[], options?: TReadOptions) =>
     this.access.membershipService.findUsersWithAcceptedOrgAccess(orgId, accounts, options);

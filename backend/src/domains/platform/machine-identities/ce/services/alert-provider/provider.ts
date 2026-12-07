@@ -1,7 +1,7 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { IdentityAuthMethod, ProjectType } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, ProjectType } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
@@ -47,12 +47,8 @@ import {
   IdentityAuthMethodChange,
   IdentityAuthMethodChangePayloadSchema
 } from "../../models/identity-events";
-import {
-  TCredentialAlertStore,
-  TExpiringClientSecret,
-  TExpiringTokenAuthToken,
-  TIdentityListingStore
-} from "../dependencies";
+import { TCredentialAlertStore, TExpiringClientSecret, TExpiringTokenAuthToken } from "../dependencies";
+import { IdentityDirectory } from "../helpers/identity-directory";
 
 export const IDENTITY_AUTHENTICATION_EXPIRY_EVENT = "identity.authentication.expiry";
 
@@ -257,8 +253,8 @@ const buildExpiryPayload = (
 
 export type TIdentityCredentialAlertProviderDeps = {
   credentialAlertStore: TCredentialAlertStore;
-  listingStore: Pick<TIdentityListingStore, "findOrgMemberIdentity">;
-  membershipService: Pick<TMembershipService, "hasDirectMembershipInProject">;
+  identityDirectory: Pick<IdentityDirectory, "findOrgMemberIdentity">;
+  membershipService: Pick<TMembershipService, "hasDirectMembershipInProject" | "listDirectIdentityIds">;
   projectsService: Pick<TProjectsService, "findIncludingDeleted">;
   userService: Pick<TUserService, "findUser">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
@@ -318,10 +314,17 @@ export class IdentityCredentialAlertProvider
       asOf: input.asOf
     };
 
-    const [clientSecrets, tokenAuthTokens] = await Promise.all([
+    const [allClientSecrets, allTokenAuthTokens] = await Promise.all([
       this.deps.credentialAlertStore.findExpiringClientSecrets(scan),
       this.deps.credentialAlertStore.findExpiringTokenAuthTokens(scan)
     ]);
+    const members = await this.$membersInScope(
+      input.orgId,
+      input.projectId,
+      [...allClientSecrets, ...allTokenAuthTokens].map((credential) => credential.identityId)
+    );
+    const clientSecrets = allClientSecrets.filter((secret) => members.has(secret.identityId));
+    const tokenAuthTokens = allTokenAuthTokens.filter((token) => members.has(token.identityId));
 
     const targets: TExpiringCredentialTarget[] = [
       ...clientSecrets.map((secret) => ({
@@ -336,6 +339,25 @@ export class IdentityCredentialAlertProvider
       }))
     ];
     return targets.sort((a, b) => new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime());
+  }
+
+  // Identities with a row of their own in the org and, for a project alert, in the project, whatever its state or roles.
+  private async $membersInScope(orgId: string, projectId: string | null | undefined, identityIds: string[]) {
+    const unique = [...new Set(identityIds)];
+    if (!unique.length) return new Set<string>();
+    const [inOrg, inProject] = await Promise.all([
+      this.deps.membershipService.listDirectIdentityIds(
+        { scope: AccessScope.Organization, orgId },
+        { identityIds: unique }
+      ),
+      projectId
+        ? this.deps.membershipService.listDirectIdentityIds(
+            { scope: AccessScope.Project, orgId, projectId },
+            { identityIds: unique }
+          )
+        : null
+    ]);
+    return new Set(unique.filter((id) => inOrg.has(id) && (!inProject || inProject.has(id))));
   }
 
   async findEventTargets(input: TFindEventTargetsInput): Promise<TIdentityCredentialTarget[]> {
@@ -468,7 +490,7 @@ export class IdentityCredentialAlertProvider
   }): Promise<void> {
     if (!input.resourceId) return;
 
-    const member = await this.deps.listingStore.findOrgMemberIdentity({
+    const member = await this.deps.identityDirectory.findOrgMemberIdentity({
       identityId: input.resourceId,
       orgId: input.orgId
     });

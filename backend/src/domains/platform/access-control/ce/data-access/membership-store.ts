@@ -459,6 +459,84 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>> {
+    try {
+      const knex = this.connection.reader(options);
+      const orgRows = () =>
+        knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.scopeOrgId`, orgId);
+      const [direct, viaGroup] = await Promise.all([
+        orgRows()
+          .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+          .select(
+            knex.ref("actorIdentityId").withSchema(TableName.Membership).as("actorId"),
+            knex.ref("isActive").withSchema(TableName.Membership)
+          ) as Promise<{ actorId: string; isActive: boolean }[]>,
+        orgRows()
+          .join(
+            TableName.IdentityGroupMembership,
+            `${TableName.IdentityGroupMembership}.groupId`,
+            `${TableName.Membership}.actorGroupId`
+          )
+          .where(`${TableName.Membership}.isActive`, true)
+          .distinct(knex.ref("identityId").withSchema(TableName.IdentityGroupMembership).as("actorId")) as Promise<
+          { actorId: string }[]
+        >
+      ]);
+      return Membership.activeAccess(
+        direct.map((row): [string, boolean] => [row.actorId, row.isActive]),
+        viaGroup.map((row) => row.actorId)
+      );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List identities with active org access" });
+    }
+  }
+
+  async listDirectIdentityIds(
+    scope: TMembershipScope,
+    { identityIds }: { identityIds?: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (identityIds && !identityIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const query = scopeFilter(knex, scope)
+        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
+        .distinct(`${TableName.Membership}.actorIdentityId`);
+      if (identityIds) void query.where(inList(knex, `${TableName.Membership}.actorIdentityId`, identityIds, "uuid"));
+      const rows = (await query) as { actorIdentityId: string }[];
+      return new Set(rows.map((row) => row.actorIdentityId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List direct identity ids" });
+    }
+  }
+
+  async countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number> {
+    if (!projectIds.length) return 0;
+    try {
+      const knex = this.connection.reader(options);
+      const identityId = knex.raw(`coalesce(??, ??)`, [
+        `${TableName.Membership}.actorIdentityId`,
+        `${TableName.IdentityGroupMembership}.identityId`
+      ]);
+      const [row] = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
+        .leftJoin(
+          TableName.IdentityGroupMembership,
+          `${TableName.IdentityGroupMembership}.groupId`,
+          `${TableName.Membership}.actorGroupId`
+        )
+        .whereRaw(`? is not null`, [identityId])
+        .select(knex.raw(`count(distinct ?) as count`, [identityId]))) as { count?: string | number }[];
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count identities in projects" });
+    }
+  }
+
   async findUsersWithActiveOrgMembership(
     { orgId, userIds }: { orgId: string; userIds: string[] },
     options?: TReadOptions

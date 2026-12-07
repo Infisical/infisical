@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TActorAttribute, TIdentityAttributeStore } from "../services/dependencies";
+import { TActorAttribute, TActorAttributes, TIdentityAttributeStore } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
 export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
@@ -43,5 +43,22 @@ export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
           row.orgId === orgId && (actor.type === ActorType.USER ? row.userId === actor.id : row.identityId === actor.id)
       )
       .forEach((row) => this.grantStore.rows.attributes.delete(row.id));
+  }
+
+  async listForActors({
+    actorType,
+    actorIds,
+    orgId
+  }: {
+    actorType: TPrincipalActorKind;
+    actorIds: string[];
+    orgId?: string;
+  }): Promise<TActorAttributes[]> {
+    const ids = new Set(actorIds);
+    return [...this.grantStore.rows.attributes.values()].flatMap((row) => {
+      const actorId = actorType === ActorType.USER ? row.userId : row.identityId;
+      if (!actorId || !ids.has(actorId) || (orgId && row.orgId !== orgId)) return [];
+      return [{ id: row.id, key: row.key, value: row.value, actorId }];
+    });
   }
 }

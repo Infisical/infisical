@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { AccessScope, IdentityAuthMethod, TableName } from "@app/db/schemas";
+import { IdentityAuthMethod, TableName } from "@app/db/schemas";
 import { ReadFrom, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -13,30 +13,22 @@ import {
   TExpiringTokenAuthToken
 } from "../services/dependencies";
 
-// Org membership alone is not enough: a root-org identity added to a sub-org is a member there, but the sub-org cannot
-// see its credentials. An org-scoped alert checks only org-level identity permission, so it never surfaces a
-// project-owned identity, whose reads are gated by its project.
-const scopeToVisibleIdentities = (
+// Only identities the org owns: a root-org identity added to a sub-org cannot have its credentials seen there. An
+// org-scoped scan never surfaces a project-owned identity, whose reads are gated by its project. Membership in the
+// scope is checked by the caller through Access Control.
+const scopeToOwnedIdentities = (
   query: Knex.QueryBuilder,
   identityIdColumn: string,
   { orgId, projectId, identityId }: Pick<TExpiringCredentialScan, "orgId" | "projectId" | "identityId">
 ) => {
   void query
-    .join(TableName.Membership, identityIdColumn, `${TableName.Membership}.actorIdentityId`)
     .join(TableName.Identity, identityIdColumn, `${TableName.Identity}.id`)
-    .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-    .where(`${TableName.Membership}.scopeOrgId`, orgId)
     .where(`${TableName.Identity}.orgId`, orgId);
 
   if (projectId) {
-    void query
-      .join({ projectMembership: TableName.Membership }, identityIdColumn, "projectMembership.actorIdentityId")
-      .where("projectMembership.scope", AccessScope.Project)
-      .where("projectMembership.scopeProjectId", projectId)
-      .where(
-        (bd) =>
-          void bd.whereNull(`${TableName.Identity}.projectId`).orWhere(`${TableName.Identity}.projectId`, projectId)
-      );
+    void query.where(
+      (bd) => void bd.whereNull(`${TableName.Identity}.projectId`).orWhere(`${TableName.Identity}.projectId`, projectId)
+    );
   } else {
     void query.whereNull(`${TableName.Identity}.projectId`);
   }
@@ -80,7 +72,7 @@ export class CredentialAlertStore implements TCredentialAlertStore {
         .where(`${TableName.IdentityUaClientSecret}.isClientSecretRevoked`, false)
         .where(`${TableName.IdentityUaClientSecret}.clientSecretTTL`, ">", 0);
       whereExpiresInWindow(query, expiresAt, scan);
-      scopeToVisibleIdentities(query, `${TableName.IdentityUniversalAuth}.identityId`, scan);
+      scopeToOwnedIdentities(query, `${TableName.IdentityUniversalAuth}.identityId`, scan);
 
       return (await query.select(
         db.ref("id").withSchema(TableName.IdentityUaClientSecret),
@@ -119,7 +111,7 @@ export class CredentialAlertStore implements TCredentialAlertStore {
         )
         .where(`${TableName.IdentityAccessToken}.accessTokenTTL`, ">", 0);
       whereExpiresInWindow(query, expiresAt, scan);
-      scopeToVisibleIdentities(query, `${TableName.IdentityAccessToken}.identityId`, scan);
+      scopeToOwnedIdentities(query, `${TableName.IdentityAccessToken}.identityId`, scan);
 
       return (await query.select(
         db.ref("id").withSchema(TableName.IdentityAccessToken),

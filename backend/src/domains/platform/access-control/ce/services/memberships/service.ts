@@ -1,5 +1,5 @@
 import { RESOURCE_SCOPE, AccessScope, OrgMembershipStatus } from "@app/db/schemas";
-import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
@@ -9,9 +9,11 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
+  TActorAttributes,
   TDueInvitation,
   TEffectiveOrgMembership,
   TGrantStore,
+  TIdentityAttributeStore,
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -148,6 +150,22 @@ export type TMembershipService = {
   findUsersWithActiveOrgAccess(orgId: string, userIds: string[]): Promise<Set<string>>;
   // Of these identities, those that can be granted something in the org now, by the same rule.
   findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>>;
+  // Every identity that can be granted something in the org now, by the same rule.
+  listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>>;
+  // Identities with a row of their own in the scope, active or not and whatever its roles; groups don't count. With
+  // identityIds, only those of them.
+  listDirectIdentityIds(
+    scope: TMembershipScope,
+    filter?: { identityIds?: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>>;
+  // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
+  countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
+  // The attributes (identity_metadata) of these users or identities; without orgId, every org's rows.
+  listAttributes(
+    input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TActorAttributes[]>;
   // Stricter than findUsersWithActiveOrgAccess: the user's own org row decides and must be active and accepted; without
   // one, an account that finished signup in an active group holding one. The caller loads the accounts from User
   // Accounts and leaves out ghost users. Reads the replica unless options say otherwise.
@@ -177,7 +195,8 @@ export class MembershipService implements TMembershipService {
     private readonly membershipStore: TMembershipStore,
     private readonly grantStore: TGrantStore,
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
-    private readonly eventEmitterService: TEventEmitterService
+    private readonly eventEmitterService: TEventEmitterService,
+    private readonly identityAttributeStore: TIdentityAttributeStore
   ) {}
 
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }> {
@@ -314,6 +333,29 @@ export class MembershipService implements TMembershipService {
   async findIdentitiesWithActiveOrgAccess(orgId: string, identityIds: string[]): Promise<Set<string>> {
     if (!identityIds.length) return new Set();
     return (await this.membershipStore.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds })).identityIds;
+  }
+
+  listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>> {
+    return this.membershipStore.listIdentitiesWithActiveOrgAccess(orgId, options);
+  }
+
+  listDirectIdentityIds(
+    scope: TMembershipScope,
+    filter: { identityIds?: string[] } = {},
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    return this.membershipStore.listDirectIdentityIds(scope, filter, options);
+  }
+
+  countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number> {
+    return this.membershipStore.countIdentitiesInProjects(projectIds, options);
+  }
+
+  listAttributes(
+    input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TActorAttributes[]> {
+    return this.identityAttributeStore.listForActors(input, options);
   }
 
   // Without a row of their own, users reach a sub-org through a group linked into it. A group row's isPending isn't

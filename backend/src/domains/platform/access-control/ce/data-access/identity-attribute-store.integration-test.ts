@@ -47,3 +47,44 @@ describe("IdentityAttributeStore.replace", () => {
     expect(await h.db(TableName.IdentityMetadata).where({ identityId: actor.id })).toHaveLength(0);
   });
 });
+
+describe("IdentityAttributeStore.listForActors", () => {
+  const h = setupIntegration();
+
+  test("should list the actors' rows, limited to the org when given", async () => {
+    // Setup
+    const store = new IdentityAttributeStore(poolStoreConnection(h.db, () => h.db));
+    const [org, otherOrg] = await Promise.all([h.factories.organization(), h.factories.organization()]);
+    const [listed, other] = await h
+      .db(TableName.Identity)
+      .insert([
+        { name: `identity-${randomId()}`, orgId: org.id },
+        { name: `identity-${randomId()}`, orgId: org.id }
+      ])
+      .returning("id");
+    const actor = Actor.identity(listed.id as string);
+    const [inOrg] = await store.replace({ orgId: org.id, actor, attributes: [{ key: "env", value: "prod" }] });
+    const [inOtherOrg] = await store.replace({
+      orgId: otherOrg.id,
+      actor,
+      attributes: [{ key: "team", value: "core" }]
+    });
+    await store.replace({
+      orgId: org.id,
+      actor: Actor.identity(other.id as string),
+      attributes: [{ key: "x", value: "y" }]
+    });
+
+    // Action
+    const all = await store.listForActors({ actorType: actor.type, actorIds: [actor.id] });
+    const scoped = await store.listForActors({ actorType: actor.type, actorIds: [actor.id], orgId: org.id });
+
+    // Assert
+    expect(all.sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+      { ...inOrg, actorId: actor.id },
+      { ...inOtherOrg, actorId: actor.id }
+    ]);
+    expect(scoped).toEqual([{ ...inOrg, actorId: actor.id }]);
+    expect(await store.listForActors({ actorType: actor.type, actorIds: [] })).toEqual([]);
+  });
+});

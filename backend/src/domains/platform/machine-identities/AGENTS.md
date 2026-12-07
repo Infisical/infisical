@@ -25,7 +25,7 @@ identity delete, because their transaction also runs legacy project access revoc
   `SITE_URL`), never `getConfig()`.
 - **The identity credential alert** (`ce/services/alert-provider/provider.ts`, expiring UA client secrets and Token
   Auth tokens, and auth method changes) is `MachineIdentitiesModule.alertProvider`, registered in `createDomains`. Its
-  scans read through `CredentialAlertStore`; users, projects and project memberships come from their owners' services.
+  scans read through `CredentialAlertStore`; users, projects and memberships come from their owners' services.
 - **The Kubernetes Auth gateway usage provider** (`ce/services/gateway-usage-provider/provider.ts`,
   `GatewayUsageKind.KubernetesAuths`) is `MachineIdentitiesModule.gatewayUsageProvider`, registered in `createDomains`
   with `gatewayEe.registerUsageProvider`, so Gateway's delete guard and "connected resources" views see the configs
@@ -146,30 +146,29 @@ pool. Memoize under `requestMemoKeys.identityFindById` the row (`(await findById
 `Identity`: other readers of that key expect the row shape. Access token types (`TIdentityAccessTokenJwtPayload`,
 `AccessTokenClaims`) come from `ce/module.ts`.
 
-## Declared reads of other domains' tables
+## Reads of other domains' data
 
-`IdentityListingStore` (`ce/data-access/identity-listing-store.ts`) is read-only and builds the API's list, search and
-detail responses, ported query for query from the legacy DALs. It joins:
+Compose another domain's data in code through its service; never join its tables for a new read.
+`IdentityDirectory` (`ce/services/helpers/identity-directory.ts`) joins an identity from this domain's tables with
+Access Control's `membershipService.getMember` (org-member checks, identity memberships with roles) and
+`listAttributes` (metadata, not narrowed to an org). `IdentityService` takes live projects from
+`projectsService.listOrgProjects`, an actor's projects from `membershipService.pageReachableProjects`, the root org from
+`organizationsService.findRootOrganization`, and the counts and id sets it needs from `membershipService`
+(`countIdentitiesInProjects`, `listIdentitiesWithActiveOrgAccess`, `listDirectIdentityIds`). `CredentialAlertStore`
+keeps a scan to identities the alert's org owns, and the alert provider then drops identities with no row of their own
+in the org (and project) through `listDirectIdentityIds`.
 
-- Access Control: `memberships`, `membership_roles`, `roles` (custom role name and slug), `identity_metadata`,
-  `identity_group_memberships` and `user_group_memberships` (projects an actor reaches through a group).
-- Projects: `projects` (name, slug, type; projects with `deleteAfter` set are left out).
-- Organizations: `organizations` (the root org an identity belongs to).
+Pending a design for paging and sorting across domains, the paged listings in `IdentityListingStore`
+(`ce/data-access/identity-listing-store.ts`: `listOrgIdentityMemberships`, `countOrgIdentityMemberships`,
+`searchOrgIdentityMemberships`, `searchScopedIdentityMemberships`, `countScopedIdentityMemberships`,
+`listScopedIdentityRefs`, `listIdentityProjectMemberships`, `pageIdentityMemberships`, `listProjectIdentityMembers`,
+`countProjectIdentityMembers`) still join Access Control's `memberships`, `membership_roles`, `roles` and
+`identity_metadata`, and Projects' `projects`. Don't add another method that joins them. `memberships.scopeProjectId`
+is text, not uuid: bind project id lists with `inList(..., "text")`.
 
 Identity membership reads (`findIdentityMembership`, `pageIdentityMemberships`, `listAvailableIdentities`,
 `listProjectIdentityMembers`, `countProjectIdentityMembers`, `listLockedAuthMethods`) are on `identityService` with no
-permission checks: Org Management and Project Management authorize, then read through them. They keep the legacy
-DatabaseError names (`MembershipGetByIdentityId`, `MembershipfindIdentity`, `ListAvailableIdentities`,
-`FindByProjectId`, `GetCountByProjectId`) and join only the tables listed above.
-
-`IdentityStore.countSecretManagerProjectIdentities` (`ce/data-access/identity-store.ts`) counts an org's identities in
-its live V3 Secrets Management projects, so it reads `memberships`, `identity_group_memberships` and `projects`.
-
-`CredentialAlertStore` (`ce/data-access/credential-alert-store.ts`) is read-only too and joins `memberships` to keep
-an alert's scan to identities its org owns and has as members.
-
-Writes to those tables go through their owners' services, never through these stores. `memberships.scopeProjectId` is
-text, not uuid: bind project id lists with `inList(..., "text")`.
+permission checks: Org Management and Project Management authorize, then read through them.
 
 ## EE: auth templates
 

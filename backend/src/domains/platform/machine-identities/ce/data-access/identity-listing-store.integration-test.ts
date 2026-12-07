@@ -6,18 +6,19 @@ import {
   ProjectType,
   TableName
 } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
 import { OrgIdentityOrderBy, OrgIdentitySearchOrderBy, SearchIdentitiesScope } from "../services/dependencies";
+import { buildIdentityReads } from "../testing/identity-reads-integration";
 import { IdentityListingStore } from "./identity-listing-store";
 
 describe("IdentityListingStore", () => {
   const h = setupIntegration();
   const store = () => new IdentityListingStore(poolStoreConnection(h.db, () => h.db));
+  const reads = () => buildIdentityReads(h.db);
 
   const identity = async ({
     orgId,
@@ -255,29 +256,35 @@ describe("IdentityListingStore", () => {
 
     expect(await store().findIdentityDetails({ identityId: deployer, orgId: org.id, projectId: null })).toMatchObject({
       id: deployer,
-      authMethods: [IdentityAuthMethod.TOKEN_AUTH],
-      metadata: [expect.objectContaining({ key: "team", value: "infra" })]
+      authMethods: [IdentityAuthMethod.TOKEN_AUTH]
     });
+    expect(
+      await reads().identityDirectory.findIdentityDetails({ identityId: deployer, orgId: org.id, projectId: null })
+    ).toMatchObject({ id: deployer, metadata: [expect.objectContaining({ key: "team", value: "infra" })] });
     expect(await store().findIdentityDetails({ identityId: projectBot, orgId: org.id, projectId: null })).toBeNull();
     expect(
       await store().findIdentityDetails({ identityId: projectBot, orgId: org.id, projectId: project.id })
     ).toMatchObject({ id: projectBot, projectId: project.id });
   });
 
-  test("reads an identity through its org membership, whichever org or project owns it", async () => {
+  test("reads an identity with its auth methods whoever owns it, and through its org membership", async () => {
     const { parent, org, deployer, projectBot, inherited } = await seed();
+    const { identityDirectory } = reads();
 
-    expect(await store().findOrgMemberIdentity({ identityId: deployer, orgId: org.id })).toMatchObject({
+    expect(await store().findIdentityWithAuthMethods(inherited)).toMatchObject({ identity: { orgId: parent.id } });
+    expect(await store().findIdentityWithAuthMethods("not-a-uuid")).toBeNull();
+    expect(await identityDirectory.findOrgMemberIdentity({ identityId: deployer, orgId: org.id })).toMatchObject({
       identity: { id: deployer, orgId: org.id },
       authMethods: [IdentityAuthMethod.TOKEN_AUTH]
     });
-    expect(await store().findOrgMemberIdentity({ identityId: projectBot, orgId: org.id })).toMatchObject({
+    expect(await identityDirectory.findOrgMemberIdentity({ identityId: projectBot, orgId: org.id })).toMatchObject({
       identity: { id: projectBot }
     });
-    expect(await store().findOrgMemberIdentity({ identityId: inherited, orgId: org.id })).toMatchObject({
+    expect(await identityDirectory.findOrgMemberIdentity({ identityId: inherited, orgId: org.id })).toMatchObject({
       identity: { id: inherited, orgId: parent.id }
     });
-    expect(await store().findOrgMemberIdentity({ identityId: deployer, orgId: parent.id })).toBeNull();
+    expect(await identityDirectory.findOrgMemberIdentity({ identityId: deployer, orgId: parent.id })).toBeNull();
+    expect(await identityDirectory.findOrgMemberIdentity({ identityId: "not-a-uuid", orgId: org.id })).toBeNull();
   });
 
   test("lists the identities an org or a project owns", async () => {
@@ -289,6 +296,21 @@ describe("IdentityListingStore", () => {
 
     const inProject = await store().listIdentities({ orgId: org.id, projectId: project.id, search: "bot" });
     expect(inProject.docs.map((doc) => doc.id)).toEqual([projectBot]);
+  });
+
+  test("lists identities with their metadata, a page counting identities", async () => {
+    const { org, deployer } = await seed();
+    await h.db(TableName.IdentityMetadata).insert({ identityId: deployer, orgId: org.id, key: "env", value: "prod" });
+
+    const { docs } = await reads().identityDirectory.listIdentities({
+      orgId: org.id,
+      projectId: null,
+      search: "deploy"
+    });
+    const page = await reads().identityDirectory.listIdentities({ orgId: org.id, projectId: null, limit: 2 });
+
+    expect(docs.map((doc) => doc.metadata.map((entry) => entry.key).sort())).toEqual([["env", "team"]]);
+    expect(page.docs).toHaveLength(2);
   });
 
   test("lists an identity's project memberships, leaving out a product type on request", async () => {
@@ -310,42 +332,9 @@ describe("IdentityListingStore", () => {
   test("finds the root org an identity belongs to", async () => {
     const { parent, inherited } = await seed();
 
-    expect(await store().findIdentityRootOrg(inherited)).toMatchObject({
+    expect(await reads().identityService.getIdentityRootOrg(inherited)).toMatchObject({
       id: parent.id,
       role: OrgMembershipRole.Admin
     });
-  });
-
-  test("lists the org's live projects, and the ones an actor reaches directly or through a group", async () => {
-    const { org, project, pam, deployer, auditor } = await seed();
-    const { project: doomed } = await h.factories.project({ orgId: org.id, deleteAfter: new Date() });
-
-    expect((await store().listOrgProjectIds(org.id)).sort()).toEqual([project.id, pam.id].sort());
-    expect(doomed.id).toBeDefined();
-
-    expect(await store().listActorProjectIds({ actor: Actor.identity(deployer), orgId: org.id })).toEqual([pam.id]);
-
-    const [group] = await h
-      .db(TableName.Groups)
-      .insert({ orgId: org.id, name: "ops", slug: `ops-${org.id.slice(0, 8)}` })
-      .returning("id");
-    const groupId = (group as { id: string }).id;
-    await h.db(TableName.IdentityGroupMembership).insert({ groupId, identityId: auditor });
-    const [groupMembership] = await h
-      .db(TableName.Membership)
-      .insert({
-        scope: AccessScope.Project,
-        scopeOrgId: org.id,
-        scopeProjectId: project.id,
-        actorGroupId: groupId,
-        isActive: true
-      })
-      .returning("id");
-    await h.db(TableName.MembershipRole).insert({
-      membershipId: (groupMembership as { id: string }).id,
-      role: ProjectMembershipRole.Member
-    });
-
-    expect(await store().listActorProjectIds({ actor: Actor.identity(auditor), orgId: org.id })).toEqual([project.id]);
   });
 });

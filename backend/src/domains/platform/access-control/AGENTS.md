@@ -14,6 +14,10 @@ permission from what Access Control returns.
   group's name and filter, sort and page by it (`groupService.listGroupMemberships` / `findGroupMembership`) read
   through `MembershipStore`, a read-only shape (`TGroupMembershipView`) rather than a model; scope
   owners authorize before calling them.
+- **Other domains read memberships and attributes in bulk through `membershipService`**, never by joining the
+  tables: `listAttributes` (metadata of many users or identities; give `orgId` to narrow user rows to an org),
+  `listDirectIdentityIds` (identities with a row of their own in a scope), `listIdentitiesWithActiveOrgAccess` and
+  `countIdentitiesInProjects`. Add a read here when a domain needs another shape.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
   is what a privilege boundary compares against (each role once by slug, no-access left out, then privileges).

@@ -1,9 +1,9 @@
 import { TableName } from "@app/db/schemas";
-import { TPrincipalActor } from "@app/domains/lib/actor-context";
-import { TStoreConnection } from "@app/domains/lib/data-access";
+import { TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import { TActorAttribute, TIdentityAttributeStore } from "../services/dependencies";
+import { TActorAttribute, TActorAttributes, TIdentityAttributeStore } from "../services/dependencies";
 import { ATTRIBUTE_OWNER_COLUMNS } from "./actor-columns";
 
 const ownerColumn = (actor: TPrincipalActor) => ATTRIBUTE_OWNER_COLUMNS[actor.type];
@@ -43,6 +43,24 @@ export class IdentityAttributeStore implements TIdentityAttributeStore {
         .delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete actor attributes" });
+    }
+  }
+
+  async listForActors(
+    { actorType, actorIds, orgId }: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TActorAttributes[]> {
+    if (!actorIds.length) return [];
+    const column = ATTRIBUTE_OWNER_COLUMNS[actorType];
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.IdentityMetadata)
+        .where(inList(knex, `${TableName.IdentityMetadata}.${column}`, actorIds, "uuid"))
+        .select("id", "key", "value", knex.ref(column).as("actorId"));
+      if (orgId) void query.where(`${TableName.IdentityMetadata}.orgId`, orgId);
+      return (await query) as TActorAttributes[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List actor attributes" });
     }
   }
 }

@@ -88,6 +88,7 @@ import {
 } from "./services/dependencies";
 import { KubernetesAuthGatewayUsageProvider } from "./services/gateway-usage-provider/provider";
 import { GcpAuthService } from "./services/gcp-auth/service";
+import { IdentityDirectory } from "./services/helpers/identity-directory";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
@@ -353,6 +354,7 @@ export class MachineIdentitiesModule {
     );
 
     const listingStore = new IdentityListingStore(connection);
+    const identityDirectory = new IdentityDirectory({ listingStore, membershipService: deps.membershipService });
     const lifecycle = new IdentityLifecycle({
       transactionRunner: this.transactionRunner,
       membershipService: deps.membershipService,
@@ -365,6 +367,7 @@ export class MachineIdentitiesModule {
       transactionRunner: this.transactionRunner,
       identityStore: this.stores.identityStore,
       listingStore,
+      identityDirectory,
       lockoutCache: this.lockoutCache,
       lifecycle,
       membershipService: deps.membershipService,
@@ -373,11 +376,12 @@ export class MachineIdentitiesModule {
       licenseService: deps.licenseService,
       usageMeteringService: deps.usageMeteringService,
       organizationsService: deps.organizationsService,
+      projectsService: deps.projectsService,
       accessTokenService: this.accessTokenService
     });
     this.projectIdentityService = new ProjectIdentityService({
       identityStore: this.stores.identityStore,
-      listingStore,
+      identityDirectory,
       lockoutCache: this.lockoutCache,
       lifecycle,
       membershipService: deps.membershipService,
@@ -399,7 +403,7 @@ export class MachineIdentitiesModule {
     });
     this.authMethodAdminService = new AuthMethodAdminService({
       transactionRunner: this.transactionRunner,
-      listingStore,
+      identityDirectory,
       orgPermissionService: deps.orgPermissionService,
       projectPermissionService: deps.projectPermissionService,
       folderGrantPermissions: this.dependents.folderGrantPermissions,
@@ -525,7 +529,7 @@ export class MachineIdentitiesModule {
     });
     this.alertProvider = new IdentityCredentialAlertProvider({
       credentialAlertStore: new CredentialAlertStore(connection),
-      listingStore,
+      identityDirectory,
       membershipService: deps.membershipService,
       projectsService: deps.projectsService,
       userService: deps.userService,

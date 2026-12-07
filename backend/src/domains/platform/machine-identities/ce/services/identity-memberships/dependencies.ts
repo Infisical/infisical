@@ -77,21 +77,11 @@ export type TProjectIdentityMemberFilter = {
 
 // Read-only, on the tables the listing store already declares. Every read goes to a replica unless options say otherwise.
 export type TIdentityMembershipListingStore = {
-  findIdentityMembership(
-    input: { scope: TIdentityMembershipScope; identityId: string },
-    options?: TReadOptions
-  ): Promise<TIdentityMembershipDetails | null>;
   // Project-owned identities included, as their org rows have always been listed here.
   pageIdentityMemberships(
     input: TPage & { scope: TIdentityMembershipScope; searchFilter?: TIdentitySearchFilter },
     options?: TReadOptions
   ): Promise<{ docs: TIdentityMembershipView[]; totalCount: number }>;
-  // Org scope: the root org's identities not yet in the sub-org. Project scope: identities with active access to the
-  // project's org (their own active row, or none and an active group) not yet in the project.
-  listAvailableIdentities(
-    input: { scope: TIdentityMembershipScope; rootOrgId: string },
-    options?: TReadOptions
-  ): Promise<TAvailableIdentity[]>;
   // Without limit, every identity membership of the project.
   listProjectIdentityMembers(
     input: TPage & TProjectIdentityMemberFilter,

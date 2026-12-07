@@ -4,12 +4,15 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
+import { buildIdentityReads } from "../testing/identity-reads-integration";
 import { IdentityListingStore } from "./identity-listing-store";
 
 // The membership reads Org Management and Project Management list through.
-describe("IdentityListingStore identity memberships", () => {
+describe("Identity membership reads", () => {
   const h = setupIntegration();
   const store = () => new IdentityListingStore(poolStoreConnection(h.db, () => h.db));
+  // The reads composed with Access Control: a membership with its identity, and the identities that can be added.
+  const reads = () => buildIdentityReads(h.db);
 
   const identity = async ({
     orgId,
@@ -102,7 +105,7 @@ describe("IdentityListingStore identity memberships", () => {
   test("finds an identity's org membership with its roles, auth methods and metadata", async () => {
     const { org, deployer } = await seed();
 
-    const found = await store().findIdentityMembership({
+    const found = await reads().identityDirectory.findIdentityMembership({
       scope: { scope: AccessScope.Organization, orgId: org.id },
       identityId: deployer
     });
@@ -118,8 +121,11 @@ describe("IdentityListingStore identity memberships", () => {
     const { org, project, deployer, auditor } = await seed();
     const projectScope = { scope: AccessScope.Project as const, orgId: org.id, projectId: project.id };
 
-    const found = await store().findIdentityMembership({ scope: projectScope, identityId: deployer });
-    const missing = await store().findIdentityMembership({ scope: projectScope, identityId: auditor });
+    const found = await reads().identityDirectory.findIdentityMembership({ scope: projectScope, identityId: deployer });
+    const missing = await reads().identityDirectory.findIdentityMembership({
+      scope: projectScope,
+      identityId: auditor
+    });
 
     expect(found?.scopeProjectId).toBe(project.id);
     expect(found?.roles.map((role) => role.role).sort()).toEqual(
@@ -181,7 +187,7 @@ describe("IdentityListingStore identity memberships", () => {
       projectId: (await h.factories.project({ orgId: root.id })).project.id
     });
 
-    const available = await store().listAvailableIdentities({
+    const available = await reads().identityService.listAvailableIdentities({
       scope: { scope: AccessScope.Organization, orgId: org.id },
       rootOrgId: root.id
     });
@@ -202,7 +208,7 @@ describe("IdentityListingStore identity memberships", () => {
     await h.db(TableName.IdentityGroupMembership).insert({ groupId, identityId: viaGroup });
     await membership({ groupId, orgId: org.id, roles: [OrgMembershipRole.Member] });
 
-    const available = await store().listAvailableIdentities({
+    const available = await reads().identityService.listAvailableIdentities({
       scope: { scope: AccessScope.Project, orgId: org.id, projectId: project.id },
       rootOrgId: root.id
     });

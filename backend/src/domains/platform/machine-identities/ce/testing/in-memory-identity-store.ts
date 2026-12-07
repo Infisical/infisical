@@ -31,12 +31,6 @@ export class InMemoryIdentityStore implements TIdentityStore {
     };
   }
 
-  // Needs memberships and projects, which this store does not hold; the Postgres test covers it.
-  // eslint-disable-next-line class-methods-use-this
-  async countSecretManagerProjectIdentities(): Promise<number> {
-    throw new Error("Secrets Management project identity counts are not modeled in memory");
-  }
-
   async insert(identity: Identity): Promise<void> {
     if (this.rows.has(identity.id)) throw new Error(`duplicate identity ${identity.id}`);
     this.rows.set(identity.id, identity.toJSON());

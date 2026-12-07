@@ -166,6 +166,12 @@ export class AccessControlModule {
       eventEmitterService
     );
     this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
-    this.membershipService = new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService);
+    this.membershipService = new MembershipService(
+      membershipStore,
+      grantStore,
+      transactionRunner,
+      eventEmitterService,
+      new IdentityAttributeStore(connection)
+    );
   }
 }

@@ -2848,6 +2848,7 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     userDAL,
     machineIdentityService: domains.machineIdentities.identityService,
+    membershipService: domains.accessControl.membershipService,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     kmsDataKeyService,

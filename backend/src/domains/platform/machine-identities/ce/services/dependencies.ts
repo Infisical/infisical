@@ -26,7 +26,11 @@ import type { TAliCloudAuthStore } from "./alicloud-auth/dependencies";
 import type { TAwsAuthStore } from "./aws-auth/dependencies";
 import type { TAzureAuthStore } from "./azure-auth/dependencies";
 import type { TGcpAuthStore } from "./gcp-auth/dependencies";
-import type { TIdentityMembershipListingStore, TIdentityMembershipReads } from "./identity-memberships/dependencies";
+import type {
+  TAvailableIdentity,
+  TIdentityMembershipListingStore,
+  TIdentityMembershipReads
+} from "./identity-memberships/dependencies";
 import type { TJwtAuthStore } from "./jwt-auth/dependencies";
 import type { TKubernetesAuthStore } from "./kubernetes-auth/dependencies";
 import type { TLdapAuthStore } from "./ldap-auth/dependencies";
@@ -62,9 +66,6 @@ export type TIdentityStore = {
   findByIds(identityIds: string[], options?: TReadOptions): Promise<Identity[]>;
   // Every identity of every org whose name contains the search term, case-insensitively, ordered by name.
   searchByName(input: TIdentityNameSearch, options?: TReadOptions): Promise<{ identities: Identity[]; total: number }>;
-  // Identities in the org's live V3 Secrets Management projects through an active membership, directly or through a
-  // group. Reads Access Control's memberships and Projects' projects.
-  countSecretManagerProjectIdentities(orgId: string, options?: TReadOptions): Promise<number>;
   insert(identity: Identity): Promise<void>;
   // Writes the name and delete protection; the table's trigger moves updatedAt.
   update(identity: Identity): Promise<void>;
@@ -624,6 +625,8 @@ export type TIdentityMetadata = { id: string; key: string; value: string };
 
 export type TIdentityWithMetadata = TIdentityRecord & { metadata: TIdentityMetadata[] };
 
+export type TIdentityWithAuthMethods = TIdentityRecord & { authMethods: IdentityAuthMethod[] };
+
 export type TIdentityDetails = TIdentityWithMetadata & { authMethods: IdentityAuthMethod[] };
 
 // An org-scope membership of an identity, as the v1 routes return it. One role per row: the v1 API predates multiple.
@@ -717,8 +720,8 @@ export type TPage = { limit?: number; offset?: number };
 
 export type TOrgMemberIdentity = { identity: TIdentityRecord; authMethods: IdentityAuthMethod[] };
 
-// Read-only listings that join tables other domains own (memberships, roles, projects, organizations, the auth method
-// tables); the domain AGENTS.md declares them. Every read goes to a replica unless options say otherwise.
+// Read-only. The paged listings still join tables other domains own (memberships, roles, metadata, projects) until a
+// cross-domain paging design lands; see the domain AGENTS.md. Every read goes to a replica unless options say otherwise.
 export type TIdentityListingStore = TIdentityMembershipListingStore & {
   listOrgIdentityMemberships(
     input: TPage & {
@@ -750,20 +753,19 @@ export type TIdentityListingStore = TIdentityMembershipListingStore & {
   ): Promise<{ organization?: number; project?: number }>;
   // Only what a per-identity permission check reads, for counting under conditional rules.
   listScopedIdentityRefs(input: TScopedIdentitySearch, options?: TReadOptions): Promise<TScopedIdentityRef[]>;
-  // An identity with an org membership in orgId, whichever org or project owns it, and the auth methods it has.
-  findOrgMemberIdentity(
-    input: { identityId: string; orgId: string },
-    options?: TReadOptions
-  ): Promise<TOrgMemberIdentity | null>;
+  // The identity, whichever org or project owns it, and the auth methods it has. Null for an id that is not a uuid.
+  findIdentityWithAuthMethods(identityId: string, options?: TReadOptions): Promise<TOrgMemberIdentity | null>;
   // projectId null reads an org-owned identity, a project id an identity that project owns.
   findIdentityDetails(
     input: { identityId: string; orgId: string; projectId: string | null },
     options?: TReadOptions
-  ): Promise<TIdentityDetails | null>;
+  ): Promise<TIdentityWithAuthMethods | null>;
   listIdentities(
     input: TPage & { orgId: string; projectId: string | null; search?: string },
     options?: TReadOptions
-  ): Promise<{ docs: TIdentityWithMetadata[]; count: number }>;
+  ): Promise<{ docs: TIdentityRecord[]; count: number }>;
+  // Of these identities, those no project owns.
+  listOrgLevelIdentitiesByIds(identityIds: string[], options?: TReadOptions): Promise<TAvailableIdentity[]>;
   listIdentityProjectMemberships(
     input: TPage & {
       identityId: string;
@@ -774,12 +776,6 @@ export type TIdentityListingStore = TIdentityMembershipListingStore & {
     },
     options?: TReadOptions
   ): Promise<{ identityMemberships: TIdentityProjectMembership[]; totalCount: number }>;
-  // The root org the identity has an org membership in.
-  findIdentityRootOrg(identityId: string, options?: TReadOptions): Promise<TIdentityRootOrg | undefined>;
-  // Projects not pending deletion.
-  listOrgProjectIds(orgId: string, options?: TReadOptions): Promise<string[]>;
-  // Projects not pending deletion where the actor has a membership, its own or a group's.
-  listActorProjectIds(input: { actor: TPrincipalActor; orgId: string }, options?: TReadOptions): Promise<string[]>;
 };
 
 export type TIdentityMetadataInput = { key: string; value: string }[];

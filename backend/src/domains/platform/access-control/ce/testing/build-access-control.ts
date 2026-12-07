@@ -76,7 +76,13 @@ export const buildAccessControl = () => {
       transactionRunner,
       eventEmitterService
     ),
-    membershipService: new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService),
+    membershipService: new MembershipService(
+      membershipStore,
+      grantStore,
+      transactionRunner,
+      eventEmitterService,
+      new InMemoryIdentityAttributeStore(grantStore)
+    ),
     privilegeService: new PrivilegeService(privilegeStore, transactionRunner),
     eventEmitterService,
     privilegeStore,

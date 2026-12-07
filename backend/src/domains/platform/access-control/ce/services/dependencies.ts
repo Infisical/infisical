@@ -1,5 +1,11 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
-import { Actor, TGroupMemberKind, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
+import {
+  Actor,
+  TGroupMemberKind,
+  TPrincipalActor,
+  TPrincipalActorKind,
+  TPrivilegeHolderKind
+} from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
@@ -167,6 +173,17 @@ export type TMembershipStore = {
     input: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Every identity findActorsWithActiveOrgAccess would return for the org.
+  listIdentitiesWithActiveOrgAccess(orgId: string, options?: TReadOptions): Promise<Set<string>>;
+  // Identities with a row of their own in the scope, active or not and whatever its roles; groups don't count. With
+  // identityIds, only those of them.
+  listDirectIdentityIds(
+    scope: TMembershipScope,
+    filter: { identityIds?: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>>;
+  // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
+  countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
   // Of these users, those whose org row with status accepted or unset is active: their own such row decides, and
   // without one any active such group row does. Pass a page of ids, not an unbounded list.
   findUsersWithActiveOrgMembership(
@@ -386,6 +403,8 @@ export type TGroupMemberStore = {
 // identity_metadata: the attributes a user or identity holds in one org.
 export type TActorAttribute = { id: string; key: string; value: string };
 
+export type TActorAttributes = TActorAttribute & { actorId: string };
+
 export type TIdentityAttributeStore = {
   // Returns the rows it inserted.
   replace(input: {
@@ -394,6 +413,11 @@ export type TIdentityAttributeStore = {
     attributes: { key: string; value: string }[];
   }): Promise<TActorAttribute[]>;
   deleteForActor(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
+  // Without orgId, every org's rows of these actors.
+  listForActors(
+    input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
+    options?: TReadOptions
+  ): Promise<TActorAttributes[]>;
 };
 
 export type TGroupMembershipScope =

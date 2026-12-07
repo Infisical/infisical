@@ -21,17 +21,17 @@ import {
   TAuthMethodAdminService,
   TAuthMethodChange,
   TAuthMethodCredential,
-  TIdentityListingStore,
   TMachineIdentitiesStores,
   TManagedIdentity
 } from "../dependencies";
 import { buildIdentityAuthMethodChangedEvent } from "../helpers/identity-auth-method-event";
 import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../helpers/identity-auth-permission";
+import { IdentityDirectory } from "../helpers/identity-directory";
 import { assertMayModifyInstanceAdminIdentity } from "../helpers/instance-admin-guard";
 
 export type TAuthMethodAdminServiceDeps = Omit<TIdentityAuthPermissionDeps, "projectPermissionService"> & {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
-  listingStore: Pick<TIdentityListingStore, "findOrgMemberIdentity">;
+  identityDirectory: Pick<IdentityDirectory, "findOrgMemberIdentity">;
   projectPermissionService: Pick<TProjectPermissionService, "getGrantPermissions" | "getProjectPermission">;
   instanceConfigService: Pick<TInstanceConfigService, "isInstanceAdminIdentity">;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -211,7 +211,7 @@ export class AuthMethodAdminService implements TAuthMethodAdminService {
     identityId: string,
     notFoundMessage = `Failed to find identity with ID ${identityId}`
   ): Promise<TManagedIdentity> {
-    const found = await this.deps.listingStore.findOrgMemberIdentity({ identityId, orgId: actor.org.id });
+    const found = await this.deps.identityDirectory.findOrgMemberIdentity({ identityId, orgId: actor.org.id });
     if (!found) throw new EntityNotFoundError({ message: notFoundMessage });
     if (found.identity.orgId !== actor.org.id) {
       throw new PermissionDeniedError({ message: "Sub organization not authorized to access this identity" });

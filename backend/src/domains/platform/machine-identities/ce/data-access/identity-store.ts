@@ -1,4 +1,4 @@
-import { AccessScope, ProjectType, ProjectVersion, TableName, TIdentities } from "@app/db/schemas";
+import { TableName, TIdentities } from "@app/db/schemas";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -61,39 +61,6 @@ export class IdentityStore implements TIdentityStore {
       return { identities: rows.map((row) => Identity.restore(toRecord(row))), total: toCount(totalRow?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "Get identities by filter" });
-    }
-  }
-
-  async countSecretManagerProjectIdentities(orgId: string, options?: TReadOptions): Promise<number> {
-    try {
-      const knex = this.connection.reader(options);
-      const projectIdentities = knex(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.isActive`, true)
-        .join(TableName.Project, `${TableName.Membership}.scopeProjectId`, `${TableName.Project}.id`)
-        .where(`${TableName.Project}.orgId`, orgId)
-        .where(`${TableName.Project}.type`, ProjectType.SecretManager)
-        .where(`${TableName.Project}.version`, ProjectVersion.V3)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .leftJoin(
-          TableName.IdentityGroupMembership,
-          `${TableName.IdentityGroupMembership}.groupId`,
-          `${TableName.Membership}.actorGroupId`
-        )
-        .select(
-          knex.raw(`coalesce(??, ??) as "identityId"`, [
-            `${TableName.Membership}.actorIdentityId`,
-            `${TableName.IdentityGroupMembership}.identityId`
-          ])
-        );
-
-      const row = (await knex(TableName.Identity)
-        .whereIn(`${TableName.Identity}.id`, projectIdentities)
-        .countDistinct(`${TableName.Identity}.id as count`)
-        .first()) as { count?: string | number } | undefined;
-      return toCount(row?.count);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "countSecretManagerProjectIdentities" });
     }
   }
 

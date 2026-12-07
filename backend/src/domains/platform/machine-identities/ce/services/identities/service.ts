@@ -1,4 +1,4 @@
-import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectType } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectType, ProjectVersion } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -19,7 +19,11 @@ import {
   TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionIdentityActions,
+  ProjectPermissionSub,
+  TProjectsService
+} from "@app/domains/platform/projects/ce/module";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
@@ -55,6 +59,7 @@ import {
   TScopedIdentityMembership,
   TWithLockedAuthMethods
 } from "../dependencies";
+import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
 import {
   assertIdentitySeatAvailable,
@@ -66,19 +71,28 @@ import { filterByIdentityPermission, TProjectReadAccess } from "./identity-searc
 
 export type TIdentityServiceDeps = {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
-  identityStore: Pick<
-    TIdentityStore,
-    "findById" | "findByIds" | "searchByName" | "countSecretManagerProjectIdentities"
-  >;
+  identityStore: Pick<TIdentityStore, "findById" | "findByIds" | "searchByName">;
   listingStore: TIdentityListingStore;
+  identityDirectory: Pick<IdentityDirectory, "findIdentityDetails" | "listIdentities" | "findIdentityMembership">;
   lockoutCache: Pick<TLockoutCache, "listLockedAuthMethods">;
   lifecycle: IdentityLifecycle;
-  membershipService: Pick<TMembershipService, "findEffectiveOrgMembership" | "getMemberById" | "getMember">;
+  membershipService: Pick<
+    TMembershipService,
+    | "findEffectiveOrgMembership"
+    | "getMemberById"
+    | "getMember"
+    | "listOrgMembershipsReaching"
+    | "pageReachableProjects"
+    | "listIdentitiesWithActiveOrgAccess"
+    | "listDirectIdentityIds"
+    | "countIdentitiesInProjects"
+  >;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission" | "getOrgPermissionByRoles">;
   folderGrantPermissions: Pick<TFolderGrantPermissions, "getProjectPermissionWithFolderGrants">;
   licenseService: Pick<TLicenseService, "getPlan" | "getSeatCountScope" | "getSeatUsage">;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
-  organizationsService: Pick<TOrganizationsService, "within">;
+  organizationsService: Pick<TOrganizationsService, "within" | "findRootOrganization">;
+  projectsService: Pick<TProjectsService, "listOrgProjects">;
   accessTokenService: Pick<TAccessTokenService, "within">;
 };
 
@@ -98,8 +112,14 @@ export class IdentityService implements TIdentityService {
     return this.deps.identityStore.searchByName(input);
   }
 
+  // Identities in the org's live V3 Secrets Management projects through an active membership, directly or through a
+  // group.
   async countSecretManagerProjectIdentities(orgId: string): Promise<number> {
-    return this.deps.identityStore.countSecretManagerProjectIdentities(orgId);
+    const { projects } = await this.deps.projectsService.listOrgProjects(orgId, {});
+    const projectIds = projects
+      .filter((project) => project.type === ProjectType.SecretManager && project.version === ProjectVersion.V3)
+      .map((project) => project.id);
+    return this.deps.membershipService.countIdentitiesInProjects(projectIds);
   }
 
   // Joins the caller's transaction. Only the identity row: the caller writes its memberships.
@@ -461,8 +481,18 @@ export class IdentityService implements TIdentityService {
     });
   }
 
+  // The root org where the identity has an org membership of its own that holds a role.
   async getIdentityRootOrg(identityId: string): Promise<TIdentityRootOrg | undefined> {
-    return this.deps.listingStore.findIdentityRootOrg(identityId);
+    const memberships = (
+      await this.deps.membershipService.listOrgMembershipsReaching(Actor.identity(identityId))
+    ).filter((membership) => !membership.viaGroupId && membership.roles.length > 0);
+    const orgs = await Promise.all(
+      memberships.map(async (membership) => {
+        const org = await this.deps.organizationsService.findRootOrganization(membership.orgId);
+        return org && { id: org.id, name: org.name, slug: org.slug, role: membership.roles[0] };
+      })
+    );
+    return orgs.find((org) => org !== null);
   }
 
   async createOrgIdentity({
@@ -575,7 +605,7 @@ export class IdentityService implements TIdentityService {
       subject: OrgPermissionSubjects.Identity
     });
 
-    const identity = await this.deps.listingStore.findIdentityDetails({
+    const identity = await this.deps.identityDirectory.findIdentityDetails({
       identityId,
       orgId: actor.org.id,
       projectId: null
@@ -604,7 +634,7 @@ export class IdentityService implements TIdentityService {
       action: OrgPermissionIdentityActions.Read,
       subject: OrgPermissionSubjects.Identity
     });
-    return this.deps.listingStore.listIdentities({
+    return this.deps.identityDirectory.listIdentities({
       orgId: actor.org.id,
       projectId: null,
       search,
@@ -749,11 +779,12 @@ export class IdentityService implements TIdentityService {
       });
       // Org identity:read gates it too, so access-all-projects alone can't enumerate project identities.
       if (canAccessAllProjects && canReadOrgIdentities) {
-        accessibleProjectIds.push(...(await this.deps.listingStore.listOrgProjectIds(actor.org.id)));
+        const { projects } = await this.deps.projectsService.listOrgProjects(actor.org.id, {});
+        accessibleProjectIds.push(...projects.map((project) => project.id));
       } else {
-        const candidates = await this.deps.listingStore.listActorProjectIds({
+        const { projectIds: candidates } = await this.deps.membershipService.pageReachableProjects({
           actor: Actor.fromPrincipal(actor.principal),
-          orgId: actor.org.id
+          orgIds: [actor.org.id]
         });
         const checks = await Promise.all(
           candidates.map(async (projectId) => {
@@ -847,7 +878,7 @@ export class IdentityService implements TIdentityService {
     scope: TIdentityMembershipScope;
     identityId: string;
   }): Promise<TIdentityMembershipDetails | null> {
-    return this.deps.listingStore.findIdentityMembership(input);
+    return this.deps.identityDirectory.findIdentityMembership(input);
   }
 
   async pageIdentityMemberships({
@@ -871,11 +902,23 @@ export class IdentityService implements TIdentityService {
     });
   }
 
-  async listAvailableIdentities(input: {
+  // Org scope: the root org's identities not yet in the sub-org. Project scope: identities with active access to the
+  // project's org (their own active row, or none and an active group) not yet in the project. Project-owned identities
+  // are never offered.
+  async listAvailableIdentities({
+    scope,
+    rootOrgId
+  }: {
     scope: TIdentityMembershipScope;
     rootOrgId: string;
   }): Promise<TAvailableIdentity[]> {
-    return this.deps.listingStore.listAvailableIdentities(input);
+    const [candidates, alreadyIn] = await Promise.all([
+      scope.scope === AccessScope.Project
+        ? this.deps.membershipService.listIdentitiesWithActiveOrgAccess(scope.orgId)
+        : this.deps.membershipService.listDirectIdentityIds({ scope: AccessScope.Organization, orgId: rootOrgId }),
+      this.deps.membershipService.listDirectIdentityIds(scope)
+    ]);
+    return this.deps.listingStore.listOrgLevelIdentitiesByIds([...candidates].filter((id) => !alreadyIn.has(id)));
   }
 
   async listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]> {

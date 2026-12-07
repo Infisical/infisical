@@ -25,9 +25,9 @@ export type TExpiringCredentialScan = {
   asOf: Date;
 };
 
-// What the identity credential alert reads. A scan returns only identities the alert's org owns and has as members:
-// an org-scoped scan leaves out project-owned identities, and a project-scoped one keeps org-owned identities and the
-// project's own that are members of the project.
+// What the identity credential alert reads. A scan returns only identities the alert's org owns: an org-scoped scan
+// leaves out project-owned identities, and a project-scoped one keeps org-owned identities and the project's own. It
+// does not check membership; the provider does, through Access Control.
 export type TCredentialAlertStore = {
   findExpiringClientSecrets(scan: TExpiringCredentialScan): Promise<TExpiringClientSecret[]>;
   // Tokens revoked through a per-token revocation marker are left out, as a revoked flag would be.

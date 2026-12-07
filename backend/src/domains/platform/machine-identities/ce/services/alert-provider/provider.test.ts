@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { IdentityAuthMethod } from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -94,6 +94,9 @@ const build = (opts?: {
   abilityRules?: { action: string; subject: string; conditions?: Record<string, unknown> }[];
   inOrg?: boolean;
   inProject?: boolean;
+  // Who has a row of their own in the alert's org and project; everyone when left out.
+  orgMembers?: string[];
+  projectMembers?: string[];
   // The org that owns the bound identity: differs from the alert's org for a root-org identity added to a sub-org.
   ownerOrgId?: string;
   // Null for an org-level identity, a project id for an identity created in a project.
@@ -122,7 +125,7 @@ const build = (opts?: {
             )
           : []
     },
-    listingStore: {
+    identityDirectory: {
       findOrgMemberIdentity: async ({ identityId }) =>
         (opts?.inOrg ?? true)
           ? {
@@ -135,7 +138,13 @@ const build = (opts?: {
             }
           : null
     },
-    membershipService: { hasDirectMembershipInProject: async () => opts?.inProject ?? true },
+    membershipService: {
+      hasDirectMembershipInProject: async () => opts?.inProject ?? true,
+      listDirectIdentityIds: async (scope, filter) => {
+        const members = scope.scope === AccessScope.Project ? opts?.projectMembers : opts?.orgMembers;
+        return new Set((filter?.identityIds ?? []).filter((id) => !members || members.includes(id)));
+      }
+    },
     projectsService: {
       findIncludingDeleted: async () => (opts?.projectType ? ({ type: opts.projectType } as never) : null)
     },
@@ -408,6 +417,35 @@ describe("IdentityCredentialAlertProvider.findScheduledTargets", () => {
       identityId: "ident-1"
     });
     expect(targets.map((target) => provider.targetId(target))).toEqual(["token-auth-token:tok-1"]);
+  });
+
+  test("should leave out credentials of an identity with no row of its own in the org", async () => {
+    // Setup
+    const { provider } = build({
+      secrets: [sampleSecret({ id: "sec-member" }), sampleSecret({ id: "sec-outsider", identityId: "ident-2" })],
+      tokens: [sampleToken({ identityId: "ident-2" })],
+      orgMembers: ["ident-1"]
+    });
+
+    // Action
+    const targets = await provider.findScheduledTargets(scheduledInput());
+
+    // Assert
+    expect(targets.map((target) => provider.targetId(target))).toEqual(["ua-client-secret:sec-member"]);
+  });
+
+  test("should leave out an org member's credentials in a project alert when it is not in the project", async () => {
+    // Setup
+    const { provider } = build({
+      secrets: [sampleSecret({ id: "sec-in" }), sampleSecret({ id: "sec-out", identityId: "ident-2" })],
+      projectMembers: ["ident-1"]
+    });
+
+    // Action
+    const targets = await provider.findScheduledTargets(scheduledInput({ projectId: "proj-1" }));
+
+    // Assert
+    expect(targets.map((target) => provider.targetId(target))).toEqual(["ua-client-secret:sec-in"]);
   });
 
   test("should merge client secrets and tokens, soonest expiry first", async () => {

@@ -516,6 +516,110 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         expect([...userIds].sort()).toEqual([direct, viaGroup].sort());
       });
     });
+
+    describe("listIdentitiesWithActiveOrgAccess", () => {
+      test("should list the org's identities by the same rule as findActorsWithActiveOrgAccess", async () => {
+        // Setup
+        const { seed, membershipStore, orgId, newOrg, newIdentity } = await arrange();
+        const [direct, deactivated, viaGroup, viaInactiveGroup, outsider] = await Promise.all(
+          Array.from({ length: 5 }, () => newIdentity(orgId))
+        );
+        const [group, inactiveGroup] = await Promise.all([seed.group({ orgId }), seed.group({ orgId })]);
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { groupId: inactiveGroup.id },
+          isActive: false
+        });
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: direct } });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { identityId: deactivated },
+          isActive: false
+        });
+        await seed.groupMember({ groupId: group.id, identityId: deactivated });
+        await seed.groupMember({ groupId: group.id, identityId: viaGroup });
+        await seed.groupMember({ groupId: inactiveGroup.id, identityId: viaInactiveGroup });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId: await newOrg(),
+          actor: { identityId: outsider }
+        });
+
+        // Action
+        const listed = await membershipStore.listIdentitiesWithActiveOrgAccess(orgId);
+
+        // Assert
+        const { identityIds: found } = await membershipStore.findActorsWithActiveOrgAccess({
+          orgId,
+          userIds: [],
+          identityIds: [direct, deactivated, viaGroup, viaInactiveGroup, outsider]
+        });
+        expect([...listed].sort()).toEqual([direct, viaGroup].sort());
+        expect([...listed].sort()).toEqual([...found].sort());
+      });
+    });
+
+    describe("listDirectIdentityIds", () => {
+      test("should list identities with their own row in the scope, active or not, and leave out group members", async () => {
+        // Setup
+        const { seed, membershipStore, orgId, projectId, newProject, newIdentity } = await arrange();
+        const otherProjectId = await newProject(orgId);
+        const [direct, inactive, viaGroup, elsewhere] = await Promise.all(
+          Array.from({ length: 4 }, () => newIdentity(orgId))
+        );
+        const group = await seed.group({ orgId });
+        await seed.groupMember({ groupId: group.id, identityId: viaGroup });
+        const projectRow = (actor: { identityId: string } | { groupId: string }, inProject: string, isActive = true) =>
+          seed.membership({ scope: AccessScope.Project, orgId, projectId: inProject, actor, isActive });
+        await projectRow({ identityId: direct }, projectId);
+        await projectRow({ identityId: inactive }, projectId, false);
+        await projectRow({ groupId: group.id }, projectId);
+        await projectRow({ identityId: elsewhere }, otherProjectId);
+        const scope = { scope: AccessScope.Project, orgId, projectId } as const;
+
+        // Action
+        const all = await membershipStore.listDirectIdentityIds(scope, {});
+        const some = await membershipStore.listDirectIdentityIds(scope, { identityIds: [direct, elsewhere] });
+
+        // Assert
+        expect([...all].sort()).toEqual([direct, inactive].sort());
+        expect([...some]).toEqual([direct]);
+        expect((await membershipStore.listDirectIdentityIds(scope, { identityIds: [] })).size).toBe(0);
+      });
+    });
+
+    describe("countIdentitiesInProjects", () => {
+      test("should count each identity with an active row once, directly or through a group", async () => {
+        // Setup
+        const { seed, membershipStore, orgId, projectId, newProject, newIdentity, newUser } = await arrange();
+        const otherProjectId = await newProject(orgId);
+        const outsideProjectId = await newProject(orgId);
+        const [direct, viaGroup, both, inactive, elsewhere] = await Promise.all(
+          Array.from({ length: 5 }, () => newIdentity(orgId))
+        );
+        const group = await seed.group({ orgId });
+        await seed.groupMember({ groupId: group.id, identityId: viaGroup });
+        await seed.groupMember({ groupId: group.id, identityId: both });
+        await seed.groupMember({ groupId: group.id, userId: await newUser() });
+        const projectRow = (actor: { identityId: string } | { groupId: string }, inProject: string, isActive = true) =>
+          seed.membership({ scope: AccessScope.Project, orgId, projectId: inProject, actor, isActive });
+        await projectRow({ identityId: direct }, projectId);
+        await projectRow({ groupId: group.id }, otherProjectId);
+        await projectRow({ identityId: both }, projectId);
+        await projectRow({ identityId: inactive }, projectId, false);
+        await projectRow({ identityId: elsewhere }, outsideProjectId);
+
+        // Action
+        const count = await membershipStore.countIdentitiesInProjects([projectId, otherProjectId]);
+
+        // Assert
+        expect(count).toBe(3);
+        expect(await membershipStore.countIdentitiesInProjects([])).toBe(0);
+      });
+    });
   });
 
   describe(`MembershipStore.findUsersWithActiveOrgMembership contract (${name})`, () => {
