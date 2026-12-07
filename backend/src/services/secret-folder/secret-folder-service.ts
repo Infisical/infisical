@@ -118,6 +118,7 @@ type TSecretFolderServiceFactoryDep = {
     | "bulkUpdate"
     | "bulkUpdateById"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "updateById"
     | "findReferencedSecretReferencesBySecretKey"
     | "updateSecretReferenceEnvAndPath"

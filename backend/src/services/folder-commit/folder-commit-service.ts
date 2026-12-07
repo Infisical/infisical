@@ -31,6 +31,12 @@ import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
+import {
+  assertFolderBytesWithinLimit,
+  assertRestoredValueWithinSizeLimit,
+  folderBytesGrew,
+  isSecretSizeLimitActive
+} from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-cipher-fns";
@@ -1060,6 +1066,11 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
+    const folderBytesBefore =
+      secretChanges.length && isSecretSizeLimitActive()
+        ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
+        : undefined;
+
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
       // eslint-disable-next-line no-continue
@@ -1070,6 +1081,14 @@ export const folderCommitServiceFactory = ({
       // Get the latest version from our batch result
       const latestVersion = latestVersionsMap[secretVersion.secretId];
       const nextVersion = latestVersion ? latestVersion.version + 1 : 1;
+
+      if (change.changeType === "create" || change.changeType === "update") {
+        assertRestoredValueWithinSizeLimit({
+          key: secretVersion.key,
+          restored: secretVersion.encryptedValue,
+          current: change.changeType === "update" ? latestVersion?.encryptedValue : undefined
+        });
+      }
 
       switch (change.changeType) {
         case "create":
@@ -1277,6 +1296,19 @@ export const folderCommitServiceFactory = ({
 
         default:
           throw new BadRequestError({ message: `Unknown change type: ${change.changeType}` });
+      }
+    }
+
+    // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
+    if (folderBytesBefore) {
+      const folderBytesAfter = await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx);
+      if (folderBytesGrew(folderBytesBefore, folderBytesAfter)) {
+        const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
+        assertFolderBytesWithinLimit({
+          before: folderBytesBefore,
+          after: folderBytesAfter,
+          scope: { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" }
+        });
       }
     }
 
