@@ -30,7 +30,7 @@ export class SlackInteractionService implements TSlackInteractionService {
   private handler: TSlackInteractionHandler | null = null;
 
   constructor(
-    private readonly instanceConfigService: Pick<TInstanceConfigService, "getSlackCredentials">,
+    private readonly instanceConfigService: TInstanceConfigService,
     private readonly now: () => Date
   ) {}
 

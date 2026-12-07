@@ -4,11 +4,10 @@ import { SLACK_CHANNEL_BOT_SCOPES, SLACK_DIRECT_MESSAGE_BOT_SCOPES } from "../..
 
 // Requesting a scope the Slack app lacks fails the install, and the signing secret is what marks an instance's Slack
 // app as updated for DMs (it also verifies their button clicks).
-export const isSlackDirectMessagingConfigured = async (
-  instanceConfigService: Pick<TInstanceConfigService, "getSlackCredentials">
-) => Boolean((await instanceConfigService.getSlackCredentials()).signingSecret);
+export const isSlackDirectMessagingConfigured = async (instanceConfigService: TInstanceConfigService) =>
+  Boolean((await instanceConfigService.getSlackCredentials()).signingSecret);
 
-export const slackInstallScopes = async (instanceConfigService: Pick<TInstanceConfigService, "getSlackCredentials">) =>
+export const slackInstallScopes = async (instanceConfigService: TInstanceConfigService) =>
   (await isSlackDirectMessagingConfigured(instanceConfigService))
     ? [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
     : SLACK_CHANNEL_BOT_SCOPES;

@@ -6,12 +6,13 @@ import { AccessScope, OrgMembershipStatus, ProjectMembershipRole } from "@app/db
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { TInMemoryProjectRow } from "@app/domains/platform/access-control/ce/testing/in-memory-membership-store";
-import { TUserRecord, User } from "@app/domains/platform/user-accounts/ce/module";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
+import { TUserRecord } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPrincipalType } from "../../models/enums";
 import { alert as alertRecord, alertChannel } from "../../testing/alert-fixture";
-import { account } from "../../testing/alert-services-fixture";
+import { buildUserDirectory } from "../../testing/alert-services-fixture";
 import { InMemoryAlertingStores } from "../../testing/in-memory-alerting-stores";
 import { AlertRecipientService } from "./service";
 
@@ -45,19 +46,14 @@ const buildWorld = () => {
   const projects: TInMemoryProjectRow[] = [{ id: projectId, orgId, name: "project", type: "secret-manager" }];
   ac.membershipStore.useProjects(() => projects);
 
-  const accounts = new Map<string, User>();
   const verifiedDomains: string[] = [];
   let clock = Date.now();
   const stores = new InMemoryAlertingStores();
-  const userService = {
-    listUsersByIds: async (ids: string[]) =>
-      ids.map((id) => accounts.get(id)).filter((found): found is User => Boolean(found))
-  };
+  const { userService, addAccount } = buildUserDirectory(ac);
   const emailDomainService = { listVerifiedDomains: async () => verifiedDomains };
-  const projectsService = {
-    listLiveProjectIds: async (ids: string[]) =>
-      new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)))
-  };
+  const projectsService = new FakeProjectsService();
+  projectsService.listLiveProjectIds = async (ids) =>
+    new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)));
   const service = new AlertRecipientService(
     stores.transactionRunner,
     stores.alertChannelStore,
@@ -70,11 +66,7 @@ const buildWorld = () => {
     () => new Date(clock)
   );
 
-  const addUser = (overrides: Partial<TUserRecord> = {}) => {
-    const created = account(overrides);
-    accounts.set(created.id, created);
-    return created.id;
-  };
+  const addUser = (overrides: Partial<TUserRecord> = {}) => addAccount(overrides).id;
 
   const orgMember = async (
     userId: string,
@@ -165,7 +157,6 @@ const buildWorld = () => {
     emailDomainService,
     projectsService,
     verifiedDomains,
-    accounts,
     addUser,
     orgMember,
     member,

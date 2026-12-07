@@ -24,8 +24,8 @@ export type TAlertChannelSenderDeps = {
   slackWebhookClient: TSlackWebhookClient;
   webhookClient: TWebhookClient;
   pagerDutyClient: TPagerDutyClient;
-  chatDeliveryService: Pick<TChatDeliveryService, "post">;
-  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
+  chatDeliveryService: TChatDeliveryService;
+  workflowIntegrationService: TWorkflowIntegrationService;
   ciphers: TAlertChannelCiphers;
   alertSlackMessageStore: Pick<TAlertSlackMessageStore, "create">;
   // ALERT_WEBHOOK_ALLOW_HTTP: whether webhook channels may use http:// URLs.

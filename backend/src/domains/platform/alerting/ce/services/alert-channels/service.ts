@@ -4,7 +4,10 @@ import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import type { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
 import { AlertChannel } from "../../models/alert-channel";
 import { ChannelRecipients } from "../../models/channel-recipients";
@@ -14,10 +17,7 @@ import {
   TAlertChannelSender,
   TAlertChannelSenders,
   TAlertEmailDomainLookup,
-  TAlertMembershipLookup,
-  TAlertProjectLookup,
-  TAlertRecipientScope,
-  TAlertUserDirectory
+  TAlertRecipientScope
 } from "../dependencies";
 import { mergeChannelConfigWithStored, parseChannelConfig, requireChannelSender } from "../helpers/channel-config";
 import { isLiveProject } from "../helpers/pending-deletion";
@@ -106,11 +106,11 @@ const isOnVerifiedDomain = (email: string, verifiedDomains: Set<string>) =>
 export class AlertChannelService implements TAlertChannelService {
   constructor(
     private readonly senders: TAlertChannelSenders,
-    private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
-    private readonly membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes">,
-    private readonly userService: TAlertUserDirectory,
+    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly membershipService: TMembershipService,
+    private readonly userService: TUserService,
     private readonly emailDomainService: TAlertEmailDomainLookup,
-    private readonly projectsService: TAlertProjectLookup
+    private readonly projectsService: TProjectsService
   ) {}
 
   async prepareCreate(input: TAlertChannelInput, scope: TChannelWriteScope): Promise<AlertChannel> {

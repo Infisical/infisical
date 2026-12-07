@@ -1,11 +1,12 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { Alert } from "../../models/alert";
-import { TAlertProjectLookup, TAlertStore } from "../dependencies";
+import { TAlertStore } from "../dependencies";
 
 // Stores return alerts and channels of projects awaiting deletion; every read the product serves leaves them out.
 export const dropPendingDeletion = async <T extends { projectId: string | null }>(
-  projectsService: TAlertProjectLookup,
+  projectsService: TProjectsService,
   rows: T[],
   readFrom?: ReadFrom
 ): Promise<T[]> => {
@@ -16,7 +17,7 @@ export const dropPendingDeletion = async <T extends { projectId: string | null }
 };
 
 export const isLiveProject = async (
-  projectsService: TAlertProjectLookup,
+  projectsService: TProjectsService,
   projectId: string,
   readFrom?: ReadFrom
 ): Promise<boolean> =>
@@ -24,7 +25,7 @@ export const isLiveProject = async (
 
 export const findLiveAlert = async (
   alertStore: Pick<TAlertStore, "findById">,
-  projectsService: TAlertProjectLookup,
+  projectsService: TProjectsService,
   alertId: string,
   readFrom?: ReadFrom
 ): Promise<Alert | null> => {

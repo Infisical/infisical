@@ -15,7 +15,12 @@ import { FakeKmsCore } from "./platform/kms-core/ce/testing/fake-kms-core";
 import { FakeLicenseService } from "./platform/license/ce/testing/fake-license-service";
 import { FakeOrgPermissionService } from "./platform/organizations/ce/testing/fake-org-permission-service";
 import { FakeOrganizationsService } from "./platform/organizations/ce/testing/fake-organizations-service";
+import { buildProjectsModule } from "./platform/projects/ce/testing/projects-module";
 import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
+import { buildUserAccountsModule } from "./platform/user-accounts/ce/testing/user-accounts-module";
+import { FakeChatDeliveryService } from "./platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeSlackIntegrationService } from "./platform/workflow-integrations/ce/testing/fake-slack-integration-service";
+import { FakeWorkflowIntegrationService } from "./platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -98,15 +103,13 @@ describe("Gateway offline alert delivery on Postgres", () => {
       eventEmitterService: events.eventEmitterService,
       kmsDataKeyService: kms.kmsDataKeyService,
       orgPermissionService: new FakeOrgPermissionService(),
-      workflowIntegrationService: { findInOrg: notUsed },
-      slackIntegrationService: { assertCanRead: notUsed },
-      chatDeliveryService: { post: notUsed, update: notUsed },
-      userService: {
-        listUsersByIds: async (ids: string[]) => (await h.db(TableName.Users).whereIn("id", ids)) as never
-      },
+      workflowIntegrationService: new FakeWorkflowIntegrationService(),
+      slackIntegrationService: new FakeSlackIntegrationService(),
+      chatDeliveryService: new FakeChatDeliveryService(),
+      userService: buildUserAccountsModule(h.db).userService,
       membershipService,
       groupMemberService,
-      projectsService: { listLiveProjectIds: async (projectIds: string[]) => new Set(projectIds) },
+      projectsService: buildProjectsModule(h.db).projectsService,
       emailDomainService: { listVerifiedDomains: async () => [] }
     });
     alerting.registerProvider(gateway.alertProvider);

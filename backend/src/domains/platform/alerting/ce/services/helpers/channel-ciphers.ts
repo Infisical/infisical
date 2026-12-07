@@ -3,7 +3,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { TAlertChannelCipher, TAlertChannelCiphers } from "../dependencies";
 
 export class AlertChannelCiphers implements TAlertChannelCiphers {
-  constructor(private readonly kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">) {}
+  constructor(private readonly kmsDataKeyService: TKmsDataKeyService) {}
 
   async forScope({ orgId, projectId }: { orgId: string; projectId?: string | null }): Promise<TAlertChannelCipher> {
     const { encryptor, decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey(

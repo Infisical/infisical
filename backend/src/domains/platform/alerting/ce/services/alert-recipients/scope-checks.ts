@@ -1,10 +1,12 @@
+import type { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+
 import { AlertPrincipalType, PROJECT_WIDE_PRINCIPAL_TYPES } from "../../models/enums";
 import { TChannelRecipientInput } from "../alert-channels/service";
-import { TAlertMembershipLookup, TRecipientInScope } from "../dependencies";
+import { TRecipientInScope } from "../dependencies";
 
 type TPrincipalIds = { userIds: Set<string>; groupIds: Set<string> };
 
-type TReach = Awaited<ReturnType<TAlertMembershipLookup["findPrincipalsInScopes"]>>[number];
+type TReach = Awaited<ReturnType<TMembershipService["findPrincipalsInScopes"]>>[number];
 
 type TScopedRecipient = Pick<TRecipientInScope, "orgId" | "projectId" | "principalType" | "principalId">;
 

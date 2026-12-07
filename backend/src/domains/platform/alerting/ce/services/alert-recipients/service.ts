@@ -1,6 +1,9 @@
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import type { TGroupMemberService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 
@@ -10,13 +13,9 @@ import { TChannelRecipientInput } from "../alert-channels/service";
 import {
   TAlertChannelStore,
   TAlertEmailDomainLookup,
-  TAlertGroupMemberLookup,
   TAlertingStores,
-  TAlertMembershipLookup,
-  TAlertProjectLookup,
   TAlertRecipient,
-  TAlertRecipientSweepCursorCache,
-  TAlertUserDirectory
+  TAlertRecipientSweepCursorCache
 } from "../dependencies";
 import { isLiveProject } from "../helpers/pending-deletion";
 import {
@@ -56,11 +55,11 @@ export class AlertRecipientService implements TAlertRecipientService {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TAlertingStores>,
     private readonly alertChannelStore: Pick<TAlertChannelStore, "listUserRecipients">,
-    private readonly userService: TAlertUserDirectory,
-    private readonly membershipService: TAlertMembershipLookup,
-    private readonly groupMemberService: TAlertGroupMemberLookup,
+    private readonly userService: TUserService,
+    private readonly membershipService: TMembershipService,
+    private readonly groupMemberService: TGroupMemberService,
     private readonly emailDomainService: TAlertEmailDomainLookup,
-    private readonly projectsService: TAlertProjectLookup,
+    private readonly projectsService: TProjectsService,
     private readonly alertRecipientSweepCursorCache: TAlertRecipientSweepCursorCache,
     private readonly now: () => Date = () => new Date()
   ) {}

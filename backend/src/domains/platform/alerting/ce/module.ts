@@ -4,9 +4,12 @@ import { TDomainCron, TDomainQueue } from "@app/domains/lib/jobs";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import type { TDomainMailer } from "@app/domains/lib/mail";
 import { TransactionRunner, TTransactionRunner } from "@app/domains/lib/transactions";
+import type { TGroupMemberService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import type {
   TChatDeliveryService,
   TSlackIntegrationService,
@@ -40,14 +43,10 @@ import {
   TAlertChannelTestCooldownCache,
   TAlertRecipientSweepCursorCache,
   TAlertEmailDomainLookup,
-  TAlertGroupMemberLookup,
   TAlertHistoryStore,
   TAlertingStores,
-  TAlertMembershipLookup,
-  TAlertProjectLookup,
   TAlertSlackMessageStore,
   TAlertStore,
-  TAlertUserDirectory,
   TPagerDutyClient,
   TResourceAlertProvider,
   TSlackWebhookClient,
@@ -144,16 +143,22 @@ export type TAlertingDeps = (
   mailer: Pick<TDomainMailer, "sendMail">;
   config: TAlertingConfig;
   eventEmitterService: TEventEmitterService;
-  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   // The slack-app channel needs the org's Settings Read; every other permission is the provider's.
-  orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
-  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
-  slackIntegrationService: Pick<TSlackIntegrationService, "assertCanRead">;
-  chatDeliveryService: Pick<TChatDeliveryService, "post" | "update">;
-  userService: TAlertUserDirectory;
-  membershipService: TAlertMembershipLookup;
-  groupMemberService: TAlertGroupMemberLookup;
-  projectsService: TAlertProjectLookup;
+  orgPermissionService: TOrgPermissionService;
+  workflowIntegrationService: TWorkflowIntegrationService;
+  slackIntegrationService: TSlackIntegrationService;
+  chatDeliveryService: TChatDeliveryService;
+  userService: TUserService;
+  // Validation, send and the prune all judge named users and groups with findPrincipalsInScopes; the prune reads it in
+  // the caller's transaction, so it sees a removal not yet committed. Validation and send leave out ghost users first and
+  // treat a project awaiting deletion as empty; the prune does neither, so a restore finds its recipients intact.
+  // Project-wide recipients use findUsersWithAcceptedOrgAccess, which also lets a sub-org's members in through a linked
+  // group.
+  membershipService: TMembershipService;
+  // listUserIdsByGroupIds includes pending members.
+  groupMemberService: TGroupMemberService;
+  projectsService: TProjectsService;
   emailDomainService: TAlertEmailDomainLookup;
   // Tests pass fakes; the server uses the real clients.
   webhookClient?: TWebhookClient;

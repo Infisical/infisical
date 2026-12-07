@@ -3,20 +3,18 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
+import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { TUserRecord, User } from "@app/domains/platform/user-accounts/ce/module";
+import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 
 import { AlertTriggerType } from "../models/enums";
 import { AlertChannelService } from "../services/alert-channels/service";
 import { buildAlertChannelSenders } from "../services/channels/senders";
-import {
-  TAlertMembershipLookup,
-  TAlertPayload,
-  TAlertPermissionInput,
-  TResourceAlertProvider
-} from "../services/dependencies";
+import { TAlertPayload, TAlertPermissionInput, TResourceAlertProvider } from "../services/dependencies";
 import { AlertProviderRegistry } from "../services/provider-registry/registry";
 import { FakeAlertChannelCiphers } from "./fake-alert-channel-ciphers";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
@@ -85,9 +83,9 @@ export const testAlertProvider = (
   return { provider, calls };
 };
 
-export const account = (overrides: Partial<TUserRecord> = {}) => {
+const accountRecord = (overrides: Partial<TUserRecord> = {}) => {
   const id = overrides.id ?? randomUUID();
-  return User.restore({
+  return {
     id,
     email: `${id}@example.com`,
     username: `${id}@example.com`,
@@ -97,7 +95,27 @@ export const account = (overrides: Partial<TUserRecord> = {}) => {
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides
-  } as TUserRecord);
+  };
+};
+
+export const account = (overrides: Partial<TUserRecord> = {}) => User.restore(accountRecord(overrides) as TUserRecord);
+
+// User Accounts over in-memory stores. addAccount seeds a user with account()'s defaults.
+export const buildUserDirectory = (access = buildAccessControl()) => {
+  const { userService, userStore } = buildUserAccounts({
+    membershipService: access.membershipService,
+    groupService: access.groupService,
+    orgPermissionService: new FakeOrgPermissionService()
+  });
+  const addAccount = (overrides: Partial<TUserRecord> = {}) => User.restore(userStore.add(accountRecord(overrides)));
+  return { userService, addAccount };
+};
+
+// Every project is live except the ones in `pendingDeletion`.
+export const projectsAwaitingDeletion = (pendingDeletion: Set<string> = new Set()) => {
+  const projectsService = new FakeProjectsService();
+  projectsService.listLiveProjectIds = async (ids) => new Set(ids.filter((id) => !pendingDeletion.has(id)));
+  return projectsService;
 };
 
 // The real channel service over fake clients, with a membership lookup where every user and group added with
@@ -107,21 +125,17 @@ export const buildAlertChannelServiceFixture = () => {
   const registry = new AlertProviderRegistry();
   const ciphers = new FakeAlertChannelCiphers();
   const members = { userIds: new Set<string>(), groupIds: new Set<string>() };
-  const accounts = new Map<string, User>();
+  const access = buildAccessControl();
+  const { userService, addAccount } = buildUserDirectory(access);
 
-  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes"> = {
-    findPrincipalsInScopes: async ({ scopes }) =>
-      scopes.map((scope) => ({
-        orgId: scope.orgId,
-        projectId: scope.projectId,
-        userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
-        groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
-      }))
-  };
-  const userService = {
-    listUsersByIds: async (ids: string[]) =>
-      ids.map((id) => accounts.get(id)).filter((user): user is User => Boolean(user))
-  };
+  const { membershipService } = access;
+  membershipService.findPrincipalsInScopes = async ({ scopes }) =>
+    scopes.map((scope) => ({
+      orgId: scope.orgId,
+      projectId: scope.projectId,
+      userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
+      groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
+    }));
   const emailDomainService = { listVerifiedDomains: async () => ["example.com"] };
 
   const senders = buildAlertChannelSenders({
@@ -142,11 +156,11 @@ export const buildAlertChannelServiceFixture = () => {
     membershipService,
     userService,
     emailDomainService,
-    { listLiveProjectIds: async (ids: string[]) => new Set(ids) }
+    projectsAwaitingDeletion()
   );
 
   const addMember = (id: string = randomUUID()) => {
-    accounts.set(id, account({ id }));
+    addAccount({ id });
     members.userIds.add(id);
     return id;
   };

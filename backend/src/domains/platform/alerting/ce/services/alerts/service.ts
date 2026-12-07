@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 
 import { Alert } from "../../models/alert";
@@ -12,7 +13,6 @@ import {
   TAlertFilters,
   TAlertHistoryStore,
   TAlertingStores,
-  TAlertProjectLookup,
   TAlertStore,
   TAlertTelemetryEvent,
   TResourceAlertProvider
@@ -115,8 +115,8 @@ export class AlertService implements TAlertService {
     private readonly registry: TAlertProviderRegistry,
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: TAlertChannelService,
-    private readonly projectsService: TAlertProjectLookup,
-    private readonly slackIntegrationService: Pick<TSlackIntegrationService, "assertCanRead">
+    private readonly projectsService: TProjectsService,
+    private readonly slackIntegrationService: TSlackIntegrationService
   ) {
     this.writeDeps = { registry, ciphers, alertStore, alertChannelService };
   }

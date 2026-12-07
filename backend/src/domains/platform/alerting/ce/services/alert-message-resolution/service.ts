@@ -33,7 +33,7 @@ export class AlertMessageResolutionService implements TAlertMessageResolutionSer
     private readonly registry: Pick<TAlertProviderRegistry, "get">,
     private readonly alertSlackMessageStore: Pick<TAlertSlackMessageStore, "listByTargets" | "deleteById">,
     private readonly ciphers: TAlertChannelCiphers,
-    private readonly chatDeliveryService: Pick<TChatDeliveryService, "update">
+    private readonly chatDeliveryService: TChatDeliveryService
   ) {}
 
   // Every message it could finish with is deleted.

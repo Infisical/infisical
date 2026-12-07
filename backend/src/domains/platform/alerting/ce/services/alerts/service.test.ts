@@ -9,6 +9,8 @@ import {
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { FakeSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-slack-integration-service";
+import { slackIntegration } from "@app/domains/platform/workflow-integrations/ce/testing/workflow-integration-fixture";
 
 import { Alert } from "../../models/alert";
 import { AlertChannelType, AlertPrincipalType, AlertRunStatus } from "../../models/enums";
@@ -16,6 +18,7 @@ import {
   buildAlertChannelServiceFixture,
   MULTIPLE_ALERTS_RESOURCE_TYPE,
   OPENED_EVENT,
+  projectsAwaitingDeletion,
   SCHEDULED_EVENT,
   testAlertProvider
 } from "../../testing/alert-services-fixture";
@@ -36,10 +39,7 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
   fixture.registry.register(provider);
 
   const pendingDeletion = new Set<string>();
-  const projectsService = {
-    listLiveProjectIds: async (ids: string[]) => new Set(ids.filter((id) => !pendingDeletion.has(id)))
-  };
-  const slackReads: string[] = [];
+  const slackIntegrationService = new FakeSlackIntegrationService();
   const service = new AlertService(
     fixture.stores.transactionRunner,
     fixture.stores.alertStore,
@@ -48,13 +48,8 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
     fixture.registry,
     fixture.ciphers,
     fixture.alertChannelService,
-    projectsService,
-    {
-      assertCanRead: async ({ id }) => {
-        slackReads.push(id);
-        return {} as never;
-      }
-    }
+    projectsAwaitingDeletion(pendingDeletion),
+    slackIntegrationService
   );
 
   const userId = fixture.addMember();
@@ -86,7 +81,7 @@ const setup = (overrides: Partial<TResourceAlertProvider> = {}, resourceType = R
     service,
     calls,
     pendingDeletion,
-    slackReads,
+    slackIntegrationService,
     actor,
     userId,
     emailChannel,
@@ -551,7 +546,9 @@ describe("alert service", () => {
 
   test("counts the live alerts posting through a Slack integration once the integration read is allowed", async () => {
     const ctx = setup();
-    const integrationId = randomUUID();
+    const integration = slackIntegration({ orgId: ORG_ID });
+    ctx.slackIntegrationService.add(integration);
+    const integrationId = integration.id;
     ctx.stores.alertChannelStore.listAlertsByWorkflowIntegration = async () => [
       { alertId: "a", projectId: PROJECT_ID },
       { alertId: "b", projectId: "doomed" },
@@ -560,7 +557,7 @@ describe("alert service", () => {
     ctx.pendingDeletion.add("doomed");
 
     expect(await ctx.service.countAlertsUsingSlackIntegration({ actor: ctx.actor, id: integrationId })).toBe(2);
-    expect(ctx.slackReads).toEqual([integrationId]);
+    expect(ctx.slackIntegrationService.reads).toEqual([integrationId]);
   });
 
   test("returns the provider's telemetry event", () => {

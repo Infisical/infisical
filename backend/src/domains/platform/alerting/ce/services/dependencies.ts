@@ -3,17 +3,9 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { PostHogEventTypes } from "@app/domains/lib/telemetry";
-import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
-import type {
-  TGroupMemberService,
-  TGroupMembersTransaction,
-  TMembershipService,
-  TMembershipsTransaction,
-  TPermissionCheck
-} from "@app/domains/platform/access-control/ce/module";
+import { TStoreLocks } from "@app/domains/lib/transactions";
+import type { TPermissionCheck } from "@app/domains/platform/access-control/ce/module";
 import type { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
-import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
-import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 
 import { Alert } from "../models/alert";
@@ -323,28 +315,6 @@ export type TAlertChannelSender = {
 };
 
 export type TAlertChannelSenders = Readonly<Record<AlertChannelType, TAlertChannelSender>>;
-
-// Narrow views of other domains' services, so Alerting names only what it reads and drift fails to compile.
-
-export type TAlertUserDirectory = Pick<TUserService, "listUsersByIds">;
-
-// Validation, send and the prune all judge named users and groups with findPrincipalsInScopes; the prune reads it in
-// the caller's transaction, so it sees a removal not yet committed. Validation and send leave out ghost users first and
-// treat a project awaiting deletion as empty; the prune does neither, so a restore finds its recipients intact. Project-wide
-// recipients use findUsersWithAcceptedOrgAccess, which also lets a sub-org's members in through a linked group.
-export type TAlertMembershipLookup = Pick<
-  TMembershipService,
-  "findPrincipalsInScopes" | "findUsersWithAcceptedOrgAccess" | "listMembers"
-> & {
-  within(tx: TTransaction): Pick<TMembershipsTransaction, "findPrincipalsInScopes">;
-};
-
-// Pending members included.
-export type TAlertGroupMemberLookup = Pick<TGroupMemberService, "listUserIdsByGroupIds"> & {
-  within(tx: TTransaction): Pick<TGroupMembersTransaction, "listUserIdsByGroupIds">;
-};
-
-export type TAlertProjectLookup = Pick<TProjectsService, "listLiveProjectIds">;
 
 // Organizations EE's email domain service. ce never imports ee, so domains.ts passes it in.
 export type TAlertEmailDomainLookup = {

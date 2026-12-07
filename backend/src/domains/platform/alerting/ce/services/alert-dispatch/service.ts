@@ -3,6 +3,7 @@ import pLimit from "p-limit";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { logger } from "@app/lib/logger";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 
@@ -24,7 +25,6 @@ import {
   TAlertingMetrics,
   TAlertingStores,
   TAlertPayload,
-  TAlertProjectLookup,
   TAlertRecipient,
   TAlertSlackMessageStore,
   TAlertStore,
@@ -114,8 +114,8 @@ export class AlertDispatchService implements TAlertDispatchService {
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertRecipientService: Pick<TAlertRecipientService, "resolveMany">,
     private readonly alertMessageResolutionService: TAlertMessageResolutionService,
-    private readonly projectsService: TAlertProjectLookup,
-    private readonly eventEmitterService: Pick<TEventEmitterService, "emit">,
+    private readonly projectsService: TProjectsService,
+    private readonly eventEmitterService: TEventEmitterService,
     private readonly dispatchQueue: Pick<DispatchQueue, "enqueue">,
     private readonly metrics: TAlertingMetrics,
     private readonly now: () => Date = () => new Date()

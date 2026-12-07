@@ -49,8 +49,8 @@ export class SlackAppChannelSender implements TAlertChannelSender {
   };
 
   constructor(
-    private readonly chatDeliveryService: Pick<TChatDeliveryService, "post">,
-    private readonly workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">,
+    private readonly chatDeliveryService: TChatDeliveryService,
+    private readonly workflowIntegrationService: TWorkflowIntegrationService,
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertSlackMessageStore: Pick<TAlertSlackMessageStore, "create">
   ) {}

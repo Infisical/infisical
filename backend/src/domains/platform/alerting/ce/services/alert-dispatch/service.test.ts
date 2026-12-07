@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 
 import { Alert } from "../../models/alert";
@@ -154,11 +156,20 @@ const buildHarness = (opts: THarnessOptions) => {
   ) as unknown as TAlertChannelSenders;
 
   const resolutionCalls: Record<string, unknown>[] = [];
-  const emitted: { type: string; data: unknown }[] = [];
   const metrics: { resourceType: string; outcome: AlertDispatchOutcome }[] = [];
   const enqueued: { alertIds: string[]; scheduledAt: string }[] = [];
   const projectLookups: { ids: string[]; options: unknown }[] = [];
+  const projectsService = new FakeProjectsService();
+  const eventEmitterService = new FakeEventEmitterService();
   const deleting = new Set(opts.deletingProjectIds ?? []);
+  projectsService.listLiveProjectIds = async (ids, options) => {
+    projectLookups.push({ ids, options });
+    return new Set(ids.filter((id) => !deleting.has(id)));
+  };
+  eventEmitterService.emit = async (events) => {
+    if (opts.failEmit) throw new Error("outbox down");
+    eventEmitterService.emitted.push(...events);
+  };
 
   const service = new AlertDispatchService(
     stores.transactionRunner,
@@ -180,18 +191,8 @@ const buildHarness = (opts: THarnessOptions) => {
         return opts.resolutionErrors ?? [];
       }
     },
-    {
-      listLiveProjectIds: async (ids, options) => {
-        projectLookups.push({ ids, options });
-        return new Set(ids.filter((id) => !deleting.has(id)));
-      }
-    },
-    {
-      emit: async (events) => {
-        if (opts.failEmit) throw new Error("outbox down");
-        emitted.push(...events);
-      }
-    },
+    projectsService,
+    eventEmitterService,
     {
       enqueue: async (alertIds, scheduledAt) => {
         enqueued.push({ alertIds, scheduledAt });
@@ -273,7 +274,7 @@ const buildHarness = (opts: THarnessOptions) => {
     scheduledCalls,
     eventPayloads,
     resolutionCalls,
-    emitted,
+    emitted: eventEmitterService.emitted,
     metrics,
     enqueued,
     projectLookups,

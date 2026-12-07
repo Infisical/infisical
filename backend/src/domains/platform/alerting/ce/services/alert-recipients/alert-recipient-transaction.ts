@@ -1,7 +1,8 @@
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import type { TGroupMembersTransaction, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
 
 import { AlertPrincipalType } from "../../models/enums";
-import { TAlertGroupMemberLookup, TAlertingStores, TAlertMembershipLookup } from "../dependencies";
+import { TAlertingStores } from "../dependencies";
 import { reachScopesOf } from "./scope-checks";
 
 export type TRecipientResolveScope = { orgId: string; projectId?: string | null };
@@ -21,8 +22,8 @@ export type TAlertRecipientTransaction = {
 export class AlertRecipientTransaction implements TAlertRecipientTransaction {
   constructor(
     private readonly transactionRunner: TTransactionRunner<TAlertingStores>,
-    private readonly membership: ReturnType<TAlertMembershipLookup["within"]>,
-    private readonly groupMembers: ReturnType<TAlertGroupMemberLookup["within"]>
+    private readonly membership: TMembershipsTransaction,
+    private readonly groupMembers: TGroupMembersTransaction
   ) {}
 
   async deleteByPrincipals(input: { principalType: AlertPrincipalType; principalIds: string[] }): Promise<void> {

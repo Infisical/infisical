@@ -4,11 +4,12 @@ import { buildAccessControl } from "@app/domains/platform/access-control/ce/test
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
-import { User } from "@app/domains/platform/user-accounts/ce/module";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-slack-integration-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 
 import { AlertingModule, TAlertingConfig } from "../module";
+import { buildUserDirectory, projectsAwaitingDeletion } from "./alert-services-fixture";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "./fake-slack-webhook-client";
 import { FakeWebhookClient } from "./fake-webhook-client";
@@ -24,8 +25,9 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
   const kmsCore = new FakeKmsCore();
   const queue = new FakeQueue();
   const crons: TRegisteredCron[] = [];
-  const accounts = new Map<string, User>();
+  const { userService, addAccount } = buildUserDirectory(access);
   const pendingDeletionProjectIds = new Set<string>();
+  const slackIntegrationService = new FakeSlackIntegrationService();
   const eventEmitterService = new FakeEventEmitterService();
   const mailer = new FakeMailer();
   const webhookClient = new FakeWebhookClient();
@@ -57,22 +59,12 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     orgPermissionService: new FakeOrgPermissionService(),
     workflowIntegrationService: new FakeWorkflowIntegrationService(),
-    slackIntegrationService: {
-      assertCanRead: async () => {
-        throw new Error("buildAlerting: slackIntegrationService.assertCanRead was called but the test did not set it");
-      }
-    },
+    slackIntegrationService,
     chatDeliveryService,
-    userService: {
-      listUsersByIds: async (ids: string[]) =>
-        ids.map((id) => accounts.get(id)).filter((found): found is User => Boolean(found))
-    },
+    userService,
     membershipService: access.membershipService,
     groupMemberService: access.groupMemberService,
-    projectsService: {
-      listLiveProjectIds: async (projectIds: string[]) =>
-        new Set(projectIds.filter((id) => !pendingDeletionProjectIds.has(id)))
-    },
+    projectsService: projectsAwaitingDeletion(pendingDeletionProjectIds),
     emailDomainService: { listVerifiedDomains: async () => [] },
     webhookClient,
     slackWebhookClient,
@@ -86,7 +78,8 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     access,
     queue,
     crons,
-    accounts,
+    addAccount,
+    slackIntegrationService,
     pendingDeletionProjectIds,
     eventEmitterService,
     mailer,

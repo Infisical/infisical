@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { ChannelRecipients } from "../../models/channel-recipients";
@@ -16,7 +17,6 @@ import {
   TAlertChannelStore,
   TAlertChannelTestCooldownCache,
   TAlertPayload,
-  TAlertProjectLookup,
   TAlertRecipient,
   TAlertRecipientScope,
   TAlertStore,
@@ -80,7 +80,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     private readonly registry: Pick<TAlertProviderRegistry, "require">,
     private readonly alertStore: Pick<TAlertStore, "findById" | "listByChannelId">,
     private readonly alertChannelStore: Pick<TAlertChannelStore, "findById">,
-    private readonly projectsService: TAlertProjectLookup,
+    private readonly projectsService: TProjectsService,
     private readonly senders: TAlertChannelSenders,
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: Pick<TAlertChannelService, "validateRecipients" | "assertActorMayUseConfig">,

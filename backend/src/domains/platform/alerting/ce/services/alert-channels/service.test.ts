@@ -4,7 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
-import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
@@ -12,7 +13,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
-import { User, TUserRecord } from "@app/domains/platform/user-accounts/ce/module";
+import { TUserRecord } from "@app/domains/platform/user-accounts/ce/module";
 import { WorkflowIntegration } from "@app/domains/platform/workflow-integrations/ce/module";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
@@ -21,13 +22,14 @@ import { slackIntegration } from "@app/domains/platform/workflow-integrations/ce
 import { AlertChannel } from "../../models/alert-channel";
 import { ChannelRecipients } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPrincipalType, WebhookAuthType } from "../../models/enums";
+import { buildUserDirectory, projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
 import { FakeWebhookClient } from "../../testing/fake-webhook-client";
 import { InMemoryAlertSlackMessageStore } from "../../testing/in-memory-alert-slack-message-store";
 import { buildAlertChannelSenders } from "../channels/senders";
-import { TAlertChannelCipher, TAlertMembershipLookup, TAlertRecipientScope } from "../dependencies";
+import { TAlertChannelCipher, TAlertRecipientScope } from "../dependencies";
 import { applyChannelChange } from "../helpers/alert-writes";
 import { AlertChannelService, TChannelWriteScope } from "./service";
 
@@ -52,18 +54,6 @@ const readSettings = ActorPermission.of({
 }) as never;
 
 const noPermissions = ActorPermission.of({ rules: [], usesNewPrivilegeSystem: true }) as never;
-
-const account = (overrides: Partial<TUserRecord> = {}) =>
-  User.restore({
-    id: randomUUID(),
-    email: "member@example.com",
-    username: "member@example.com",
-    isGhost: false,
-    isAccepted: true,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    ...overrides
-  } as TUserRecord);
 
 const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) => {
   const workflowIntegrationService = new FakeWorkflowIntegrationService();
@@ -91,29 +81,22 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
   };
 
   const members = { userIds: new Set<string>(), groupIds: new Set<string>() };
-  const scopeLookups: Parameters<TAlertMembershipLookup["findPrincipalsInScopes"]>[0]["scopes"] = [];
-  const membershipService: Pick<TAlertMembershipLookup, "findPrincipalsInScopes"> = {
-    findPrincipalsInScopes: async ({ scopes }) =>
-      scopes.map((scope) => {
-        scopeLookups.push(scope);
-        return {
-          orgId: scope.orgId,
-          projectId: scope.projectId,
-          userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
-          groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
-        };
-      })
-  };
+  const scopeLookups: Parameters<TMembershipService["findPrincipalsInScopes"]>[0]["scopes"] = [];
+  const access = buildAccessControl();
+  const { membershipService } = access;
+  membershipService.findPrincipalsInScopes = async ({ scopes }) =>
+    scopes.map((scope) => {
+      scopeLookups.push(scope);
+      return {
+        orgId: scope.orgId,
+        projectId: scope.projectId,
+        userIds: new Set(scope.userIds.filter((id) => members.userIds.has(id))),
+        groupIds: new Set(scope.groupIds.filter((id) => members.groupIds.has(id)))
+      };
+    });
   const deletingProjectIds = new Set<string>();
-  const projectsService = {
-    listLiveProjectIds: async (ids: string[]) => new Set(ids.filter((id) => !deletingProjectIds.has(id)))
-  };
-
-  const accounts = new Map<string, User>();
-  const userService = {
-    listUsersByIds: async (ids: string[]) =>
-      ids.map((id) => accounts.get(id)).filter((user): user is User => Boolean(user))
-  };
+  const projectsService = projectsAwaitingDeletion(deletingProjectIds);
+  const { userService, addAccount } = buildUserDirectory(access);
 
   const verifiedDomains: string[] = ["example.com"];
   const emailDomainService = { listVerifiedDomains: async () => verifiedDomains };
@@ -127,8 +110,8 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
     projectsService
   );
 
-  const addMember = (user: User = account()) => {
-    accounts.set(user.id, user);
+  const addMember = (overrides: Partial<TUserRecord> = {}) => {
+    const user = addAccount(overrides);
     members.userIds.add(user.id);
     return user;
   };
@@ -138,7 +121,7 @@ const setup = ({ canReadSettings = true }: { canReadSettings?: boolean } = {}) =
     permissionLookups,
     scopeLookups,
     members,
-    accounts,
+    addAccount,
     addMember,
     verifiedDomains,
     deletingProjectIds
@@ -762,9 +745,8 @@ describe("AlertChannelService.validateRecipients", () => {
 
   test("should name users outside the project", async () => {
     // Setup
-    const { service, accounts } = setup();
-    const outsider = account();
-    accounts.set(outsider.id, outsider);
+    const { service, addAccount } = setup();
+    const outsider = addAccount();
 
     // Action
     const result = service.validateRecipients(ORG_ID, projectScope, [
@@ -780,7 +762,7 @@ describe("AlertChannelService.validateRecipients", () => {
   test("should treat a ghost user or an id with no account as outside the organization", async () => {
     // Setup
     const { service, addMember } = setup();
-    const ghost = addMember(account({ isGhost: true }));
+    const ghost = addMember({ isGhost: true });
     const unknown = randomUUID();
 
     // Action

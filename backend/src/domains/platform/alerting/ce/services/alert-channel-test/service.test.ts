@@ -19,6 +19,7 @@ import { Alert } from "../../models/alert";
 import { AlertChannel } from "../../models/alert-channel";
 import { TChannelRecipientRecord } from "../../models/channel-recipients";
 import { AlertChannelType, AlertPermissionAction, AlertPrincipalType, AlertTriggerType } from "../../models/enums";
+import { projectsAwaitingDeletion } from "../../testing/alert-services-fixture";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
@@ -136,9 +137,7 @@ const setup = (providerOverrides: Partial<TResourceAlertProvider> = {}) => {
   const channels = new Map<string, AlertChannel>();
   const alertChannelStore = { findById: async (id: string) => channels.get(id) ?? null };
   const deletedProjects = new Set<string>();
-  const projectsService = {
-    listLiveProjectIds: async (ids: string[]) => new Set(ids.filter((id) => !deletedProjects.has(id)))
-  };
+  const projectsService = projectsAwaitingDeletion(deletedProjects);
 
   const mailer = new FakeMailer();
   const slackWebhookClient = new FakeSlackWebhookClient();

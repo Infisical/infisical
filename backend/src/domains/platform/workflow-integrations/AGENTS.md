@@ -81,4 +81,4 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
 `testing/build-workflow-integrations.ts` builds the real module over in-memory stores with `FakeSlackClient`,
 `FakeMicrosoftTeamsClient`, `FakeMicrosoftTeamsBot`, `FakeKmsCore`, `FakeInstanceConfigService` and real org
 permissions. `testing/workflow-integration-store-contract.ts` runs against both stores. Consumers use
-`FakeChatDeliveryService` and `FakeWorkflowIntegrationService`.
+`FakeChatDeliveryService`, `FakeWorkflowIntegrationService` and `FakeSlackIntegrationService`.
