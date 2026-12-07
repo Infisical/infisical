@@ -3,6 +3,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 
 import { AlertChannelTestCooldown } from "../data-access/alert-channel-test-cooldown";
+import { AlertRecipientSweepCursor } from "../data-access/alert-recipient-sweep-cursor";
 import { TAlertingLocks, TAlertingStores } from "../services/dependencies";
 import { InMemoryAlertChannelStore } from "./in-memory-alert-channel-store";
 import { InMemoryAlertHistoryStore } from "./in-memory-alert-history-store";
@@ -29,6 +30,8 @@ export class InMemoryAlertingStores {
 
   readonly channelTestCooldown: AlertChannelTestCooldown;
 
+  readonly recipientSweepCursor: AlertRecipientSweepCursor;
+
   readonly transactionRunner: InMemoryTransactionRunner<TAlertingStores>;
 
   constructor(now: () => Date = () => new Date()) {
@@ -48,7 +51,9 @@ export class InMemoryAlertingStores {
         isMember: this.state.channelIdsOf(alertId).includes(channelId)
       };
     });
-    this.channelTestCooldown = new AlertChannelTestCooldown(new InMemoryKeyStore(() => now().getTime()));
+    const keyStore = new InMemoryKeyStore(() => now().getTime());
+    this.channelTestCooldown = new AlertChannelTestCooldown(keyStore);
+    this.recipientSweepCursor = new AlertRecipientSweepCursor(keyStore);
     this.transactionRunner = new InMemoryTransactionRunner<TAlertingStores>(this.state, (locks) => ({
       alertStore: this.alertStore,
       alertChannelStore: this.alertChannelStore,

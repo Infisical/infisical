@@ -40,6 +40,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     alertHistoryStore: memory.alertHistoryStore,
     alertSlackMessageStore: memory.alertSlackMessageStore,
     channelTestCooldown: memory.channelTestCooldown,
+    recipientSweepCursor: memory.recipientSweepCursor,
     queue: queue as never,
     cronJob: { register: (job: TRegisteredCron) => crons.push(job) } as never,
     mailer,

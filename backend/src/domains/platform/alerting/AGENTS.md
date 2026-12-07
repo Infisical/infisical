@@ -164,7 +164,9 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
   user recipient on the same channel already covers is skipped.
 - **Recipient cleanup runs in the caller's transaction** (`AlertRecipientTransaction`), so it sees a removal before
   it commits; emptying a directed channel disables it. `findOutOfScopeUserRecipients` serves the group exit sweep:
-  it pages recipient rows from the replica and stops at `limit` or when `budgetMs` runs out.
+  it pages recipient rows from the replica and stops at `limit` or when `budgetMs` runs out, and keeps where it stopped
+  in the key store (`AlertRecipientSweepCursor`) so the next run carries on from there instead of rechecking the
+  same leading rows.
 
 ## Stores
 

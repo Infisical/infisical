@@ -227,6 +227,14 @@ export type TAlertChannelTestCooldown = {
   }): Promise<{ claimed: true } | { claimed: false; retryAfterSeconds: number }>;
 };
 
+export type TAlertRecipientSweepPosition = { channelId: string; userId: string };
+
+// Where the out-of-scope recipient sweep stopped, so the next run carries on from there.
+export type TAlertRecipientSweepCursor = {
+  load(): Promise<TAlertRecipientSweepPosition | undefined>;
+  save(position: TAlertRecipientSweepPosition | undefined): Promise<void>;
+};
+
 // Frozen ids, shared with pods of the previous release.
 export type TAlertingLocks = {
   alertsPerResource(resourceType: string, resourceId: string): Promise<void>;

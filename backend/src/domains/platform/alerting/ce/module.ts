@@ -21,6 +21,7 @@ import { WebhookClient } from "./clients/webhook/client";
 import { AlertChannelStore } from "./data-access/alert-channel-store";
 import { AlertChannelTestCooldown } from "./data-access/alert-channel-test-cooldown";
 import { AlertHistoryStore } from "./data-access/alert-history-store";
+import { AlertRecipientSweepCursor } from "./data-access/alert-recipient-sweep-cursor";
 import { AlertSlackMessageStore } from "./data-access/alert-slack-message-store";
 import { AlertStore } from "./data-access/alert-store";
 import { PostgresAlertingLocks } from "./data-access/alerting-locks";
@@ -38,6 +39,7 @@ import { AlertMessageResolutionConsumer } from "./services/consumers/alert-messa
 import {
   TAlertChannelStore,
   TAlertChannelTestCooldown,
+  TAlertRecipientSweepCursor,
   TAlertEmailDomainLookup,
   TAlertGroupMemberLookup,
   TAlertHistoryStore,
@@ -130,6 +132,7 @@ type TAlertingStoreAccess = {
   alertHistoryStore: TAlertHistoryStore;
   alertSlackMessageStore: TAlertSlackMessageStore;
   channelTestCooldown: TAlertChannelTestCooldown;
+  recipientSweepCursor: TAlertRecipientSweepCursor;
 };
 
 export type TAlertingDeps = (
@@ -180,7 +183,8 @@ const buildStoreAccess = (db: TDbClient, keyStore: TDomainKeyStore): TAlertingSt
   alertChannelStore: new AlertChannelStore(poolStoreConnection(db)),
   alertHistoryStore: new AlertHistoryStore(poolStoreConnection(db)),
   alertSlackMessageStore: new AlertSlackMessageStore(poolStoreConnection(db)),
-  channelTestCooldown: new AlertChannelTestCooldown(keyStore)
+  channelTestCooldown: new AlertChannelTestCooldown(keyStore),
+  recipientSweepCursor: new AlertRecipientSweepCursor(keyStore)
 });
 
 // Alerts on resources other products own: their CRUD, channels and recipients, scheduled and event-triggered
@@ -216,7 +220,8 @@ export class AlertingModule {
       alertChannelStore,
       alertHistoryStore,
       alertSlackMessageStore,
-      channelTestCooldown
+      channelTestCooldown,
+      recipientSweepCursor
     } = "db" in deps ? buildStoreAccess(deps.db, deps.keyStore) : deps;
     const { config, userService, membershipService, groupMemberService, projectsService, emailDomainService } = deps;
     const now = deps.now ?? (() => new Date());
@@ -256,6 +261,7 @@ export class AlertingModule {
       groupMemberService,
       emailDomainService,
       projectsService,
+      recipientSweepCursor,
       now
     );
     this.alertService = new AlertService(

@@ -15,6 +15,7 @@ import {
   TAlertMembershipLookup,
   TAlertProjectLookup,
   TAlertRecipient,
+  TAlertRecipientSweepCursor,
   TAlertUserDirectory
 } from "../dependencies";
 import { isLiveProject } from "../helpers/pending-deletion";
@@ -33,7 +34,8 @@ export type TAlertRecipientService = {
     scope: TRecipientResolveScope
   ): Promise<Map<string, TAlertRecipient[]>>;
   // User recipients pruneOutOfScope would drop, with the channel's org, for the sweep to hand back to it. Pages
-  // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out.
+  // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out, and starts
+  // the next call where this one stopped.
   findOutOfScopeUserRecipients(input: {
     limit: number;
     budgetMs: number;
@@ -55,6 +57,7 @@ export class AlertRecipientService implements TAlertRecipientService {
     private readonly groupMemberService: TAlertGroupMemberLookup,
     private readonly emailDomainService: TAlertEmailDomainLookup,
     private readonly projectsService: TAlertProjectLookup,
+    private readonly sweepCursor: TAlertRecipientSweepCursor,
     private readonly now: () => Date = () => new Date()
   ) {}
 
@@ -168,27 +171,39 @@ export class AlertRecipientService implements TAlertRecipientService {
   }): Promise<{ orgId: string; userId: string }[]> {
     const deadline = this.now().getTime() + budgetMs;
     const found = new Map<string, { orgId: string; userId: string }>();
-    let after: { channelId: string; userId: string } | undefined;
+    // Carries on where the last run stopped, so rows that use up the budget at the start of the table never keep the
+    // sweep from reaching later ones. Reaching the end starts the next run from the beginning.
+    let after = await this.sweepCursor.load();
 
     while (found.size < limit && this.now().getTime() < deadline) {
       // eslint-disable-next-line no-await-in-loop -- pages follow a cursor
       const page = await this.alertChannelStore.listUserRecipients({ after, limit: SWEEP_PAGE_SIZE });
-      if (!page.length) break;
+      if (!page.length) {
+        after = undefined;
+        break;
+      }
 
       const { scopes, stillReaches } = reachScopesOf(page);
       // eslint-disable-next-line no-await-in-loop -- pages follow a cursor
       const reach = await this.membershipService.findPrincipalsInScopes({ scopes });
+      let checked = page[page.length - 1];
       for (const row of page) {
-        if (found.size >= limit) break;
         if (!stillReaches(reach, row)) {
           found.set(`${row.orgId}:${row.principalId}`, { orgId: row.orgId, userId: row.principalId });
         }
+        if (found.size >= limit) {
+          checked = row;
+          break;
+        }
       }
 
-      if (page.length < SWEEP_PAGE_SIZE) break;
-      const last = page[page.length - 1];
-      after = { channelId: last.channelId, userId: last.principalId };
+      if (found.size < limit && page.length < SWEEP_PAGE_SIZE) {
+        after = undefined;
+        break;
+      }
+      after = { channelId: checked.channelId, userId: checked.principalId };
     }
+    await this.sweepCursor.save(after);
     return [...found.values()];
   }
 

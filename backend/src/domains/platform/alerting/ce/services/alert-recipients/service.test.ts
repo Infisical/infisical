@@ -62,6 +62,7 @@ const buildWorld = () => {
       listLiveProjectIds: async (ids: string[]) =>
         new Set(ids.filter((id) => projects.some((project) => project.id === id && !project.deleteAfter)))
     },
+    stores.recipientSweepCursor,
     () => new Date(clock)
   );
 
@@ -672,5 +673,45 @@ describe("findOutOfScopeUserRecipients", () => {
 
     expect(pages).toEqual([500]);
     expect(found).toHaveLength(500);
+  });
+
+  test("carries on from where the last run's budget ran out, then starts over after the end", async () => {
+    const w = buildWorld();
+    const stayers = await Promise.all(
+      Array.from({ length: 500 }, () => w.member({}, { project: [{ role: ProjectMembershipRole.Member }] }))
+    );
+    const leaver = await w.member();
+    await w.storeChannel([...stayers.map((id) => user(id)), user(leaver)]);
+    const listUserRecipients = w.stores.alertChannelStore.listUserRecipients.bind(w.stores.alertChannelStore);
+    const pages: { startsAfter?: string; rows: number }[] = [];
+    w.stores.alertChannelStore.listUserRecipients = async (input) => {
+      const page = await listUserRecipients(input);
+      pages.push({ startsAfter: input.after?.userId, rows: page.length });
+      w.advanceClock(1_000);
+      return page;
+    };
+    const sweep = () => w.service.findOutOfScopeUserRecipients({ limit: 10, budgetMs: 500 });
+
+    const found = [...(await sweep()), ...(await sweep())];
+    await sweep();
+
+    expect(found.map((row) => row.userId)).toEqual([leaver]);
+    expect(pages.map((page) => page.rows)).toEqual([500, 1, 500]);
+    expect(pages[0].startsAfter).toBeUndefined();
+    expect(pages[1].startsAfter).toBeDefined();
+    expect(pages[2].startsAfter).toBeUndefined();
+  });
+
+  test("starts the next run after the row that reached the limit", async () => {
+    const w = buildWorld();
+    const leavers = await Promise.all(Array.from({ length: 3 }, () => w.member()));
+    await w.storeChannel(leavers.map((id) => user(id)));
+
+    const first = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+    const second = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+
+    expect(first).toHaveLength(2);
+    expect(sorted([...first, ...second].map((row) => row.userId))).toEqual(sorted(leavers));
+    expect(await w.stores.recipientSweepCursor.load()).toBeUndefined();
   });
 });
