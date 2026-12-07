@@ -311,7 +311,7 @@ export const agentVaultLive: AgentVaultAdapter = {
       placeholderData: keepPreviousInProject(projectId),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),
       queryFn: async () => {
-        const { statuses, metadata, ...rest } = params;
+        const { statuses, sources, metadata, ...rest } = params;
         const metadataFilter = Object.entries(metadata ?? {}).map(
           ([key, value]) => `${key}=${value}`
         );
@@ -322,6 +322,7 @@ export const agentVaultLive: AgentVaultAdapter = {
               ...rest,
               projectId,
               status: statuses?.length ? statuses.join(",") : undefined,
+              source: sources?.length ? sources.join(",") : undefined,
               metadata: metadataFilter.length ? metadataFilter : undefined
             },
             // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
