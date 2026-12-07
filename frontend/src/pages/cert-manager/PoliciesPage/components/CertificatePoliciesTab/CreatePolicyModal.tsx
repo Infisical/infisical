@@ -1262,6 +1262,9 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
               >
                 {getAlgorithmDisplayName(alg)}
                 {isPqcGated && <Badge variant="info">Enterprise</Badge>}
+                {isAlgorithmUnavailableInFips(alg, config.fipsEnabled) && (
+                  <span className="text-xs text-muted">Not available in FIPS mode</span>
+                )}
               </label>
             </div>
           );

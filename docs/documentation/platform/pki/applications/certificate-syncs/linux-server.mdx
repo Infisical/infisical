@@ -157,7 +157,7 @@ Infisical writes a new keystore on every sync instead of adding to the file on t
 </Warning>
 
 <Note>
-  PKCS#12 and Java KeyStore can't hold [composite ML-DSA certificates](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules), so a sync with either format skips any certificate with a composite certificate in its chain and doesn't remove certificates from the server while it skips one. Use PEM for composite certificates.
+  PKCS#12 and Java KeyStore can't hold [composite ML-DSA certificates](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules), so a sync with either format skips any certificate with a composite certificate in its chain. The files a skipped certificate replaces stay on the server unless the certificate in them was revoked or deleted, and removal still applies to every other certificate. Use PEM for composite certificates.
 </Note>
 
 For a certificate whose common name is `app.example.com`, synced to `/etc/ssl/certs` with the default `{{commonName}}` name schema, the delivered files are:

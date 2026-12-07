@@ -488,7 +488,8 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     destination: PkiSync,
     names: string[],
     syncOptions: object = {},
-    syncRecords: object[] = []
+    syncRecords: object[] = [],
+    certificatesById: Record<string, object> = {}
   ) => {
     providerSyncCertificates.mockImplementation(async (_pkiSync, certificateMap: object) => ({
       uploaded: Object.keys(certificateMap).length,
@@ -498,7 +499,11 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     const result = await PkiSyncFns.syncCertificates(
       { destination, syncOptions } as never,
       Object.fromEntries(names.map((name) => [name, certificates[name]])),
-      { gatewayV2Service: {}, certificateSyncDAL: { findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords) } } as never
+      {
+        gatewayV2Service: {},
+        certificateSyncDAL: { findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords) },
+        certificateDAL: { findById: vi.fn(async (id: string) => certificatesById[id]) }
+      } as never
     );
     const [[sentPkiSync, sentCertificateMap]] = providerSyncCertificates.mock.calls as [
       [{ syncOptions: Record<string, unknown>; retainedDestinationIdentifiers?: Set<string> }, object]
@@ -587,6 +592,57 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(skippedRun.retainedDestinationIdentifiers).toEqual(
       new Set(["arn:aws:acm:us-east-1:111111111111:certificate/old", "/etc/ssl/old.pem"])
     );
+  });
+
+  test("a skipped renewal stops protecting the entry it replaces once the certificate installed there is revoked", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const predecessorArn = "arn:aws:acm:us-east-1:111111111111:certificate/predecessor";
+    const syncRecords = [{ certificateId: "composite-certificate-id", externalIdentifier: predecessorArn }];
+    const skippedRenewal = { id: "composite-certificate-id", renewedFromCertificateId: "skipped-renewal-id" };
+    const earlierSkippedRenewal = {
+      id: "skipped-renewal-id",
+      status: "active",
+      keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+      renewedFromCertificateId: "installed-id"
+    };
+    const runWithInstalled = async (installed: object) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classical"], syncOptions, syncRecords, {
+        "composite-certificate-id": skippedRenewal,
+        "skipped-renewal-id": earlierSkippedRenewal,
+        "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", ...installed }
+      });
+    };
+
+    const activeRun = await runWithInstalled({
+      status: "active",
+      deletedAt: null,
+      renewedFromCertificateId: "older-id"
+    });
+    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
+
+    const revokedRun = await runWithInstalled({ status: "revoked", deletedAt: null });
+    expect(revokedRun.retainedDestinationIdentifiers).toBeUndefined();
+
+    const deletedRun = await runWithInstalled({ status: "active", deletedAt: new Date() });
+    expect(deletedRun.retainedDestinationIdentifiers).toBeUndefined();
+
+    providerSyncCertificates.mockReset();
+    const revokedSkippedRun = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["composite", "classical"],
+      syncOptions,
+      syncRecords,
+      {
+        "composite-certificate-id": skippedRenewal,
+        "skipped-renewal-id": { ...earlierSkippedRenewal, status: "revoked" },
+        "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
+      }
+    );
+    expect(revokedSkippedRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
   });
 
   test("a keystore export that skipped a composite certificate never delivered keeps removing certificates", async ({

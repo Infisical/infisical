@@ -25,6 +25,7 @@ import {
   getCaKeyIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
   getSignatureIncompatibilityReason,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
   isAlgorithmUnavailableInFips,
   isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
@@ -63,18 +64,18 @@ const AlgorithmOptions = ({
       {nonePlaceholder && <SelectItem value={NONE_VALUE}>{nonePlaceholder}</SelectItem>}
       {options.map((algorithm) => {
         const isGated = isPqcAlgorithm(algorithm.value) && !subscription?.pkiPqc;
+        const fipsReason = isAlgorithmUnavailableInFips(algorithm.value, config.fipsEnabled)
+          ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+          : undefined;
         const incompatibilityReason = isGated
-          ? undefined
-          : getIncompatibilityReason(algorithm.value, caKeyAlgorithm, isExternalCa);
+          ? fipsReason
+          : (fipsReason ?? getIncompatibilityReason(algorithm.value, caKeyAlgorithm, isExternalCa));
 
         const item = (
           <SelectItem
             key={algorithm.value}
             value={algorithm.value}
-            disabled={
-              Boolean(incompatibilityReason) ||
-              isAlgorithmUnavailableInFips(algorithm.value, config.fipsEnabled)
-            }
+            disabled={Boolean(incompatibilityReason)}
           >
             <span className="flex items-center gap-2">
               {algorithm.label}

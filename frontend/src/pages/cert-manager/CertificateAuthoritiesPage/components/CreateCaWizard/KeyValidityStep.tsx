@@ -377,6 +377,9 @@ export const KeyValidityStep = ({
                           <div className="flex items-center gap-2">
                             {label}
                             {pqcLocked && <Badge variant="info">Enterprise</Badge>}
+                            {isAlgorithmUnavailableInFips(value, config.fipsEnabled) && (
+                              <span className="text-xs text-muted">Not available in FIPS mode</span>
+                            )}
                           </div>
                         </SelectItem>
                       );

@@ -166,6 +166,11 @@ export const compositeSign = async (
     signMlDsa(messageRepresentative, combination.label),
     signClassical(messageRepresentative)
   ]);
+  if (mlDsaSignature.length !== combination.mlDsa.signatureLength || classicalSignature.length === 0) {
+    throw new Error(
+      `Composite ${combination.label} signing returned an ML-DSA signature of ${mlDsaSignature.length} bytes (expected ${combination.mlDsa.signatureLength}) and a classical signature of ${classicalSignature.length} bytes`
+    );
+  }
   return Buffer.concat([mlDsaSignature, classicalSignature]);
 };
 

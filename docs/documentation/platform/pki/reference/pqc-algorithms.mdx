@@ -107,14 +107,15 @@ Composite CAs and certificates follow these rules:
 
 - Only a composite CA, or a self-signed certificate profile, can issue a certificate with a composite key
 - A composite intermediate CA needs a composite parent CA, including an external parent CA that signs its CSR
-- A composite intermediate CA can't be signed through an external CA provider such as Venafi or Active Directory Certificate Services, because those providers don't issue composite certificates. Sign it with a composite internal CA, or download its CSR and sign it with your own composite root CA
+- A composite intermediate CA can't be signed through an external CA provider such as Venafi or Active Directory Certificate Services, because those providers don't issue composite certificates, so sign it with a composite internal CA or download its CSR and sign it with your own composite root CA
 - A composite CA can also issue RSA, ECDSA, and ML-DSA certificates if the [certificate policy](/documentation/platform/pki/settings/policies) allows those key algorithms and the CA's composite signature algorithm
 - A composite CA signs its certificates, CRLs, and OCSP responses with composite signatures
 - If a certificate profile on a composite CA has a default key usage for encryption or key agreement, such as **Key Encipherment**, a request that uses that default needs an RSA or ECDSA key in its CSR or key algorithm, and one that names no key algorithm gets a composite key and fails
 - A composite CA can't import a cross-signed certificate from a classical CA, because the classical issuer would add a classical link to the chain of every certificate the CA issues
+- Every CA in the chain you import with a composite intermediate CA's certificate must have a composite key, for the same reason
 - An existing CA can't switch to a composite key, so create a new CA hierarchy for composite certificates
 - Certificates with a composite certificate anywhere in their chain export only as PEM, because PKCS#12 and Java KeyStore files can't hold composite keys or composite chains
 - [SCEP enrollment](/documentation/platform/pki/applications/enrollment-methods/scep) can't use a composite CA, or a CA with a composite certificate anywhere in its chain, because SCEP clients only support RSA and ECDSA
 - Only the [Linux server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [AWS Secrets Manager](/documentation/platform/pki/applications/certificate-syncs/aws-secrets-manager), and [Chef](/documentation/platform/pki/applications/certificate-syncs/chef) certificate syncs deliver composite certificates, and only in PEM format
 - Certificate syncs treat every certificate with a composite certificate anywhere in its chain as a composite certificate, including RSA, ECDSA, and ML-DSA certificates, so other certificate syncs skip them
-- A Linux server certificate sync that exports PKCS#12 or JKS doesn't remove certificates from the server while it skips a composite certificate
+- When a certificate sync skips a composite certificate, the destination keeps the entry it replaces unless the certificate in that entry was revoked or deleted, and removal still applies to every other certificate

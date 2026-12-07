@@ -25,11 +25,14 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { useServerConfig } from "@app/context";
 import {
   EXTENDED_KEY_USAGES_OPTIONS,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
   getCaKeyIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
   getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
   isCompositeAlgorithm,
   KEY_USAGES_OPTIONS,
   NON_SIGNING_KEY_USAGES
@@ -298,6 +301,11 @@ export const ProfileDefaultsStep = ({
   caKeyAlgorithm,
   isExternalCa
 }: Props) => {
+  const { config } = useServerConfig();
+  const getFipsReason = (algorithm: string) =>
+    isAlgorithmUnavailableInFips(algorithm, config.fipsEnabled)
+      ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+      : undefined;
   const watchedPolicyId = watch("certificatePolicyId");
   const watchedDefaultsIsCA = watch("defaults.basicConstraints.isCA") || false;
   const watchedDefaultSubjectAttrs = watch("defaults.subjectAttributes") || [];
@@ -501,11 +509,13 @@ export const ProfileDefaultsStep = ({
                     <SelectContent position="popper">
                       <SelectItem value={NO_DEFAULT}>No default</SelectItem>
                       {policyConstraints.allowedSignatureAlgorithms.map((option) => {
-                        const incompatibilityReason = getSignatureIncompatibilityReason(
-                          option.value,
-                          caKeyAlgorithm,
-                          watchedDefaultKeyAlg
-                        );
+                        const incompatibilityReason =
+                          getFipsReason(option.value) ??
+                          getSignatureIncompatibilityReason(
+                            option.value,
+                            caKeyAlgorithm,
+                            watchedDefaultKeyAlg
+                          );
 
                         const item = (
                           <SelectItem
@@ -556,6 +566,7 @@ export const ProfileDefaultsStep = ({
                       <SelectItem value={NO_DEFAULT}>No default</SelectItem>
                       {policyConstraints.allowedKeyAlgorithms.map((option) => {
                         const incompatibilityReason =
+                          getFipsReason(option.value) ??
                           getRequiredKeyUsageIncompatibilityReason(
                             option.value,
                             policyConstraints.requiredKeyUsages

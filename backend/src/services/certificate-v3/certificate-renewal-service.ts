@@ -247,6 +247,14 @@ const isSourcedOutsideInfisical = (certificate: TCertificates) =>
 const isEveryRenewalHeldForApproval = (certificate: TCertificates, policyOperation: CertRequestPolicyOperation) =>
   policyOperation === CertRequestPolicyOperation.Renewal || isSourcedOutsideInfisical(certificate);
 
+const getSelfSignedSignatureForKey = (keyAlgorithm: CertKeyAlgorithm) => {
+  if (isPqcAlgorithm(keyAlgorithm)) return keyAlgorithm as unknown as CertSignatureAlgorithm;
+  if ([CertKeyAlgorithm.ECDSA_P256, CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ECDSA_P521].includes(keyAlgorithm)) {
+    return CertSignatureAlgorithm.ECDSA_SHA256;
+  }
+  return CertSignatureAlgorithm.RSA_SHA256;
+};
+
 class RenewalBlockedError extends BadRequestError {
   readonly renewalError: string;
 
@@ -891,7 +899,8 @@ export const certificateRenewalServiceFactory = ({
     originalSignatureAlgorithm,
     originalKeyAlgorithm,
     profileCustomExtensions,
-    maxTtlDays
+    maxTtlDays,
+    isSelfSigned
   }: {
     originalCert: TCertificates;
     policy: Parameters<TCertificatePolicyServiceFactory["validateRequestAgainstPolicy"]>[0];
@@ -903,6 +912,7 @@ export const certificateRenewalServiceFactory = ({
     originalKeyAlgorithm?: CertKeyAlgorithm;
     profileCustomExtensions?: TProfileCustomExtension[] | null;
     maxTtlDays?: number;
+    isSelfSigned: boolean;
   }) => {
     const originalTtl = certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
 
@@ -946,7 +956,19 @@ export const certificateRenewalServiceFactory = ({
 
     const requestedTtl = mergedRequest.validity?.ttl || originalTtl;
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
-    const certificateRequest = { ...mergedRequest, validity: { ttl } };
+    const renewalKeyAlgorithm = mergedRequest.keyAlgorithm || originalKeyAlgorithm;
+    const isInheritedSignatureUnusable =
+      isSelfSigned &&
+      !attributes?.signatureAlgorithm &&
+      Boolean(mergedRequest.signatureAlgorithm && renewalKeyAlgorithm) &&
+      !isSelfSignedSignatureAllowed(mergedRequest.signatureAlgorithm!, renewalKeyAlgorithm!);
+    const certificateRequest = {
+      ...mergedRequest,
+      ...(isInheritedSignatureUnusable && {
+        signatureAlgorithm: getSelfSignedSignatureForKey(renewalKeyAlgorithm as CertKeyAlgorithm)
+      }),
+      validity: { ttl }
+    };
 
     const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest, {
       profileCustomExtensions
@@ -1728,7 +1750,8 @@ export const certificateRenewalServiceFactory = ({
           originalKeyAlgorithm,
           profileCustomExtensions: profile?.defaults?.customExtensions,
           maxTtlDays:
-            externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined
+            externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined,
+          isSelfSigned: issuerType === IssuerType.SELF_SIGNED
         });
 
         changedAttributes = buildRenewalAuditChanges(replayedRequest, { ...certificateRequest, validity: { ttl } });
@@ -1784,19 +1807,11 @@ export const certificateRenewalServiceFactory = ({
           notAfter
         });
 
-        const renewalKeyAlgorithm = certificateRequest.keyAlgorithm || originalKeyAlgorithm;
-        const isInheritedSignatureUnusable =
-          issuerType === IssuerType.SELF_SIGNED &&
-          !attributes?.signatureAlgorithm &&
-          Boolean(certificateRequest.signatureAlgorithm && renewalKeyAlgorithm) &&
-          !isSelfSignedSignatureAllowed(certificateRequest.signatureAlgorithm!, renewalKeyAlgorithm!);
         const { signatureAlgorithm: effectiveSignatureAlgorithm, keyAlgorithm: effectiveKeyAlgorithm } =
           getEffectiveAlgorithms(
-            (isInheritedSignatureUnusable
-              ? undefined
-              : certificateRequest.signatureAlgorithm) as CertSignatureAlgorithm,
+            certificateRequest.signatureAlgorithm as CertSignatureAlgorithm,
             certificateRequest.keyAlgorithm as CertKeyAlgorithm,
-            isInheritedSignatureUnusable ? undefined : originalSignatureAlgorithm,
+            originalSignatureAlgorithm,
             originalKeyAlgorithm
           );
         const renewalAltNames = certificateRequest.subjectAlternativeNames ?? [];

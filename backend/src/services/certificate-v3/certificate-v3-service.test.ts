@@ -4417,6 +4417,69 @@ describe("CertificateV3Service", () => {
         expect((outcome as Error).message).toMatch(/requires approval/);
       });
 
+      it("checks the policy against the signature a self-signed renewal off a composite key actually gets", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({
+          ...mockOriginalCert,
+          caId: null,
+          keyAlgorithm: CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+        } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        vi.mocked(mockCertificatePolicyService.validateRequestAgainstPolicy).mockImplementation(
+          (_policy, request) =>
+            (request.signatureAlgorithm === CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+              ? { isValid: true, errors: [], warnings: [] }
+              : { isValid: false, errors: ["Signature algorithm not allowed"], warnings: [] }) as never
+        );
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 },
+            ...mockActorContext
+          })
+        ).rejects.toThrow(/Signature algorithm not allowed/);
+        expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA256 }),
+          expect.anything()
+        );
+      });
+
+      it.each([
+        [CertKeyAlgorithm.ECDSA_P384, CertSignatureAlgorithm.ECDSA_SHA256],
+        [CertKeyAlgorithm.ML_DSA_65, CertSignatureAlgorithm.ML_DSA_65]
+      ])(
+        "labels a self-signed renewal off a composite key onto %s with the signature it gets",
+        async (keyAlgorithm, expectedSignature) => {
+          const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+          setupRenewal({
+            ...mockOriginalCert,
+            caId: null,
+            keyAlgorithm: CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256,
+            signatureAlgorithm: CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256
+          } as never);
+          vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+
+          await service
+            .renewCertificate({
+              certificateId: "cert-123",
+              renewalKeySource: CertificateRenewalKeySource.New,
+              attributes: { keyAlgorithm },
+              ...mockActorContext
+            })
+            .catch(() => undefined);
+
+          expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ signatureAlgorithm: expectedSignature }),
+            expect.anything()
+          );
+        }
+      );
+
       it("still renews a self-signed certificate from an RSA key onto an ECDSA key, as before composite keys", async () => {
         const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
         setupRenewal({ ...mockOriginalCert, caId: null } as never);

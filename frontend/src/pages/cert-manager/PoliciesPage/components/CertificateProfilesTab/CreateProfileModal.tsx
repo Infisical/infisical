@@ -697,19 +697,27 @@ export const CreateProfileForm = ({
         ]
       : EXTENDED_KEY_USAGES_OPTIONS.map((option) => option.value);
 
-    const policySignatureAlgorithms = selectedPolicyData.algorithms?.signature?.length
-      ? new Set(selectedPolicyData.algorithms.signature.map(mapPolicySignatureAlgorithmToApi))
-      : null;
-    const allowedSignatureAlgorithms = SIGNATURE_ALGORITHMS_OPTIONS.filter(
-      (option) => !policySignatureAlgorithms || policySignatureAlgorithms.has(option.value)
-    ).map((option) => ({ value: option.value as string, label: option.label }));
-
-    const policyKeyAlgorithms = selectedPolicyData.algorithms?.keyAlgorithm?.length
-      ? new Set(selectedPolicyData.algorithms.keyAlgorithm.map(mapPolicyKeyAlgorithmToApi))
-      : null;
-    const allowedKeyAlgorithms = certKeyAlgorithms
-      .filter((option) => !policyKeyAlgorithms || policyKeyAlgorithms.has(option.value))
-      .map((option) => ({ value: option.value as string, label: option.label }));
+    const toAlgorithmOptions = (
+      policyAlgorithms: string[] | undefined,
+      mapToApi: (algorithm: string) => string,
+      options: readonly { value: string; label: string }[]
+    ) =>
+      policyAlgorithms?.length
+        ? [...new Set(policyAlgorithms.map(mapToApi))].map((value) => ({
+            value,
+            label: options.find((option) => option.value === value)?.label ?? value
+          }))
+        : options.map((option) => ({ value: option.value as string, label: option.label }));
+    const allowedSignatureAlgorithms = toAlgorithmOptions(
+      selectedPolicyData.algorithms?.signature,
+      mapPolicySignatureAlgorithmToApi,
+      SIGNATURE_ALGORITHMS_OPTIONS
+    );
+    const allowedKeyAlgorithms = toAlgorithmOptions(
+      selectedPolicyData.algorithms?.keyAlgorithm,
+      mapPolicyKeyAlgorithmToApi,
+      certKeyAlgorithms
+    );
 
     let allowedSubjectAttributeTypes: CertSubjectAttributeType[];
     if (selectedPolicyData.subject) {

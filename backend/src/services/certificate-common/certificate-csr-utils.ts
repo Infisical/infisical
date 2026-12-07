@@ -1,3 +1,5 @@
+import { CertificationRequest } from "@peculiar/asn1-csr";
+import { AsnConvert } from "@peculiar/asn1-schema";
 import * as x509 from "@peculiar/x509";
 
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -116,6 +118,18 @@ export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x
 export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest) => {
   const csrKeyAlgorithm = csr.publicKey.algorithm.name;
   assertCompositeAlgorithmAvailable(csrKeyAlgorithm);
+  if (isCompositeAlgorithm(csrKeyAlgorithm)) {
+    const { certificationRequestInfo, signatureAlgorithm } = AsnConvert.parse(csr.rawData, CertificationRequest);
+    if (
+      [certificationRequestInfo.subjectPKInfo.algorithm, signatureAlgorithm].some(
+        ({ parameters }) => parameters !== undefined
+      )
+    ) {
+      throw new BadRequestError({
+        message: `The certificate signing request's ${csrKeyAlgorithm} key or signature algorithm has parameters, which composite algorithms don't allow. Generate the CSR with a tool that supports RFC 10073 composite keys.`
+      });
+    }
+  }
   if (isCompositeAlgorithm(csrKeyAlgorithm) && csr.signatureAlgorithm.name !== csrKeyAlgorithm) {
     throw new BadRequestError({
       message: `The certificate signing request has a ${csrKeyAlgorithm} public key but is signed with ${csr.signatureAlgorithm.name}. A composite key must sign its own request with the same algorithm. Supply the CSR exactly as it was generated.`

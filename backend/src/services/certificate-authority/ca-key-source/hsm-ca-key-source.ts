@@ -11,6 +11,7 @@ import { bufferToArrayBuffer, ecdsaRawRsToDer, Pkcs11Mechanism } from "@app/lib/
 import { BadRequestError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
+import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { THsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
@@ -139,6 +140,11 @@ export const hsmCaKeySourceFactory = ({
           caKeyAlgorithm: keyAlgorithm,
           keyAlgorithm: getHsmClassicalKeyAlgorithm(keyAlgorithm),
           requiresMlDsaContext: true
+        }).catch((err: unknown) => {
+          logger.warn(
+            `Composite CA key generation failed after its ML-DSA key was created on the HSM; remove the orphaned key [hsmConnectorId=${hsmConnectorId}] [keyLabel=${mlDsaKey.keyLabel}] [keyId=${mlDsaKey.keyId}]`
+          );
+          throw err;
         });
         return {
           hsmConnectorId,

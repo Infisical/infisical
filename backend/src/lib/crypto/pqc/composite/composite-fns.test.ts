@@ -105,6 +105,19 @@ describe("composite ML-DSA signatures", () => {
     expect(await compositeVerify(combination, publicKey, message, signature)).toBe(false);
   });
 
+  test("refuses to assemble a signature from an empty component", async ({ skip }) => {
+    if (!isOpensslAvailable) skip();
+    const { combination, sk } = vectors.find(({ tcId }) => tcId === "id-MLDSA65-ECDSA-P256-SHA512")!;
+    const { signMlDsa, signClassical } = createCompositeSoftwareSigners(combination, Buffer.from(sk, "base64"));
+
+    await expect(
+      compositeSign(combination, message, { signMlDsa: async () => Buffer.alloc(0), signClassical })
+    ).rejects.toThrow("ML-DSA signature of 0 bytes");
+    await expect(
+      compositeSign(combination, message, { signMlDsa, signClassical: async () => Buffer.alloc(0) })
+    ).rejects.toThrow("classical signature of 0 bytes");
+  });
+
   test("matches an imported composite private key only to its own public key", async ({ skip }) => {
     if (!isOpensslAvailable) skip();
     const { combination, pk, sk } = vectors.find(({ tcId }) => tcId === "id-MLDSA87-ECDSA-P384-SHA512")!;

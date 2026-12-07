@@ -27,6 +27,7 @@ import {
   exportPqcKeyToDer,
   exportPqcKeyToPem,
   getPqcCrypto,
+  isCompositeAlgorithm,
   isPqcAlgorithm,
   isPqcCryptoKey
 } from "@app/lib/crypto/pqc";
@@ -1730,6 +1731,16 @@ export const internalCertificateAuthorityServiceFactory = ({
       caKeyAlgorithm: extractCertificateAlgorithms(parentCertObj).keyAlgorithm,
       keyAlgorithm: ca.internalCa.keyAlgorithm
     });
+    const classicalAncestorCertObj = isCompositeAlgorithm(ca.internalCa.keyAlgorithm)
+      ? chainItems
+          .slice(2)
+          .find((ancestorCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(ancestorCertObj).keyAlgorithm))
+      : undefined;
+    if (classicalAncestorCertObj) {
+      throw new BadRequestError({
+        message: `A composite certificate authority can't use this chain, because '${classicalAncestorCertObj.subject}' in it uses ${extractCertificateAlgorithms(classicalAncestorCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
+      });
+    }
 
     const [parentCa] = await certificateAuthorityDAL.findWithAssociatedCa({
       [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,

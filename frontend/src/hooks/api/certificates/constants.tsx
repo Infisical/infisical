@@ -108,6 +108,9 @@ const FIPS_UNAVAILABLE_KEY_ALGORITHMS: readonly string[] = [
 export const isAlgorithmUnavailableInFips = (algorithm: string, fipsEnabled?: boolean) =>
   Boolean(fipsEnabled) && FIPS_UNAVAILABLE_KEY_ALGORITHMS.includes(algorithm);
 
+export const FIPS_UNAVAILABLE_ALGORITHM_REASON =
+  "This instance runs in FIPS mode, which doesn't allow Ed25519.";
+
 export const certKeyAlgorithms = [
   CertKeyAlgorithm.RSA_2048,
   CertKeyAlgorithm.RSA_3072,

@@ -398,6 +398,94 @@ describe("composite key algorithm guards", () => {
     });
   });
 
+  describe("installing a composite certificate with its chain", () => {
+    let isOpensslAvailable = false;
+
+    beforeAll(async () => {
+      isOpensslAvailable = await verifyPqcOpenSSLAvailability();
+      if (isOpensslAvailable) await initializePqcSupport();
+    });
+
+    afterAll(() => {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    });
+
+    const buildCompositeUnderClassicalRoot = async () => {
+      const compositeAlg = { name: COMPOSITE_CA_ALGORITHM };
+      const generateCompositeKeys = async () =>
+        (await getPqcCrypto().subtle.generateKey(compositeAlg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const exportSpki = async (keys: CryptoKeyPair) => getPqcCrypto().subtle.exportKey("spki", keys.publicKey);
+      const parentKeys = await generateCompositeKeys();
+      const childKeys = await generateCompositeKeys();
+
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+      const root = await issueEcCaCertificate("classical-root");
+      const parent = await x509.X509CertificateGenerator.create({
+        serialNumber: "03",
+        subject: subject("composite-parent"),
+        issuer: root.cert.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: root.key,
+        publicKey: await exportSpki(parentKeys),
+        signingAlgorithm: signing,
+        extensions: caExtensions
+      });
+      x509.cryptoProvider.set(getPqcCrypto());
+      const child = await x509.X509CertificateGenerator.create({
+        serialNumber: "04",
+        subject: subject("composite-intermediate"),
+        issuer: parent.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: parentKeys.privateKey,
+        publicKey: await exportSpki(childKeys),
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+      return { root: root.cert, parent, child };
+    };
+
+    const importComposite = (certificate: string, certificateChain: string) => {
+      const { service, internalCertificateAuthorityDAL } = buildService({
+        internalCa: {
+          type: InternalCaType.INTERMEDIATE,
+          keyAlgorithm: COMPOSITE_CA_ALGORITHM,
+          commonName: "composite-intermediate",
+          organization: "",
+          ou: "",
+          country: "",
+          province: "",
+          locality: "",
+          maxPathLength: null,
+          parentCaId: null,
+          activeCaCertId: null
+        }
+      });
+      const result = service.importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate,
+        certificateChain
+      } as never);
+      return { result, internalCertificateAuthorityDAL };
+    };
+
+    test("refuses a composite parent signed by a classical root", async ({ skip }) => {
+      if (!isOpensslAvailable) skip();
+      const { root, parent, child } = await buildCompositeUnderClassicalRoot();
+
+      const { result, internalCertificateAuthorityDAL } = importComposite(
+        child.toString("pem"),
+        `${parent.toString("pem")}\n${root.toString("pem")}`
+      );
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("'CN=classical-root' in it uses EC_prime256v1");
+      expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe("signing a CSR", () => {
     let isOpensslAvailable = false;
 

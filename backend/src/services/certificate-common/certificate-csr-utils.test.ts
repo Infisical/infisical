@@ -285,6 +285,28 @@ describe("composite CSRs", () => {
     ).rejects.toThrow("Only a composite certificate authority");
   });
 
+  it.for([
+    ["key", "subjectPKInfo"],
+    ["signature", "signature"]
+  ])("refuses a CSR whose composite %s algorithm carries parameters", async ([, field], { skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const csr = await buildCsr(await generateKeys());
+    const withParameters = AsnConvert.parse(csr.rawData, CertificationRequest);
+    const algorithm =
+      field === "subjectPKInfo"
+        ? withParameters.certificationRequestInfo.subjectPKInfo.algorithm
+        : withParameters.signatureAlgorithm;
+    algorithm.parameters = new Uint8Array([5, 0]).buffer;
+
+    await expect(
+      assertCsrKeyIssuable({
+        caName: "composite-ca",
+        caKeyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
+        csr: new x509.Pkcs10CertificateRequest(AsnConvert.serialize(withParameters))
+      })
+    ).rejects.toThrow("which composite algorithms don't allow");
+  });
+
   it("refuses a CSR whose signature algorithm is a different composite than its key", async ({ skip }) => {
     if (!isPqcOpensslAvailable) skip();
     const csr = await buildCsr(await generateKeys());
