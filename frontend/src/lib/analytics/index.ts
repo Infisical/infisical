@@ -6,7 +6,8 @@ import {
   OrganizationAnalyticsEventMap,
   SignupFlowCompletedProperties,
   ThemePreferenceChangedProperties,
-  UiVersion
+  UiVersion,
+  V4SwitchSource
 } from "./events";
 
 export const analytics = {
@@ -36,6 +37,27 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
+  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId?: string) {
+    const event = enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff;
+    if (orgId) {
+      analytics.captureForOrganization(event, orgId, { source });
+      return;
+    }
+    new Telemetry().getInstance().capture(event, { source });
+  },
+  captureV4DailySession(orgId: string) {
+    const userId = new Telemetry().getInstance().api?.get_distinct_id();
+    if (!userId) return;
+    const key = `v4-session-day:${userId}`;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (window.localStorage.getItem(key) === today) return;
+      window.localStorage.setItem(key, today);
+    } catch {
+      return;
+    }
+    analytics.captureForOrganization(AnalyticsEvent.V4DailySession, orgId, {});
+  },
   captureForOrganization<Event extends OrganizationAnalyticsEvent>(
     event: Event,
     orgId: string,
@@ -59,5 +81,6 @@ export type {
   OnboardingResource,
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
-  SecretsAddResourceMenuSource
+  SecretsAddResourceMenuSource,
+  V4SwitchSource
 } from "./events";

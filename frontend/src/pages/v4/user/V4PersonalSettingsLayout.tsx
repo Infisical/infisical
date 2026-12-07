@@ -17,12 +17,13 @@ const SessionProvider = ({ children }: { children: ReactNode }) => {
 };
 
 export const V4PersonalSettingsLayout = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
+  const { v4Mode, organizationId } = useRouteContext({ from: "/v4/personal-settings" });
   useEffect(() => {
     if (v4Mode !== "live") return undefined;
     analytics.registerUiVersion("v4");
+    if (organizationId) analytics.captureV4DailySession(organizationId);
     return () => analytics.unregisterUiVersion();
-  }, [v4Mode]);
+  }, [v4Mode, organizationId]);
   return (
     <SessionProvider>
       <V4Shell banners="personal" nav={{ crumbs: [{ label: "Personal settings" }] }}>

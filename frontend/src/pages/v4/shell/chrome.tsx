@@ -146,7 +146,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
       failed("Failed to log out", error);
     }
   };
-  const switchToClassic = () => toClassic(classicHrefOf(router.state.location.href));
+  const switchToClassic = () =>
+    toClassic(classicHrefOf(router.state.location.href), "account-menu");
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",

@@ -460,7 +460,11 @@ const ClassicUi = () => {
       title="Classic UI"
       description="Applies to this browser. Switch back anytime from Personal settings."
       action={
-        <Button variant="outline" size="xs" onClick={() => switchToClassic("/personal-settings")}>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => switchToClassic("/personal-settings", "settings-card")}
+        >
           Switch to classic UI
         </Button>
       }

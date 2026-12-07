@@ -12,8 +12,9 @@ export const V4AdminRoot = () => {
   useEffect(() => {
     if (v4Mode !== "live") return undefined;
     analytics.registerUiVersion("v4");
+    if (organizationId) analytics.captureV4DailySession(organizationId);
     return () => analytics.unregisterUiVersion();
-  }, [v4Mode]);
+  }, [v4Mode, organizationId]);
   if (v4Mode === "demo") {
     return (
       <V4SessionContext value={demoSession}>

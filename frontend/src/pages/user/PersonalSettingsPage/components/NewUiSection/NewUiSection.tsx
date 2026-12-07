@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
 
 import { createNotification } from "@app/components/notifications";
 import {
@@ -15,9 +15,13 @@ import { toV4Href } from "@app/helpers/v4Bridge";
 export const NewUiSection = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const orgId = useRouteContext({
+    from: "/_authenticate",
+    select: (context) => context.organizationId
+  });
 
   const switchToNewUi = () => {
-    if (!setV4Preference(true)) {
+    if (!setV4Preference(true, { source: "settings-card", orgId })) {
       createNotification({
         type: "error",
         text: "Couldn't switch to the new UI. This browser blocked saving the setting."

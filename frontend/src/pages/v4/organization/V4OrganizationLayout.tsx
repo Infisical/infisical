@@ -27,13 +27,16 @@ const SessionProvider = ({ children }: { children: ReactNode }) => {
 };
 
 export const V4OrganizationLayout = () => {
-  const { v4Mode } = useRouteContext({ from: "/v4/organizations/$orgId" });
+  const context = useRouteContext({ from: "/v4/organizations/$orgId" });
+  const { v4Mode } = context;
+  const organizationId = context.v4Mode === "live" ? context.organizationId : undefined;
   const fullScreen = useMatches({ select: (matches) => matches.at(-1)?.staticData.fullScreen });
   useEffect(() => {
     if (v4Mode !== "live") return undefined;
     analytics.registerUiVersion("v4");
+    if (organizationId) analytics.captureV4DailySession(organizationId);
     return () => analytics.unregisterUiVersion();
-  }, [v4Mode]);
+  }, [v4Mode, organizationId]);
   return (
     <SessionProvider>
       {fullScreen ? (
