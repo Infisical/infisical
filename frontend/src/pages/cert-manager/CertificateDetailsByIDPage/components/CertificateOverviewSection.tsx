@@ -189,7 +189,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                   <Detail>
                     <DetailLabel>Revoked At</DetailLabel>
                     <DetailValue>
-                      <div className="flex flex-col">
+                      <div className="flex flex-col items-start">
                         <UtcDateWithLocalTooltip date={certificate.revokedAt} />
                         {getRevokedAtNote(certificate.revokedVia) && (
                           <span className="text-xs text-muted">
