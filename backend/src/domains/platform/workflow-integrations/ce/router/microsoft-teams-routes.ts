@@ -65,14 +65,14 @@ export const registerMicrosoftTeamsRoutes = async (
     method: "POST",
     url: "/",
     config: {
-      rateLimit: readLimit
+      rateLimit: writeLimit
     },
     schema: {
       operationId: "completeMicrosoftTeamsIntegration",
       body: z.object({
         redirectUri: z.string().trim().max(2048),
         tenantId: z.string().uuid(),
-        slug: z.string().max(255),
+        slug: slugSchema({ max: 64 }),
         description: z.string().max(255).optional(),
         code: z.string().trim().max(4096)
       })

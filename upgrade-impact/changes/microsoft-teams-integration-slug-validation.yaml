@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Microsoft Teams integration slugs are validated on create
+description: POST /api/v1/workflow-integrations/microsoft-teams refuses a slug longer than 64 characters or with anything but lowercase letters, numbers and hyphens, as renaming already did. Existing integrations keep their slugs.
+action: Change scripts that create Microsoft Teams integrations to send a slug in that format.

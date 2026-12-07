@@ -271,7 +271,7 @@ export const registerSlackRoutes = async (
     method: "PATCH",
     url: "/:id",
     config: {
-      rateLimit: readLimit
+      rateLimit: writeLimit
     },
     schema: {
       operationId: "updateSlackIntegration",
