@@ -81,6 +81,6 @@ A **CA Certificate Expiration** alert, in the **Certificate Authorities** group,
 Without filters, the alert covers every internal CA that has a certificate. To cover only some CAs, add a **Certificate Authorities** filter in the **Filters** step and select up to 100 CAs. CA alerts also differ from certificate alerts in these ways:
 
 - The alert doesn't cover external CAs, such as AWS Private CA, Active Directory Certificate Services, or DigiCert, because Infisical doesn't store when their certificates expire
-- A CA that's waiting for its certificate isn't covered until you install one
+- A CA with no certificate isn't covered until you install one
 - When you renew a CA, the alert follows its new certificate
 - If you delete a CA that the filter lists, the **Filters** step shows it as **Unknown CA** when you edit the alert, so you can remove it
