@@ -53,8 +53,6 @@ export const discoverOidcIssuer = async (discoveryURL: string) => {
   } catch (err) {
     if (err instanceof BadRequestError) throw err;
     const { host } = new URL(discoveryDocumentUrl);
-    // Only fields that cannot carry text from the provider: its error messages and bodies are attacker-reachable
-    // through this unauthenticated route.
     const { name, code, response } = err as { name?: string; code?: string; response?: { statusCode?: number } };
     logger.warn({ host, errorName: name, errorCode: code, statusCode: response?.statusCode }, "OIDC discovery failed");
     throw new BadRequestError({
