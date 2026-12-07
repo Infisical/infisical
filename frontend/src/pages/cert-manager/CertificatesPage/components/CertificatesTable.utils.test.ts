@@ -23,6 +23,7 @@ import {
   getCertificateActionApproval,
   getCertificateActionMenuState,
   getCertificateChangeSummary,
+  getRevokedAtNote,
   getCertificateDeletionTitle,
   getCertificateDeletionToast,
   getCertificateDeletionWarning,
@@ -780,5 +781,18 @@ describe("canRenewOnExistingKeyPair", () => {
   it("refuses a certificate without its private key that can't renew from a CSR", () => {
     expect(canRenewOnExistingKeyPair({ hasPrivateKey: false, canRenewFromCsr: false })).toBe(false);
     expect(canRenewOnExistingKeyPair({ hasPrivateKey: false })).toBe(false);
+  });
+});
+
+describe("getRevokedAtNote", () => {
+  it("says a revocation the certificate authority made is dated when Infisical detected it", () => {
+    expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toBe(
+      "When Infisical detected the revocation"
+    );
+  });
+
+  it("adds nothing for a revocation made through Infisical", () => {
+    expect(getRevokedAtNote(CertificateChangeVia.Ui)).toBeNull();
+    expect(getRevokedAtNote(null)).toBeNull();
   });
 });

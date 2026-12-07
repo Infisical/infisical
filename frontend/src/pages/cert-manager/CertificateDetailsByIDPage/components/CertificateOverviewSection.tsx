@@ -30,7 +30,8 @@ import {
   getCertificateChangeSummary,
   getCertificateDisplayStatus,
   getCertSourceLabel,
-  getCertValidUntilBadgeDetails
+  getCertValidUntilBadgeDetails,
+  getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
 
@@ -188,7 +189,14 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                   <Detail>
                     <DetailLabel>Revoked At</DetailLabel>
                     <DetailValue>
-                      <UtcDateWithLocalTooltip date={certificate.revokedAt} />
+                      <div className="flex flex-col">
+                        <UtcDateWithLocalTooltip date={certificate.revokedAt} />
+                        {getRevokedAtNote(certificate.revokedVia) && (
+                          <span className="text-xs text-muted">
+                            {getRevokedAtNote(certificate.revokedVia)}
+                          </span>
+                        )}
+                      </div>
                     </DetailValue>
                   </Detail>
                 )}

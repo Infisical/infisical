@@ -15,8 +15,9 @@ import { DetailLayout, Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, type DataListItem, List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
@@ -25,14 +26,19 @@ import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
   certKeyAlgorithmToNameMap,
   certSignatureAlgorithmToNameMap,
+  crlReasonCodeToNameMap,
   EXTENDED_KEY_USAGES_OPTIONS,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
-import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
+import { type CertKeyAlgorithm, CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
+import {
+  getCertificateChangeSummary,
+  getCertSourceLabel,
+  getRevokedAtNote
+} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -203,6 +209,86 @@ const backCrumbOf = (orgId: string, applicationName?: string, fromHsmConnector?:
 
 const when = (condition: unknown, item: DataListItem): DataListItem[] => (condition ? [item] : []);
 
+const dateTime = (value?: string | null) =>
+  value ? format(new Date(value), "MMM d, yyyy HH:mm") : "None";
+
+const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChangeSummary>[0] }) => {
+  const summary = getCertificateChangeSummary(change);
+  if (!summary) return <SmallText muted>Not recorded</SmallText>;
+  return (
+    <Stack gap={2}>
+      <span>{summary.actor}</span>
+      {summary.detail && <SmallText muted>{summary.detail}</SmallText>}
+    </Stack>
+  );
+};
+
+// Who revoked, renewed or deleted the certificate, when, and how.
+const statusChangeItems = (cert: TCertificate): DataListItem[] => {
+  const revokedAtNote = getRevokedAtNote(cert.revokedVia);
+  const revocationReason =
+    cert.revocationReason !== undefined && cert.revocationReason !== null
+      ? crlReasonCodeToNameMap[cert.revocationReason]
+      : undefined;
+  return [
+    ...(cert.status === CertStatus.REVOKED
+      ? [
+          [
+            "Revoked by",
+            <ChangeValue
+              key="revoked-by"
+              change={{
+                actorType: cert.revokedByActorType,
+                actorName: cert.revokedByActorName,
+                via: cert.revokedVia
+              }}
+            />
+          ] as DataListItem,
+          ...when(cert.revokedAt, [
+            "Revoked at",
+            <Stack key="revoked-at" gap={2}>
+              <span>{dateTime(cert.revokedAt)}</span>
+              {revokedAtNote && <SmallText muted>{revokedAtNote}</SmallText>}
+            </Stack>
+          ]),
+          ...when(revocationReason, ["Revocation reason", revocationReason])
+        ]
+      : []),
+    ...(cert.renewedByCertificateId
+      ? [
+          [
+            "Renewal requested by",
+            <ChangeValue
+              key="renewed-by-actor"
+              change={{
+                actorType: cert.renewedByActorType,
+                actorName: cert.renewedByActorName,
+                via: cert.renewedVia
+              }}
+            />
+          ] as DataListItem,
+          ...when(cert.renewedAt, ["Renewed at", dateTime(cert.renewedAt)])
+        ]
+      : []),
+    ...(cert.deletedAt
+      ? [
+          [
+            "Deleted by",
+            <ChangeValue
+              key="deleted-by"
+              change={{
+                actorType: cert.deletedByActorType,
+                actorName: cert.deletedByActorName,
+                via: cert.deletedVia
+              }}
+            />
+          ] as DataListItem,
+          ["Deleted at", dateTime(cert.deletedAt)] as DataListItem
+        ]
+      : [])
+  ];
+};
+
 const overviewItems = (
   cert: TCertificate,
   orgId: string,
@@ -222,6 +308,7 @@ const overviewItems = (
     <TruncatedValue key="order" value={cert.orderId ?? ""} copyLabel="Copy order ID to clipboard" />
   ]),
   ["Status", <CertificateStatusBadge key="status" cert={cert} />],
+  ...statusChangeItems(cert),
   ["Source", getCertSourceLabel(cert.source ?? null)],
   ["Not before", shortDate(cert.notBefore)],
   [

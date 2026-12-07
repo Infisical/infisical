@@ -316,8 +316,6 @@ const CERTIFICATE_CHANGE_CLIENT_LABELS: Partial<Record<CertificateChangeVia, str
   [CertificateChangeVia.Cli]: "CLI",
   [CertificateChangeVia.Sdk]: "SDK",
   [CertificateChangeVia.KubernetesOperator]: "Kubernetes Operator",
-  [CertificateChangeVia.Mcp]: "MCP",
-  [CertificateChangeVia.Slack]: "Slack",
   [CertificateChangeVia.ApprovalRequest]: "approval request"
 };
 
@@ -336,12 +334,18 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
     actor: "Code signing cleanup",
     detail: "Issued for a signer that never used it"
   },
-  [CertificateChangeVia.Acme]: { actor: "ACME client" },
   [CertificateChangeVia.Est]: { actor: "EST client" },
   [CertificateChangeVia.Scep]: { actor: "SCEP client" },
   [CertificateChangeVia.MicrosoftAutoenrollment]: { actor: "Microsoft Autoenrollment" },
   [CertificateChangeVia.ApprovalRequest]: { actor: "Approval request" }
 };
+
+// A revocation the certificate authority made outside Infisical is recorded when Infisical finds it, which can be
+// up to a day later, so its time needs saying so.
+export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
+  revokedVia === CertificateChangeVia.CertificateAuthority
+    ? "When Infisical detected the revocation"
+    : null;
 
 // Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for
 // changes made before Infisical recorded them.
