@@ -134,8 +134,7 @@ const deliverToUsers = async (
   content: TApprovalNotification,
   recipientIds: Set<string>,
   request: TApprovalRequests,
-  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps,
-  emailInBackground: boolean
+  { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps
 ) => {
   if (recipientIds.size === 0) return;
 
@@ -147,20 +146,10 @@ const deliverToUsers = async (
 
   // Without SMTP the mailer writes the whole email to the log, comments and justifications included.
   if (content.email && getConfig().isSmtpConfigured) {
-    const { email } = content;
-    const sendEmail = async () => {
-      const users = await userDAL.find({ $in: { id: [...recipientIds] } });
-      const recipients = users.map((user) => user.email).filter((address): address is string => Boolean(address));
-      if (recipients.length > 0) {
-        await smtpService.sendMail({ recipients, ...email });
-      }
-    };
-    if (emailInBackground) {
-      void sendEmail().catch((err: unknown) =>
-        logger.error({ err, requestId: request.id }, `Failed to send approval email [requestId=${request.id}]`)
-      );
-    } else {
-      await sendEmail();
+    const users = await userDAL.find({ $in: { id: [...recipientIds] } });
+    const recipients = users.map((user) => user.email).filter((email): email is string => Boolean(email));
+    if (recipients.length > 0) {
+      await smtpService.sendMail({ recipients, ...content.email });
     }
   }
 };
@@ -197,8 +186,7 @@ export const dispatchApprovalNotification = async (
     actorId,
     comment,
     bypassReason,
-    failureReason,
-    emailInBackground = false
+    failureReason
   }: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequests;
@@ -208,8 +196,6 @@ export const dispatchApprovalNotification = async (
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
-    // Doesn't wait for the mail server, for a caller that has work to do once the in-app notice is queued.
-    emailInBackground?: boolean;
   },
   deps: TApprovalNotificationDeps
 ) => {
@@ -251,7 +237,7 @@ export const dispatchApprovalNotification = async (
         logger.error({ err, requestId: request.id }, `Failed to send Slack approver DMs [requestId=${request.id}]`)
       );
     }
-    await deliverToUsers(content, recipientIds, request, deps, emailInBackground);
+    await deliverToUsers(content, recipientIds, request, deps);
     await deliverToChat(content, request, deps);
   } catch (err) {
     logger.error(

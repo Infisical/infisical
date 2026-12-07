@@ -535,7 +535,7 @@ describe("approvalPolicyService approval of a request's last step", () => {
     actorContext({ principal: userPrincipal({ id: "approver-1" }), org: actorOrg({ id: "org-1" }) })
   );
 
-  const buildApprovingService = () => {
+  const buildApprovingService = ({ queueHangs = false } = {}) => {
     const request = {
       id: "revocation-1",
       type: ApprovalPolicyType.CertRevocation,
@@ -560,21 +560,11 @@ describe("approvalPolicyService approval of a request's last step", () => {
       }
     ];
     const memberships = [{ id: "membership-0", actorUserId: "approver-1", isActive: true }];
-    const order: string[] = [];
-    let releaseEmail = () => {};
-    const smtpService = {
-      sendMail: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseEmail = resolve;
-          })
-      )
-    };
+    const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
     const inAppNotificationService = {
-      createUserNotifications: vi.fn(async () => {
-        order.push("in-app notice");
-      })
+      createUserNotifications: vi.fn(() => (queueHangs ? new Promise<void>(() => {}) : Promise.resolve()))
     };
+    const revoke = vi.fn().mockResolvedValue(undefined);
     const revocationResource = certRevocationApprovalResourceFactory({
       approvalPolicyDAL: { findByProjectId: vi.fn(), primaryNode: vi.fn() },
       certificateService: { revokeApprovedCertificate: vi.fn() },
@@ -639,25 +629,34 @@ describe("approvalPolicyService approval of a request's last step", () => {
       resources: {
         [ApprovalPolicyType.CertRevocation]: {
           ...revocationResource,
-          postApprovalRoutine: vi.fn(async () => {
-            order.push("revocation");
-          })
+          postApprovalRoutine: revoke
         }
       }
     } as unknown as TDeps);
-    return { service, order, smtpService, releaseEmail: () => releaseEmail() };
+    return { service, smtpService, inAppNotificationService, revoke };
   };
 
-  it("tells the requester before running the approved action, without waiting for the mail server", async () => {
+  it("runs the approved action and returns while the requester's notice can't be queued", async () => {
+    const ctx = buildApprovingService({ queueHangs: true });
+
+    await ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
+
+    expect(ctx.revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the requester their request was approved", async () => {
     const ctx = buildApprovingService();
 
     await ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
 
-    expect(ctx.order).toEqual(["in-app notice", "revocation"]);
-    expect(ctx.smtpService.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ recipients: ["requester@example.com"] })
+    await vi.waitFor(() =>
+      expect(ctx.smtpService.sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ recipients: ["requester@example.com"] })
+      )
     );
-    ctx.releaseEmail();
+    expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+      expect.objectContaining({ userId: "requester" })
+    ]);
   });
 });
 
