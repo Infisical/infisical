@@ -25,6 +25,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 
+import { cleanOutputMasking, parseOutputMasking } from "@app/helpers/pamColumnMasking";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -50,6 +51,7 @@ import {
   BooleanPolicyEditor,
   CommandBlockingEditor,
   DurationPolicyEditor,
+  MaxRowsReturnedEditor,
   OutputMaskingPolicyEditor,
   type PolicyEditorProps
 } from "./policy-editors";
@@ -64,7 +66,8 @@ const POLICY_EDITORS: Partial<
   [PamPolicyType.RequireReason]: BooleanPolicyEditor,
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
   [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
-  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor
+  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
+  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor
 };
 
 const APPROVAL_DEPENDENT_POLICIES = [
@@ -94,10 +97,7 @@ const stable = (value: unknown) =>
   );
 const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 
-const isEmptyMasking = (value: unknown) => {
-  const { presets, patterns } = (value ?? {}) as { presets?: unknown[]; patterns?: string };
-  return !presets?.length && !patterns?.trim();
-};
+const isEmptyMasking = (value: unknown) => cleanOutputMasking(parseOutputMasking(value)) === null;
 
 const cleanPolicies = (policies: Policies) => {
   const out: Policies = {};

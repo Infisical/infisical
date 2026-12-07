@@ -1,13 +1,24 @@
+import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
+import { TagsInput } from "@infisical/cipher/ui/tags-input";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import {
+  cleanOutputMasking,
+  COLUMN_RULE_SHAPES,
+  columnRuleError,
+  parseOutputMasking,
+  type TOutputMasking
+} from "@app/helpers/pamColumnMasking";
+import {
   PamAccountType,
+  PamColumnMaskingMode,
   PamOutputMaskingPreset,
   type TPamPolicyDescriptor
 } from "@app/hooks/api/pam";
@@ -38,17 +49,30 @@ export const BooleanPolicyEditor = ({ policy, value, onChange }: PolicyEditorPro
   />
 );
 
-export const DurationPolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => (
+const NumberPolicyEditor = ({
+  policy,
+  value,
+  onChange,
+  placeholder
+}: PolicyEditorProps & { placeholder: string }) => (
   <Field label={policy.label} description={policy.description}>
     <Input
       type="number"
       width="sm"
-      placeholder="3600"
+      placeholder={placeholder}
       value={typeof value === "number" ? String(value) : ""}
       onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))}
       onWheel={(event) => event.currentTarget.blur()}
     />
   </Field>
+);
+
+export const DurationPolicyEditor = (props: PolicyEditorProps) => (
+  <NumberPolicyEditor {...props} placeholder="3600" />
+);
+
+export const MaxRowsReturnedEditor = (props: PolicyEditorProps) => (
+  <NumberPolicyEditor {...props} placeholder="1000" />
 );
 
 export const CommandBlockingEditor = ({
@@ -91,22 +115,82 @@ const PRESETS: { value: PamOutputMaskingPreset; label: string; meta: string }[] 
   }
 ];
 
-type TOutputMasking = { presets: PamOutputMaskingPreset[]; patterns: string };
+const COLUMNS_OFF = "off";
 
-const parseMasking = (value: unknown): TOutputMasking => {
-  const masking = (value ?? {}) as Partial<TOutputMasking>;
-  return {
-    presets: Array.isArray(masking.presets) ? masking.presets : [],
-    patterns: typeof masking.patterns === "string" ? masking.patterns : ""
-  };
-};
-
-export const OutputMaskingPolicyEditor = ({ policy, value, onChange }: PolicyEditorProps) => {
-  const { presets, patterns } = parseMasking(value);
+export const OutputMaskingPolicyEditor = ({
+  policy,
+  accountType,
+  value,
+  onChange
+}: PolicyEditorProps) => {
+  const { presets, patterns, columns } = parseOutputMasking(value);
+  const shape = COLUMN_RULE_SHAPES[accountType];
+  const [ruleError, setRuleError] = useState<string | undefined>();
+  const update = (next: TOutputMasking) => onChange(cleanOutputMasking(next));
+  const nounPlural = shape?.noun === "field" ? "fields" : "columns";
+  const nounTitle = shape?.noun === "field" ? "Fields" : "Columns";
 
   return (
     <FieldSet legend={policy.label} legendVariant="label" description={policy.description}>
       <Stack gap={16}>
+        {shape && (
+          <Field
+            label={nounTitle}
+            description={
+              columns &&
+              (columns.mode === PamColumnMaskingMode.MaskListed
+                ? shape.maskListedHelp
+                : shape.showOnlyHelp)
+            }
+          >
+            <Stack gap={8}>
+              <Select
+                label={nounTitle}
+                options={[
+                  { value: COLUMNS_OFF, label: "Off" },
+                  { value: PamColumnMaskingMode.MaskListed, label: `Mask listed ${nounPlural}` },
+                  {
+                    value: PamColumnMaskingMode.ShowOnlyListed,
+                    label: `Show only listed ${nounPlural}`
+                  }
+                ]}
+                value={columns?.mode ?? COLUMNS_OFF}
+                onChange={(mode: string) =>
+                  update({
+                    presets,
+                    patterns,
+                    columns:
+                      mode === COLUMNS_OFF
+                        ? undefined
+                        : { mode: mode as PamColumnMaskingMode, rules: columns?.rules ?? [] }
+                  })
+                }
+              />
+              {columns && (
+                <Field
+                  label={`${nounTitle} to ${columns.mode === PamColumnMaskingMode.MaskListed ? "mask" : "show"}`}
+                  description={`One ${shape.format} per entry. Use * as a wildcard inside a name, such as ${shape.wildcardExample}. Matching ignores case.`}
+                  error={ruleError}
+                >
+                  <TagsInput
+                    mono
+                    label={`${nounTitle} to ${columns.mode === PamColumnMaskingMode.MaskListed ? "mask" : "show"}`}
+                    placeholder={shape.placeholder}
+                    value={columns.rules}
+                    invalid={Boolean(ruleError)}
+                    validate={(rule, existing) =>
+                      columnRuleError(shape, rule, existing) ?? undefined
+                    }
+                    onValidationChange={setRuleError}
+                    onValueChange={(rules) =>
+                      update({ presets, patterns, columns: { ...columns, rules } })
+                    }
+                  />
+                </Field>
+              )}
+            </Stack>
+          </Field>
+        )}
         <Field label="Presets">
           <Combobox
             multiple
@@ -117,7 +201,7 @@ export const OutputMaskingPolicyEditor = ({ policy, value, onChange }: PolicyEdi
             options={PRESETS}
             value={presets}
             onValueChange={(selection) =>
-              onChange({ patterns, presets: selection as PamOutputMaskingPreset[] })
+              update({ patterns, columns, presets: selection as PamOutputMaskingPreset[] })
             }
           />
         </Field>
@@ -130,12 +214,13 @@ export const OutputMaskingPolicyEditor = ({ policy, value, onChange }: PolicyEdi
             rows={3}
             placeholder={MASKING_PLACEHOLDER}
             value={patterns}
-            onChange={(event) => onChange({ presets, patterns: event.target.value })}
+            onChange={(event) => update({ presets, columns, patterns: event.target.value })}
           />
         </Field>
         <Alert tone="warn" title="Output masking is best effort">
           Masking hides values from accidental exposure, such as an AI agent reading query results.
-          A user who wants to see them can get around it, for example by encoding the data first.
+          A user who wants to see them can get around it, for example by encoding the data first or
+          by filtering on a masked column.
         </Alert>
       </Stack>
     </FieldSet>
