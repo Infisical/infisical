@@ -218,6 +218,11 @@ export type TFnSecretBulkInsert = {
   // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
   // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
   deferFolderSizeCheck?: boolean;
+  // Only for secret replication, whose values are copies of secrets already stored in their own folders and checked
+  // there. A replica holds a folder plus everything it imports, so it can pass the folder limit while every source is
+  // within it, and refusing a sync would also roll back its deletes and updates, leaving a secret deleted or rotated
+  // at the source readable through the replica. Skips the value and the folder limit.
+  replicatedValues?: boolean;
   commitChanges?: TCommitResourceChangeDTO[];
   inputSecrets: Array<
     Omit<TSecretsV2Insert, "folderId" | "metadata" | "secretValueBlindIndex" | "secretValueOrgBlindIndex"> & {
@@ -294,6 +299,11 @@ export type TFnSecretBulkUpdate = {
   // Set by an operation that applies several writes to one folder in one transaction (inserts before the deletes that
   // make room for them): it checks the folder size itself once all of them ran, see startDeferredFolderSizeCheck.
   deferFolderSizeCheck?: boolean;
+  // Only for secret replication, whose values are copies of secrets already stored in their own folders and checked
+  // there. A replica holds a folder plus everything it imports, so it can pass the folder limit while every source is
+  // within it, and refusing a sync would also roll back its deletes and updates, leaving a secret deleted or rotated
+  // at the source readable through the replica. Skips the value and the folder limit.
+  replicatedValues?: boolean;
 };
 
 export type TFnSecretBulkDelete = {

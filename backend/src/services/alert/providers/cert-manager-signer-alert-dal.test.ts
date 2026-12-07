@@ -1,28 +1,11 @@
-import knex, { Knex } from "knex";
-
-import { TDbClient } from "@app/db";
+import { recordAlertDalQueries } from "@app/services/alert/alert-dal.test-utils";
 
 import { certManagerSignerAlertDALFactory } from "./cert-manager-signer-alert-dal";
 
 const PROJECT_ID = "3f2d7a4e-1b6c-4d8e-9a0f-5c7b2e1d4a6b";
 
 const buildDAL = (firstQueryRows: unknown[] = []) => {
-  const builder = knex({ client: "pg" });
-  const queries: { sql: string; bindings: readonly unknown[] }[] = [];
-
-  const reader = ((table: string) => {
-    const query = builder(table);
-    return Object.assign(query, {
-      then: (resolve: (rows: unknown[]) => void) => {
-        const { sql, bindings } = query.toSQL();
-        queries.push({ sql, bindings });
-        resolve(queries.length === 1 ? firstQueryRows : []);
-      }
-    });
-  }) as unknown as Knex;
-  Object.assign(reader, { raw: builder.raw.bind(builder) });
-
-  const db = Object.assign(reader, { replicaNode: () => reader }) as unknown as TDbClient;
+  const { db, queries } = recordAlertDalQueries([firstQueryRows]);
   return { dal: certManagerSignerAlertDALFactory(db), queries };
 };
 

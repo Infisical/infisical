@@ -7,6 +7,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
@@ -62,6 +63,16 @@ func csrRequest(csr string) api.CreateCertificateJSONRequestBody {
 	body.Attributes.CommonName, body.Attributes.AltNames = nil, nil
 	body.Attributes.KeyAlgorithm = nil
 	body.Csr = &csr
+	return body
+}
+
+// datedRequest asks for the given validity dates instead of a TTL.
+func datedRequest(body api.CreateCertificateJSONRequestBody, notBefore *time.Time, notAfter time.Time) api.CreateCertificateJSONRequestBody {
+	body.Attributes.Ttl = nil
+	if notBefore != nil {
+		body.Attributes.NotBefore = new(notBefore.Format(time.RFC3339))
+	}
+	body.Attributes.NotAfter = new(notAfter.Format(time.RFC3339))
 	return body
 }
 

@@ -89,13 +89,14 @@ describe("assertSecretValuesWithinSizeLimit", () => {
     ).not.toThrow();
   });
 
-  test("refuses a value one byte over the limit, naming the secret", () => {
-    expect(() =>
+  test("refuses a value one byte over the limit, naming the secret but not its size", () => {
+    const write = () =>
       assertSecretValuesWithinSizeLimit([
         { key: "OK", encryptedValue: encryptedOfSize(1) },
         { key: "DB_SNAPSHOT", encryptedValue: encryptedOfSize(101) }
-      ])
-    ).toThrow("secret 'DB_SNAPSHOT' is 101 bytes, over the 100 bytes limit");
+      ]);
+    expect(write).toThrow("secret 'DB_SNAPSHOT' is over the 100 bytes limit");
+    expect(write).not.toThrow("101");
   });
 
   test("ignores entries that carry no value", () => {
@@ -310,6 +311,30 @@ describe("providerGeneratedValues (values a provider generated after changing th
   });
 });
 
+describe("replicatedValues (copies of secrets already checked in their own folders)", () => {
+  test("an insert skips both limits, even for a value over the 64 KB provider floor", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({
+      ...deps,
+      inputSecrets: [insertInput("REPLICATED", 70_000)],
+      replicatedValues: true
+    } as never);
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("an update skips both limits", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkUpdate({
+      ...deps,
+      inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(70_000), references: [], blindIndexes: null })],
+      replicatedValues: true
+    } as never);
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretVersionDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("secretReadPayloadBytes", () => {
   const payload = { secrets: [{ id: "s1", secretKey: "API_KEY", secretValue: "é-value" }], imports: [] };
 
@@ -478,10 +503,10 @@ describe("assertRewrittenSecretsWithinSizeLimits (references rewritten after a r
 });
 
 describe("assertRestoredValueWithinSizeLimit (rollback and revert)", () => {
-  test("refuses bringing back a deleted value over the limit", () => {
-    expect(() => assertRestoredValueWithinSizeLimit({ key: "OLD", restored: encryptedOfSize(101) })).toThrow(
-      "Restoring secret 'OLD' would bring back a value of 101 bytes, over the 100 bytes limit"
-    );
+  test("refuses bringing back a deleted value over the limit without revealing its size", () => {
+    const restore = () => assertRestoredValueWithinSizeLimit({ key: "OLD", restored: encryptedOfSize(101) });
+    expect(restore).toThrow("Restoring secret 'OLD' would bring back a value over the 100 bytes limit");
+    expect(restore).not.toThrow("101");
   });
 
   test("allows an oversized value that replaces a live value at least as large", () => {
@@ -516,7 +541,8 @@ describe("SECRET_SIZE_LIMIT_MODE", () => {
     expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
     const lines = vi.mocked(logger.warn).mock.calls.map(([line]) => String(line));
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("[secretKey=BIG]");
+    expect(lines[0]).toContain("[bytes=101]");
+    expect(lines[0]).not.toContain("BIG");
     expect(lines[1]).toContain("[bucket=shared]");
   });
 

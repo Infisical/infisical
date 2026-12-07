@@ -454,14 +454,6 @@ export type TFnSecretBlindIndexCheck = {
   secretDAL: Pick<TSecretDALFactory, "findByBlindIndexes">;
 };
 
-// when blind index is already present
-export type TFnSecretBlindIndexCheckV2 = {
-  secretDAL: Pick<TSecretDALFactory, "findByBlindIndexes">;
-  folderId: string;
-  userId?: string;
-  inputSecrets: Array<{ secretBlindIndex: string; type?: SecretType }>;
-};
-
 export type THandleReminderDTO = {
   newSecret: TPartialInputSecret;
   oldSecret: TPartialSecret;

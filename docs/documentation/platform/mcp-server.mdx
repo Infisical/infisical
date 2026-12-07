@@ -123,9 +123,16 @@ On the **Authorize Application** page, choose one of these access levels:
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
-| **Describe Only** | See projects, environments, folders, and secret names, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret` |
+| **Describe Only** | See projects, environments, folders, secret imports, secret names, insights, and audit logs, without secret values | `list-projects`, `list-folders`, `list-secrets`, `get-secret`, `list-secret-imports`, `list-stale-secrets`, `list-audit-logs` |
 | **Read Only** | Everything in Describe Only, plus read secret values | The same tools, with secret values |
-| **Full Access** | Everything in Read Only, plus create, change, and delete secrets, create folders, and create projects | Also `create-project`, `create-folder`, `create-secret`, `update-secret`, `delete-secret` |
+| **Full Access** | Everything in Read Only, plus create projects and folders, and create, change, and delete secrets, environments, and secret imports | Also `create-project`, `create-environment`, `update-environment`, `delete-environment`, `create-folder`, `create-secret`, `update-secret`, `delete-secret`, `create-secret-import`, `update-secret-import`, `delete-secret-import` |
+
+Two of these tools also need a feature on your plan and a permission in your role:
+
+| Tool | What the tool lists | Your plan needs | Your role needs |
+| --- | --- | --- | --- |
+| `list-stale-secrets` | A project's [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
+| `list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
 
 The access level only limits what your role already allows. For example, if your role can't read secrets in the production environment, an agent with Full Access can't read them either.
 

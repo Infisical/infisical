@@ -61,8 +61,6 @@ import {
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
-export const shouldUseSecretV2Bridge = (version: number) => version === 3;
-
 const BULK_BATCH_SIZE = 500;
 
 const RESERVED_REPLICATION_IMPORT_REGEX = new RE2("/__reserve_replication_([a-f0-9-]{36})");
@@ -86,7 +84,8 @@ export const fnSecretBulkInsert = async ({
   actor,
   tx,
   providerGeneratedValues,
-  deferFolderSizeCheck
+  deferFolderSizeCheck,
+  replicatedValues
 }: TFnSecretBulkInsert) => {
   const sanitizedInputSecrets = inputSecrets.map(
     ({
@@ -119,11 +118,19 @@ export const fnSecretBulkInsert = async ({
   const identityActorId = actor && actor.type === ActorType.IDENTITY ? actor.actorId : undefined;
   const actorType = actor?.type || ActorType.PLATFORM;
 
-  assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, {
-    providerGenerated: providerGeneratedValues,
-    scope: eventScope
-  });
-  if (!providerGeneratedValues && !deferFolderSizeCheck && inputSecrets.length && isSecretSizeLimitActive()) {
+  if (!replicatedValues) {
+    assertSecretValuesWithinSizeLimit(sanitizedInputSecrets, {
+      providerGenerated: providerGeneratedValues,
+      scope: eventScope
+    });
+  }
+  if (
+    !providerGeneratedValues &&
+    !replicatedValues &&
+    !deferFolderSizeCheck &&
+    inputSecrets.length &&
+    isSecretSizeLimitActive()
+  ) {
     const folderBytesBefore = await secretDAL.sumSecretBytesInFolder(folderId, tx);
     assertFolderBytesWithinLimit({
       before: folderBytesBefore,
@@ -274,7 +281,8 @@ export const fnSecretBulkUpdate = async ({
   eventScope,
   actor,
   providerGeneratedValues,
-  deferFolderSizeCheck
+  deferFolderSizeCheck,
+  replicatedValues
 }: TFnSecretBulkUpdate) => {
   const userActorId = actor && actor?.type === ActorType.USER ? actor?.actorId : undefined;
   const identityActorId = actor && actor?.type === ActorType.IDENTITY ? actor?.actorId : undefined;
@@ -305,17 +313,20 @@ export const fnSecretBulkUpdate = async ({
     })
   );
 
-  assertSecretValuesWithinSizeLimit(
-    sanitizedInputSecrets.map(({ filter, data }) => ({
-      key: data.key ?? filter.key,
-      encryptedValue: data.encryptedValue
-    })),
-    { providerGenerated: providerGeneratedValues, scope: eventScope }
-  );
+  if (!replicatedValues) {
+    assertSecretValuesWithinSizeLimit(
+      sanitizedInputSecrets.map(({ filter, data }) => ({
+        key: data.key ?? filter.key,
+        encryptedValue: data.encryptedValue
+      })),
+      { providerGenerated: providerGeneratedValues, scope: eventScope }
+    );
+  }
   // Which row a filter matches is only known after the update, so compare the folder's size before and after it
   // and let the transaction roll the update back.
   const changesFolderSize =
     !providerGeneratedValues &&
+    !replicatedValues &&
     !deferFolderSizeCheck &&
     isSecretSizeLimitActive() &&
     inputSecrets.some(

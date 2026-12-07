@@ -41,20 +41,11 @@ describe("deletion policy steps", () => {
   it.each([
     ["create", (steps: unknown) => CreateCertDeletionPolicySchema.safeParse({ ...createInput, steps })],
     ["update", (steps: unknown) => UpdateCertDeletionPolicySchema.safeParse({ steps })]
-  ])("refuses a policy nobody could approve on %s", (_label, parse) => {
+  ])("refuses a policy without steps on %s", (_label, parse) => {
     expect(parse([]).error?.issues).toEqual([
       expect.objectContaining({
         path: ["steps"],
         message: "A deletion approval policy needs at least one approval step"
-      })
-    ]);
-    expect(
-      parse([{ requiredApprovals: 2, approvers: [{ type: ApproverType.User, id: userId }] }]).error?.issues
-    ).toEqual([
-      expect.objectContaining({
-        path: ["steps", 0, "requiredApprovals"],
-        message:
-          "Step 1 requires 2 approvals but only has 1 approver. Add approvers to the step or lower its required approvals."
       })
     ]);
   });

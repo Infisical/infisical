@@ -342,7 +342,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     updates,
     deletes,
     tx,
-    deferredReferenceSyncs
+    deferredReferenceSyncs,
+    isReplicated = false
   }: {
     projectId: string;
     folderId: string;
@@ -361,6 +362,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     tx: Knex;
     // Syncs for folders whose references the merge rewrote; the caller sends them once the merge commits.
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // A request the replication worker opened: its values skip the size limits, see replicatedValues.
+    isReplicated?: boolean;
   }): Promise<TMergedSecretsV2Bridge> => {
     const { decryptor: secretManagerDecryptor, encryptor: secretManagerEncryptor } = cipher;
 
@@ -388,10 +391,12 @@ export const secretApprovalRequestMergeFnsFactory = ({
     }
 
     const referenceRewrites = new Map<string, TRewrittenSecret>();
-    const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
-      () => secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx),
-      { environment, secretPath }
-    );
+    const finishFolderSizeCheck = isReplicated
+      ? async () => {}
+      : await startDeferredFolderSizeCheck(() => secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx), {
+          environment,
+          secretPath
+        });
 
     const creationBlindIndexes = await Promise.all(
       creates.map((el) =>
@@ -430,7 +435,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
           folderCommitService,
-          deferFolderSizeCheck: true
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 
@@ -546,7 +552,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
           resourceMetadataDAL,
           folderCommitService,
-          deferFolderSizeCheck: true
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 

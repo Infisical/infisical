@@ -72,7 +72,7 @@ export const SecretApprovalsPage = () => {
       params: { orgId: currentOrg.id, projectId },
       // Clear any open request detail when switching tabs so returning to
       // Change Requests does not reopen a stale requestId.
-      search: { selectedTab: tab, requestId: "" }
+      search: { selectedTab: tab, requestId: "", focus: undefined }
     });
   };
 

@@ -1,9 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { OrgMembershipStatus, ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
 import { applicationAuditorPermissions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeActorGrantsService } from "@app/domains/platform/access-control/ce/testing/fake-actor-grants-service";
 import { InMemoryGrantSeeder } from "@app/domains/platform/access-control/ce/testing/in-memory-grant-seeder";
@@ -11,7 +11,6 @@ import { InMemoryGrantStore } from "@app/domains/platform/access-control/ce/test
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { ProjectPermissionCertificateActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
@@ -25,24 +24,11 @@ vi.mock("@app/lib/config/env", () => ({
 }));
 
 const setup = () => {
-  const memberships = new Map<
-    string,
-    { isActive: boolean; status: OrgMembershipStatus | null; actorGroupId: string | null }
-  >([["accessible-sub-org", { isActive: true, status: OrgMembershipStatus.Accepted, actorGroupId: null }]]);
   const orgDAL = {
-    findOne: vi.fn().mockResolvedValue({ id: "root" }),
-    listOrganizationsWithSubOrgs: vi.fn().mockResolvedValue([
-      { id: "root", subOrganizations: [{ id: "accessible-sub-org" }] },
-      { id: "other-root", subOrganizations: [{ id: "other-sub-org" }] }
-    ]),
-    findEffectiveOrgMembership: vi.fn(async ({ orgId, status }: { orgId: string; status: OrgMembershipStatus }) => {
-      const membership = memberships.get(orgId);
-      return membership && (membership.status === status || membership.status === null) ? membership : null;
-    })
+    findOne: vi.fn().mockResolvedValue({ id: "root" })
   };
   const tx = { raw: vi.fn() };
   const projectDAL = {
-    findUserProjects: vi.fn().mockResolvedValue([]),
     find: vi.fn().mockResolvedValue([]),
     countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
     transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
@@ -58,110 +44,8 @@ const setup = () => {
     licenseService
   } as unknown as Parameters<typeof projectServiceFactory>[0]);
 
-  return { service, orgDAL, projectDAL, orgPermissionService, licenseService, memberships, tx };
+  return { service, orgDAL, projectDAL, orgPermissionService, licenseService, tx };
 };
-
-describe("project navigation across sub-organizations", () => {
-  test("limits project membership lookup to the current root and its accessible sub-organizations", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(orgDAL.listOrganizationsWithSubOrgs).toHaveBeenCalledWith({ actorId: "user" });
-    expect(orgDAL.findEffectiveOrgMembership).toHaveBeenCalledExactlyOnceWith({
-      actorType: ActorType.USER,
-      actorId: "user",
-      orgId: "accessible-sub-org",
-      status: OrgMembershipStatus.Accepted
-    });
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root", "accessible-sub-org"]);
-  });
-
-  test.each([
-    { label: "inactive direct", isActive: false, status: OrgMembershipStatus.Accepted, actorGroupId: null },
-    { label: "inactive group", isActive: false, status: OrgMembershipStatus.Accepted, actorGroupId: "group" },
-    { label: "invited", isActive: true, status: OrgMembershipStatus.Invited, actorGroupId: null }
-  ])("excludes projects with $label sub-organization membership", async ({ isActive, status, actorGroupId }) => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.set("accessible-sub-org", { isActive, status, actorGroupId });
-    const retainedProject = {
-      id: "project",
-      orgId: "accessible-sub-org",
-      name: "Platform",
-      slug: "platform",
-      type: "secret-manager"
-    };
-    projectDAL.findUserProjects.mockImplementation(async (_userId: string, orgIds: string[]) =>
-      orgIds.includes(retainedProject.orgId) ? [retainedProject] : []
-    );
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).resolves.toEqual(
-      []
-    );
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test("excludes a sub-organization whose effective membership no longer exists", async () => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.delete("accessible-sub-org");
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test.each([OrgMembershipStatus.Accepted, null])("retains active group membership with status %s", async (status) => {
-    const { service, projectDAL, memberships } = setup();
-    memberships.set("accessible-sub-org", { isActive: true, status, actorGroupId: "group" });
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root", "accessible-sub-org"]);
-  });
-
-  test("does not query projects when membership validation fails", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-    orgDAL.findEffectiveOrgMembership.mockRejectedValue(new Error("Membership lookup failed"));
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).rejects.toThrow(
-      "Membership lookup failed"
-    );
-    expect(projectDAL.findUserProjects).not.toHaveBeenCalled();
-  });
-
-  test("does not expand a sub-organization session into its parent or siblings", async () => {
-    const { service, projectDAL } = setup();
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "accessible-sub-org" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["accessible-sub-org"]);
-  });
-
-  test("keeps the existing organization scope when no accessible root matches", async () => {
-    const { service, orgDAL, projectDAL } = setup();
-    orgDAL.listOrganizationsWithSubOrgs.mockResolvedValue([]);
-
-    await service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" });
-
-    expect(projectDAL.findUserProjects).toHaveBeenCalledExactlyOnceWith("user", ["root"]);
-  });
-
-  test("returns only project navigation metadata", async () => {
-    const { service, projectDAL } = setup();
-    const project = {
-      id: "project",
-      orgId: "accessible-sub-org",
-      name: "Platform",
-      slug: "platform",
-      type: "secret-manager"
-    };
-    projectDAL.findUserProjects.mockResolvedValue([{ ...project, environments: [{ name: "Production" }], roles: [] }]);
-
-    await expect(service.getAccessibleProjectsWithSubOrgs({ actorId: "user", actorOrgId: "root" })).resolves.toEqual([
-      project
-    ]);
-  });
-});
 
 describe("secret scanning project uniqueness", () => {
   const createSecretScanningProject = (service: ReturnType<typeof setup>["service"]) =>
@@ -175,7 +59,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
     await expect(createSecretScanningProject(service)).rejects.toThrow(
       "Secret Scanning is limited to one project per organization at this time."
     );
@@ -185,7 +69,7 @@ describe("secret scanning project uniqueness", () => {
     const { service, projectDAL, tx } = setup();
     projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
-    await expect(createSecretScanningProject(service)).rejects.toThrow(BadRequestError);
+    await expect(createSecretScanningProject(service)).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.find).toHaveBeenCalledExactlyOnceWith(
       { orgId: "root", type: ProjectType.SecretScanning },
@@ -276,7 +160,7 @@ describe("org-scoped product projects", () => {
         projectName: "Managed",
         type: ProjectType.PAM
       })
-    ).rejects.toThrow(BadRequestError);
+    ).rejects.toThrow(RuleViolationError);
 
     expect(projectDAL.transaction).not.toHaveBeenCalled();
   });
