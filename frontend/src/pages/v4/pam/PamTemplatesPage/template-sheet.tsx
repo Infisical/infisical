@@ -668,6 +668,8 @@ const GeneralTab = ({
   const { save, pending } = useTemplateSave(template);
   const stored = generalOf(template);
   const [draft, setDraftState] = useState<GeneralDraft | null>(null);
+  // Policy editors keep a half-typed entry and its error in their own state, so discarding remounts them.
+  const [discards, setDiscards] = useState(0);
   const draftRef = useRef(draft);
   const values = draft ?? stored;
   const changed = changedParts(values, stored);
@@ -725,6 +727,7 @@ const GeneralTab = ({
       <SheetBody {...panel}>
         <Stack gap={16}>
           <PoliciesCard
+            key={discards}
             template={template}
             meta={meta}
             policies={values.policies}
@@ -781,7 +784,10 @@ const GeneralTab = ({
         dirty={dirty}
         pending={pending}
         disabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
-        onDiscard={() => setDraft(null)}
+        onDiscard={() => {
+          setDraft(null);
+          setDiscards((count) => count + 1);
+        }}
         onSave={submit}
       />
     </>

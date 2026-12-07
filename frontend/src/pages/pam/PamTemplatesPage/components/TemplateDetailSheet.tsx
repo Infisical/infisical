@@ -308,6 +308,8 @@ const SettingsTab = ({
   const maxPwLength = maxGeneratedPasswordLength(template?.type);
   const defaultPwLength = Math.min(32, maxPwLength);
   const settingsSchema = useMemo(() => buildSettingsSchema(maxPwLength), [maxPwLength]);
+  // Policy editors keep a half-typed entry and its error in their own state, so discarding remounts them.
+  const [discards, setDiscards] = useState(0);
 
   const {
     control,
@@ -620,7 +622,7 @@ const SettingsTab = ({
             const Editor = POLICY_EDITORS[p.key]!;
             return (
               <Editor
-                key={p.key}
+                key={`${p.key}:${discards}`}
                 accountType={template.type as PamAccountType}
                 label={p.label}
                 description={p.description}
@@ -1152,7 +1154,15 @@ const SettingsTab = ({
       </Card>
 
       <div aria-hidden className="h-8 shrink-0" />
-      {isDirty && <SheetSaveBar isPending={updateTemplate.isPending} onDiscard={() => reset()} />}
+      {isDirty && (
+        <SheetSaveBar
+          isPending={updateTemplate.isPending}
+          onDiscard={() => {
+            reset();
+            setDiscards((count) => count + 1);
+          }}
+        />
+      )}
     </form>
   );
 };
