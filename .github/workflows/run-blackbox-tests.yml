@@ -135,10 +135,6 @@ jobs:
             isolated: "/suitesisolated/(pki|pam)(/|$)"
     env:
       INFISICAL_TEST_IMAGE: infisical-test:ci
-      GROUP: ${{ matrix.group }}
-      INVERT: ${{ matrix.invert }}
-      SHARED: ${{ matrix.shared }}
-      ISOLATED: ${{ matrix.isolated }}
     steps:
       # The runner's disk holds a full run with room to spare, so there is no cleanup step.
       # The suites read only tests/ and the files at the root; infra.RepoRoot finds the
@@ -179,7 +175,14 @@ jobs:
           cache-from: type=gha,scope=infisical-blackbox-backend
           cache-to: ${{ matrix.group == 'Secrets' && 'type=gha,mode=max,scope=infisical-blackbox-backend' || '' }}
 
+      # On the step rather than the job: a step's env wins over $GITHUB_ENV, so a pin in
+      # build-versions.env can't override the matrix.
       - name: List the group's packages
+        env:
+          GROUP: ${{ matrix.group }}
+          INVERT: ${{ matrix.invert }}
+          SHARED: ${{ matrix.shared }}
+          ISOLATED: ${{ matrix.isolated }}
         run: |
           set -eo pipefail
           select=-E; [ "$INVERT" = true ] && select=-vE
