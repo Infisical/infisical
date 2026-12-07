@@ -67,6 +67,8 @@ jobs:
         name: Install `docker compose` for local simulations
         with:
           version: "2.14.2"
+      - name: Start Secret Rotation testing databases
+        run: docker compose -f docker-compose.e2e-dbs.yml up -d
       - name: Log in to GHCR
         continue-on-error: true
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -97,14 +99,8 @@ jobs:
           # Carried to the next step, which builds the app image through compose so the build
           # arguments and image name live in docker-compose.test.yml rather than here.
           echo "TOOLCHAIN_IMAGE=$TOOLCHAIN" >> "$GITHUB_ENV"
-      # Pulling the rotation databases and building the suite image don't depend on each
-      # other, so they run at the same time. `make test-api-e2e` reuses the built image.
-      - name: Start Secret Rotation testing databases and build the test image
-        run: |
-          make build-test-suite-image &
-          build=$!
-          docker compose -f docker-compose.e2e-dbs.yml up -d
-          wait "$build"
+      - name: Build the test image
+        run: make build-test-suite-image
       - name: Report disk space
         if: always()
         run: df -h /
