@@ -271,21 +271,18 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
           ] as DataListItem,
           ...when(cert.revokedAt, [
             "Revoked at",
-            <Stack key="revoked-at" gap={2}>
+            <Inline key="revoked-at" gap={6} align="center">
               <span>{dateTime(cert.revokedAt)}</span>
               {revokedAtNote && (
-                <SmallText muted>
-                  {revokedAtNote.note}{" "}
-                  <TooltipProvider>
-                    <Tooltip content={revokedAtNote.explanation}>
-                      <span className="inline-flex align-[-2px]">
-                        <Icon name="info" size={13} label={revokedAtNote.explanation} />
-                      </span>
-                    </Tooltip>
-                  </TooltipProvider>
-                </SmallText>
+                <TooltipProvider>
+                  <Tooltip content={revokedAtNote}>
+                    <span className="inline-flex">
+                      <Icon name="info" size={13} label={revokedAtNote} />
+                    </span>
+                  </Tooltip>
+                </TooltipProvider>
               )}
-            </Stack>
+            </Inline>
           ]),
           ...when(revocationReason, ["Revocation reason", revocationReason])
         ]

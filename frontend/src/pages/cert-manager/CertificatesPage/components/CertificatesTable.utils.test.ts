@@ -792,10 +792,9 @@ describe("canRenewOnExistingKeyPair", () => {
 
 describe("getRevokedAtNote", () => {
   it("says a revocation the certificate authority made may be dated later than it happened", () => {
-    expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toEqual({
-      note: "May be later than the actual revocation",
-      explanation: expect.stringContaining("up to a day later") as string
-    });
+    expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toMatch(
+      /^May be later than the actual revocation\. .*up to a day later\.$/
+    );
   });
 
   it("adds nothing for a revocation made through Infisical", () => {

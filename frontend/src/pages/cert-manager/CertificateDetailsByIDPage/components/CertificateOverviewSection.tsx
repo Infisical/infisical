@@ -215,23 +215,18 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                   <Detail>
                     <DetailLabel>Revoked At</DetailLabel>
                     <DetailValue>
-                      <div className="flex flex-col items-start">
+                      <div className="flex items-center gap-1.5">
                         <UtcDateWithLocalTooltip date={certificate.revokedAt} />
                         {revokedAtNote && (
-                          <span className="flex items-center gap-1 text-xs text-muted">
-                            {revokedAtNote.note}
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <InfoIcon
-                                  className="size-3.5 shrink-0"
-                                  aria-label={revokedAtNote.explanation}
-                                />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs">
-                                {revokedAtNote.explanation}
-                              </TooltipContent>
-                            </Tooltip>
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <InfoIcon
+                                className="size-3.5 shrink-0 text-muted"
+                                aria-label={revokedAtNote}
+                              />
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">{revokedAtNote}</TooltipContent>
+                          </Tooltip>
                         )}
                       </div>
                     </DetailValue>
