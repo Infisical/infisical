@@ -25,7 +25,9 @@ import { TCreatePolicyDTO } from "./approval-policy-types";
 import { certRequestApprovalResourceFactory } from "./cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation";
 
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.example.com" }) }));
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ SITE_URL: "https://app.example.com", isSmtpConfigured: true })
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/lib/request-context/oauth-delegation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/request-context/oauth-delegation")>()),
@@ -132,6 +134,10 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
       approvalRequestDAL,
       inAppNotificationService,
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      orgDAL: {
+        findEffectiveOrgMembership: vi.fn().mockResolvedValue({ isActive: true }),
+        findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      },
       resources: { [ApprovalPolicyType.CertRevocation]: revocationResource }
     } as unknown as TDeps);
     const notified = () =>
@@ -616,7 +622,17 @@ describe("approvalPolicyService approval of a request's last step", () => {
         findGroupMembershipsByUserIdInOrg: vi.fn().mockResolvedValue([])
       },
       userDAL: {
-        find: vi.fn().mockResolvedValue([{ id: "approver-1", email: "approver@example.com", username: "a" }])
+        find: vi.fn(async (filter: { id?: string; $in?: { id: string[] } }) => {
+          const ids = filter.$in?.id ?? [filter.id];
+          return [
+            { id: "approver-1", email: "approver@example.com", username: "a" },
+            { id: "requester", email: "requester@example.com", username: "r" }
+          ].filter((user) => ids.includes(user.id));
+        })
+      },
+      orgDAL: {
+        findEffectiveOrgMembership: vi.fn().mockResolvedValue({ isActive: true }),
+        findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
       },
       inAppNotificationService,
       smtpService,
@@ -639,7 +655,7 @@ describe("approvalPolicyService approval of a request's last step", () => {
 
     expect(ctx.order).toEqual(["in-app notice", "revocation"]);
     expect(ctx.smtpService.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ recipients: ["approver@example.com"] })
+      expect.objectContaining({ recipients: ["requester@example.com"] })
     );
     ctx.releaseEmail();
   });

@@ -33,6 +33,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -114,6 +115,7 @@ type TApprovalPolicyServiceFactoryDep = {
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
   slackDirectMessageStores: TApprovalSlackDmStores;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -178,6 +180,7 @@ export const approvalPolicyServiceFactory = ({
   slackIntegrationDAL,
   kmsDataKeyService,
   slackDirectMessageStores,
+  orgDAL,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -204,6 +207,7 @@ export const approvalPolicyServiceFactory = ({
   const $notificationDeps = {
     userGroupMembershipDAL,
     userDAL,
+    orgDAL,
     inAppNotificationService,
     smtpService,
     slackIntegrationDAL,

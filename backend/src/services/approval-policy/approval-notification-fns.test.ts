@@ -9,6 +9,16 @@ import { TApprovalResource } from "./approval-policy-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
+const config = vi.hoisted(() => ({ isSmtpConfigured: true }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
+
+const orgDALWith = (activeUserIds: string[]) => ({
+  findEffectiveOrgMembership: vi.fn(async ({ actorId }: { actorId: string }) =>
+    activeUserIds.includes(actorId) ? { isActive: true } : undefined
+  ),
+  findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+});
+
 const request = { id: "request-1", organizationId: "org-1", requesterId: "requester" } as TApprovalRequests;
 
 const approvers = [
@@ -18,7 +28,11 @@ const approvers = [
 
 const deliver = async (
   event: ApprovalNotificationEvent,
-  { decision = request, actorId }: { decision?: TApprovalRequests; actorId?: string } = {}
+  {
+    decision = request,
+    actorId,
+    activeUserIds = ["requester"]
+  }: { decision?: TApprovalRequests; actorId?: string; activeUserIds?: string[] } = {}
 ) => {
   const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
   const deps = {
@@ -30,7 +44,8 @@ const deliver = async (
         .fn()
         .mockResolvedValue([{ id: "approver-1", firstName: "Alice", lastName: "Approver", username: "alice" }])
     },
-    inAppNotificationService
+    inAppNotificationService,
+    orgDAL: orgDALWith(activeUserIds)
   } as unknown as TApprovalNotificationDeps;
   const buildNotification = vi.fn(async () => ({
     inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
@@ -87,6 +102,22 @@ describe("dispatchApprovalNotification recipients", () => {
 
     expect(recipients).toEqual([]);
   });
+
+  it("sends a decision to nobody once the requester has left the organization or been deactivated", async () => {
+    const { recipients, buildNotification } = await deliver(ApprovalNotificationEvent.Rejected, {
+      actorId: "approver-1",
+      activeUserIds: []
+    });
+
+    expect(recipients).toEqual([]);
+    expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: undefined }));
+  });
+
+  it("leaves a requester who is no longer an active member out of a failed approved action", async () => {
+    const { recipients } = await deliver(ApprovalNotificationEvent.ApprovedActionFailed, { activeUserIds: [] });
+
+    expect(recipients.sort()).toEqual(["approver-1", "group-member"]);
+  });
 });
 
 describe("dispatchApprovalNotification email", () => {
@@ -96,7 +127,8 @@ describe("dispatchApprovalNotification email", () => {
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
       userDAL: { find: vi.fn().mockResolvedValue([{ id: "requester", email: "requester@example.com" }]) },
       inAppNotificationService: { createUserNotifications },
-      smtpService: { sendMail: vi.fn(() => new Promise(() => {})) }
+      smtpService: { sendMail: vi.fn(() => new Promise(() => {})) },
+      orgDAL: orgDALWith(["requester"])
     } as unknown as TApprovalNotificationDeps;
     const resource = {
       buildNotification: async () => ({
@@ -118,5 +150,36 @@ describe("dispatchApprovalNotification email", () => {
     );
 
     expect(createUserNotifications).toHaveBeenCalled();
+  });
+
+  it("sends no email when SMTP isn't configured, so its contents aren't written to the log", async () => {
+    config.isSmtpConfigured = false;
+    const createUserNotifications = vi.fn().mockResolvedValue(undefined);
+    const sendMail = vi.fn().mockResolvedValue(undefined);
+    const deps = {
+      userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      userDAL: { find: vi.fn().mockResolvedValue([{ id: "requester", email: "requester@example.com" }]) },
+      inAppNotificationService: { createUserNotifications },
+      smtpService: { sendMail },
+      orgDAL: orgDALWith(["requester"])
+    } as unknown as TApprovalNotificationDeps;
+    const resource = {
+      buildNotification: async () => ({
+        inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Rejected", body: "rejected" },
+        email: { subjectLine: "Rejected", template: "pkiApprovalRequestDecided", substitutions: {} }
+      })
+    } as unknown as TApprovalResource;
+
+    try {
+      await dispatchApprovalNotification(
+        { event: ApprovalNotificationEvent.Rejected, request, resource, approvers, actorId: "approver-1" },
+        deps
+      );
+    } finally {
+      config.isSmtpConfigured = true;
+    }
+
+    expect(createUserNotifications).toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });

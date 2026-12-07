@@ -4109,6 +4109,7 @@ export const registerRoutes = async (
     slackIntegrationDAL,
     kmsDataKeyService,
     slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL },
+    orgDAL,
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
@@ -5020,6 +5021,7 @@ export const registerRoutes = async (
     identityDAL,
     inAppNotificationService,
     smtpService,
+    orgDAL,
     slackIntegrationDAL,
     kmsDataKeyService,
     approvalResources
