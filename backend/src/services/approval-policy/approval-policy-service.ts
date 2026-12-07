@@ -2012,7 +2012,8 @@ export const approvalPolicyServiceFactory = ({
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
       await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      await $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, actorId: actor.id, comment });
+      // Not awaited, for the same reason as the approval notice.
+      void $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, actorId: actor.id, comment });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);
