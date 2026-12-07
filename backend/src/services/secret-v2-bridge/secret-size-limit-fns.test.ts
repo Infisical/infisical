@@ -311,6 +311,30 @@ describe("providerGeneratedValues (values a provider generated after changing th
   });
 });
 
+describe("replicatedValues (copies of secrets already checked in their own folders)", () => {
+  test("an insert skips both limits, even for a value over the 64 KB provider floor", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({
+      ...deps,
+      inputSecrets: [insertInput("REPLICATED", 70_000)],
+      replicatedValues: true
+    } as never);
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("an update skips both limits", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkUpdate({
+      ...deps,
+      inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(70_000), references: [], blindIndexes: null })],
+      replicatedValues: true
+    } as never);
+    expect(deps.secretDAL.sumSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretVersionDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("secretReadPayloadBytes", () => {
   const payload = { secrets: [{ id: "s1", secretKey: "API_KEY", secretValue: "é-value" }], imports: [] };
 

@@ -308,10 +308,13 @@ export const secretChangeRequestServiceFactory = ({
     },
     tx: Knex
   ) => {
-    assertSecretValuesWithinSizeLimit(
-      commits.filter(({ op }) => op !== SecretOperations.Delete),
-      { scope: { projectId } }
-    );
+    // Replicated changes copy secrets already checked in their own folders, see replicatedValues.
+    if (!isReplicated) {
+      assertSecretValuesWithinSizeLimit(
+        commits.filter(({ op }) => op !== SecretOperations.Delete),
+        { scope: { projectId } }
+      );
+    }
     const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policyId, tx);
     const policy = lockedPolicy ? await secretChangePolicyService.findSecretChangePolicyById(policyId, tx) : null;
     if (!policy) {
@@ -578,7 +581,8 @@ export const secretChangeRequestServiceFactory = ({
         updates,
         deletes,
         tx,
-        deferredReferenceSyncs: referenceSyncs
+        deferredReferenceSyncs: referenceSyncs,
+        isReplicated: Boolean(secretChangeRequest.isReplicated)
       });
 
       const mergedChangeRequest = await secretChangeRequestDAL.updateById(

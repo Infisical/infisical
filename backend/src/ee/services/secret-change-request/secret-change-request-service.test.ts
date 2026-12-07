@@ -2458,6 +2458,7 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
         service.createSecretApprovalRequestV2Bridge(
           {
             ...CREATE_DTO,
+            isReplicated: false,
             commits: [{ op: SecretOperations.Create, key: "BIG", encryptedValue: oversized }]
           } as unknown as Parameters<
             ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
@@ -2471,9 +2472,31 @@ describe("secretChangeRequest createSecretApprovalRequestV2Bridge", () => {
         service.createSecretApprovalRequestV2Bridge(
           {
             ...CREATE_DTO,
+            isReplicated: false,
             commits: [
               { op: SecretOperations.Delete, key: "BIG", encryptedValue: oversized, secretId: "s", secretVersion: "v" }
             ]
+          } as unknown as Parameters<
+            ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
+          >[0],
+          CALLER_TX
+        )
+      ).resolves.toMatchObject({ id: "request-1" });
+    } finally {
+      Object.assign(sizeLimitConfig, { isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" });
+    }
+  });
+
+  test("opens a replicated request whatever its values' size, since they copy secrets already checked", async () => {
+    Object.assign(sizeLimitConfig, { isCloud: true, SECRET_SIZE_LIMIT_MODE: "enforce" });
+    try {
+      const { service } = buildService();
+      await expect(
+        service.createSecretApprovalRequestV2Bridge(
+          {
+            ...CREATE_DTO,
+            isReplicated: true,
+            commits: [{ op: SecretOperations.Create, key: "BIG", encryptedValue: Buffer.alloc(31 + 101) }]
           } as unknown as Parameters<
             ReturnType<typeof buildService>["service"]["createSecretApprovalRequestV2Bridge"]
           >[0],

@@ -26,7 +26,6 @@ import { fnSecretsFromImports, fnSecretsV2FromImports } from "@app/services/secr
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
-import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkInsert as fnSecretV2BridgeBulkInsert,
@@ -536,13 +535,9 @@ export const secretReplicationServiceFactory = ({
               });
             } else {
               await secretDAL.transaction(async (tx) => {
-                const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
-                  () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationReplicationFolderId, tx),
-                  replicationEventScope
-                );
                 if (locallyCreatedSecrets.length) {
                   await fnSecretV2BridgeBulkInsert({
-                    deferFolderSizeCheck: true,
+                    replicatedValues: true,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,
                     eventScope: replicationEventScope,
@@ -576,7 +571,7 @@ export const secretReplicationServiceFactory = ({
                 }
                 if (locallyUpdatedSecrets.length) {
                   await fnSecretV2BridgeBulkUpdate({
-                    deferFolderSizeCheck: true,
+                    replicatedValues: true,
                     orgId,
                     folderId: destinationReplicationFolderId,
                     eventEmitter,
@@ -631,7 +626,6 @@ export const secretReplicationServiceFactory = ({
                     tx
                   );
                 }
-                await finishFolderSizeCheck();
                 await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
               });
 
