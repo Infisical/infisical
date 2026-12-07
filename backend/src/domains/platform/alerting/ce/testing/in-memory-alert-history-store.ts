@@ -63,11 +63,13 @@ export class InMemoryAlertHistoryStore implements TAlertHistoryStore {
     alertId: string;
     channelIds: string[];
     since: Date;
+    targetIds: string[];
   }): Promise<TDeliveredTarget[]> {
     if (input.channelIds.length === 0) return [];
+    const asked = new Set(input.targetIds);
     const byTarget = new Map<string, { channels: Set<string>; recentChannels: Set<string>; last: Date }>();
     this.successes(input.alertId)
-      .filter(({ delivery }) => input.channelIds.includes(delivery.channelId))
+      .filter(({ delivery }) => input.channelIds.includes(delivery.channelId) && asked.has(delivery.targetId))
       .forEach(({ delivery, triggeredAt }) => {
         const state = byTarget.get(delivery.targetId) ?? {
           channels: new Set<string>(),

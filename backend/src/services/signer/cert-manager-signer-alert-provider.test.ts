@@ -152,8 +152,10 @@ describe("cert manager signer alert provider", () => {
     };
 
     await expect(provider.findScheduledTargets(input)).resolves.toEqual([signerCertificate()]);
-    expect(scanArgs).toMatchObject({ projectId: "proj-1", alertBeforeInterval: "14 days", asOf, delivered: DELIVERED });
-    expect(deliveredLookups).toEqual([alreadyAlerted]);
+    expect(scanArgs).toMatchObject({ projectId: "proj-1", alertBeforeInterval: "14 days", asOf });
+    expect(deliveredLookups).toEqual([]);
+    expect(await (scanArgs!.listDelivered as (ids: string[]) => Promise<unknown>)(["cert-0"])).toEqual(DELIVERED);
+    expect(deliveredLookups).toEqual([{ ...alreadyAlerted, targetIds: ["cert-0"] }]);
     expect(scanArgs?.signerIds).toBeUndefined();
     await provider.findScheduledTargets({ ...input, condition: { alertBefore: "2w", signerIds: [SIGNER_ID] } });
     expect(scanArgs).toMatchObject({ signerIds: [SIGNER_ID] });
@@ -161,7 +163,7 @@ describe("cert manager signer alert provider", () => {
     await expect(
       provider.findScheduledTargets({ ...input, alreadyAlerted: { ...alreadyAlerted, channelIds: [] } })
     ).resolves.toEqual([]);
-    expect(deliveredLookups).toHaveLength(2);
+    expect(deliveredLookups).toHaveLength(1);
   });
 
   test("creating or editing one requires a project admin, reading and deleting only PKI alert access", async () => {

@@ -296,10 +296,12 @@ describe("cert manager alert provider", () => {
       projectId: "proj-1",
       profileIds: [PROFILE_ID],
       sources: ["imported"],
-      alertBeforeInterval: "14 days",
-      delivered: DELIVERED
+      alertBeforeInterval: "14 days"
     });
-    expect(deliveredLookups).toEqual([{ alertId: "alert-1", channelIds: ["channel-1"], since: SINCE }]);
+    expect(await (scheduledArgs!.listDelivered as (ids: string[]) => Promise<unknown>)(["cert-0"])).toEqual(DELIVERED);
+    expect(deliveredLookups).toEqual([
+      { alertId: "alert-1", channelIds: ["channel-1"], since: SINCE, targetIds: ["cert-0"] }
+    ]);
     expect(scheduledArgs?.applicationId).toBeUndefined();
     expect(eventArgs).toMatchObject({
       projectId: "proj-1",

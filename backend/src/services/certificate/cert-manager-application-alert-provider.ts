@@ -79,6 +79,7 @@ export const certManagerApplicationAlertProviderFactory = ({
 
   const findScheduledTargets = async (input: TFindScheduledTargetsInput): Promise<TAlertCertificate[]> => {
     if (!input.projectId || !input.resourceId || !input.alreadyAlerted?.channelIds.length) return [];
+    const { alreadyAlerted } = input;
     const { alertBefore } = ExpirationConditionSchema.parse(input.condition);
 
     return certManagerCertificateAlertDAL.findExpiringCertificates({
@@ -87,7 +88,8 @@ export const certManagerApplicationAlertProviderFactory = ({
       alertBeforeInterval: `${durationToDays(alertBefore)} days`,
       leadInterval: ALERT_SCAN_LEAD_INTERVAL,
       asOf: input.asOf,
-      delivered: await alertDispatchService.listDeliveredTargets(input.alreadyAlerted)
+      listDelivered: (certificateIds) =>
+        alertDispatchService.listDeliveredTargets({ ...alreadyAlerted, targetIds: certificateIds })
     });
   };
 

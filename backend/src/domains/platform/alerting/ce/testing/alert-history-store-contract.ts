@@ -173,6 +173,8 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
     });
 
     describe("listDeliveredTargets", () => {
+      const SCANNED = ["both", "one", "half", "stale", "split", "extra", "other"];
+
       const setupScan = async () => {
         const harness = await setup();
         const alertId = await harness.newAlertId();
@@ -192,7 +194,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         await record(harness, { alertId, deliveries: [delivery("both", first)], at: hoursAgo(2) });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toHaveLength(1);
@@ -207,7 +214,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         await record(harness, { alertId, deliveries: [delivery("one", first)] });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toEqual([]);
@@ -222,7 +234,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toEqual([]);
@@ -239,7 +256,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         await record(harness, { alertId, deliveries: [delivery("stale", first)], at: hoursAgo(1) });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toHaveLength(1);
@@ -254,7 +276,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         await record(harness, { alertId, deliveries: [delivery("split", second)], at: hoursAgo(1) });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toHaveLength(1);
@@ -273,10 +300,47 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         });
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds, since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toEqual([]);
+      });
+
+      test("should list only the targets asked about", async () => {
+        // Setup
+        const { harness, alertId, first, second, channelIds } = await setupScan();
+        await record(harness, {
+          alertId,
+          deliveries: [
+            delivery("asked", first),
+            delivery("asked", second),
+            delivery("unasked", first),
+            delivery("unasked", second)
+          ]
+        });
+
+        // Action
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: ["asked"]
+        });
+        const none = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds,
+          since: hoursAgo(24),
+          targetIds: []
+        });
+
+        // Assert
+        expect(found.map((target) => target.targetId)).toEqual(["asked"]);
+        expect(none).toEqual([]);
       });
 
       test("should return nothing for no channels", async () => {
@@ -284,7 +348,12 @@ export const describeAlertHistoryStoreContract = (name: string, setup: TSetup) =
         const { harness, alertId } = await setupScan();
 
         // Action
-        const found = await harness.store.listDeliveredTargets({ alertId, channelIds: [], since: hoursAgo(24) });
+        const found = await harness.store.listDeliveredTargets({
+          alertId,
+          channelIds: [],
+          since: hoursAgo(24),
+          targetIds: SCANNED
+        });
 
         // Assert
         expect(found).toEqual([]);

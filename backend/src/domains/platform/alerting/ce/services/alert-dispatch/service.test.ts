@@ -1131,7 +1131,8 @@ describe("AlertDispatchService.listDeliveredTargets", () => {
     const delivered = await h.service.listDeliveredTargets({
       alertId: alert.id,
       channelIds: channels.map((channel) => channel.id),
-      since: new Date(Date.now() - 60_000)
+      since: new Date(Date.now() - 60_000),
+      targetIds: ["both", "one"]
     });
 
     expect(delivered.map((target) => target.targetId)).toEqual(["both"]);

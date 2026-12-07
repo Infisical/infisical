@@ -51,17 +51,21 @@ const setup = async () => {
   const now = new Date();
   const ids = await seedCertificates(tenant.project.id, now);
   const dal = certManagerCertificateAlertDALFactory(h.db);
-  const scan = (deliveredTargets: TDeliveredTarget[]) =>
+  const lookups: string[][] = [];
+  const scan = (deliveredTargets: TDeliveredTarget[], pageSize?: number) =>
     dal.findExpiringCertificates({
       projectId: tenant.project.id,
       alertBeforeInterval: "30 days",
       leadInterval: "1 day",
       asOf: now,
-      delivered: deliveredTargets
+      pageSize,
+      listDelivered: async (certificateIds) => {
+        lookups.push(certificateIds);
+        return deliveredTargets.filter((target) => certificateIds.includes(target.targetId));
+      }
     });
-  return { ids, now, scan };
+  return { ids, now, scan, lookups };
 };
-// The facts Alerting's listDeliveredTargets returns for both channels of the alert: the
 // The facts Alerting's listDeliveredTargets returns for both channels of the alert in the legacy e2e spec: the
 // certificate delivered on both an hour ago is inside the window, the one delivered on both two days ago is not, and the
 // ones delivered on one channel, or failed on the other, are not delivered on every channel.
@@ -144,6 +148,30 @@ describe("certManagerCertificateAlertDAL.findExpiringCertificates", () => {
 
     // Assert
     expect(found.map((row) => row.id)).toEqual([ids.neverAlerted, ids.beforeWindow]);
+  });
+
+  test("should choose the same certificates in the same order when the due ones span several pages", async () => {
+    // Setup
+    const { ids, now, scan, lookups } = await setup();
+    const facts = [
+      delivered(ids.bothChannels, new Date(now.getTime() - 3 * DAY_MS), false),
+      delivered(ids.oneChannel, new Date(now.getTime() - 60 * 60 * 1000), true),
+      delivered(ids.beforeWindow, new Date(now.getTime() - 4 * DAY_MS), false)
+    ];
+    const inOnePage = (await scan(facts)).map((row) => row.id);
+    lookups.length = 0;
+
+    // Action
+    const found = await scan(facts, 2);
+
+    // Assert
+    expect(found.map((row) => row.id)).toEqual(inOnePage);
+    expect(inOnePage).toEqual([ids.oneFailed, ids.neverAlerted, ids.beforeWindow, ids.bothChannels]);
+    expect(lookups).toEqual([
+      [ids.bothChannels, ids.oneChannel],
+      [ids.beforeWindow, ids.oneFailed],
+      [ids.neverAlerted]
+    ]);
   });
 
   test("should leave out a delivered certificate that is no longer due", async () => {

@@ -14,7 +14,7 @@ const scope = {
   alertBeforeInterval: "30 days",
   leadInterval: "1 day",
   asOf: new Date("2026-01-02T00:00:00Z"),
-  delivered: [
+  listDelivered: async () => [
     { targetId: "cert-fresh", lastDeliveredAt: new Date("2026-01-01T12:00:00Z"), deliveredOnEveryChannelSince: true },
     { targetId: "cert-stale", lastDeliveredAt: new Date("2025-12-01T00:00:00Z"), deliveredOnEveryChannelSince: false }
   ]
@@ -26,7 +26,7 @@ describe("cert manager signer alert DAL", () => {
 
     await dal.findExpiringSignerCertificates(scope);
 
-    expect(queries).toHaveLength(2);
+    expect(queries).toHaveLength(1);
     const [{ sql, bindings }] = queries;
     expect(sql).toContain('group by "pki_signers"."certificateId"');
     expect(sql).toContain('array_agg("pki_signers".name order by "pki_signers".name) as "signerNames"');
@@ -34,9 +34,8 @@ describe("cert manager signer alert DAL", () => {
     expect(sql).toContain('"pki_signers"."projectId" = ?');
     expect(sql).toContain('"pki_signers"."status" = ?');
     expect(sql).toContain('not "certificates"."status" = ?');
-    expect(sql).toContain('"certificates".id::text <> ALL(?::text[])');
-    expect(sql).toMatch(/order by "certificates"\."notAfter" asc limit \?$/);
-    expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "active", ["cert-fresh", "cert-stale"]]));
+    expect(sql).toMatch(/order by "certificates"\."notAfter" asc, "certificates"\."id" asc limit \?$/);
+    expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "active"]));
   });
 
   test("limits the scan, and the signers named for each certificate, to the filtered signers", async () => {
@@ -50,33 +49,26 @@ describe("cert manager signer alert DAL", () => {
     expect(bindings).toContain(signerId);
   });
 
-  test("fills the rest of the run with certificates delivered on every channel, least recently first", async () => {
-    const { dal, queries } = buildDAL();
+  test("loads the chosen certificates with their signers, never-notified first, then outside the window", async () => {
+    const { db, queries } = recordDalQueries([[{ id: "cert-fresh" }, { id: "cert-stale" }, { id: "cert-new" }]]);
+    const dal = certManagerSignerAlertDALFactory(db);
 
     await dal.findExpiringSignerCertificates(scope);
 
+    expect(queries).toHaveLength(2);
     const { sql, bindings } = queries[1];
-    expect(sql).toContain(
-      'inner join unnest(?::text[], ?::timestamptz[]) as "lastDelivered"("targetId", "lastDeliveredAt") on "lastDelivered"."targetId" = "certificates".id::text'
-    );
-    expect(sql).toContain('order by "lastDelivered"."lastDeliveredAt" asc, "certificates"."notAfter" asc limit ?');
-    expect(bindings).toEqual(expect.arrayContaining([["cert-stale"], ["2025-12-01T00:00:00.000Z"]]));
+    expect(sql).toContain('"signers"."signerNames"');
+    expect(sql).toContain('"certificates".id = ANY(?::uuid[])');
+    expect(bindings).toEqual(expect.arrayContaining([["cert-new", "cert-stale"]]));
   });
 
-  test("stops after the first query when no certificate was delivered on every channel outside the window", async () => {
-    const { dal, queries } = buildDAL();
-
-    await dal.findExpiringSignerCertificates({ ...scope, delivered: [scope.delivered[0]] });
-
-    expect(queries).toHaveLength(1);
-  });
-
-  test("stops after the first query when it fills the cap", async () => {
-    const { dal, queries } = buildDAL(Array.from({ length: 1000 }, (_, index) => ({ id: `cert-${index}` })));
+  test("skips the row query when every due certificate was delivered inside the window", async () => {
+    const { db, queries } = recordDalQueries([[{ id: "cert-fresh" }]]);
+    const dal = certManagerSignerAlertDALFactory(db);
 
     const certificates = await dal.findExpiringSignerCertificates(scope);
 
-    expect(certificates).toHaveLength(1000);
+    expect(certificates).toEqual([]);
     expect(queries).toHaveLength(1);
   });
 });

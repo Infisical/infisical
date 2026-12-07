@@ -1,5 +1,5 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { AlertHistoryEntry } from "../models/alert-history-entry";
@@ -79,11 +79,11 @@ export class AlertHistoryStore implements TAlertHistoryStore {
   }
 
   async listDeliveredTargets(
-    input: { alertId: string; channelIds: string[]; since: Date },
+    input: { alertId: string; channelIds: string[]; since: Date; targetIds: string[] },
     options?: TReadOptions
   ): Promise<TDeliveredTarget[]> {
-    const { alertId, channelIds, since } = input;
-    if (channelIds.length === 0) return [];
+    const { alertId, channelIds, since, targetIds } = input;
+    if (channelIds.length === 0 || targetIds.length === 0) return [];
     try {
       const knex = this.connection.reader(options);
       const rows = (await knex(`${TableName.AlertHistory} as hist`)
@@ -91,6 +91,7 @@ export class AlertHistoryStore implements TAlertHistoryStore {
         .where("hist.alertId", alertId)
         .where("tgt.status", AlertRunStatus.Success)
         .whereIn("tgt.channelId", channelIds)
+        .where(inList(knex, "tgt.targetId", targetIds, "text"))
         .groupBy("tgt.targetId")
         .havingRaw(`count(distinct "tgt"."channelId") >= ?`, [channelIds.length])
         .select("tgt.targetId")

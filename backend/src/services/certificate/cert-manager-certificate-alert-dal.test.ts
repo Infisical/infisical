@@ -33,9 +33,10 @@ describe("cert manager certificate alert DAL", () => {
       alertBeforeInterval: "30 days",
       leadInterval: "1 hour",
       asOf,
-      delivered: []
+      listDelivered: async () => []
     });
 
+    expect(queries).toHaveLength(1);
     const [{ sql, bindings }] = queries;
     expect(sql).toContain('"certificates"."projectId" = ?');
     expect(sql).toContain('"certificates"."applicationId" = ?');
@@ -43,67 +44,67 @@ describe("cert manager certificate alert DAL", () => {
     expect(sql).toContain('"certificates"."renewedByCertificateId" is null');
     expect(sql).toContain('"certificates"."notAfter" > ?::timestamptz');
     expect(sql).toContain('"certificates"."notAfter" <= ?::timestamptz + ?::interval + ?::interval');
-    expect(sql).toContain('order by "certificates"."notAfter" asc');
+    expect(sql).toMatch(/order by "certificates"\."notAfter" asc, "certificates"\."id" asc limit \?$/);
     expect(bindings).toEqual(
-      expect.arrayContaining([PROJECT_ID, APPLICATION_ID, "revoked", asOf, "30 days", "1 hour"])
+      expect.arrayContaining([PROJECT_ID, APPLICATION_ID, "revoked", asOf, "30 days", "1 hour", 5000])
     );
   });
 
-  test("findExpiringCertificates skips certificates already delivered on every channel before the cap", async () => {
-    const { dal, queries } = buildDAL();
+  test("findExpiringCertificates asks the delivery history only about the due certificates it read", async () => {
+    const { db, queries } = recordDalQueries([[{ id: "cert-fresh" }, { id: "cert-stale" }, { id: "cert-new" }]]);
+    const dal = certManagerCertificateAlertDALFactory(db);
+    const asked: string[][] = [];
 
     await dal.findExpiringCertificates({
       projectId: PROJECT_ID,
-      applicationId: APPLICATION_ID,
       alertBeforeInterval: "30 days",
       leadInterval: "1 day",
       asOf: new Date("2026-01-02T00:00:00Z"),
-      delivered: [FRESH, STALE]
+      listDelivered: async (ids) => {
+        asked.push(ids);
+        return [FRESH, STALE];
+      }
+    });
+
+    expect(asked).toEqual([["cert-fresh", "cert-stale", "cert-new"]]);
+    expect(queries).toHaveLength(2);
+    expect(queries[1].sql).toContain('"certificates".id = ANY(?::uuid[])');
+    expect(queries[1].bindings).toEqual(expect.arrayContaining([["cert-new", "cert-stale"]]));
+  });
+
+  test("findExpiringCertificates reads the next page after the last certificate of a full one", async () => {
+    const { db, queries } = recordDalQueries([[{ id: "cert-1", notAfter: new Date("2026-01-05T00:00:00Z") }]]);
+    const dal = certManagerCertificateAlertDALFactory(db);
+
+    await dal.findExpiringCertificates({
+      projectId: PROJECT_ID,
+      alertBeforeInterval: "30 days",
+      leadInterval: "1 day",
+      asOf: new Date("2026-01-02T00:00:00Z"),
+      listDelivered: async () => [FRESH],
+      pageSize: 1
+    });
+
+    expect(queries).toHaveLength(3);
+    expect(queries[0].sql).not.toContain('("certificates"."notAfter", "certificates".id) >');
+    expect(queries[1].sql).toContain('("certificates"."notAfter", "certificates".id) > (?::timestamptz, ?::uuid)');
+    expect(queries[1].bindings).toEqual(expect.arrayContaining([new Date("2026-01-05T00:00:00Z"), "cert-1"]));
+  });
+
+  test("findExpiringCertificates stops paging once never-notified certificates fill the cap", async () => {
+    const { db, queries } = recordDalQueries([Array.from({ length: 5000 }, (_, index) => ({ id: `cert-${index}` }))]);
+    const dal = certManagerCertificateAlertDALFactory(db);
+
+    await dal.findExpiringCertificates({
+      projectId: PROJECT_ID,
+      alertBeforeInterval: "30 days",
+      leadInterval: "1 day",
+      asOf: new Date("2026-01-02T00:00:00Z"),
+      listDelivered: async () => []
     });
 
     expect(queries).toHaveLength(2);
-    const [notFullyNotified, leastRecentlyNotified] = queries;
-    expect(notFullyNotified.sql).toContain('"certificates".id::text <> ALL(?::text[])');
-    expect(notFullyNotified.sql).toMatch(/order by "certificates"\."notAfter" asc limit \?$/);
-    expect(notFullyNotified.bindings).toEqual(expect.arrayContaining([["cert-fresh", "cert-stale"], 1000]));
-    expect(leastRecentlyNotified.sql).toContain(
-      'inner join unnest(?::text[], ?::timestamptz[]) as "lastDelivered"("targetId", "lastDeliveredAt") on "lastDelivered"."targetId" = "certificates".id::text'
-    );
-    expect(leastRecentlyNotified.sql).toContain(
-      'order by "lastDelivered"."lastDeliveredAt" asc, "certificates"."notAfter" asc limit ?'
-    );
-    expect(leastRecentlyNotified.bindings).toEqual(
-      expect.arrayContaining([["cert-stale"], ["2025-12-01T00:00:00.000Z"]])
-    );
-  });
-
-  test("findExpiringCertificates skips the second query when every delivered certificate is inside the window", async () => {
-    const { dal, queries } = buildDAL();
-
-    await dal.findExpiringCertificates({
-      projectId: PROJECT_ID,
-      alertBeforeInterval: "30 days",
-      leadInterval: "1 day",
-      asOf: new Date("2026-01-02T00:00:00Z"),
-      delivered: [FRESH]
-    });
-
-    expect(queries).toHaveLength(1);
-  });
-
-  test("findExpiringCertificates stops after the never-notified query when it fills the cap", async () => {
-    const { dal, queries } = buildDAL(Array.from({ length: 1000 }, (_, index) => ({ id: `cert-${index}` })));
-
-    const certificates = await dal.findExpiringCertificates({
-      projectId: PROJECT_ID,
-      alertBeforeInterval: "30 days",
-      leadInterval: "1 day",
-      asOf: new Date("2026-01-02T00:00:00Z"),
-      delivered: [STALE]
-    });
-
-    expect(certificates).toHaveLength(1000);
-    expect(queries).toHaveLength(1);
+    expect((queries[1].bindings.find(Array.isArray) as string[]).length).toBe(1000);
   });
 
   test("findCertificatesByIds keeps event targets inside the alert's project and application", async () => {
@@ -149,7 +150,7 @@ describe("cert manager certificate alert DAL", () => {
       alertBeforeInterval: "30 days",
       leadInterval: "1 day",
       asOf: new Date("2026-01-01T00:00:00Z"),
-      delivered: [STALE]
+      listDelivered: async () => [STALE]
     });
 
     const [{ sql, bindings }] = queries;

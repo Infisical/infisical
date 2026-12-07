@@ -178,9 +178,9 @@ export type TAlertHistoryStore = {
     input: { alertId: string; eventId: string },
     options?: TReadOptions
   ): Promise<string[]>;
-  // Targets with a successful delivery on every one of the channels in the kept history.
+  // Of these targets, those with a successful delivery on every one of the channels in the kept history.
   listDeliveredTargets(
-    input: { alertId: string; channelIds: string[]; since: Date },
+    input: { alertId: string; channelIds: string[]; since: Date; targetIds: string[] },
     options?: TReadOptions
   ): Promise<TDeliveredTarget[]>;
   listLatestRuns(

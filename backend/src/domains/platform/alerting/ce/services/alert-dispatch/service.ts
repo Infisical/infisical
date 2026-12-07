@@ -28,6 +28,7 @@ import {
   TAlertRecipient,
   TAlertSlackMessageStore,
   TAlertStore,
+  TAlreadyAlertedFilter,
   TChannelTargetResult,
   TDeliveredTarget,
   TResourceAlertProvider
@@ -63,7 +64,7 @@ export type TAlertDispatchService = {
   // For a provider whose scan orders by delivery: targets delivered on every one of `channelIds` within the kept
   // history (ALERT_HISTORY_RETENTION_DAYS), each with its last delivery and whether all channels delivered since
   // `since`.
-  listDeliveredTargets(input: { alertId: string; channelIds: string[]; since: Date }): Promise<TDeliveredTarget[]>;
+  listDeliveredTargets(input: TAlreadyAlertedFilter & { targetIds: string[] }): Promise<TDeliveredTarget[]>;
 };
 
 const ALERT_DELIVERY_CONCURRENCY = 10;
@@ -222,7 +223,7 @@ export class AlertDispatchService implements TAlertDispatchService {
     return outcome;
   }
 
-  listDeliveredTargets(input: { alertId: string; channelIds: string[]; since: Date }): Promise<TDeliveredTarget[]> {
+  listDeliveredTargets(input: TAlreadyAlertedFilter & { targetIds: string[] }): Promise<TDeliveredTarget[]> {
     return this.alertHistoryStore.listDeliveredTargets(input);
   }
 

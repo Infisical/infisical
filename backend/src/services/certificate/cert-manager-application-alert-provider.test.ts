@@ -186,10 +186,10 @@ describe("cert manager application alert provider", () => {
     expect(args).toMatchObject({
       projectId: "proj-1",
       applicationId: "7b0a6b54-3c1e-4f3a-9d5e-2f1b8c4d6e90",
-      alertBeforeInterval: "14 days",
-      delivered: DELIVERED
+      alertBeforeInterval: "14 days"
     });
-    expect(deliveredLookups).toEqual([{ alertId: "alert-1", channelIds: ["channel-1"], since }]);
+    expect(await (args!.listDelivered as (ids: string[]) => Promise<unknown>)(["cert-0"])).toEqual(DELIVERED);
+    expect(deliveredLookups).toEqual([{ alertId: "alert-1", channelIds: ["channel-1"], since, targetIds: ["cert-0"] }]);
   });
 
   test("dedup window tightens as the lead time shrinks and a daily reminder forces 24h", () => {
