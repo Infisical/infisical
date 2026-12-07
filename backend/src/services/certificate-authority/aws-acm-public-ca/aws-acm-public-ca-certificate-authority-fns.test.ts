@@ -102,3 +102,73 @@ describe("AWS ACM public CA revokeCertificate", () => {
     ).rejects.toThrow("Failed to revoke certificate via AWS Certificate Manager: Rate exceeded");
   });
 });
+
+describe("AWS ACM public CA renewal", () => {
+  beforeEach(() => {
+    send.mockReset();
+  });
+
+  const renew = (onBeforeRenewalSubmit: () => Promise<void>) =>
+    AwsAcmPublicCaCertificateAuthorityFns({
+      certificateAuthorityDAL: {
+        findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
+          id: CA_ID,
+          name: "acm",
+          projectId: "project-1",
+          status: CaStatus.ACTIVE,
+          externalCa: {
+            id: "external-1",
+            type: CaType.AWS_ACM_PUBLIC_CA,
+            appConnectionId: "connection-1",
+            configuration: { region: AWSRegion.US_EAST_1, dnsAppConnectionId: "dns-1", hostedZoneId: "zone-1" }
+          }
+        })
+      },
+      certificateDAL: {
+        findById: vi.fn().mockResolvedValue({
+          id: "cert-1",
+          serialNumber: SERIAL_NUMBER,
+          externalMetadata: {
+            type: CaType.AWS_ACM_PUBLIC_CA,
+            arn: CERTIFICATE_ARN,
+            region: AWSRegion.US_EAST_1,
+            validationMethod: AwsAcmValidationMethod.DNS
+          }
+        })
+      },
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: { encryptWithKmsKey: vi.fn().mockResolvedValue(vi.fn()) }
+    } as unknown as Parameters<typeof AwsAcmPublicCaCertificateAuthorityFns>[0]).orderCertificate({
+      caId: CA_ID,
+      certificateId: "renewal-1",
+      commonName: "example.com",
+      isRenewal: true,
+      originalCertificateId: "cert-1",
+      onBeforeRenewalSubmit
+    });
+
+  test("checks with Infisical before asking ACM to renew, and stops when the check fails", async () => {
+    respondTo({ DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER } }) });
+    const check = vi.fn().mockRejectedValue(new Error("Certificate 'example.com' was deleted"));
+
+    await expect(renew(check)).rejects.toThrow("was deleted");
+
+    expect(check).toHaveBeenCalledOnce();
+    expect(send.mock.calls.map(([command]) => (command as object).constructor.name)).not.toContain(
+      "RenewCertificateCommand"
+    );
+  });
+
+  test("polls a renewal ACM already has without checking again", async () => {
+    respondTo({
+      DescribeCertificateCommand: () => ({
+        Certificate: { Serial: SERIAL_NUMBER, RenewalSummary: { RenewalStatus: "PENDING_VALIDATION" } }
+      })
+    });
+    const check = vi.fn();
+
+    await expect(renew(check)).rejects.toThrow("has not completed yet");
+
+    expect(check).not.toHaveBeenCalled();
+  });
+});

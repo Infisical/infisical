@@ -18,7 +18,10 @@ import {
   listDigiCertProducts
 } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
-import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import {
   DigiCertExternalMetadataSchema,
   TDigiCertExternalMetadata
@@ -728,9 +731,9 @@ export const DigiCertCertificateAuthorityFns = ({
     const toOrderPlacementError = (error: unknown) => {
       if (isCaRequestNeverSent(error)) return new RetryableCaError((error as Error).message);
       if (error instanceof InternalServerError) {
-        return new BadRequestError({
-          message: `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`
-        });
+        return new CaOrderOutcomeUnknownError(
+          `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`
+        );
       }
       return error;
     };

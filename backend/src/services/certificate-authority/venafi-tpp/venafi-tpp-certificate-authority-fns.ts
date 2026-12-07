@@ -26,6 +26,7 @@ import {
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import { calculateRenewalThreshold, parseTtlToDays } from "@app/services/certificate-common/certificate-issuance-utils";
 import {
+  CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
   ExternalCaPendingError,
   RetryableCaError
@@ -783,9 +784,9 @@ export const VenafiTppCertificateAuthorityFns = ({
             );
           }
           if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {
-            throw new BadRequestError({
-              message: `Venafi TPP didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may exist in Venafi TPP under policy '${venafiCa.configuration.policyDN}': check there before requesting it again.`
-            });
+            throw new CaOrderOutcomeUnknownError(
+              `Venafi TPP didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may exist in Venafi TPP under policy '${venafiCa.configuration.policyDN}': check there before requesting it again.`
+            );
           }
           throw error;
         });

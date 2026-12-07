@@ -480,7 +480,8 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     locality,
     keyUsages = [],
     extendedKeyUsages = [],
-    isCancelled
+    isCancelled,
+    onBeforeRenewalSubmit
   }: {
     caId: string;
     profileId?: string;
@@ -500,6 +501,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     keyUsages?: string[];
     extendedKeyUsages?: string[];
     isCancelled?: () => Promise<boolean>;
+    onBeforeRenewalSubmit?: () => Promise<void>;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -606,6 +608,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
         const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
         if (!renewalInProgress) {
+          await onBeforeRenewalSubmit?.();
           await acmClient.send(new RenewCertificateCommand({ CertificateArn: certificateArn }));
         }
 

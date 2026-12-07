@@ -39,3 +39,9 @@ export class RetryableCaError extends BadRequestError {
     super({ message });
   }
 }
+
+export class CaOrderOutcomeUnknownError extends BadRequestError {
+  constructor(message: string) {
+    super({ message });
+  }
+}

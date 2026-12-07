@@ -3,7 +3,10 @@ import { AxiosError } from "axios";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { extractGoDaddyErrorMessage } from "@app/services/app-connection/godaddy/godaddy-connection-errors";
-import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 
 import { isCaRequestNeverSent } from "../certificate-authority-errors";
 import {
@@ -28,9 +31,9 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
         const message = `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`;
         if (placesOrder && isCaRequestNeverSent(error)) throw new RetryableCaError(message);
         if (placesOrder && (!error.response || error.response.status >= 500)) {
-          throw new BadRequestError({
-            message: `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`
-          });
+          throw new CaOrderOutcomeUnknownError(
+            `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`
+          );
         }
         throw new BadRequestError({ message });
       }

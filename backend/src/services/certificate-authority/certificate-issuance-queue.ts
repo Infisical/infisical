@@ -40,6 +40,7 @@ import {
   resolveEffectiveApiConfig
 } from "../certificate-common/certificate-issuance-utils";
 import {
+  CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
   ExternalCaPendingError,
   RetryableCaError
@@ -546,10 +547,12 @@ export const certificateIssuanceQueueFactory = ({
         venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
       );
       const isAcmValidationRetry = data.caType === CaType.AWS_ACM_PUBLIC_CA && attemptsMade > 0;
-      if (isRenewal && originalCertificateId && !resumesSubmittedOrder && !isAcmValidationRetry) {
+      const assertOriginalNotDeleted = async () => {
+        if (!isRenewal || !originalCertificateId) return;
         const originalCertificate = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
         if (originalCertificate) assertCertificateNotDeleted(originalCertificate);
-      }
+      };
+      if (!resumesSubmittedOrder && !isAcmValidationRetry) await assertOriginalNotDeleted();
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
       const resumePrivateKey =
@@ -572,18 +575,22 @@ export const certificateIssuanceQueueFactory = ({
       failureStage = CaOperationFailureStage.Ca;
       if (!externalCaResume) await setPending("Starting certificate issuance");
 
+      let upstreamOrderSaved = resumesSubmittedOrder;
       const saveExternalCaResumeState = async (
         buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
-        privateKey?: string
+        privateKey?: string,
+        upstreamOrderId?: string
       ) => {
         if (!certificateRequestId || !certificateRequestDAL) return;
-        const waitStartedAt = externalCaWaitStartedAt ?? new Date();
+        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
+        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
         const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
           metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
           ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) })
         });
         if (!saved) throw new CertificateRequestCancelledError();
         externalCaWaitStartedAt = waitStartedAt;
+        if (upstreamOrderId) upstreamOrderSaved = true;
       };
 
       if (ca.externalCa?.type === CaType.ACME) {
@@ -746,7 +753,11 @@ export const certificateIssuanceQueueFactory = ({
             }
           }),
           onSubmitted: ({ requestId, privateKey }: TAzureAdCsCertificateOrderResume) =>
-            saveExternalCaResumeState((waitStartedAt) => ({ azureAdCs: { requestId, waitStartedAt } }), privateKey)
+            saveExternalCaResumeState(
+              (waitStartedAt) => ({ azureAdCs: { requestId, waitStartedAt } }),
+              privateKey,
+              requestId
+            )
         };
 
         if (await isCancelled()) {
@@ -894,7 +905,12 @@ export const certificateIssuanceQueueFactory = ({
           country,
           state,
           locality,
-          isCancelled
+          isCancelled,
+          onBeforeRenewalSubmit: async () => {
+            failureStage = CaOperationFailureStage.Infisical;
+            await assertOriginalNotDeleted();
+            failureStage = CaOperationFailureStage.Ca;
+          }
         };
 
         if (await isCancelled()) {
@@ -984,7 +1000,8 @@ export const certificateIssuanceQueueFactory = ({
           onSubmitted: async ({ certificateArn, privateKey }: TAwsPcaCertificateOrderResume) => {
             await saveExternalCaResumeState(
               (waitStartedAt) => ({ awsPca: { certificateArn, waitStartedAt } }),
-              privateKey
+              privateKey,
+              certificateArn
             );
             if (certificateArn) awsPcaCertificateArn = certificateArn;
           },
@@ -1002,9 +1019,9 @@ export const certificateIssuanceQueueFactory = ({
           if (!isAwsTransientError(error)) throw error;
           if (awsPcaCertificateArn) throw awsPcaIssuancePendingError(awsPcaCertificateArn);
           if (awsPcaIssueSent && !isAwsThrottlingError(error as Error)) {
-            throw new BadRequestError({
-              message: `AWS Private CA didn't confirm the certificate request (${(error as Error).message}). ${commonName ? `A certificate for '${commonName}'` : "The certificate"} may have been issued in AWS Private CA: check there before requesting it again.`
-            });
+            throw new CaOrderOutcomeUnknownError(
+              `AWS Private CA didn't confirm the certificate request (${(error as Error).message}). ${commonName ? `A certificate for '${commonName}'` : "The certificate"} may have been issued in AWS Private CA: check there before requesting it again.`
+            );
           }
           throw awsTransientCaError("AWS Private CA", error as Error);
         });
@@ -1368,7 +1385,11 @@ export const certificateIssuanceQueueFactory = ({
             }
           }),
           onSubmitted: ({ certificateDN, privateKey }: { certificateDN?: string; privateKey?: string }) =>
-            saveExternalCaResumeState((waitStartedAt) => ({ venafiTpp: { certificateDN, waitStartedAt } }), privateKey)
+            saveExternalCaResumeState(
+              (waitStartedAt) => ({ venafiTpp: { certificateDN, waitStartedAt } }),
+              privateKey,
+              certificateDN
+            )
         };
 
         if (await isCancelled()) {
@@ -1615,7 +1636,7 @@ export const certificateIssuanceQueueFactory = ({
 
       // For ACM's 30-attempt queue, wrap non-retryable errors so BullMQ stops retrying immediately.
       // Other CAs keep default retry behavior (3 attempts is short enough that running through them is fine).
-      if (data.caType === CaType.AWS_ACM_PUBLIC_CA || isAcmeTerminal) {
+      if (data.caType === CaType.AWS_ACM_PUBLIC_CA || isAcmeTerminal || error instanceof CaOrderOutcomeUnknownError) {
         const message = error instanceof Error ? error.message : String(error);
         const wrapped = new UnrecoverableError(message);
         (wrapped as Error).cause = error;

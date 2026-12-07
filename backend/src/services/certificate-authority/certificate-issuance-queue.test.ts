@@ -3,7 +3,11 @@ import { DelayedError, UnrecoverableError } from "bullmq";
 import { BadRequestError, DatabaseError, InternalServerError } from "@app/lib/errors";
 
 import { CaOperationFailureStage } from "../certificate-common/certificate-constants";
-import { ExternalCaPendingError, RetryableCaError } from "../certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "../certificate-common/certificate-request-errors";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { AcmeOrderFinalizedError, AcmeTransientError } from "./acme/acme-certificate-authority-errors";
 import { CaStatus, CaType } from "./certificate-authority-enums";
@@ -458,9 +462,10 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
       ][];
       expect(saves[0][1].encryptedPrivateKey, "the key is saved encrypted").toEqual(Buffer.from("enc:PEM"));
       expect(saves.at(-1)![1].metadataPatch[key]).toMatchObject(saved);
-      expect(saves.at(-1)![1].metadataPatch[key].waitStartedAt, "the wait clock is not restarted").toBe(
-        saves[0][1].metadataPatch[key].waitStartedAt
-      );
+      expect(
+        Date.parse(saves.at(-1)![1].metadataPatch[key].waitStartedAt),
+        "the wait clock starts when the CA accepts the order, not when the key was saved"
+      ).toBe(Date.parse(saves[0][1].metadataPatch[key].waitStartedAt) + 5_000);
       expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenCalledWith(
         CERTIFICATE_REQUEST_ID,
         "Waiting for the CA"
@@ -665,6 +670,16 @@ describe("certificate issuance queue, a temporary CA error", () => {
     );
   });
 
+  test("stops retrying an order the CA may have accepted even when the failed status can't be saved", async () => {
+    const { runJob, order, run } = setup(CaType.VENAFI_TPP);
+    order.mockRejectedValue(new CaOrderOutcomeUnknownError("A certificate may exist in Venafi TPP"));
+    runJob.certificateRequestService.updateCertificateRequestStatus.mockRejectedValue(
+      new Error("database unavailable")
+    );
+
+    await expect(run(0)).rejects.toBeInstanceOf(UnrecoverableError);
+  });
+
   test("fails the request with the message on the last attempt", async () => {
     const { runJob, order, run } = setup(CaType.VENAFI_TPP);
     order.mockRejectedValue(new RetryableCaError("Venafi TPP is unreachable"));
@@ -785,6 +800,25 @@ describe("certificate issuance queue, a renewal retried after its original was d
     await expect(run()).rejects.toThrow();
 
     expect(order).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  test("checks again right before AWS ACM would be asked to renew", async () => {
+    const { runJob, order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    const renewSent = vi.fn();
+    order.mockImplementation(async ({ onBeforeRenewalSubmit }: { onBeforeRenewalSubmit: () => Promise<void> }) => {
+      await onBeforeRenewalSubmit();
+      renewSent();
+    });
+
+    await expect(run()).rejects.toThrow();
+
+    expect(renewSent).not.toHaveBeenCalled();
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
       expect.objectContaining({
         status: CertificateRequestStatus.FAILED,
