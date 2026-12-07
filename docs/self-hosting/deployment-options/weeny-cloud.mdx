@@ -1,0 +1,23 @@
+---
+title: "Weeny Cloud"
+description: "Deploy Infisical, PostgreSQL, and Redis on a Weeny Cloud VM."
+---
+
+## Prerequisites
+
+- A Weeny Cloud server that meets the [Docker Compose system requirements](/self-hosting/deployment-options/docker-compose#system-requirements).
+
+## Deployment steps
+
+<Steps>
+  <Step title="Deploy Infisical">
+    [Deploy Infisical on Weeny Cloud](https://weeny.cloud/deploy/infisical) to start Infisical, PostgreSQL, and Redis on one server.
+  </Step>
+  <Step title="Create an administrator account">
+    Open the private HTTPS address and create the first administrator account.
+  </Step>
+</Steps>
+
+## Backups
+
+Back up the encryption key in `/data/infisical/config.env` along with the database.
