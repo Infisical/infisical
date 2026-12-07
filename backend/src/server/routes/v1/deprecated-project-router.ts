@@ -9,7 +9,11 @@ import {
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
-import { microsoftTeamsChannelsSchema, slackChannelsSchema } from "@app/domains/secrets-manager/secrets/ce/module";
+import {
+  microsoftTeamsChannelsResponseSchema,
+  microsoftTeamsChannelsSchema,
+  slackChannelsSchema
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, PROJECTS } from "@app/lib/api-docs";
@@ -529,8 +533,8 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
             z.object({
               integration: z.literal(WorkflowIntegrationProvider.MicrosoftTeams),
               integrationId: z.string(),
-              accessRequestChannels: microsoftTeamsChannelsSchema,
-              secretRequestChannels: microsoftTeamsChannelsSchema
+              accessRequestChannels: microsoftTeamsChannelsResponseSchema,
+              secretRequestChannels: microsoftTeamsChannelsResponseSchema
             })
           )
         ])

@@ -50,7 +50,11 @@ export type {
   TProjectChatConfigService,
   TUpdateProjectChatConfigInput
 } from "./services/project-chat-config/service";
-export { microsoftTeamsChannelsSchema, slackChannelsSchema } from "./services/project-chat-config/channel-schemas";
+export {
+  microsoftTeamsChannelsResponseSchema,
+  microsoftTeamsChannelsSchema,
+  slackChannelsSchema
+} from "./services/project-chat-config/channel-schemas";
 export type {
   TFolderGrantTargetInput,
   TSecretsPermission,

@@ -15,7 +15,11 @@ import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-micr
 import { InfisicalProjectTemplate } from "@app/domains/domains";
 import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
-import { microsoftTeamsChannelsSchema, slackChannelsSchema } from "@app/domains/secrets-manager/secrets/ce/module";
+import {
+  microsoftTeamsChannelsResponseSchema,
+  microsoftTeamsChannelsSchema,
+  slackChannelsSchema
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import {
   AuditLogSettingsResponseSchema,
@@ -991,8 +995,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
             z.object({
               integration: z.literal(WorkflowIntegrationProvider.MicrosoftTeams),
               integrationId: z.string(),
-              accessRequestChannels: microsoftTeamsChannelsSchema,
-              secretRequestChannels: microsoftTeamsChannelsSchema
+              accessRequestChannels: microsoftTeamsChannelsResponseSchema,
+              secretRequestChannels: microsoftTeamsChannelsResponseSchema
             })
           )
         ])

@@ -17,16 +17,29 @@ const refusalAsIssue = <T>(sanitize: () => T, ctx: z.RefinementCtx): T => {
   }
 };
 
-export const slackChannelsSchema = z
-  .string()
-  .trim()
-  .default("")
-  .transform((channels, ctx) => refusalAsIssue(() => SlackProjectChatConfig.sanitizeChannels(channels), ctx));
+// Bounds only for request bodies: a response must still load settings saved before the bounds existed.
+const MAX_SLACK_CHANNELS_LENGTH = 2048;
+const MAX_MICROSOFT_TEAMS_ID_LENGTH = 256;
 
-export const microsoftTeamsChannelsSchema = z
-  .object({
-    teamId: z.string(),
-    channelIds: z.array(z.string()).min(1)
-  })
-  .optional()
-  .transform((channels, ctx) => refusalAsIssue(() => MicrosoftTeamsProjectChatConfig.sanitizeChannels(channels), ctx));
+const slackChannels = (channels: z.ZodString) =>
+  channels
+    .trim()
+    .default("")
+    .transform((value, ctx) => refusalAsIssue(() => SlackProjectChatConfig.sanitizeChannels(value), ctx));
+
+const microsoftTeamsChannels = (id: z.ZodString) =>
+  z
+    .object({
+      teamId: id,
+      channelIds: z.array(id).min(1)
+    })
+    .optional()
+    .transform((channels, ctx) =>
+      refusalAsIssue(() => MicrosoftTeamsProjectChatConfig.sanitizeChannels(channels), ctx)
+    );
+
+export const slackChannelsSchema = slackChannels(z.string().max(MAX_SLACK_CHANNELS_LENGTH));
+
+export const microsoftTeamsChannelsSchema = microsoftTeamsChannels(z.string().max(MAX_MICROSOFT_TEAMS_ID_LENGTH));
+
+export const microsoftTeamsChannelsResponseSchema = microsoftTeamsChannels(z.string());
