@@ -10,11 +10,17 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { useOrganization, useProject } from "@app/context";
+import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import { UsedBySecretSyncs } from "@app/hooks/api/dashboard/types";
+import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
+import { useListSecretSyncs } from "@app/hooks/api/secretSyncs/queries";
 
 enum ItemType {
   Folder = "Folder",
@@ -87,6 +93,21 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
 }) => {
   const { currentOrg } = useOrganization();
   const { currentProject } = useProject();
+  const isDeletion = !onlyReferences;
+  const { data: projectSyncs } = useListSecretSyncs(currentProject.id, {
+    enabled: isDeletion && Boolean(usedBySecretSyncs?.length)
+  });
+
+  const getImpact = (item: FlatItem) => {
+    if (item.type === ItemType.Folder) return "Stops importing these secrets";
+    if (item.type === ItemType.Secret) return `${item.secretKey} reference breaks`;
+    const destination =
+      SECRET_SYNC_MAP[item.destination as SecretSync]?.name ?? item.destination ?? "";
+    const sync = projectSyncs?.find((entry) => entry.id === item.id);
+    if (sync?.syncOptions.disableSecretDeletion) return `${destination} keeps its copy`;
+    if (sync && !sync.isAutoSyncEnabled) return `Removed from ${destination} on the next sync`;
+    return `Removed from ${destination}`;
+  };
 
   const truncatePath = (path: string, maxLength = 54): string => {
     if (path.length <= maxLength) return path;
@@ -198,7 +219,12 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
         path: syncItem.path,
         id: syncItem.id,
         reference: "Secret Sync",
-        environment: { name: syncItem.environment, slug: "" },
+        environment: {
+          name:
+            currentProject.environments.find((env) => env.slug === syncItem.environment)?.name ??
+            syncItem.environment,
+          slug: syncItem.environment
+        },
         syncName: syncItem.name
       });
     });
@@ -225,7 +251,7 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
 
       return aPath.localeCompare(bPath);
     });
-  }, [importedBy, usedBySecretSyncs, secretsToDelete, onlyReferences]);
+  }, [importedBy, usedBySecretSyncs, secretsToDelete, onlyReferences, currentProject.environments]);
 
   const hasImportedItems = importedBy.some((element) => {
     if (element.folders && element.folders.length > 0) {
@@ -267,29 +293,39 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
                 Project
               </TableHead>
             )}
-            <TableHead className="w-1/3 border-r border-b-0 shadow-[inset_0_-1px_0_var(--color-border)]">
+            <TableHead
+              className={`${isDeletion ? "w-1/6" : "w-1/3"} border-r border-b-0 shadow-[inset_0_-1px_0_var(--color-border)]`}
+            >
               Environment
             </TableHead>
-            <TableHead className="w-1/3 border-b-0 shadow-[inset_0_-1px_0_var(--color-border)]">
+            <TableHead
+              className={`${isDeletion ? "w-1/4" : "w-1/3"} border-b-0 shadow-[inset_0_-1px_0_var(--color-border)] ${isDeletion ? "border-r" : ""}`}
+            >
               Path
             </TableHead>
+            {isDeletion && (
+              <TableHead className="w-1/3 border-b-0 shadow-[inset_0_-1px_0_var(--color-border)]">
+                Impact
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
           {flattenedItems.map((item) => (
-            <TableRow
-              key={item.id}
-              linked
-              title={
-                item.type === ItemType.SecretSync
-                  ? "Navigate to Secret Sync"
-                  : `Navigate to ${item.path}`
-              }
-            >
+            <TableRow key={item.id} linked>
               <TableCell className="border-r" isTruncatable>
-                <RowLink {...getItemLink(item)} target="_blank" rel="noopener noreferrer">
-                  {getResourceLabel(item)}
-                </RowLink>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <RowLink {...getItemLink(item)} target="_blank" rel="noopener noreferrer">
+                      {getResourceLabel(item)}
+                    </RowLink>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-96 break-all">
+                    {item.type === ItemType.SecretSync
+                      ? `Secret Sync: ${item.syncName}`
+                      : `${item.reference === "Imported" ? "Secret Import" : "Secret Reference"}: ${item.path}`}
+                  </TooltipContent>
+                </Tooltip>
               </TableCell>
               {hasCrossProjectItems && (
                 <TableCell isTruncatable className="border-r">
@@ -299,7 +335,10 @@ export const CollapsibleSecretImports: React.FC<CollapsibleSecretImportsProps> =
               <TableCell isTruncatable className="border-r">
                 {item.environment.name}
               </TableCell>
-              <TableCell isTruncatable>{truncatePath(item.path)}</TableCell>
+              <TableCell isTruncatable className={isDeletion ? "border-r" : undefined}>
+                {truncatePath(item.path)}
+              </TableCell>
+              {isDeletion && <TableCell>{getImpact(item)}</TableCell>}
             </TableRow>
           ))}
         </TableBody>
