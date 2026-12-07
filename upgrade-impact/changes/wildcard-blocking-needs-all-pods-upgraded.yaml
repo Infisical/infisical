@@ -2,4 +2,4 @@ category: known-issue
 impactLevel: high
 title: Blocking wildcard certificates needs every pod upgraded
 description: Pods still running the previous version ignore a certificate policy's new "Allow wildcards in the common name and DNS SANs" setting and keep issuing wildcard certificates under a policy that blocks them, including after a rollback to that version.
-action: Turn the setting off only after every pod runs the new version. If you roll back, treat policies that block wildcards as allowing them until you upgrade again, and if you also restore the database or revert its migrations, which erases the setting, record which policies block wildcards first and turn the setting off on them again after upgrading.
+action: Turn the setting off only after every pod runs the new version. If you roll back, treat policies that block wildcards as allowing them until you upgrade again, and if you also restore the database or revert its migrations, which erases the setting, record which policies block wildcards before rolling back and turn the setting off on them again after upgrading.

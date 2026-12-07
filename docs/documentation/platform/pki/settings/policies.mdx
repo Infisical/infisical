@@ -147,7 +147,7 @@ If the setting is off, Infisical refuses a request when its common name or any D
 
 The setting also applies to:
 
-- Renewals. A renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a wildcard certificate issued before you turned the setting off. [Renew it](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) with specific names, or issue a replacement before it expires. A certificate whose automatic renewal was refused isn't renewed automatically again, even after you turn the setting back on, so renew it manually.
+- Renewals. A renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a wildcard certificate issued before you turned the setting off. A refused renewal, manual or automatic, also stops the certificate from renewing automatically, even after you turn the setting back on. To restart automatic renewal, [renew it manually](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) before it expires: after you turn the setting back on, you can keep the wildcard names; while wildcards are still blocked, replace them with specific names.
 - Requests waiting for approval. A wildcard request approved after you turn the setting off isn't issued.
 - Certificate profile defaults. Creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*`. Turning the setting off doesn't check profiles that already have such a default, but requests that rely on it are refused, so update those profiles' defaults first.
 - Imports linked to a certificate profile. A wildcard certificate can't be imported into a profile whose policy blocks wildcards.

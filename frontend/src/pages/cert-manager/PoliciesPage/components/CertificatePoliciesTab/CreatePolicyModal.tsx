@@ -102,7 +102,6 @@ import {
 } from "./CustomExtensionRuleDialog";
 import { isValidDomainComponentSequence, PolicyFormData, policySchema } from "./shared";
 import { CERTIFICATE_POLICY_PRESETS } from "./shared/policy-presets";
-import { WildcardsBlockedBadge } from "./shared/WildcardsBlockedBadge";
 
 export type FormData = PolicyFormData;
 
@@ -948,11 +947,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         algorithms: algorithms.signature || algorithms.keyAlgorithm ? algorithms : null,
         validity: validity.max ? validity : null,
         basicConstraints,
-        // Sent only when changed on edit, so saving another field never undoes a change made since the form opened.
-        allowWildcardCertificates:
-          isEdit && data.allowWildcardCertificates === policy.allowWildcardCertificates
-            ? undefined
-            : data.allowWildcardCertificates,
+        allowWildcardCertificates: data.allowWildcardCertificates,
         customExtensions
       };
     };
@@ -1463,12 +1458,6 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
-                    {!watchedAllowWildcards &&
-                      attr.type === CertSubjectAttributeType.COMMON_NAME && (
-                        <div className="mt-2">
-                          <WildcardsBlockedBadge />
-                        </div>
-                      )}
                     <AttributeRulePreview
                       type={attr.type}
                       include={attr.include}
@@ -1503,81 +1492,73 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 )}
                 {watchedSans.map((san, index) => (
                   // eslint-disable-next-line react/no-array-index-key
-                  <div key={`san-${index}`}>
-                    <div className="flex items-start gap-2">
-                      <Select
-                        value={san.type}
-                        onValueChange={(value) => {
-                          const next = [...watchedSans];
-                          next[index] = {
-                            ...san,
-                            type: value as CertSubjectAlternativeNameType
-                          };
-                          setValue("subjectAlternativeNames", next);
-                          markCustomPreset();
-                        }}
-                      >
-                        <SelectTrigger className="w-40">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          {SAN_TYPE_OPTIONS.map((type) => (
-                            <SelectItem key={type} value={type}>
-                              {SAN_TYPE_LABELS[type]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Select
-                        value={san.include}
-                        onValueChange={(value) => {
-                          const next = [...watchedSans];
-                          next[index] = {
-                            ...san,
-                            include: value as (typeof SAN_INCLUDE_OPTIONS)[number]
-                          };
-                          setValue("subjectAlternativeNames", next);
-                          markCustomPreset();
-                        }}
-                      >
-                        <SelectTrigger className="w-28">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          {SAN_INCLUDE_OPTIONS.map((type) => (
-                            <SelectItem key={type} value={type}>
-                              {SAN_INCLUDE_LABELS[type]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <RequestReferenceCombobox
-                        aria-label="SAN value"
-                        placeholder={SAN_TYPE_PLACEHOLDERS[san.type]}
-                        referenceHint={describeCommonNameSanRule(san.type, san.include)}
-                        value={san.value?.[0] || ""}
-                        onChange={(value) => {
-                          const next = [...watchedSans];
-                          next[index] = { ...san, value: value ? [value] : [] };
-                          setValue("subjectAlternativeNames", next);
-                          markCustomPreset();
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => removeSan(index)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                    {!watchedAllowWildcards &&
-                      san.type === CertSubjectAlternativeNameType.DNS_NAME && (
-                        <div className="mt-2">
-                          <WildcardsBlockedBadge />
-                        </div>
-                      )}
+                  <div key={`san-${index}`} className="flex items-start gap-2">
+                    <Select
+                      value={san.type}
+                      onValueChange={(value) => {
+                        const next = [...watchedSans];
+                        next[index] = {
+                          ...san,
+                          type: value as CertSubjectAlternativeNameType
+                        };
+                        setValue("subjectAlternativeNames", next);
+                        markCustomPreset();
+                      }}
+                    >
+                      <SelectTrigger className="w-40">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper">
+                        {SAN_TYPE_OPTIONS.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {SAN_TYPE_LABELS[type]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select
+                      value={san.include}
+                      onValueChange={(value) => {
+                        const next = [...watchedSans];
+                        next[index] = {
+                          ...san,
+                          include: value as (typeof SAN_INCLUDE_OPTIONS)[number]
+                        };
+                        setValue("subjectAlternativeNames", next);
+                        markCustomPreset();
+                      }}
+                    >
+                      <SelectTrigger className="w-28">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper">
+                        {SAN_INCLUDE_OPTIONS.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {SAN_INCLUDE_LABELS[type]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <RequestReferenceCombobox
+                      aria-label="SAN value"
+                      placeholder={SAN_TYPE_PLACEHOLDERS[san.type]}
+                      referenceHint={describeCommonNameSanRule(san.type, san.include)}
+                      value={san.value?.[0] || ""}
+                      onChange={(value) => {
+                        const next = [...watchedSans];
+                        next[index] = { ...san, value: value ? [value] : [] };
+                        setValue("subjectAlternativeNames", next);
+                        markCustomPreset();
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeSan(index)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
                   </div>
                 ))}
                 <Button type="button" variant="outline" size="sm" onClick={addSan}>
@@ -1589,7 +1570,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
             <div>
               <SectionToggle
                 title="Allow wildcards in the common name and DNS SANs"
-                description="Off refuses a common name or DNS SAN containing *, such as *.example.com, even when a rule allows it."
+                description="When off, a common name or DNS SAN containing *, such as *.example.com, is refused, even when a rule allows it."
                 enabled={watchedAllowWildcards}
                 onChange={(enabled) => {
                   setValue("allowWildcardCertificates", enabled);
@@ -1601,8 +1582,8 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                   <TriangleAlertIcon />
                   <AlertDescription>
                     Once saved, this policy refuses requests that rely on a wildcard default common
-                    name or DNS SAN, renewals of existing wildcard certificates, and wildcard
-                    requests still waiting for approval.
+                    name or DNS SAN, renewals that keep a wildcard name, and wildcard requests still
+                    waiting for approval.
                   </AlertDescription>
                 </Alert>
               )}

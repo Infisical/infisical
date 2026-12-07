@@ -11,7 +11,6 @@ import {
   formatSubjectAttributeType
 } from "@app/helpers/certificateConstants";
 import { TCertificatePolicy } from "@app/hooks/api/certificatePolicies";
-import { WildcardsBlockedBadge } from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/WildcardsBlockedBadge";
 
 import { RuleList } from "./RuleList";
 
@@ -61,12 +60,8 @@ export const PolicySubjectRulesSection = ({ policy }: Props) => {
                   key={`${rule.type}-${idx}`}
                   className="flex flex-col gap-y-3 border-b border-border-subtle pb-3 last:border-b-0 last:pb-0"
                 >
-                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <div className="text-sm font-medium text-foreground">
                     {formatSubjectAttributeType(rule.type as CertSubjectAttributeType)}
-                    {!policy.allowWildcardCertificates &&
-                      rule.type === CertSubjectAttributeType.COMMON_NAME && (
-                        <WildcardsBlockedBadge />
-                      )}
                   </div>
                   <RuleList
                     label="Allowed"

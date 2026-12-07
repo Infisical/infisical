@@ -1,4 +1,7 @@
+import { BanIcon } from "lucide-react";
+
 import {
+  Badge,
   Card,
   CardContent,
   CardDescription,
@@ -10,7 +13,6 @@ import {
   DetailValue
 } from "@app/components/v3";
 import { TCertificatePolicy } from "@app/hooks/api/certificatePolicies";
-import { WildcardsBlockedBadge } from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/WildcardsBlockedBadge";
 
 type Props = {
   policy: TCertificatePolicy;
@@ -35,7 +37,10 @@ export const PolicyWildcardsSection = ({ policy }: Props) => {
           <Detail>
             <DetailLabel>Common Name and DNS SANs</DetailLabel>
             <DetailValue>
-              <WildcardsBlockedBadge />
+              <Badge variant="danger">
+                <BanIcon />
+                Wildcards Blocked
+              </Badge>
             </DetailValue>
           </Detail>
         </DetailGroup>

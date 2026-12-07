@@ -217,7 +217,7 @@ const findWildcardError = (
   isWildcardField: boolean,
   value: string
 ) =>
-  rules.blocksWildcards && isWildcardField && value.includes("*")
+  rules.blocksWildcards && isWildcardField && isWildcardPattern(value)
     ? WILDCARD_BLOCKED_ERROR
     : undefined;
 

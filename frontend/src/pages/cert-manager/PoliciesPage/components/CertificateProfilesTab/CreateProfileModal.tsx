@@ -671,7 +671,8 @@ export const CreateProfileForm = ({
         allowedCustomExtensions: null,
         shouldShowSanSection: false,
         policyAllowsCA: false,
-        maxPathLength: undefined
+        maxPathLength: undefined,
+        allowsWildcards: true
       };
     }
 
@@ -760,7 +761,8 @@ export const CreateProfileForm = ({
         ? selectedPolicyData.customExtensions.filter((rule) => rule.oid)
         : null,
       policyAllowsCA,
-      maxPathLength: selectedPolicyData.basicConstraints?.maxPathLength as number | undefined
+      maxPathLength: selectedPolicyData.basicConstraints?.maxPathLength as number | undefined,
+      allowsWildcards: selectedPolicyData.allowWildcardCertificates
     };
   }, [selectedPolicyData]);
 
