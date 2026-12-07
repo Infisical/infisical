@@ -16,18 +16,15 @@ const CSV_COLUMNS = [
   { key: "source", header: "Source" }
 ] as const;
 
+const FORMULA_PREFIXES = ["=", "+", "-", "@", "\t", "\r"];
+
 const escapeCSV = (value: string | null | undefined): string => {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  const raw = String(value);
+  // Quoting alone does not stop a spreadsheet from running a value such as a certificate's common name as a formula.
+  const str = FORMULA_PREFIXES.some((prefix) => raw.startsWith(prefix)) ? `'${raw}` : raw;
   const needsQuoting =
-    str.includes(",") ||
-    str.includes('"') ||
-    str.includes("\n") ||
-    str.includes("\r") ||
-    str.startsWith("=") ||
-    str.startsWith("+") ||
-    str.startsWith("-") ||
-    str.startsWith("@");
+    str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r");
   if (needsQuoting) {
     return `"${str.replace(/"/g, '""')}"`;
   }
