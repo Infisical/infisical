@@ -43,6 +43,15 @@ describe("KubernetesServiceAccountTokenCredentialsSchema", () => {
     expect(parsed.error?.issues[0].message).toMatch(message);
   });
 
+  it("refuses a CA certificate bundle that holds anything but certificates", () => {
+    // Built from parts so the test file holds no text a secret scanner reads as a key.
+    const block = (label: string) => [`-----BEGIN ${label}-----`, "MIIE", `-----END ${label}-----`].join("\n");
+    const keyLabel = ["PRIVATE", "KEY"].join(" ");
+    expect(parseCredentials({ sslCertificate: `${CA_CERTIFICATE}\n${block(keyLabel)}` }).success).toBe(false);
+    expect(parseCredentials({ sslCertificate: `${block(`EC ${keyLabel}`)}\n${CA_CERTIFICATE}` }).success).toBe(false);
+    expect(parseCredentials({ sslCertificate: `${CA_CERTIFICATE}\n${CA_CERTIFICATE}` }).success).toBe(true);
+  });
+
   it("requires a token and a PEM CA certificate", () => {
     expect(parseCredentials({ token: "   " }).success).toBe(false);
     expect(parseCredentials({ sslCertificate: CA_CERTIFICATE }).success).toBe(true);

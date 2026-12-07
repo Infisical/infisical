@@ -106,6 +106,15 @@ const formSchema = z
             (value) => !value || value.includes("-----BEGIN CERTIFICATE-----"),
             "CA certificate must be in PEM format"
           )
+          .refine(
+            (value) =>
+              !value ||
+              value
+                .split("-----BEGIN ")
+                .slice(1)
+                .every((block) => block.startsWith("CERTIFICATE-----")),
+            "CA certificate can only contain certificates. Remove the private key or any other block from it."
+          )
           .optional()
           .transform((value) => value || undefined)
       })
