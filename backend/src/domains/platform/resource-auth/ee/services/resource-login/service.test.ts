@@ -198,7 +198,7 @@ describe("ResourceLoginService.verifyAws", () => {
     // Assert
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
     expect(err.message).toBe("Gateway is not configured for AWS authentication");
-    expect(err.details).toEqual({ reasonCode: "method_mismatch", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "method_mismatch", ...errorContext });
     expect(ra.awsStsClient.calls).toHaveLength(0);
   });
 
@@ -239,7 +239,7 @@ describe("ResourceLoginService.verifyAws", () => {
     // Assert
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
     expect(err.message).toBe("Gateway is not configured for AWS authentication");
-    expect(err.details).toEqual({ reasonCode: "config_missing", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "config_missing", ...errorContext });
   });
 
   test("should refuse a caller off the account allowlist", async () => {
@@ -343,7 +343,7 @@ describe("ResourceLoginService.verifyGcp", () => {
     // Assert
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
     expect(err.message).toBe("Gateway is not configured for GCP authentication");
-    expect(err.details).toEqual({ reasonCode: "method_mismatch", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "method_mismatch", ...errorContext });
     expect(ra.gcpTokenClient.calls).toHaveLength(0);
   });
 
@@ -358,7 +358,7 @@ describe("ResourceLoginService.verifyGcp", () => {
     // Assert
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
     expect(err.message).toBe("Gateway is not configured for GCP authentication");
-    expect(err.details).toEqual({ reasonCode: "config_missing", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "config_missing", ...errorContext });
   });
 
   // The allowlist rules live on GcpAuthConfig; these run each case through the login.
@@ -661,7 +661,7 @@ describe("ResourceLoginService.verifyKubernetes", () => {
 
     // Assert
     expect(err.message).toBe("Gateway is not configured for Kubernetes authentication");
-    expect(err.details).toEqual({ reasonCode: "method_mismatch", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "method_mismatch", ...errorContext });
   });
 
   test("should refuse a binding whose config row is missing", async () => {
@@ -674,7 +674,7 @@ describe("ResourceLoginService.verifyKubernetes", () => {
 
     // Assert
     expect(err).toBeInstanceOf(AuthenticationRefusedError);
-    expect(err.details).toEqual({ reasonCode: "config_missing", resourceId: GATEWAY.id, orgId: ORG_ID });
+    expect(err.details).toEqual({ reasonCode: "config_missing", ...errorContext });
     expect(ra.kubernetesClient.reviews).toHaveLength(0);
   });
 

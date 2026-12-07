@@ -464,6 +464,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
                 metadata: {
                   resourceType: "kmip",
                   resourceId: result.resourceId,
+                  resourceName: result.resourceName,
                   method: "aws",
                   methodConfigId: result.configId,
                   principalArn: result.principalArn,
@@ -496,6 +497,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
                   metadata: {
                     resourceType: "kmip",
                     resourceId: detail.resourceId as string,
+                    resourceName: detail.resourceName as string | undefined,
                     method: "aws",
                     reasonCode: detail.reasonCode as string,
                     message: error.message,
@@ -524,6 +526,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
             metadata: {
               resourceType: "kmip",
               resourceId: result.resourceId,
+              resourceName: result.resourceName,
               method: "token",
               methodConfigId: result.resourceId,
               enrollmentTokenId: result.enrollmentTokenId

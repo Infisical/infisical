@@ -15,10 +15,11 @@ import (
 
 // loginAudit is the part of a login audit row these tests assert on.
 type loginAudit struct {
-	ActorType  string
-	ActorID    any
-	Method     any
-	ReasonCode any
+	ActorType    string
+	ActorID      any
+	ResourceName any
+	Method       any
+	ReasonCode   any
 }
 
 // loginAudits waits until the org has an audit row of eventType about resourceID, and
@@ -42,10 +43,11 @@ func loginAudits(t *testing.T, tn *harness.Tenant, eventType string, resourceID 
 			}
 			actor, _ := l.Actor.Metadata.(map[string]any)
 			rows = append(rows, loginAudit{
-				ActorType:  l.Actor.Type,
-				ActorID:    actor[actorKey],
-				Method:     metadata["method"],
-				ReasonCode: metadata["reasonCode"],
+				ActorType:    l.Actor.Type,
+				ActorID:      actor[actorKey],
+				ResourceName: metadata["resourceName"],
+				Method:       metadata["method"],
+				ReasonCode:   metadata["reasonCode"],
 			})
 		}
 		return rows, len(rows) > 0, nil
@@ -80,7 +82,7 @@ func TestGatewayLogin_Audit(t *testing.T) {
 
 		// Assert
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		require.Equal(t, []loginAudit{{ActorType: "gateway", ActorID: gw.ID.String(), Method: "token"}},
+		require.Equal(t, []loginAudit{{ActorType: "gateway", ActorID: gw.ID.String(), ResourceName: gw.Name, Method: "token"}},
 			loginAudits(t, tn, "resource-auth-method-login", gw.ID, "gatewayId"))
 	})
 
@@ -100,7 +102,10 @@ func TestGatewayLogin_Audit(t *testing.T) {
 		// Assert
 		requireStatus(t, http.StatusUnauthorized, res.StatusCode(), res.Body)
 		require.Equal(t,
-			[]loginAudit{{ActorType: "gateway", ActorID: gw.ID.String(), Method: "aws", ReasonCode: "method_mismatch"}},
+			[]loginAudit{{
+				ActorType: "gateway", ActorID: gw.ID.String(), ResourceName: gw.Name, Method: "aws",
+				ReasonCode: "method_mismatch",
+			}},
 			loginAudits(t, tn, "resource-auth-method-login-failed", gw.ID, "gatewayId"))
 		require.Equal(t, before, getGateway(t, tn, gw.ID))
 	})
@@ -122,7 +127,7 @@ func TestRelayLogin_Audit(t *testing.T) {
 
 		// Assert
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
-		require.Equal(t, []loginAudit{{ActorType: "relay", ActorID: relay.ID.String(), Method: "token"}},
+		require.Equal(t, []loginAudit{{ActorType: "relay", ActorID: relay.ID.String(), ResourceName: relay.Name, Method: "token"}},
 			loginAudits(t, tn, "resource-auth-method-login", relay.ID, "relayId"))
 	})
 
@@ -142,7 +147,10 @@ func TestRelayLogin_Audit(t *testing.T) {
 		// Assert
 		requireStatus(t, http.StatusUnauthorized, res.StatusCode(), res.Body)
 		require.Equal(t,
-			[]loginAudit{{ActorType: "relay", ActorID: relay.ID.String(), Method: "aws", ReasonCode: "method_mismatch"}},
+			[]loginAudit{{
+				ActorType: "relay", ActorID: relay.ID.String(), ResourceName: relay.Name, Method: "aws",
+				ReasonCode: "method_mismatch",
+			}},
 			loginAudits(t, tn, "resource-auth-method-login-failed", relay.ID, "relayId"))
 		require.Equal(t, before, relayIDs(t, tn.Admin.API))
 	})

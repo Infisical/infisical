@@ -395,6 +395,7 @@ export const registerRelayV2Router = async (
               metadata: {
                 resourceType: "relay",
                 resourceId: result.resourceId,
+                resourceName: result.resourceName,
                 method: "aws",
                 methodConfigId: result.configId,
                 principalArn: result.principalArn,
@@ -424,6 +425,7 @@ export const registerRelayV2Router = async (
                 metadata: {
                   resourceType: "relay",
                   resourceId: detail.resourceId as string,
+                  resourceName: detail.resourceName as string | undefined,
                   method: "aws",
                   reasonCode: detail.reasonCode as string,
                   message: error.message,
@@ -452,6 +454,7 @@ export const registerRelayV2Router = async (
           metadata: {
             resourceType: "relay",
             resourceId: result.resourceId,
+            resourceName: result.resourceName,
             method: "token",
             methodConfigId: result.resourceId,
             enrollmentTokenId: result.enrollmentTokenId

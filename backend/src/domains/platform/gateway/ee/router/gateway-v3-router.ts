@@ -561,6 +561,7 @@ export const registerGatewayV3Router = async (
               metadata: {
                 resourceType: "gateway",
                 resourceId: result.resourceId,
+                resourceName: result.resourceName,
                 method: "aws",
                 methodConfigId: result.configId,
                 principalArn: result.principalArn,
@@ -588,6 +589,7 @@ export const registerGatewayV3Router = async (
                 metadata: {
                   resourceType: "gateway",
                   resourceId: detail.resourceId as string,
+                  resourceName: detail.resourceName as string | undefined,
                   method: "aws",
                   reasonCode: detail.reasonCode as string,
                   message: error.message,
@@ -677,6 +679,7 @@ export const registerGatewayV3Router = async (
               metadata: {
                 resourceType: "gateway",
                 resourceId: result.resourceId,
+                resourceName: result.resourceName,
                 method: ResourceAuthMethodType.Kubernetes,
                 methodConfigId: result.configId,
                 kubernetesNamespace: result.namespace,
@@ -704,6 +707,7 @@ export const registerGatewayV3Router = async (
                 metadata: {
                   resourceType: "gateway",
                   resourceId: detail.resourceId as string,
+                  resourceName: detail.resourceName as string | undefined,
                   method: ResourceAuthMethodType.Kubernetes,
                   reasonCode: detail.reasonCode as string,
                   message: error.message,
@@ -731,6 +735,7 @@ export const registerGatewayV3Router = async (
           metadata: {
             resourceType: "gateway",
             resourceId: result.resourceId,
+            resourceName: result.resourceName,
             method: "token",
             methodConfigId: result.resourceId,
             enrollmentTokenId: result.enrollmentTokenId
@@ -777,6 +782,7 @@ export const registerGatewayV3Router = async (
           metadata: {
             resourceType: "gateway",
             resourceId: result.resourceId,
+            resourceName: result.resourceName,
             method: "token",
             methodConfigId: result.resourceId,
             enrollmentTokenId: result.enrollmentTokenId

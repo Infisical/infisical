@@ -185,6 +185,7 @@ export const kmipServerAuthServiceFactory = ({
     return {
       accessToken: await $issue(kmipServerId, kmipServer.orgId),
       resourceId: kmipServerId,
+      resourceName: kmipServer.name,
       orgId: kmipServer.orgId,
       ...verified
     };
@@ -212,6 +213,7 @@ export const kmipServerAuthServiceFactory = ({
         tokenVersion: refreshed.tokenVersion
       }),
       resourceId: resource.id,
+      resourceName: refreshed.name,
       orgId: refreshed.orgId,
       enrollmentTokenId
     };

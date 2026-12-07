@@ -58,13 +58,13 @@ export class ResourceLoginService implements TResourceLoginService {
     iamRequestBody: string;
     iamRequestHeaders: string;
   }) {
+    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
     const { config, configId } = await this.loadConfig(
       resource,
-      orgId,
+      errorContext,
       ResourceAuthMethodType.Aws,
       (binding) => binding.awsConfig
     );
-    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
 
     const { account, arn } = await this.awsStsClient.getCallerIdentity({
       iamHttpRequestMethod,
@@ -88,13 +88,13 @@ export class ResourceLoginService implements TResourceLoginService {
     resourceName: string;
     jwt: string;
   }) {
+    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
     const { config, configId } = await this.loadConfig(
       resource,
-      orgId,
+      errorContext,
       ResourceAuthMethodType.Gcp,
       (binding) => binding.gcpConfig
     );
-    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
 
     const identity = await this.gcpTokenClient.verify({
       type: config.type === GcpAuthType.Iam ? "iam" : "gce",
@@ -125,13 +125,13 @@ export class ResourceLoginService implements TResourceLoginService {
     jwt: string;
     proxyResolver?: TKubernetesProxyResolver;
   }) {
+    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
     const { config, configId } = await this.loadConfig(
       resource,
-      orgId,
+      errorContext,
       ResourceAuthMethodType.Kubernetes,
       (binding) => binding.kubernetesConfig
     );
-    const errorContext: TLoginErrorContext = { resourceId: resource.id, orgId, resourceName };
 
     const { caCertificate, tokenReviewerJwt } = await this.decryptKubernetesSecrets(config, orgId);
     // Only a proxied review can be done by the gateway: a direct one always reviews from Infisical.
@@ -187,14 +187,14 @@ export class ResourceLoginService implements TResourceLoginService {
 
   private async loadConfig<C extends AwsAuthConfig | GcpAuthConfig | KubernetesAuthConfig>(
     resource: TResourceRef,
-    orgId: string,
+    errorContext: TLoginErrorContext,
     method: TLoginMethod,
     configOf: (binding: ResourceAuthBinding) => C | null
   ): Promise<{ config: C; configId: string }> {
     const refusal = (reasonCode: LoginFailureReason) =>
       new AuthenticationRefusedError({
         message: `${RESOURCE_LABEL[resource.type]} is not configured for ${METHOD_LABEL[method]} authentication`,
-        details: { reasonCode, resourceId: resource.id, orgId }
+        details: { reasonCode, ...errorContext }
       });
 
     const binding = await this.resourceAuthBindingStore.findByResource(resource);
