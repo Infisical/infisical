@@ -17,13 +17,22 @@ describe("dynamic secret OAuth callback input", () => {
     expect(DynamicSecretOAuthCallbackQueryParamsSchema.parse(params)).toEqual(params);
   });
 
-  it("drops values exceeding the API's bounds", () => {
+  it("drops a code or state longer than the API accepts", () => {
     const parsed = DynamicSecretOAuthCallbackQueryParamsSchema.parse({
       code: "x".repeat(4097),
-      state: "x".repeat(2049),
-      error: "x".repeat(1025),
-      error_description: "x".repeat(4097)
+      state: "x".repeat(257)
     });
-    expect(Object.values(parsed).every((value) => value === undefined)).toBe(true);
+    expect(parsed.code).toBeUndefined();
+    expect(parsed.state).toBeUndefined();
+  });
+
+  it("shortens long provider errors to the API's limits instead of dropping them", () => {
+    const parsed = DynamicSecretOAuthCallbackQueryParamsSchema.parse({
+      state: "id.random",
+      error: "e".repeat(300),
+      error_description: "d".repeat(1500)
+    });
+    expect(parsed.error).toHaveLength(256);
+    expect(parsed.error_description).toHaveLength(1024);
   });
 });

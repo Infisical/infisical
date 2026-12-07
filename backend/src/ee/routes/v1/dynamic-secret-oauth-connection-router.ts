@@ -281,19 +281,28 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
         200: z.object({
           connection: ConnectionResponseSchema,
           isRefreshTokenRevoked: z.boolean().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.isRefreshTokenRevoked),
+          isAccessTokenRevoked: z.boolean().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.isAccessTokenRevoked),
           endedLeaseCount: z.number().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.endedLeaseCount)
         })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { connection, isRefreshTokenRevoked, endedLeaseCount, dynamicSecret, projectId, environment, secretPath } =
-        await server.services.dynamicSecretOAuthConnection.deleteConnection({
-          actor: req.actor,
-          name: req.params.name,
-          connectionId: req.params.connectionId,
-          ...req.body
-        });
+      const {
+        connection,
+        isRefreshTokenRevoked,
+        isAccessTokenRevoked,
+        endedLeaseCount,
+        dynamicSecret,
+        projectId,
+        environment,
+        secretPath
+      } = await server.services.dynamicSecretOAuthConnection.deleteConnection({
+        actor: req.actor,
+        name: req.params.name,
+        connectionId: req.params.connectionId,
+        ...req.body
+      });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -308,6 +317,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
             connectionUserId: connection.userId ?? undefined,
             connectionIdentityId: connection.identityId ?? undefined,
             isRefreshTokenRevoked,
+            isAccessTokenRevoked,
             endedLeaseCount,
             environment,
             secretPath,
@@ -319,6 +329,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
       return {
         connection: { ...connection, status: connection.status as DynamicSecretOAuthConnectionStatus },
         isRefreshTokenRevoked,
+        isAccessTokenRevoked,
         endedLeaseCount
       };
     }

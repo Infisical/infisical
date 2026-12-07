@@ -538,6 +538,7 @@ export interface DeleteDynamicSecretOAuthConnectionEvent {
     connectionUserId?: string;
     connectionIdentityId?: string;
     isRefreshTokenRevoked: boolean;
+    isAccessTokenRevoked: boolean;
     endedLeaseCount: number;
 
     environment: string;

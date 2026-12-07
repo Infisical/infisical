@@ -184,8 +184,15 @@ export const DynamicSecretOAuthConnections = ({
     deleteConnection.mutate(
       { ...location, connectionId: id },
       {
-        onSuccess: () =>
-          createNotification({ type: "success", text: `Tokens for ${ownerName} deleted` }),
+        onSuccess: ({ isRefreshTokenRevoked }) =>
+          createNotification(
+            isRefreshTokenRevoked
+              ? { type: "success", text: `Tokens for ${ownerName} deleted` }
+              : {
+                  type: "warning",
+                  text: `Tokens for ${ownerName} deleted from Infisical, but the provider didn't confirm it revoked them. They may still work until they expire; revoke the app's access at the provider to be sure.`
+                }
+          ),
         // The global handler reports a failure, and the usual one, a connection another admin
         // already deleted, leaves nothing to retry.
         onSettled: () => setIsDeleteOpen(false)

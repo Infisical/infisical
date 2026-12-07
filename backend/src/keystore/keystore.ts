@@ -104,8 +104,8 @@ export const KeyStorePrefixes = {
     `ldap-directory-machines-${connectionId}-${limit}-${search}` as const,
   SecretRotationLock: (rotationId: string) => `secret-rotation-v2-mutex-${rotationId}` as const,
   StripeConnectionRefreshLock: (connectionId: string) => `stripe-connection-refresh-mutex-${connectionId}` as const,
-  DynamicSecretOAuthConnectionRefreshLock: (connectionId: string) =>
-    `dynamic-secret-oauth-connection-refresh-mutex-${connectionId}` as const,
+  DynamicSecretOAuthConnectionLock: (dynamicSecretId: string, ownerType: string, ownerId: string) =>
+    `dynamic-secret-oauth-connection-mutex-${dynamicSecretId}-${ownerType}-${ownerId}` as const,
   DynamicSecretOAuthAuthorization: (authorizationId: string) =>
     `dynamic-secret-oauth-authorization:${authorizationId}` as const,
   PamAccountRotationLock: (accountId: string) => `pam-account-rotation-mutex-${accountId}` as const,

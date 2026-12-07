@@ -9,7 +9,7 @@ import {
   TCompleteDynamicSecretOAuthCallbackDTO,
   TCompleteDynamicSecretOAuthCallbackResponse,
   TDeleteDynamicSecretOAuthConnectionDTO,
-  TDynamicSecretOAuthConnection
+  TDeleteDynamicSecretOAuthConnectionResponse
 } from "./types";
 
 export const useAuthorizeDynamicSecretOAuthConnection = () =>
@@ -52,11 +52,11 @@ export const useDeleteDynamicSecretOAuthConnection = () => {
       environmentSlug,
       path
     }: TDeleteDynamicSecretOAuthConnectionDTO) => {
-      const { data } = await apiRequest.delete<{ connection: TDynamicSecretOAuthConnection }>(
+      const { data } = await apiRequest.delete<TDeleteDynamicSecretOAuthConnectionResponse>(
         `/api/v1/dynamic-secrets/${encodeURIComponent(dynamicSecretName)}/oauth-connections/${encodeURIComponent(connectionId)}`,
         { data: { projectSlug, environmentSlug, path } }
       );
-      return data.connection;
+      return data;
     },
     onSuccess: (_, { dynamicSecretName, projectSlug, environmentSlug, path }) => {
       const location = { dynamicSecretName, projectSlug, environmentSlug, path };

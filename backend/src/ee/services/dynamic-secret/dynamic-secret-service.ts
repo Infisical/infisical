@@ -21,6 +21,7 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { TDynamicSecretLeaseDALFactory } from "../dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TDynamicSecretLeaseQueueServiceFactory } from "../dynamic-secret-lease/dynamic-secret-lease-queue";
 import { TDynamicSecretOAuthConnectionDALFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-dal";
+import type { TDynamicSecretOAuthConnectionServiceFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { TGatewayPoolServiceFactory } from "../gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TDynamicSecretDALFactory } from "./dynamic-secret-dal";
@@ -35,6 +36,10 @@ type TDynamicSecretServiceFactoryDep = {
   dynamicSecretDAL: TDynamicSecretDALFactory;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "find" | "countLeasesForDynamicSecret">;
   dynamicSecretOAuthConnectionDAL: Pick<TDynamicSecretOAuthConnectionDALFactory, "findOne">;
+  dynamicSecretOAuthConnectionService: Pick<
+    TDynamicSecretOAuthConnectionServiceFactory,
+    "revokeConnectionsOfDynamicSecret"
+  >;
   dynamicSecretProviders: Record<DynamicSecretProviders, TDynamicProviderFns>;
   dynamicSecretQueueService: Pick<
     TDynamicSecretLeaseQueueServiceFactory,
@@ -87,6 +92,7 @@ export const dynamicSecretServiceFactory = ({
   dynamicSecretDAL,
   dynamicSecretLeaseDAL,
   dynamicSecretOAuthConnectionDAL,
+  dynamicSecretOAuthConnectionService,
   licenseService,
   folderDAL,
   dynamicSecretProviders,
@@ -540,6 +546,13 @@ export const dynamicSecretServiceFactory = ({
         metadata: dynamicSecretCfg.metadata
       }
     });
+
+    if (!isForced && dynamicSecretCfg.type === DynamicSecretProviders.OAuth2) {
+      await dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret({
+        dynamicSecret: dynamicSecretCfg,
+        projectId
+      });
+    }
 
     const leases = await dynamicSecretLeaseDAL.find({ dynamicSecretId: dynamicSecretCfg.id });
     // when not forced we check with the external system to first remove the things

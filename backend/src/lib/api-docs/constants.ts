@@ -1928,6 +1928,7 @@ export const DYNAMIC_SECRET_OAUTH_CONNECTIONS = {
   ownerName: "The username of the user who connected, or the name of the machine identity.",
   activeLeaseCount: "How many leases from this connection are active.",
   isRefreshTokenRevoked: "Whether the authorization server confirmed it revoked the user's refresh token.",
+  isAccessTokenRevoked: "Whether the authorization server confirmed it revoked the user's current access token.",
   endedLeaseCount: "How many of the user's leases were ended with the connection."
 } as const;
 

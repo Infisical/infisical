@@ -1,4 +1,4 @@
-import { TDynamicSecretOauthConnections } from "@app/db/schemas";
+import { TDynamicSecretOauthConnections, TDynamicSecrets } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -24,6 +24,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -53,11 +54,12 @@ const REFRESH_LOCK_DURATION_MS = 60_000;
 // Waits up to ~35s for a refresh another request is running, then uses the tokens it stored.
 const REFRESH_LOCK_SETTINGS = { retryCount: 70, retryDelay: 500 };
 const SCOPES_CHANGED_REASON = "The scopes this dynamic secret asks for changed since you connected.";
+const REVOKE_BATCH_SIZE = 10;
 
 type TDynamicSecretOAuthConnectionServiceFactoryDep = {
   dynamicSecretOAuthConnectionDAL: TDynamicSecretOAuthConnectionDALFactory;
   dynamicSecretDAL: Pick<TDynamicSecretDALFactory, "findOne">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds">;
   projectDAL: Pick<TProjectDALFactory, "findProjectBySlug">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -66,6 +68,13 @@ type TDynamicSecretOAuthConnectionServiceFactoryDep = {
 };
 
 export type TDynamicSecretOAuthConnectionServiceFactory = ReturnType<typeof dynamicSecretOAuthConnectionServiceFactory>;
+
+const ownerOf = (
+  connection: Pick<TDynamicSecretOauthConnections, "userId" | "identityId">
+): TDynamicSecretOAuthConnectionOwner =>
+  connection.userId
+    ? { type: ActorType.USER, id: connection.userId }
+    : { type: ActorType.IDENTITY, id: connection.identityId as string };
 
 const isScopeCurrent = (connection: Pick<TDynamicSecretOauthConnections, "grantedScope">, scope?: string) =>
   (connection.grantedScope ?? null) === (scope ?? null);
@@ -85,7 +94,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
   const $decryptSecrets = (
     decryptor: Awaited<ReturnType<typeof $getCipherPair>>["decryptor"],
-    connection: TDynamicSecretOauthConnections
+    connection: Pick<TDynamicSecretOauthConnections, "encryptedCredentials">
   ) =>
     JSON.parse(
       decryptor({ cipherTextBlob: connection.encryptedCredentials }).toString()
@@ -95,6 +104,39 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     encryptor: Awaited<ReturnType<typeof $getCipherPair>>["encryptor"],
     secrets: TDynamicSecretOAuthConnectionSecrets
   ) => encryptor({ plainText: Buffer.from(JSON.stringify(secrets)) }).cipherTextBlob;
+
+  // Refresh, reconnect and delete all write a user's tokens, so they take one lock per user and dynamic secret. It
+  // is keyed by owner rather than row id because a first connect has no row yet.
+  const $lockConnection = (dynamicSecretId: string, owner: TDynamicSecretOAuthConnectionOwner) =>
+    keyStore.acquireLock(
+      [KeyStorePrefixes.DynamicSecretOAuthConnectionLock(dynamicSecretId, owner.type, owner.id)],
+      REFRESH_LOCK_DURATION_MS,
+      REFRESH_LOCK_SETTINGS
+    );
+
+  // Best effort: the tokens leave Infisical either way, and a provider without RFC 7009 support must not leave an
+  // admin unable to remove a connection. The access token is revoked too, for servers that don't end it with the
+  // refresh token.
+  const $revokeTokens = async (
+    providerInputs: Awaited<ReturnType<typeof parseOAuth2Inputs>>,
+    secrets: TDynamicSecretOAuthConnectionSecrets,
+    connectionId: string
+  ) => {
+    const revoke = async (token: string, tokenTypeHint: "access_token" | "refresh_token") => {
+      try {
+        await revokeOAuth2Token(providerInputs, token, tokenTypeHint);
+        return true;
+      } catch (error) {
+        logger.warn(
+          `Failed to revoke ${tokenTypeHint} of dynamic secret OAuth connection [connectionId=${connectionId}]: ${(error as Error)?.message}`
+        );
+        return false;
+      }
+    };
+    const isRefreshTokenRevoked = await revoke(secrets.refreshToken, "refresh_token");
+    const isAccessTokenRevoked = await revoke(secrets.accessToken, "access_token");
+    return { isRefreshTokenRevoked, isAccessTokenRevoked };
+  };
 
   const $parseUserTokenInputs = async (
     dynamicSecret: { name: string; type: string; encryptedInput: Buffer },
@@ -270,11 +312,20 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       });
     }
 
+    // The folder may have been renamed or moved since the connection started, so check where the secret is now.
+    const [location] = await folderDAL.findSecretPathByFolderIds(record.projectId, [dynamicSecret.folderId]);
+    if (!location) {
+      throw new NotFoundError({
+        message: "The dynamic secret this connection was started for no longer exists."
+      });
+    }
+    const { environmentSlug: environment, path: secretPath } = location;
+
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: record.projectId });
     permission.assert({
       action: ProjectPermissionDynamicSecretActions.Lease,
       subject: ProjectPermissionSub.DynamicSecrets,
-      fields: { environment: record.environment, secretPath: record.secretPath, metadata: dynamicSecret.metadata }
+      fields: { environment, secretPath, metadata: dynamicSecret.metadata }
     });
 
     const { encryptor, decryptor } = await $getCipherPair(record.projectId);
@@ -287,26 +338,32 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       redirectUri: record.redirectUri
     });
 
-    const connection = await dynamicSecretOAuthConnectionDAL.upsertForOwner({
-      dynamicSecretId: dynamicSecret.id,
-      owner,
-      grantedScope: record.scope,
-      accessTokenExpiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt),
-      encryptedCredentials: $encryptSecrets(encryptor, {
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        tokenType: tokens.tokenType,
-        scope: tokens.scope
-      })
-    });
+    const lock = await $lockConnection(dynamicSecret.id, owner);
+    let connection: TDynamicSecretOauthConnections;
+    try {
+      connection = await dynamicSecretOAuthConnectionDAL.upsertForOwner({
+        dynamicSecretId: dynamicSecret.id,
+        owner,
+        grantedScope: record.scope,
+        accessTokenExpiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt),
+        encryptedCredentials: $encryptSecrets(encryptor, {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          tokenType: tokens.tokenType,
+          scope: tokens.scope
+        })
+      });
+    } finally {
+      await lock.release().catch(() => {});
+    }
 
     return {
       connection,
       isReconnected: connection.version > 1,
       dynamicSecret,
       projectId: record.projectId,
-      environment: record.environment,
-      secretPath: record.secretPath
+      environment,
+      secretPath
     };
   };
 
@@ -374,41 +431,79 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   const deleteConnection = async ({ connectionId, ...location }: TDeleteDynamicSecretOAuthConnectionDTO) => {
     const { dynamicSecret, providerInputs, decryptor, projectId, environment, secretPath } =
       await $resolveDynamicSecret(location, ProjectPermissionDynamicSecretActions.ManageUserCredentials);
-    const connection = await $findConnectionOrThrow(dynamicSecret, connectionId);
+    const found = await $findConnectionOrThrow(dynamicSecret, connectionId);
+    const owner = ownerOf(found);
 
-    // Best effort: the tokens leave Infisical either way, and a provider without RFC 7009 support must not leave
-    // an admin unable to remove a connection. Revoking the refresh token also ends the access tokens issued from it
-    // on servers that follow RFC 7009 section 2.1.
-    let isRefreshTokenRevoked = false;
+    let lock: Awaited<ReturnType<typeof $lockConnection>>;
     try {
-      const { refreshToken } = $decryptSecrets(decryptor, connection);
-      await revokeOAuth2Token(providerInputs, refreshToken, "refresh_token");
-      isRefreshTokenRevoked = true;
-    } catch (error) {
-      logger.warn(
-        `Failed to revoke refresh token while deleting dynamic secret OAuth connection [connectionId=${connection.id}] [dynamicSecretId=${dynamicSecret.id}]: ${(error as Error)?.message}`
-      );
+      lock = await $lockConnection(dynamicSecret.id, owner);
+    } catch {
+      throw new BadRequestError({
+        message: "Infisical is refreshing this user's tokens. Try again in a few seconds."
+      });
     }
 
-    // The ended leases' scheduled revocation jobs stay queued and do nothing once they find no lease.
-    const endedLeaseIds = await dynamicSecretOAuthConnectionDAL.transaction(async (tx) => {
-      const leaseIds = await dynamicSecretOAuthConnectionDAL.deleteLeasesForConnection(
-        { dynamicSecretId: dynamicSecret.id, connectionId: connection.id },
-        tx
-      );
-      await dynamicSecretOAuthConnectionDAL.deleteById(connection.id, tx);
-      return leaseIds;
-    });
+    try {
+      // Read again under the lock: a refresh or reconnect may have replaced the tokens since the first read.
+      const connection = await dynamicSecretOAuthConnectionDAL.findByOwner(dynamicSecret.id, owner);
+      if (!connection) {
+        throw new NotFoundError({
+          message: `Connection with ID '${connectionId}' not found on dynamic secret '${dynamicSecret.name}'`
+        });
+      }
 
-    return {
-      connection,
-      isRefreshTokenRevoked,
-      endedLeaseCount: endedLeaseIds.length,
-      dynamicSecret,
-      projectId,
-      environment,
-      secretPath
-    };
+      const { isRefreshTokenRevoked, isAccessTokenRevoked } = await $revokeTokens(
+        providerInputs,
+        $decryptSecrets(decryptor, connection),
+        connection.id
+      );
+
+      // The ended leases' scheduled revocation jobs stay queued and do nothing once they find no lease.
+      const endedLeaseIds = await dynamicSecretOAuthConnectionDAL.transaction(async (tx) => {
+        const leaseIds = await dynamicSecretOAuthConnectionDAL.deleteLeasesForConnection(
+          { dynamicSecretId: dynamicSecret.id, connectionId: connection.id },
+          tx
+        );
+        await dynamicSecretOAuthConnectionDAL.deleteById(connection.id, tx);
+        return leaseIds;
+      });
+
+      return {
+        connection,
+        isRefreshTokenRevoked,
+        isAccessTokenRevoked,
+        endedLeaseCount: endedLeaseIds.length,
+        dynamicSecret,
+        projectId,
+        environment,
+        secretPath
+      };
+    } finally {
+      await lock.release().catch(() => {});
+    }
+  };
+
+  // Revokes every user's tokens at the provider before the dynamic secret is deleted, since the rows then cascade
+  // away and nothing could revoke them later. Network calls only; the caller deletes the rows.
+  const revokeConnectionsOfDynamicSecret = async ({
+    dynamicSecret,
+    projectId
+  }: {
+    dynamicSecret: Pick<TDynamicSecrets, "id" | "name" | "type" | "encryptedInput">;
+    projectId: string;
+  }) => {
+    const connections = await dynamicSecretOAuthConnectionDAL.findAllForDynamicSecret(dynamicSecret.id);
+    if (!connections.length) return;
+
+    const { decryptor } = await $getCipherPair(projectId);
+    const providerInputs = await $parseUserTokenInputs(dynamicSecret, decryptor);
+
+    for (const batch of chunkArray(connections, REVOKE_BATCH_SIZE)) {
+      // eslint-disable-next-line no-await-in-loop -- one batch at a time bounds the requests sent to the provider
+      await Promise.all(
+        batch.map((connection) => $revokeTokens(providerInputs, $decryptSecrets(decryptor, connection), connection.id))
+      );
+    }
   };
 
   const issueAccessToken = async ({
@@ -480,11 +575,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
     let lock: Awaited<ReturnType<TKeyStoreFactory["acquireLock"]>>;
     try {
-      lock = await keyStore.acquireLock(
-        [KeyStorePrefixes.DynamicSecretOAuthConnectionRefreshLock(current.id)],
-        REFRESH_LOCK_DURATION_MS,
-        REFRESH_LOCK_SETTINGS
-      );
+      lock = await $lockConnection(dynamicSecret.id, connectionOwner);
     } catch {
       return issueStoredOrThrow("Infisical is still refreshing your access token. Try again in a few seconds.");
     }
@@ -545,6 +636,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     listConnections,
     getConnection,
     deleteConnection,
+    revokeConnectionsOfDynamicSecret,
     issueAccessToken
   };
 };

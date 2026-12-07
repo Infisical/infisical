@@ -45,6 +45,13 @@ export type TDeleteDynamicSecretOAuthConnectionDTO = TDynamicSecretOAuthConnecti
   connectionId: string;
 };
 
+export type TDeleteDynamicSecretOAuthConnectionResponse = {
+  connection: TDynamicSecretOAuthConnection;
+  isRefreshTokenRevoked: boolean;
+  isAccessTokenRevoked: boolean;
+  endedLeaseCount: number;
+};
+
 export type TAuthorizeDynamicSecretOAuthConnectionDTO = TDynamicSecretOAuthConnectionLocation;
 
 export type TCompleteDynamicSecretOAuthCallbackDTO = {

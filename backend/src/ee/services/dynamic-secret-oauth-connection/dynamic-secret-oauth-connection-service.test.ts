@@ -15,7 +15,7 @@ import {
   USER_REAUTHORIZATION_REQUIRED_ERROR_NAME
 } from "./dynamic-secret-oauth-connection-types";
 
-const { exchangeMock } = vi.hoisted(() => ({ exchangeMock: vi.fn() }));
+const { exchangeMock, revokeMock } = vi.hoisted(() => ({ exchangeMock: vi.fn(), revokeMock: vi.fn() }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/env")>()),
@@ -29,7 +29,8 @@ vi.mock("@app/lib/logger", () => ({
 
 vi.mock("@app/ee/services/dynamic-secret/providers/oauth2", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/ee/services/dynamic-secret/providers/oauth2")>()),
-  exchangeOAuth2AuthorizationCode: exchangeMock
+  exchangeOAuth2AuthorizationCode: exchangeMock,
+  revokeOAuth2Token: revokeMock
 }));
 
 const HOUR_MS = 3_600_000;
@@ -103,6 +104,13 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
         return updated;
       }
     ),
+    findOne: vi.fn(async ({ id }: { id: string }) => rows.get(id)),
+    findAllForDynamicSecret: vi.fn(async (dynamicSecretId: string) =>
+      [...rows.values()].filter((r) => r.dynamicSecretId === dynamicSecretId)
+    ),
+    deleteLeasesForConnection: vi.fn(async () => ["lease-1", "lease-2"]),
+    deleteById: vi.fn(async (id: string) => rows.delete(id)),
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({})),
     upsertForOwner: vi.fn(
       async ({
         owner,
@@ -156,11 +164,15 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
   };
 
   const permission = { assert: vi.fn() };
+  const folderLocation = { environmentSlug: "prod", path: "/" };
 
   const service = dynamicSecretOAuthConnectionServiceFactory({
     dynamicSecretOAuthConnectionDAL: dal as never,
     dynamicSecretDAL: { findOne: vi.fn(async () => dynamicSecret) } as never,
-    folderDAL: { findBySecretPath: vi.fn(async () => ({ id: "folder-1" })) } as never,
+    folderDAL: {
+      findBySecretPath: vi.fn(async () => ({ id: "folder-1" })),
+      findSecretPathByFolderIds: vi.fn(async () => [folderLocation])
+    } as never,
     projectDAL: { findProjectBySlug: vi.fn(async () => ({ id: "proj-1" })) } as never,
     secretsPermissionService: { getSecretsPermission: vi.fn(async () => ({ permission })) } as never,
     licenseService: new FakeLicenseService().setPlan("org-1", { dynamicSecret: true }),
@@ -173,7 +185,7 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
     keyStore: keyStore as never
   });
 
-  return { service, rows, dal, keyStore, redis, permission };
+  return { service, rows, dal, keyStore, redis, permission, folderLocation };
 };
 
 const refreshed = (accessToken: string, extra: Partial<TUserTokenRefreshResult> = {}): TUserTokenRefreshResult =>
@@ -430,5 +442,106 @@ describe("dynamicSecretOAuthConnectionService connect flow", () => {
       })
     ).rejects.toThrow("access_denied: The user denied access");
     expect(exchangeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("dynamicSecretOAuthConnectionService.completeAuthorization folder check", () => {
+  beforeEach(() => {
+    exchangeMock.mockReset();
+    exchangeMock.mockResolvedValue({
+      accessToken: "access-new",
+      refreshToken: "refresh-new",
+      requestedAt: Date.now(),
+      expiresAt: Date.now() + HOUR_MS
+    });
+  });
+
+  test("checks lease permission where the dynamic secret is now, not where it was when connecting started", async () => {
+    const ctx = createService(null);
+    const { authorizationUrl } = await ctx.service.startAuthorization({ ...location, actor: actorContext(ALICE) });
+    const state = new URL(authorizationUrl).searchParams.get("state")!;
+    ctx.folderLocation.path = "/renamed";
+
+    const result = await ctx.service.completeAuthorization({ actor: actorContext(ALICE), state, code: "code-1" });
+
+    const [{ fields }] = ctx.permission.assert.mock.lastCall as [{ fields: Record<string, unknown> }];
+    expect(fields).toMatchObject({ secretPath: "/renamed", environment: "prod" });
+    expect(result.secretPath).toBe("/renamed");
+  });
+});
+
+describe("dynamicSecretOAuthConnectionService.deleteConnection", () => {
+  beforeEach(() => {
+    revokeMock.mockReset();
+    revokeMock.mockResolvedValue(undefined);
+  });
+
+  test("revokes the latest refresh and access tokens, read again under the lock", async () => {
+    const ctx = createService();
+    // a refresh rotated the tokens after the first read
+    ctx.dal.findOne.mockImplementationOnce(async () => ({
+      ...ctx.rows.get("conn-1")!,
+      encryptedCredentials: seal({ accessToken: "stale-access", refreshToken: "stale-refresh" })
+    }));
+    ctx.rows.set("conn-1", {
+      ...ctx.rows.get("conn-1")!,
+      encryptedCredentials: seal({ accessToken: "access-2", refreshToken: "refresh-2" })
+    });
+
+    const result = await ctx.service.deleteConnection({
+      ...location,
+      actor: actorContext(ALICE),
+      connectionId: "conn-1"
+    });
+
+    expect(ctx.keyStore.acquireLock).toHaveBeenCalled();
+    expect(revokeMock).toHaveBeenCalledWith(expect.anything(), "refresh-2", "refresh_token");
+    expect(revokeMock).toHaveBeenCalledWith(expect.anything(), "access-2", "access_token");
+    expect(revokeMock).not.toHaveBeenCalledWith(expect.anything(), "stale-refresh", expect.anything());
+    expect(result).toMatchObject({ isRefreshTokenRevoked: true, isAccessTokenRevoked: true, endedLeaseCount: 2 });
+    expect(ctx.rows.has("conn-1")).toBe(false);
+  });
+
+  test("still deletes the connection when the provider can't revoke, and says so", async () => {
+    const ctx = createService();
+    revokeMock.mockRejectedValue(new Error("unsupported_token_type"));
+
+    const result = await ctx.service.deleteConnection({
+      ...location,
+      actor: actorContext(ALICE),
+      connectionId: "conn-1"
+    });
+
+    expect(result).toMatchObject({ isRefreshTokenRevoked: false, isAccessTokenRevoked: false });
+    expect(ctx.rows.has("conn-1")).toBe(false);
+  });
+});
+
+describe("dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret", () => {
+  beforeEach(() => {
+    revokeMock.mockReset();
+    revokeMock.mockResolvedValue(undefined);
+  });
+
+  test("revokes every connected user's tokens", async () => {
+    const ctx = createService();
+    ctx.rows.set("conn-2", {
+      ...ctx.rows.get("conn-1")!,
+      id: "conn-2",
+      userId: BOB.id,
+      encryptedCredentials: seal({ accessToken: "bob-access", refreshToken: "bob-refresh" })
+    });
+
+    await ctx.service.revokeConnectionsOfDynamicSecret({ dynamicSecret, projectId: "proj-1" });
+
+    expect(revokeMock).toHaveBeenCalledWith(expect.anything(), "refresh-1", "refresh_token");
+    expect(revokeMock).toHaveBeenCalledWith(expect.anything(), "bob-refresh", "refresh_token");
+    expect(revokeMock).toHaveBeenCalledWith(expect.anything(), "bob-access", "access_token");
+  });
+
+  test("does nothing when no one is connected", async () => {
+    const ctx = createService(null);
+    await ctx.service.revokeConnectionsOfDynamicSecret({ dynamicSecret, projectId: "proj-1" });
+    expect(revokeMock).not.toHaveBeenCalled();
   });
 });

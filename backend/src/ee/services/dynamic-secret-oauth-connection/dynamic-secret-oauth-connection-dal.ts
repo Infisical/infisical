@@ -41,6 +41,10 @@ export interface TDynamicSecretOAuthConnectionDALFactory extends TOrmify<TableNa
     filter: { search?: string; offset: number; limit: number },
     tx?: Knex
   ) => Promise<{ connections: TDynamicSecretOAuthConnectionListItem[]; totalCount: number }>;
+  findAllForDynamicSecret: (
+    dynamicSecretId: string,
+    tx?: Knex
+  ) => Promise<Pick<TDynamicSecretOauthConnections, "id" | "encryptedCredentials">[]>;
   deleteLeasesForConnection: (
     filter: { dynamicSecretId: string; connectionId: string },
     tx?: Knex
@@ -173,6 +177,19 @@ export const dynamicSecretOAuthConnectionDALFactory = (db: TDbClient): TDynamicS
     }
   };
 
+  const findAllForDynamicSecret: TDynamicSecretOAuthConnectionDALFactory["findAllForDynamicSecret"] = async (
+    dynamicSecretId,
+    tx
+  ) => {
+    try {
+      return await (tx || db)(TableName.DynamicSecretOAuthConnection)
+        .where({ dynamicSecretId })
+        .select("id", "encryptedCredentials");
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find all OAuth connections of a dynamic secret" });
+    }
+  };
+
   // Leases of a user's connection create nothing at the provider, so deleting their rows ends them.
   const deleteLeasesForConnection: TDynamicSecretOAuthConnectionDALFactory["deleteLeasesForConnection"] = async (
     { dynamicSecretId, connectionId },
@@ -193,6 +210,7 @@ export const dynamicSecretOAuthConnectionDALFactory = (db: TDbClient): TDynamicS
   return {
     ...orm,
     findByOwner,
+    findAllForDynamicSecret,
     deleteLeasesForConnection,
     upsertForOwner,
     updateIfVersion,

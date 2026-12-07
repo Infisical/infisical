@@ -3272,6 +3272,7 @@ export const registerRoutes = async (
     dynamicSecretDAL,
     dynamicSecretLeaseDAL,
     dynamicSecretOAuthConnectionDAL,
+    dynamicSecretOAuthConnectionService,
     dynamicSecretProviders,
     folderDAL,
     licenseService,
