@@ -151,6 +151,7 @@ describe("folderCommitServiceFactory", () => {
     updateById: vi.fn().mockResolvedValue({}),
     update: vi.fn().mockResolvedValue({}),
     insertMany: vi.fn().mockResolvedValue([]),
+    sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }),
     invalidateSecretCacheByProjectId: vi.fn().mockResolvedValue({})
   };
 
