@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { ProjectType, TableName, TPamAccounts } from "@app/db/schemas";
+import { TableName, TPamAccounts } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
@@ -28,6 +28,8 @@ export type TPamRootOrgUsage = {
   accountsByType: Record<string, number>;
   rotatingAccounts: number;
   accountsWithSessionsLast30Days: number;
+  usersWithSessionsLast30Days: number;
+  identitiesWithSessionsLast30Days: number;
 };
 
 export type TPamRotationCandidate = {
@@ -432,8 +434,8 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     return Number(result[0]?.count ?? 0);
   };
 
-  // Counts roll up to the root org, so a sub-org's accounts land on its parent. Root orgs with a live PAM project in
-  // their tree show up even at zero, so one that removes every account gets zeros instead of stale counts.
+  // Counts roll up to the root org, so a sub-org's accounts land on its parent. Only root orgs with at least one
+  // account are returned: every org gets a PAM project when it is created, so having one says nothing about use.
   const getUsageByRootOrg = async (): Promise<TPamRootOrgUsage[]> => {
     const reader = db.replicaNode();
     const orgColumns = [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`];
@@ -441,12 +443,6 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     const rootOrgIdSelect = reader.raw(`COALESCE(??, ??) as "rootOrgId"`, orgColumns);
 
     try {
-      const orgRows = (await reader(TableName.Project)
-        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-        .where(`${TableName.Project}.type`, ProjectType.PAM)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .distinct(rootOrgIdSelect)) as { rootOrgId: string }[];
-
       // nextRotationAt is set only while the template schedules rotation and the account can rotate, so it is the
       // one signal for accounts that rotate automatically.
       const typeRows = (await reader(TableName.PamAccount)
@@ -478,30 +474,40 @@ export const pamAccountDALFactory = (db: TDbClient) => {
         .where(`${TableName.PamSession}.startedAt`, ">", reader.raw(`now() - interval '30 days'`))
         .groupBy(rootOrgIdSql)
         .select(rootOrgIdSelect)
-        .select(reader.raw(`count(distinct ${TableName.PamSession}."accountId")::int as "accounts"`))) as {
+        .select(reader.raw(`count(distinct ??)::int as "accounts"`, [`${TableName.PamSession}.accountId`]))
+        .select(reader.raw(`count(distinct ??)::int as "users"`, [`${TableName.PamSession}.userId`]))
+        .select(reader.raw(`count(distinct ??)::int as "identities"`, [`${TableName.PamSession}.identityId`]))) as {
         rootOrgId: string;
         accounts: number;
+        users: number;
+        identities: number;
       }[];
 
       const usageByRootOrgId = new Map<string, TPamRootOrgUsage>();
-      const getRow = (rootOrgId: string) => {
+      typeRows.forEach(({ rootOrgId, accountType, accounts: count, rotatingAccounts }) => {
         let row = usageByRootOrgId.get(rootOrgId);
         if (!row) {
-          row = { rootOrgId, accounts: 0, accountsByType: {}, rotatingAccounts: 0, accountsWithSessionsLast30Days: 0 };
+          row = {
+            rootOrgId,
+            accounts: 0,
+            accountsByType: {},
+            rotatingAccounts: 0,
+            accountsWithSessionsLast30Days: 0,
+            usersWithSessionsLast30Days: 0,
+            identitiesWithSessionsLast30Days: 0
+          };
           usageByRootOrgId.set(rootOrgId, row);
         }
-        return row;
-      };
-
-      orgRows.forEach(({ rootOrgId }) => getRow(rootOrgId));
-      typeRows.forEach(({ rootOrgId, accountType, accounts: count, rotatingAccounts }) => {
-        const row = getRow(rootOrgId);
         row.accounts += count;
         row.rotatingAccounts += rotatingAccounts;
         row.accountsByType[accountType] = count;
       });
-      sessionRows.forEach(({ rootOrgId, accounts: count }) => {
-        getRow(rootOrgId).accountsWithSessionsLast30Days = count;
+      sessionRows.forEach(({ rootOrgId, accounts, users, identities }) => {
+        const row = usageByRootOrgId.get(rootOrgId);
+        if (!row) return;
+        row.accountsWithSessionsLast30Days = accounts;
+        row.usersWithSessionsLast30Days = users;
+        row.identitiesWithSessionsLast30Days = identities;
       });
 
       return [...usageByRootOrgId.values()];

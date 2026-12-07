@@ -900,29 +900,37 @@ export const pamSessionServiceFactory = ({
       );
     });
 
-    await pamSessionDAL.activateSession(session.id);
     await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
 
-    const certs = await gatewayV2Service.getPAMConnectionDetails({
-      gatewayId: effectiveGatewayId,
-      sessionId: session.id,
-      accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
-      host: connectHost,
-      port: gatewayTarget.port,
-      duration: sessionDurationMs,
-      actorMetadata: {
-        id: actor.principal.id,
-        type: actor.principal.type,
-        name: user?.email ?? actorName
-      },
-      // The platform dials for web sessions, so only a CLI caller is gated on its version.
-      clientSupportsDirect:
-        accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
-    });
+    // The session starts only once the gateway hands out connection details; a refused launch is ended unstarted,
+    // like a web launch that fails, so it never shows as active or counts as use.
+    const certs = await gatewayV2Service
+      .getPAMConnectionDetails({
+        gatewayId: effectiveGatewayId,
+        sessionId: session.id,
+        accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
+        host: connectHost,
+        port: gatewayTarget.port,
+        duration: sessionDurationMs,
+        actorMetadata: {
+          id: actor.principal.id,
+          type: actor.principal.type,
+          name: user?.email ?? actorName
+        },
+        // The platform dials for web sessions, so only a CLI caller is gated on its version.
+        clientSupportsDirect:
+          accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
+      })
+      .then((details) => {
+        if (!details) throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
+        return details;
+      })
+      .catch(async (error: unknown) => {
+        await pamSessionDAL.endSessionById(session.id);
+        throw error;
+      });
 
-    if (!certs) {
-      throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
-    }
+    await pamSessionDAL.activateSession(session.id);
 
     const metadata: Record<string, string> = {};
 

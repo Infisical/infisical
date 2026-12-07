@@ -35,10 +35,16 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     return row.id as string;
   };
 
-  const session = (projectId: string, accountId: string, startedAt: Date | null) =>
+  const session = (
+    projectId: string,
+    accountId: string,
+    startedAt: Date | null,
+    actor: { userId?: string; identityId?: string } = {}
+  ) =>
     h.db(TableName.PamSession).insert({
       projectId,
       accountId,
+      ...actor,
       accountType: "postgres",
       accountName: "account",
       actorName: "actor",
@@ -98,7 +104,7 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     expect(row).toMatchObject({ accounts: 2, rotatingAccounts: 1 });
   });
 
-  test("should count each account once for sessions that started in the last 30 days", async () => {
+  test("should count each account, user and identity once for sessions that started in the last 30 days", async () => {
     // Setup
     const root = await h.factories.organization();
     const projectId = await pamProject(root.id);
@@ -106,19 +112,29 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     const usedTwice = await account(projectId, templateId, "used-twice");
     const usedLongAgo = await account(projectId, templateId, "used-long-ago");
     const failedLaunch = await account(projectId, templateId, "failed-launch");
-    await session(projectId, usedTwice, new Date());
-    await session(projectId, usedTwice, new Date());
-    await session(projectId, usedLongAgo, new Date(Date.now() - 40 * DAY_MS));
-    await session(projectId, failedLaunch, null);
+    const usedByIdentity = await account(projectId, templateId, "used-by-identity");
+    const activeUser = await h.factories.user();
+    const pastUser = await h.factories.user();
+    const neverConnectedUser = await h.factories.user();
+    const [identity] = await h.db(TableName.Identity).insert({ name: "pam-identity", orgId: root.id }).returning("id");
+    await session(projectId, usedTwice, new Date(), { userId: activeUser.id });
+    await session(projectId, usedTwice, new Date(), { userId: activeUser.id });
+    await session(projectId, usedLongAgo, new Date(Date.now() - 40 * DAY_MS), { userId: pastUser.id });
+    await session(projectId, failedLaunch, null, { userId: neverConnectedUser.id });
+    await session(projectId, usedByIdentity, new Date(), { identityId: identity.id as string });
 
     // Action
     const { row } = await usageFor(root.id);
 
     // Assert
-    expect(row?.accountsWithSessionsLast30Days).toBe(1);
+    expect(row).toMatchObject({
+      accountsWithSessionsLast30Days: 2,
+      usersWithSessionsLast30Days: 1,
+      identitiesWithSessionsLast30Days: 1
+    });
   });
 
-  test("should report zeros for a root org whose PAM project has no accounts", async () => {
+  test("should leave out a root org whose PAM project has no accounts", async () => {
     // Setup
     const root = await h.factories.organization();
     await pamProject(root.id);
@@ -127,13 +143,7 @@ describe("pamAccountDAL.getUsageByRootOrg on Postgres", () => {
     const { row } = await usageFor(root.id);
 
     // Assert
-    expect(row).toEqual({
-      rootOrgId: root.id,
-      accounts: 0,
-      accountsByType: {},
-      rotatingAccounts: 0,
-      accountsWithSessionsLast30Days: 0
-    });
+    expect(row).toBeUndefined();
   });
 
   test("should leave out accounts in a PAM project pending deletion", async () => {
