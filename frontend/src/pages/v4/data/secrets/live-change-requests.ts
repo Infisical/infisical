@@ -1,6 +1,7 @@
 import {
   useBulkActOnSecretApprovalRequests,
   usePerformSecretApprovalRequestMerge,
+  useSubmitSecretApprovalAutoApproval,
   useUpdateSecretApprovalRequestStatus,
   useUpdateSecretApprovalReviewStatus
 } from "@app/hooks/api/secretApprovalRequest/mutation";
@@ -26,5 +27,6 @@ export const secretsChangeRequestsLive: SecretsChangeRequestsAdapter = {
   useReviewApprovalRequest: useUpdateSecretApprovalReviewStatus,
   useUpdateApprovalRequestStatus: useUpdateSecretApprovalRequestStatus,
   useMergeApprovalRequest: usePerformSecretApprovalRequestMerge,
+  useSubmitAutoApproval: useSubmitSecretApprovalAutoApproval,
   useBulkActOnApprovalRequests: useBulkActOnSecretApprovalRequests
 };

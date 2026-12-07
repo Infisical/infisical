@@ -45,6 +45,7 @@ export const products = [
     slug: "secret-management",
     keywords: ["sm", "secrets", "secret manager"],
     label: "Secrets Management",
+    sidebarLabel: "Secrets Management",
     icon: "key",
     folder: "folder-secrets",
     blurb: "Store, sync, and rotate secrets across environments.",
@@ -55,6 +56,7 @@ export const products = [
     slug: "cert-manager",
     keywords: ["cert", "certs", "certificates", "certificate manager", "pki", "tls"],
     label: "Certificate Management",
+    sidebarLabel: "Certificates (PKI)",
     icon: "cert",
     folder: "folder-cert",
     blurb: "Issue and renew certificates for TLS and code signing.",
@@ -65,6 +67,7 @@ export const products = [
     slug: "kms",
     keywords: ["kms", "keys", "encryption"],
     label: "Key Management (KMS)",
+    sidebarLabel: "Keys (KMS)",
     icon: "keyhole",
     folder: "folder-kms",
     blurb: "Manage keys to encrypt, decrypt, and sign data.",
@@ -75,6 +78,7 @@ export const products = [
     slug: "secret-scanning",
     keywords: ["scanning", "leaks", "findings"],
     label: "Secret Scanning",
+    sidebarLabel: "Secret Scanning",
     icon: "scan-key",
     folder: "folder-scanning",
     blurb: "Find leaked secrets in repositories and other sources.",
@@ -85,6 +89,7 @@ export const products = [
     slug: "pam",
     keywords: ["pam", "privileged access"],
     label: "Privileged Access Management",
+    sidebarLabel: "Privileged Access (PAM)",
     icon: "terminal-key",
     folder: "folder-pam",
     blurb: "Broker and record access to databases and servers.",
@@ -95,6 +100,7 @@ export const products = [
     slug: "agent-vault",
     keywords: ["ai", "agents"],
     label: "Agent Vault",
+    sidebarLabel: "Agent Vault",
     icon: "agent-lock",
     folder: "folder-agent",
     blurb: "Give AI agents scoped access to secrets and services.",
@@ -104,6 +110,7 @@ export const products = [
   type: ProjectType;
   slug: string;
   label: string;
+  sidebarLabel: string;
   icon: IconName;
   folder: IconName;
   blurb: string;
@@ -290,7 +297,7 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
       const pages = productSections(product)[0].items;
       return {
         id: product.slug,
-        label: product.label,
+        label: product.sidebarLabel,
         icon: product.icon,
         path: productHome(product),
         children: pages.length > 1 ? pages : undefined
