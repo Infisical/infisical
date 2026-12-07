@@ -303,9 +303,52 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      const doc = await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .count({ count: `${TableName.Membership}.id` })
+        .first();
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountResourceMembers" });
+    }
+  };
+
+  const deleteLapsedResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      return await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereNotIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .delete()
+        .returning(["actorUserId", "actorGroupId", "actorIdentityId"]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteLapsedResourceMembers" });
+    }
+  };
+
   return {
     ...orm,
     lockById,
+    countResourceMembers,
+    deleteLapsedResourceMembers,
     findResourceMembershipsForActor,
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,

@@ -23,7 +23,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -31,7 +31,11 @@ import { TApprovalPolicyAutoApprovalDALFactory } from "./auto-approval-dal";
 import {
   evaluateAutoApprovalRules,
   getAutoApprovalSubjectKey,
+  getAvailableAutoApprovalConstraints,
   isAiCondition,
+  filterAvailableAutoApprovalApps,
+  isAutoApprovalAiAvailable,
+  isAutoApprovalConstraintAvailable,
   isDevicePostureCondition,
   TAiConditionResult,
   TResolvedAutoApprovalSubject
@@ -60,6 +64,7 @@ import {
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
   AutoApprovalConstraintValue,
+  TAutoApprovalAvailability,
   TAutoApprovalConfig,
   TAutoApprovalConstraint,
   TAutoApprovalContext,
@@ -78,8 +83,13 @@ const AI_MIN_REMAINING_MS = 5_000;
 
 type TConstraintDefinition = Pick<
   TAutoApprovalConstraint<unknown, unknown>,
-  "label" | "value" | "maxValues" | "requires"
+  "label" | "value" | "maxValues" | "policyTypes" | "requires"
 >;
+
+const isOfferedToPolicyType = (
+  constraint: Pick<TConstraintDefinition, "policyTypes">,
+  policyType: ApprovalPolicyType
+) => !constraint.policyTypes || constraint.policyTypes.includes(policyType);
 
 const UNUSED_CONSTRAINT: TConstraintDefinition = {
   label: AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
@@ -93,6 +103,43 @@ const getConstraintDefinition = (
 ): TConstraintDefinition | undefined => {
   if (subject.input && constraintId === AUTO_APPROVAL_UNUSED_CONSTRAINT) return UNUSED_CONSTRAINT;
   return Object.hasOwn(subject.constraints, constraintId) ? subject.constraints[constraintId] : undefined;
+};
+
+// The subjects and checks a connection offers in the catalog, leaving out what the availability doesn't allow
+const getCatalogSubjects = (
+  app: AppConnection,
+  policyType: ApprovalPolicyType,
+  availability?: TAutoApprovalAvailability
+) => {
+  const provider = getAutoApprovalProvider(app);
+  if (!provider) return [];
+
+  return Object.entries(provider.subjects).flatMap(([subjectId, subject]) => {
+    const constraints = [
+      ...Object.entries(subject.constraints)
+        .filter(([, constraint]) => isOfferedToPolicyType(constraint, policyType))
+        .map(([constraintId, constraint]) => ({
+          id: constraintId,
+          label: constraint.label,
+          value: constraint.value,
+          hasOptions: Boolean(constraint.listOptions),
+          requires: constraint.requires ?? []
+        })),
+      ...(subject.input
+        ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false, requires: [] }]
+        : [])
+    ].filter((constraint) => isAutoApprovalConstraintAvailable(availability, app, subjectId, constraint.id));
+    if (!constraints.length) return [];
+
+    return [
+      {
+        id: subjectId,
+        label: subject.label,
+        input: subject.input ? { label: subject.input.label, placeholder: subject.input.placeholder } : null,
+        constraints
+      }
+    ];
+  });
 };
 
 type TAutoApprovalServiceFactoryDep = {
@@ -157,23 +204,24 @@ export const autoApprovalServiceFactory = ({
   const $loadConnection = async ({
     connectionId,
     orgId,
-    projectId
+    projectId,
+    tx
   }: {
     connectionId: string;
     orgId: string;
     projectId: string;
+    tx?: Knex;
   }): Promise<TAppConnection | null> => {
-    const raw = await appConnectionDAL.findById(connectionId);
+    const raw = await appConnectionDAL.findById(connectionId, tx);
     if (!raw || raw.orgId !== orgId || (raw.projectId && raw.projectId !== projectId)) return null;
     return decryptAppConnection(raw, kmsDataKeyService);
   };
 
-  const $findGroupIdsInProject = async (projectId: string, groupIds: string[]) => {
-    const memberships = await membershipDAL.find({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      $in: { actorGroupId: groupIds }
-    });
+  const $findGroupIdsInProject = async (projectId: string, groupIds: string[], tx?: Knex) => {
+    const memberships = await membershipDAL.find(
+      { scope: AccessScope.Project, scopeProjectId: projectId, $in: { actorGroupId: groupIds } },
+      { tx }
+    );
     return new Set(memberships.flatMap(({ actorGroupId }) => (actorGroupId ? [actorGroupId] : [])));
   };
 
@@ -189,11 +237,13 @@ export const autoApprovalServiceFactory = ({
   const $resolveRequesterChecks = async ({
     projectId,
     requesterId,
-    conditions
+    conditions,
+    tx
   }: {
     projectId: string;
     requesterId: string;
     conditions: { values: string[] }[];
+    tx?: Knex;
   }): Promise<{ facts: TRequesterCheckFacts | null; error: string | null }> => {
     const named = conditions.flatMap((condition) =>
       condition.values.flatMap((value) => parseRequesterCheckValue(value) ?? [])
@@ -206,10 +256,10 @@ export const autoApprovalServiceFactory = ({
 
     try {
       const [users, groups, groupMemberships, groupIdsInProject] = await Promise.all([
-        userIds.length ? userDAL.find({ $in: { id: userIds } }) : [],
-        groupIds.length ? groupDAL.find({ $in: { id: groupIds } }) : [],
-        groupIds.length ? userGroupMembershipDAL.find({ userId: requesterId, $in: { groupId: groupIds } }) : [],
-        groupIds.length ? $findGroupIdsInProject(projectId, groupIds) : new Set<string>()
+        userIds.length ? userDAL.find({ $in: { id: userIds } }, { tx }) : [],
+        groupIds.length ? groupDAL.find({ $in: { id: groupIds } }, { tx }) : [],
+        groupIds.length ? userGroupMembershipDAL.find({ userId: requesterId, $in: { groupId: groupIds } }, { tx }) : [],
+        groupIds.length ? $findGroupIdsInProject(projectId, groupIds, tx) : new Set<string>()
       ]);
 
       return {
@@ -242,11 +292,16 @@ export const autoApprovalServiceFactory = ({
   const validateConfig = async ({
     projectId,
     config,
-    actor
+    actor,
+    policyType,
+    availability
   }: {
     projectId: string;
     config: TAutoApprovalConfig;
     actor: TActorContext;
+    policyType: ApprovalPolicyType;
+    // Leaving it out allows every provider and condition in the registry
+    availability?: TAutoApprovalAvailability;
   }): Promise<TAutoApprovalConfig> => {
     const connectionIds = [
       ...new Set([
@@ -267,6 +322,19 @@ export const autoApprovalServiceFactory = ({
         )
       )
     ];
+
+    if (availability) {
+      config.rules.forEach((rule) => {
+        const aiCondition = rule.conditions.find(
+          (condition) => isAiCondition(condition) && !availability.ai.includes(condition.constraint)
+        );
+        if (aiCondition) {
+          throw new BadRequestError({
+            message: `Rule '${rule.name.trim()}' has an AI check, which can't be used for auto-approval on this type of policy. Remove the AI check.`
+          });
+        }
+      });
+    }
 
     if (
       config.rules.some((rule) => rule.conditions.some(isAiCondition)) &&
@@ -306,6 +374,11 @@ export const autoApprovalServiceFactory = ({
       if (!subject?.input) {
         throw new BadRequestError({
           message: `${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' has no '${input.subject}' to ask requesters for`
+        });
+      }
+      if (availability && !getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", input.subject)) {
+        throw new BadRequestError({
+          message: `The ${subject.input.label} field from ${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' can't be used for auto-approval on this type of policy`
         });
       }
       if (inputKeys.has(key)) {
@@ -374,6 +447,12 @@ export const autoApprovalServiceFactory = ({
 
         if (isDevicePostureCondition(condition)) {
           const check = `${AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL} ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL}`;
+          // An availability list has no device entry, so a product that passes one can never supply ctx.device
+          if (availability) {
+            throw new BadRequestError({
+              message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
+            });
+          }
           if (condition.connectionId || condition.values.length) {
             throw new BadRequestError({
               message: `Rule '${name}': '${check}' takes no connection or values. It uses the account template's device posture checks.`
@@ -401,6 +480,11 @@ export const autoApprovalServiceFactory = ({
 
           const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
           const check = `${REQUESTER_CHECKS.label} ${constraint.label}`;
+          if (availability && !availability.requesterCheck.includes(condition.constraint)) {
+            throw new BadRequestError({
+              message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
+            });
+          }
           if (!values.length) {
             throw new BadRequestError({ message: `Rule '${name}': '${check}' needs at least one value` });
           }
@@ -459,6 +543,27 @@ export const autoApprovalServiceFactory = ({
 
         const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
         const check = `${subject.label} ${constraint.label}`;
+
+        if (!isOfferedToPolicyType(constraint, policyType)) {
+          throw new BadRequestError({
+            message: `Rule '${name}': '${check}' from ${getAppName(connection?.app ?? "")} can't be used for auto-approval on this type of policy`
+          });
+        }
+
+        if (availability) {
+          const available =
+            getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", condition.subject) ?? [];
+          if (!available.includes(condition.constraint)) {
+            const appName = getAppName(connection?.app ?? "");
+            throw new BadRequestError({
+              message: available.length
+                ? `Rule '${name}': '${check}' from ${appName} can't be used for auto-approval on this type of policy. Use one of: ${available
+                    .map((constraintId) => getConstraintDefinition(subject, constraintId)?.label ?? constraintId)
+                    .join(", ")}`
+                : `Rule '${name}' checks the ${subject.label} from ${appName}, which can't be used for auto-approval on this type of policy`
+            });
+          }
+        }
 
         const missing = constraint.requires?.find(
           (required) =>
@@ -554,6 +659,24 @@ export const autoApprovalServiceFactory = ({
     }))
   });
 
+  const hasRuleWithoutInputs = (stored?: TStoredAutoApproval) =>
+    Boolean(
+      stored?.rules.some(
+        (rule) => rule.conditions.length > 0 && rule.conditions.every((condition) => !condition.inputId)
+      )
+    );
+
+  // True when a requester has to fill in every request form field, because each rule that reads one reads all of them
+  const areInputsRequiredTogether = (stored?: TStoredAutoApproval) => {
+    if (!stored?.inputs.length) return false;
+    const inputRules = stored.rules
+      .map((rule) => new Set(rule.conditions.flatMap((condition) => (condition.inputId ? [condition.inputId] : []))))
+      .filter((inputIds) => inputIds.size > 0);
+    return (
+      inputRules.length > 0 && inputRules.every((inputIds) => stored.inputs.every((input) => inputIds.has(input.id)))
+    );
+  };
+
   // The inputs a request form shows for a policy, labelled by the provider
   const getInputDetails = async (stored: TStoredAutoApproval | undefined) => {
     if (!stored?.inputs.length) return [];
@@ -646,7 +769,8 @@ export const autoApprovalServiceFactory = ({
     orgId,
     projectId,
     requesterId,
-    ctx
+    ctx,
+    tx
   }: {
     stored: TStoredAutoApproval;
     parsedInputs: TParsedAutoApprovalInput[];
@@ -662,6 +786,7 @@ export const autoApprovalServiceFactory = ({
     // The requesting user, whom the requester checks look up
     requesterId: string;
     ctx: TAutoApprovalContext;
+    tx?: Knex;
   }): Promise<TAutoApprovalEvidence> => {
     const targets = new Map<
       string,
@@ -694,7 +819,7 @@ export const autoApprovalServiceFactory = ({
     const loadConnection = (connectionId: string) => {
       let connection = connections.get(connectionId);
       if (!connection) {
-        connection = $loadConnection({ connectionId, orgId, projectId }).catch((error) => {
+        connection = $loadConnection({ connectionId, orgId, projectId, tx }).catch((error) => {
           logger.error(error, `Failed to load auto-approval connection [connectionId=${connectionId}]`);
           return null;
         });
@@ -814,7 +939,7 @@ export const autoApprovalServiceFactory = ({
         inputId: null,
         label: REQUESTER_CHECKS.label,
         definition: REQUESTER_CHECKS,
-        ...(await $resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks }))
+        ...(await $resolveRequesterChecks({ projectId, requesterId, conditions: requesterChecks, tx }))
       });
     }
     if (ctx.device && stored.rules.some((rule) => rule.conditions.some(isDevicePostureCondition))) {
@@ -957,7 +1082,18 @@ export const autoApprovalServiceFactory = ({
     };
   };
 
-  const getCatalog = async ({ projectId, actor }: { projectId: string; actor: TActorContext }) => {
+  const getCatalog = async ({
+    projectId,
+    actor,
+    policyType,
+    availability
+  }: {
+    projectId: string;
+    actor: TActorContext;
+    policyType: ApprovalPolicyType;
+    // Leaving it out lists every provider and condition in the registry
+    availability?: TAutoApprovalAvailability;
+  }) => {
     // Someone who manages a policy without rights to the project's own connections still sees the org's
     const listConnections = async (app: (typeof AUTO_APPROVAL_APPS)[number]) => {
       try {
@@ -978,11 +1114,11 @@ export const autoApprovalServiceFactory = ({
     const connectionsByApp = new Map(listed);
 
     return {
-      apps: AUTO_APPROVAL_APPS,
-      fieldApps: AUTO_APPROVAL_FIELD_APPS,
-      requesterApps: AUTO_APPROVAL_REQUESTER_APPS,
+      apps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability),
+      fieldApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_FIELD_APPS, availability),
+      requesterApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_REQUESTER_APPS, availability),
       ai: {
-        model: aiModel?.model ?? null,
+        model: isAutoApprovalAiAvailable(availability) ? (aiModel?.model ?? null) : null,
         contextApps: AI_CONTEXT_APPS,
         contextConnections: AI_CONTEXT_APPS.flatMap((app) => connectionsByApp.get(app) ?? []).map((connection) => ({
           id: connection.id,
@@ -991,35 +1127,12 @@ export const autoApprovalServiceFactory = ({
           tools: listAppConnectionAiTools(connection.app)
         }))
       },
-      connections: AUTO_APPROVAL_APPS.flatMap((app) => connectionsByApp.get(app) ?? []).flatMap((connection) => {
-        const provider = getAutoApprovalProvider(connection.app);
-        if (!provider) return [];
-
-        return [
-          {
-            id: connection.id,
-            name: connection.name,
-            app: connection.app,
-            subjects: Object.entries(provider.subjects).map(([id, subject]) => ({
-              id,
-              label: subject.label,
-              input: subject.input ? { label: subject.input.label, placeholder: subject.input.placeholder } : null,
-              constraints: [
-                ...Object.entries(subject.constraints).map(([constraintId, constraint]) => ({
-                  id: constraintId,
-                  label: constraint.label,
-                  value: constraint.value,
-                  hasOptions: Boolean(constraint.listOptions),
-                  requires: constraint.requires ?? []
-                })),
-                ...(subject.input
-                  ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false, requires: [] }]
-                  : [])
-              ]
-            }))
-          }
-        ];
-      })
+      connections: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability)
+        .flatMap((app) => connectionsByApp.get(app) ?? [])
+        .flatMap((connection) => {
+          const subjects = getCatalogSubjects(connection.app, policyType, availability);
+          return subjects.length ? [{ id: connection.id, name: connection.name, app: connection.app, subjects }] : [];
+        })
     };
   };
 
@@ -1031,16 +1144,20 @@ export const autoApprovalServiceFactory = ({
     constraint: constraintId,
     search,
     siblings,
-    selected
+    selected,
+    policyType,
+    availability
   }: {
     projectId: string;
     actor: TActorContext;
+    policyType: ApprovalPolicyType;
     connectionId: string;
     subject: string;
     constraint: string;
     search?: string;
     siblings: Record<string, string[]>;
     selected: string[];
+    availability?: TAutoApprovalAvailability;
   }) => {
     const connection = await appConnectionService.validateAppConnectionUsageById(
       AUTO_APPROVAL_APPS,
@@ -1055,7 +1172,13 @@ export const autoApprovalServiceFactory = ({
       });
     }
 
-    if (!constraint.listOptions) return { options: [] };
+    if (
+      !constraint.listOptions ||
+      !isOfferedToPolicyType(constraint, policyType) ||
+      !isAutoApprovalConstraintAvailable(availability, connection.app, subjectId, constraintId)
+    ) {
+      return { options: [] };
+    }
 
     return {
       options: await constraint.listOptions(
@@ -1071,6 +1194,8 @@ export const autoApprovalServiceFactory = ({
     replaceConfig,
     findByPolicyIds,
     toPolicyResponse,
+    hasRuleWithoutInputs,
+    areInputsRequiredTogether,
     getInputDetails,
     parseInputValues,
     evaluate,

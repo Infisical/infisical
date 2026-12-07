@@ -1,0 +1,75 @@
+---
+title: "Add users and groups"
+description: "Add users and groups to an Agent Vault delegation with the Python SDK."
+---
+
+`client.agent_vault.delegations.add_subjects()` adds users and groups to a machine identity's delegation. The users and groups that are already in the delegation stay in it. Pass at least one ID. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If the machine identity has no delegation, `add_subjects` creates one with the `AgentVaultDelegationScope.SELECTED` scope
+- If the delegation covers all members, you can't add users or groups to it
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
+</ResponseField>
+
+<ResponseField name="machine_identity_id" type="str" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="user_ids" type="List[str]">
+  The IDs of the users to add (up to 100).
+</ResponseField>
+
+<ResponseField name="group_ids" type="List[str]">
+  The IDs of the groups to add (up to 100).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="AgentVaultDelegation">
+  The delegation after the change, with `missingAccessBundles`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+delegation = client.agent_vault.delegations.add_subjects(
+    project_id="<project-id>",
+    machine_identity_id="<machine-identity-id>",
+    user_ids=["<user-id>"],  # Optional
+    group_ids=["<group-id>"],  # Optional
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "machineIdentity": {
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "scope": "selected",
+  "users": [
+    {
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "addedAt": "2026-12-02T13:10:00.000Z",
+      "missingAccessBundles": []
+    }
+  ],
+  "groups": [],
+  "missingAccessBundles": [],
+  "createdAt": "2026-11-20T10:00:00.000Z",
+  "updatedAt": "2026-12-02T13:10:00.000Z"
+}
+```
+
+</ResponseExample>

@@ -12,6 +12,7 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
@@ -21,6 +22,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -115,7 +117,7 @@ import {
 type TPamAccountServiceFactoryDep = {
   pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
   pamAccountDAL: TPamAccountDALFactory;
-  pamFolderDAL: Pick<TPamFolderDALFactory, "findById">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "findById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "delete" | "findResourceMembershipsForActor">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "delete" | "find">;
@@ -139,6 +141,7 @@ type TPamAccountServiceFactoryDep = {
     TGatewayV2ServiceFactory,
     "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
   >;
+  eventBusService: Pick<TEventBusService, "publish">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
@@ -225,6 +228,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     pamPermissionService,
     kmsDataKeyService,
     gatewayV2Service,
+    eventBusService,
     gatewayPoolService,
     gatewayPoolMembershipDAL,
     gatewayV2DAL,
@@ -750,6 +754,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
 
+    const resourceLimits = resourceLimitsForPlan(plan);
+    if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamAccountsPerFolder,
+        used: await pamFolderDAL.countAccountsByFolderId(folderId),
+        describe: (max) =>
+          `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or create the account in another folder.`
+      });
+    }
+
     const template = await pamAccountTemplateDAL.findById(templateId);
     if (!template || template.projectId !== projectId) {
       throw new NotFoundError({ message: `Template with ID '${templateId}' not found` });
@@ -920,6 +934,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           action: PamResourcePermissionActions.CreateAccounts,
           subject: PamResourcePermissionSub.PamResource
         });
+
+        const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+        if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+          resourceLimits.assertWithin({
+            limit: ResourceLimit.PamAccountsPerFolder,
+            used: await pamFolderDAL.countAccountsByFolderId(folderId),
+            describe: (max) =>
+              `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or move the account to another folder.`
+          });
+        }
       }
     }
 
@@ -1240,6 +1264,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }

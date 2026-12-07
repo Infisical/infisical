@@ -90,18 +90,14 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
-import { createApprovalRequestWithSteps } from "./approval-request-fns";
+import { claimUnusedAutoApprovalRecords, createApprovalRequestWithSteps } from "./approval-request-fns";
 import {
   getClosestFailedRule,
   isDevicePostureCondition,
   toAutoApprovalOutcome
 } from "./auto-approval/auto-approval-fns";
 import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
-import {
-  AUTO_APPROVAL_UNUSED_CONSTRAINT,
-  TAutoApprovalConfig,
-  TAutoApprovalEvidence
-} from "./auto-approval/auto-approval-types";
+import { TAutoApprovalConfig, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
 import { TApprovalSlackDmStores } from "./slack-direct-message/approval-slack-dm-fns";
 
 type TApprovalPolicyServiceFactoryDep = {
@@ -831,7 +827,7 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor, policyType })
       : undefined;
 
     const writePolicy = async (tx: Knex) => {
@@ -1037,7 +1033,12 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policy.type as ApprovalPolicyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId: policy.projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({
+          projectId: policy.projectId,
+          config: autoApproval,
+          actor,
+          policyType: policy.type as ApprovalPolicyType
+        })
       : undefined;
 
     const updatedPolicy = await approvalPolicyDAL.transaction(async (tx) => {
@@ -1255,47 +1256,6 @@ export const approvalPolicyServiceFactory = ({
     };
   };
 
-  // Inputs a rule requires to be unused whose record an earlier approved request on this policy already linked
-  // Two requests can pass the reuse check at once, so the approving one locks and rechecks its records
-  const $claimUnusedRecords = async (policyId: string, evidence: TAutoApprovalEvidence, tx: Knex) => {
-    const rule = evidence.rules.find((candidate) => candidate.id === evidence.approvedByRuleId);
-    const claimed = evidence.inputs.filter((input) =>
-      rule?.conditions.some(
-        (condition) =>
-          condition.constraint === AUTO_APPROVAL_UNUSED_CONSTRAINT &&
-          condition.connectionId === input.connectionId &&
-          condition.subject === input.subject
-      )
-    );
-    if (!claimed.length) return;
-
-    const keys = claimed.map(
-      (input) => `auto-approval:${policyId}:${input.connectionId}:${input.subject}:${input.stableId}`
-    );
-    await tx.raw("SELECT pg_advisory_xact_lock(hashtext(key)) FROM unnest(?::text[]) AS key ORDER BY key", [keys]);
-
-    const used = await Promise.all(
-      claimed.map(async (input) =>
-        (await approvalRequestDAL.hasApprovedRequestLinkingRecord(
-          {
-            policyId,
-            connectionId: input.connectionId,
-            subject: input.subject,
-            stableId: input.stableId,
-            recordId: input.id
-          },
-          tx
-        ))
-          ? input
-          : null
-      )
-    );
-    const taken = used.find(Boolean);
-    if (taken) {
-      throw new BadRequestError({ message: `${taken.label} ${taken.id} was just used for another request` });
-    }
-  };
-
   const $createAutoApprovedRequest = async ({
     projectId,
     policy,
@@ -1339,7 +1299,10 @@ export const approvalPolicyServiceFactory = ({
           message: "Auto-approval no longer applies to this request. Submit it again."
         });
       }
-      await $claimUnusedRecords(policy.id, evidence, tx);
+      await claimUnusedAutoApprovalRecords(
+        { policyId: policy.id, evidence, isRecordUsed: approvalRequestDAL.hasApprovedRequestLinkingRecord },
+        tx
+      );
 
       const created = await createApprovalRequestWithSteps(
         {
@@ -1559,6 +1522,13 @@ export const approvalPolicyServiceFactory = ({
         });
       }
     }
+
+    await resources[policyType]?.assertCanCreatePendingRequest?.({
+      projectId,
+      requestData,
+      actor,
+      skipsApproverNotification: Boolean(skipApproverNotification)
+    });
 
     const created = await createRequestFromPolicy({
       projectId,
@@ -2483,7 +2453,7 @@ export const approvalPolicyServiceFactory = ({
       policyType
     );
 
-    return { ...(await autoApprovalService.getCatalog({ projectId, actor })), projectId };
+    return { ...(await autoApprovalService.getCatalog({ projectId, actor, policyType })), projectId };
   };
 
   const listAutoApprovalOptions = async (
@@ -2522,6 +2492,7 @@ export const approvalPolicyServiceFactory = ({
     return autoApprovalService.listOptions({
       projectId,
       actor,
+      policyType,
       connectionId,
       subject,
       constraint,

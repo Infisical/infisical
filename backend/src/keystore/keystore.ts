@@ -70,6 +70,8 @@ export const SECRET_MANAGER_CACHE_PREFIX = "secret-manager";
 // all the key prefixes used must be set here to avoid conflict
 export const KeyStorePrefixes = {
   SecretReplication: "secret-replication-import-lock",
+  SecretImportReplicationRunning: (secretImportId: string) =>
+    `secret-import-replication-running-${secretImportId}` as const,
   SmtpOAuthRefreshLock: (seedFingerprint: string) => `smtp-oauth-refresh-lock-${seedFingerprint}` as const,
   FolderTreeCheckpoint: (envId: string) => `folder-tree-checkpoint-${envId}`,
 
@@ -126,6 +128,9 @@ export const KeyStorePrefixes = {
   IdentityUaClientSecretUsageDebounce: (clientSecretId: string) =>
     `identity-ua-client-secret-usage-debounce:${clientSecretId}` as const,
   IdentityLastLoginDebounce: (identityId: string) => `identity-last-login-debounce:${identityId}` as const,
+  IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
+  IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
+    `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
   ProxiedServiceUsageDebounce: (serviceId: string) => `proxied-service-usage-debounce:${serviceId}` as const,
   ServiceTokenStatusUpdate: (serviceTokenId: string) => `service-token-status:${serviceTokenId}`,
@@ -221,6 +226,9 @@ export const KeyStorePrefixes = {
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
+  PamPostgresRecordingBytesByOrg: (rootOrgId: string) => `pam-postgres-recording-bytes-org:${rootOrgId}` as const,
+  PamPostgresRecordingBytesBySession: (sessionId: string) =>
+    `pam-postgres-recording-bytes-session:${sessionId}` as const,
   // The live view's Redis stream for a session: the newest chunk file names, with their bucket and size.
   AgentVaultSessionLogFeed: (sessionId: string) => `agent-vault-session-log-feed:${sessionId}` as const,
   AgentVaultOauthAuthorization: (authorizationId: string) =>
@@ -311,6 +319,9 @@ export const KeyStorePrefixes = {
 };
 
 export const KeyStoreTtls = {
+  PamPostgresRecordingOrgBytesInSeconds: 600,
+  PamPostgresRecordingSessionBytesInSeconds: 172_800,
+  SecretImportReplicationRunningInSeconds: 900,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,
   LdapGuessedHostLoginInSeconds: 30,
@@ -321,6 +332,8 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
+  IdentityLoginRootOrgInSeconds: 600, // 10 minutes
+  IdentityLoginRootOrgNotFoundInSeconds: 60,
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker

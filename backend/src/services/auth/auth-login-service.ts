@@ -449,12 +449,10 @@ export const authLoginServiceFactory = ({
 
     const loginPolicy = await instanceConfigService.getLoginPolicy();
 
-    if (!userEnc || (userEnc && !userEnc.isAccepted)) {
-      throw new Error("Failed to find user");
-    }
+    const invalidCredentials = new BadRequestError({ message: "Invalid credentials" });
 
-    if (!userEnc.salt || !userEnc.verifier) {
-      throw new BadRequestError({ message: "Salt or verifier not found" });
+    if (!userEnc || !userEnc.isAccepted || !userEnc.salt || !userEnc.verifier) {
+      throw invalidCredentials;
     }
 
     if (!loginPolicy.allows(LoginMethod.EMAIL) && !providerAuthToken) {
@@ -469,7 +467,7 @@ export const authLoginServiceFactory = ({
 
     if (!userEnc.authMethods?.includes(AuthMethod.EMAIL)) {
       // Deprecated: provider token validation removed. This path is only reachable from legacy SRP clients.
-      if (!providerAuthToken) throw new UnauthorizedError();
+      if (!providerAuthToken) throw invalidCredentials;
     }
 
     const serverSrpKey = await generateSrpServerKey(userEnc.salt, userEnc.verifier);
@@ -725,10 +723,12 @@ export const authLoginServiceFactory = ({
     orgId,
     isRecoveryCode = false
   }: TVerifyMfaTokenDTO) => {
-    const user = await userDAL.findById(userId);
+    const accountDeleted = () => new UnauthorizedError({ message: "This account no longer exists. Sign in again." });
+    const lockState = await userDAL.findById(userId);
+    if (!lockState) throw accountDeleted();
 
     try {
-      enforceUserLockStatus(Boolean(user.isLocked), user.temporaryLockDateEnd);
+      enforceUserLockStatus(Boolean(lockState.isLocked), lockState.temporaryLockDateEnd);
 
       // Recovery codes are account-level and bypass the configured second
       // factor regardless of the required MFA method (email, TOTP or WebAuthn).
@@ -784,10 +784,10 @@ export const authLoginServiceFactory = ({
 
     const decodedToken = crypto.jwt().verify(mfaJwtToken, getConfig().AUTH_SECRET) as AuthModeMfaJwtTokenPayload;
 
-    const userEnc = await userDAL.findById(userId);
-    if (!userEnc) throw new Error("Failed to authenticate user");
-
     await mfaLockoutService.resetMfaLockStatus(userId);
+
+    const user = await userDAL.findById(userId);
+    if (!user) throw accountDeleted();
 
     const token = await generateUserTokens({
       userId: user.id,
@@ -812,14 +812,14 @@ export const authLoginServiceFactory = ({
       isRecoveryCode ? RECOVERY_CODE_MFA_ASSURANCE : mfaMethod
     );
 
-    if (isRecoveryCode && userEnc.email) {
+    if (isRecoveryCode && user.email) {
       await smtpService
         .sendMail({
           template: SmtpTemplates.MfaRecoveryCodeUsed,
           subjectLine: "A recovery code was used to sign in to your Infisical account",
-          recipients: [userEnc.email],
+          recipients: [user.email],
           substitutions: {
-            email: userEnc.email,
+            email: user.email,
             timestamp: new Date().toString(),
             ip,
             userAgent
@@ -828,7 +828,7 @@ export const authLoginServiceFactory = ({
         .catch((err) => logger.error(err, "Failed to send MFA recovery code used email"));
     }
 
-    return { token, user: { ...userEnc, hashedPassword: null } };
+    return { token, user: { ...user, hashedPassword: null } };
   };
   /*
    * OAuth2 login for google,github, and other oauth2 provider

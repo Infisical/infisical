@@ -7,23 +7,21 @@ import {
   PkiCollectionsSchema,
   ProjectEnvironmentsSchema,
   ProjectMembershipsSchema,
-  ProjectRolesSchema,
   ProjectSlackConfigsSchema,
   ProjectType,
-  SecretFoldersSchema,
-  SortDirection
+  SecretFoldersSchema
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
+import { projectWithEnv } from "@app/domains/platform/project-management/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import {
   AuditLogSettingsResponseSchema,
   updateAuditLogSettingsBodySchema
 } from "@app/ee/services/audit-log/audit-log-settings-schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { InfisicalProjectTemplate } from "@app/ee/services/project-template/project-template-types";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, FOLDERS, PROJECTS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { re2Validator } from "@app/lib/zod";
 import { JobState } from "@app/queue/queue-service";
 import { projectCreationLimit, readLimit, requestAccessLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -38,7 +36,7 @@ import {
 } from "@app/services/certificate/certificate-schemas";
 import { validateMicrosoftTeamsChannelsSchema } from "@app/services/microsoft-teams/microsoft-teams-fns";
 import { sanitizedPkiSubscriber } from "@app/services/pki-subscriber/pki-subscriber-schema";
-import { ProjectFilterType, SearchProjectSortBy } from "@app/services/project/project-types";
+import { ProjectFilterType } from "@app/services/project/project-types";
 import { validateSlackChannelsField } from "@app/services/slack/slack-auth-validators";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
@@ -52,67 +50,7 @@ import {
 import { sanitizedServiceTokenSchema } from "../v2/service-token-router";
 import { ProjectAccessRequestCommentSchema } from "./project-access-request-schema";
 
-const deletedBySchema = z
-  .discriminatedUnion("type", [
-    z.object({
-      type: z.literal("user"),
-      id: z.string(),
-      email: z.string().nullable(),
-      username: z.string().nullable(),
-      firstName: z.string().nullable(),
-      lastName: z.string().nullable()
-    }),
-    z.object({
-      type: z.literal("identity"),
-      id: z.string(),
-      name: z.string()
-    })
-  ])
-  .nullable();
-
-const projectWithEnv = SanitizedProjectSchema.merge(
-  z.object({
-    _id: z.string(),
-    environments: z.object({ name: z.string(), slug: z.string(), id: z.string() }).array(),
-    deletedEnvironments: z
-      .object({
-        id: z.string(),
-        name: z.string(),
-        slug: z.string(),
-        deleteAfter: z.date(),
-        softDeletedAt: z.date(),
-        deletedBy: deletedBySchema
-      })
-      .array()
-  })
-);
-
 export const registerProjectRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    method: "GET",
-    url: "/accessible-with-sub-orgs",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: true,
-      operationId: "listAccessibleProjectsWithSubOrgs",
-      response: {
-        200: z.object({
-          projects: SanitizedProjectSchema.pick({ id: true, orgId: true, name: true, slug: true, type: true }).array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const projects = await server.services.project.getAccessibleProjectsWithSubOrgs({
-        actorId: req.actor.id,
-        actorOrgId: req.actor.orgId
-      });
-      return { projects };
-    }
-  });
-
   server.route({
     method: "GET",
     url: "/me/project-access-requests",
@@ -305,132 +243,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
   });
 
   server.route({
-    method: "GET",
-    url: "/",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "listProjects",
-      tags: [ApiDocsTags.Projects],
-      description: "List projects",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      querystring: z.object({
-        includeRoles: z
-          .enum(["true", "false"])
-          .default("false")
-          .transform((value) => value === "true")
-          .describe(PROJECTS.LIST.includeRoles),
-        type: z.nativeEnum(ProjectType).optional().describe(PROJECTS.LIST.type),
-        limit: z.coerce.number().int().min(1).max(100).optional().describe(PROJECTS.LIST.limit),
-        offset: z.coerce.number().int().min(0).default(0).describe(PROJECTS.LIST.offset)
-      }),
-      response: {
-        200: z.object({
-          projects: projectWithEnv
-            .extend({
-              roles: ProjectRolesSchema.array().optional()
-            })
-            .array(),
-          totalCount: z.number().describe(PROJECTS.LIST.totalCount)
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { projects, totalCount } = await server.services.project.getProjects({
-        includeRoles: req.query.includeRoles,
-        actor: req.actor,
-        type: req.query.type,
-        limit: req.query.limit,
-        offset: req.query.offset
-      });
-      return { projects, totalCount };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/:projectId",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectById",
-      tags: [ApiDocsTags.Projects],
-      description: "Get project",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      params: z.object({
-        projectId: z.string().trim().describe(PROJECTS.GET.projectId)
-      }),
-      response: {
-        200: z.object({
-          project: projectWithEnv.optional()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const project = await server.services.project.getAProject({
-        filter: {
-          type: ProjectFilterType.ID,
-          projectId: req.params.projectId
-        },
-        actor: req.actor
-      });
-      return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/slug/:slug",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getProjectBySlug",
-      tags: [ApiDocsTags.Projects],
-      description: "Get project details by slug",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      params: z.object({
-        slug: slugSchema({ max: 64 }).describe("The slug of the project to get.")
-      }),
-      response: {
-        200: projectWithEnv
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const project = await server.services.project.getAProject({
-        filter: {
-          slug: req.params.slug,
-          orgId: req.actor.orgId,
-          type: ProjectFilterType.SLUG
-        },
-        actor: req.actor
-      });
-
-      return project;
-    }
-  });
-
-  server.route({
     method: "DELETE",
     url: "/:projectId",
     config: {
@@ -494,50 +306,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       });
 
       return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/deleted",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "listDeletedProjects",
-      tags: [ApiDocsTags.Projects],
-      description: "List soft-deleted projects that can still be restored",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      querystring: z.object({
-        type: z.nativeEnum(ProjectType).optional().describe(PROJECTS.LIST_DELETED.type)
-      }),
-      response: {
-        200: z.object({
-          projects: z
-            .object({
-              id: z.string(),
-              name: z.string(),
-              type: z.string(),
-              deleteAfter: z.date(),
-              softDeletedAt: z.date(),
-              deletedBy: deletedBySchema
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const projects = await server.services.project.listDeletedProjects({
-        actor: req.actor,
-        type: req.query.type
-      });
-      return { projects };
     }
   });
 
@@ -1294,50 +1062,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
 
   server.route({
     method: "POST",
-    url: "/search",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "searchProjects",
-      body: z.object({
-        limit: z.number().default(100),
-        offset: z.number().default(0),
-        type: z.nativeEnum(ProjectType).optional(),
-        orderBy: z.nativeEnum(SearchProjectSortBy).optional().default(SearchProjectSortBy.NAME),
-        orderDirection: z.nativeEnum(SortDirection).optional().default(SortDirection.ASC),
-        projectIds: z.string().trim().array().optional(),
-        name: z
-          .string()
-          .trim()
-          .refine(
-            (val) => characterValidator([CharacterType.AlphaNumeric, CharacterType.Spaces, CharacterType.Hyphen])(val),
-            {
-              message: "Invalid pattern: only alphanumeric characters, spaces, - are allowed."
-            }
-          )
-          .optional()
-      }),
-      response: {
-        200: z.object({
-          projects: SanitizedProjectSchema.extend({ isMember: z.boolean(), isDirectMember: z.boolean() }).array(),
-          totalCount: z.number()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { docs: projects, totalCount } = await server.services.project.searchProjects({
-        actor: req.actor,
-        ...req.body
-      });
-
-      return { projects, totalCount };
-    }
-  });
-
-  server.route({
-    method: "POST",
     url: "/:projectId/project-access",
     config: {
       rateLimit: requestAccessLimit
@@ -1580,6 +1304,11 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .union([z.string().trim(), z.array(z.string().trim())])
           .optional()
           .describe(PROJECTS.SEARCH_CERTIFICATES.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .max(100)
+          .optional()
+          .describe(PROJECTS.SEARCH_CERTIFICATES.excludeKeyAlgorithm),
         signatureAlgorithm: z.string().trim().optional().describe(PROJECTS.SEARCH_CERTIFICATES.signatureAlgorithm),
         keySizes: z.array(z.number()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.keySizes),
         caIds: z.array(z.string().uuid()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.caIds),

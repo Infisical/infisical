@@ -5,7 +5,8 @@ export enum ApprovalPolicyType {
   CertRequest = "cert-request",
   CertRevocation = "cert-revocation",
   CertDeletion = "cert-deletion",
-  CertCodeSigning = "cert-code-signing"
+  CertCodeSigning = "cert-code-signing",
+  SecretChange = "secret-change"
 }
 
 export const APPLICATION_POLICY_TYPES = [

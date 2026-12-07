@@ -244,7 +244,7 @@ site that receives a plain `Buffer`.
 
 ### Domain Modules (new structure)
 
-New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
+New backend code goes in domain modules under `src/domains/` (one folder per capability, `ce/` and `ee/` editions, class-based `module.ts`). Read [`src/domains/AGENTS.md`](src/domains/AGENTS.md) before touching one, and follow its "Migrating a legacy module" checklist when moving a service there. Read `src/domains/platform/billing/AGENTS.md` before changing billing routes or services, and `src/domains/platform/in-app-notifications/AGENTS.md` before changing the in-app inbox. The sections below cover the older `src/services/` layout, which sticks around until each service moves.
 
 ### Service Factory + Manual DI
 
@@ -291,7 +291,11 @@ Routes use Fastify's Zod type provider — schemas auto-generate OpenAPI docs. E
 
 See `src/server/routes/v4/secret-router.ts` for a representative router file.
 
+A machine identity login route whose body names an `identityId` takes `config.rateLimit: identityLoginLimit` and `preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId)`, not `writeLimit`. A login has no token, so `writeLimit` would give it the 200 per minute default whatever the organization's plan; the preHandler looks up the identity's root organization and applies its plan's write limit, counted per root organization and IP so sub-organizations share it, and the per-IP `identityLoginLimit` runs first to cap those lookups. Keep LDAP auth on `writeLimit`: it checks passwords, so a plan must not raise how fast it can be tried.
+
 Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
+
+`npm run build` runs that script with `--public` and writes the spec a production server serves to `dist/openapi`, so a route missing from `registerApiRoutes` is missing from the published docs, and a router that fails the script fails every image build. A production server reads `/api/docs/json`, `/api/docs/yaml` and `?tag=` from those files (`prebuiltSpecFile` in `src/server/plugins/swagger.ts`) and never calls `fastify.swagger()` for a request: building the YAML is synchronous and blocked a production event loop for 17 seconds. Keep it that way when changing the docs routes; a new response variant needs a file from the script, not a build on request. A server run from source has no files and builds the spec in memory.
 
 ### Auth System
 
@@ -518,7 +522,12 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
 - Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
   `projectResourcePermissionService`; project actions and subjects in
-  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`.
+  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`. Read
+  `src/domains/platform/projects/AGENTS.md` before changing what a project permission or a project role is.
+- Project Management (`domains/platform/project-management`): creating, deleting and restoring projects, project
+  memberships, roles, additional privileges and templates. Read `src/domains/platform/project-management/AGENTS.md`
+  before changing any of them; legacy services (`membership-user`, `membership-group`, `membership-identity`,
+  `project-service.ts`) call it for those writes rather than writing the rows themselves.
 - Products: `secretsPermissionService.getSecretsPermission` (every Secret Manager check),
   `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`,
   `signerPermissionService`, `kmsPermissionService`. A product whose roles mean something else passes Projects a
@@ -528,11 +537,11 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
 
 **Project permission actions** include standard CRUD plus specialized ones like `DescribeSecret` (see metadata without value), `ReadValue`, `GrantPrivileges`, `AssumePrivileges`, `Lease` (for dynamic secrets). See `ProjectPermissionActions`, `ProjectPermissionSecretActions`, `ProjectPermissionDynamicSecretActions`, and `ProjectPermissionIdentityActions` enums in `project-permission-set.ts`.
 
-Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedRoles` (`project-role-fns.ts`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; the role factory delegates to that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
+Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedProjectRoles` (Project Management's `ce/module`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; Project Management's `ProjectRoleService` lists built-in roles through that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
 
 **Build every ability with `conditionsMatcher` from `@app/lib/casl`, and compare secret paths with `canonicalizeSecretPath` (`lib/fn/string.ts`).** Folder lookups skip empty segments, so `prod`, `//prod` and `/prod/` all resolve to the `/prod` folder; the matcher canonicalizes a subject's `secretPath` so rules see that folder, and `resolvePolicyForPath` does the same for change policies. An ability built with another matcher, or a path check outside CASL that compares raw strings, evaluates rules against a different path than the folder the request acts on.
 
-**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `permission.assertBounds({ actions, subject, fields, targets, message })` (Access Control's `ActorPermission`, which the org or project permission service builds with the actor's org flag; `boundsViolations` returns the same answer without throwing) is the shim. It throws `PermissionDeniedError` named `PermissionBoundaryError`, which the HTTP layer answers as `PermissionBoundaryError`, so match it by name (`PERMISSION_BOUNDARY_ERROR_NAME`), not by class. On the new system it collapses to `permission.can({ action, subject, fields })` for any of the actions, on the legacy one it runs `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` + `permission.assertBounds` with one target per role over fetching the target's merged permission. It bounds each role separately, and it avoids `getProjectPermission`, which (through `recordProjectAccess` in `server/lib/project-audit-context.ts`) stamps whichever actor it was called for onto the request context the audit log reads.
+**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `permission.assertBounds({ actions, subject, fields, targets, message })` (Access Control's `ActorPermission`, which the org or project permission service builds with the actor's org flag; `boundsViolations` returns the same answer without throwing) is the shim. It throws `PermissionDeniedError` named `PermissionBoundaryError`, which the HTTP layer answers as `PermissionBoundaryError`, so match it by name (`PERMISSION_BOUNDARY_ERROR_NAME`), not by class. On the new system it collapses to `permission.can({ action, subject, fields })` for any of the actions, on the legacy one it runs `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` with one target per role over fetching the target's merged permission, and check them with `permission.assertOutranks({ held })` (the roles the member holds now, from `membership.boundedRoleSlugs()` or `Membership.boundedSlugsOf(rows)`; holding none still needs the change permission) and `permission.assertCanGrant({ roles })` (each role being given; giving none checks nothing). Both pass each role's slug as `assignableRole`, so don't map role permissions to `targets` by hand. It bounds each role separately, and it avoids `getProjectPermission`, which (through `recordProjectAccess` in `server/lib/project-audit-context.ts`) stamps whichever actor it was called for onto the request context the audit log reads.
 
 **Identity auth-method access goes through `assertIdentityAuthAccessAllowed`** (`src/services/identity/identity-auth-permission-fns.ts`), because repointing an identity's auth trust lets the caller authenticate as that identity. It's both the gate and the boundary: it checks the identity action itself on both privilege systems, and on legacy also makes the actor out-rank every grant the target holds. The boundary alone isn't enough, since it passes for any target you cover, and for an org identity it only sees org-scope grants, so a no-access org identity that's admin in projects would be open to anyone. Callers don't repeat the action check. The 13 auth services and the template update call it once per attach/update/revoke, outside the `identity.projectId` branch so both scopes are covered, and a new auth method should too. Only the fine-grained action gates these paths, at both scopes; the old coarse org checks (`edit`, `create`, `read`, `delete`) are gone. Credential issuance (`createTokenAuthToken`, `createUniversalAuthClientSecret`) goes through it under `create-token`, since minting a credential is the same escalation as repointing the trust, and so do the per-credential paths: `updateTokenAuthToken` under `create-token`, `getUniversalAuthClientSecrets` / `getUniversalAuthClientSecretById` under `get-token`, and `revokeUniversalAuthClientSecret` under `delete-token`. **`PROJECT_ACTION_BY_ORG_ACTION` must map each org action to its project equivalent**, since project identities get checked against the mapped one. `revokeTokenAuthToken` and `clearUniversalAuthLockouts` are still unbounded in both scopes (and the former gates on `edit` where its UA counterpart gates on `delete-token`); that predates the helper and is a deliberate gap, not an oversight to copy. The target's grants come from the domains' `getGrantPermissions` (`orgPermissionService`, or `projectPermissionService` plus `secretsPermissionService.getFolderGrantPermissions` for a project identity), not from a membership lookup, and they return one permission per distinct role and per privilege rather than per membership. Two things a role-slug resolver misses: a group-derived membership carries a NULL `actorIdentityId`, so `membershipIdentityDAL.getIdentityById` never sees it, and an additional privilege carries a raw permission blob with no slug at all, so no `*PermissionByRoles` path can express it. Either omission clears an actor that out-ranks the target's direct roles but not its effective access. They read the same `actorGrantsService.getActorGrants` the permission itself is built from, so the bounded set cannot drift from the effective one.
 
@@ -609,6 +618,8 @@ Queue jobs support: delays, attempts with exponential/fixed backoff, and complet
 **Do NOT use BullMQ repeatable jobs or `JobScheduler` for recurring/cron-pattern work.** All scheduled/periodic tasks must use the cron manager (see below). The previous BullMQ-repeatable pattern has been migrated off, and `queueServiceFactory` actively cleans up stale repeatable queues and schedulers on boot (`staleQueueNames` in `src/queue/queue-service.ts`) — re-introducing a BullMQ repeatable will collide with that cleanup and cause double execution.
 
 Queue handler factories (e.g., `src/services/secret/secret-queue.ts`) follow the same DI pattern as services — they receive DALs and services as dependencies.
+
+A secret sync holds its lock (`KeyStorePrefixes.SecretSyncLock`) for five minutes. A destination that waits out a rate limit must call `extendLockForWait` (`TSyncSecretDeps`) before each wait and stop if it rejects, or a long sync outlives the lock and another run of the same sync writes beside it (`src/services/secret-sync/buildkite/` is the reference).
 
 `queueService.start(name, handler, opts)` accepts `concurrency` (per-worker parallelism ceiling) and BullMQ's `limiter: { max, duration }` (fleet-wide throughput cap, coordinated via Redis). Use both to **rate-shape DB-heavy background work** so a large backlog drains as an even plateau instead of a burst — see `src/services/project/project-cleanup-queue.ts`. The cron cadence must not be the pacer; load is bounded by `concurrency × per-job cost`, and the limiter caps steady throughput.
 
@@ -840,7 +851,8 @@ become a short transaction for this; the cache invalidation that follows it stay
 
 ### Org Access Reconcile (second outbox consumer)
 
-Lives in `src/services/org/`: `org-membership-events.ts` (event contract), `org-access-reconcile-consumer.ts`
+Lives in `src/services/org/`: `org-membership-events.ts` (emit helpers for legacy code; the event contracts are
+Access Control's, re-exported there), `org-access-reconcile-consumer.ts`
 and `org-access-sweep-queue.ts`, with queries on `org-dal.ts`. The rule: **an actor keeps project
 memberships in an org only while they have a direct org row there or are in a group that has one.** A user
 can reach a sub-org only through a linked root group, so code removing a group membership can't tell by
@@ -850,7 +862,9 @@ Rules for code outside the consumer:
 
 - **Every removal of an org path emits its fact event in the same tx**
   (`com.infisical.organization.<group-membership|group-link|group|membership>.removed.v1`, contracts in
-  `org-membership-events.ts`). Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
+  `domains/platform/access-control/ce/services/helpers/membership-events.ts`). Access Control's
+  `membershipService.within(tx)` removals emit theirs; legacy paths call the `emit*` helpers in
+  `org-membership-events.ts`. Group events snapshot orgs (always via `groupDAL.findGroupOrgIds`) and members
   at removal time, paged at 100 because payloads over 16 KiB roll back the removal.
 - **What leaving an org's projects takes away is defined once**, in
   `projectAccessRevokeService.revokeActorsInOrgs`. Don't add another copy of that list.
@@ -859,7 +873,9 @@ Rules for code outside the consumer:
   identities. Both tear down only groups the removed org owns; a root group linked into a sub-org belongs to
   the root and survives.
 - **Every path that writes a project or resource membership calls `lockAndAssertActiveOrgAccess`**
-  (`services/org/org-access-fns.ts`) inside its own transaction, before the write. A new path that grants an
+  (`services/org/org-access-fns.ts`) inside its own transaction, before the write, unless it adds the membership
+  through Access Control's `membershipService.within(tx).addMembers` with `parentAccess`, which takes the same lock and
+  recheck itself. A new path that grants an
   org path outside the `group-fns.ts` helpers takes `orgDAL.lockActorsForOrgAccess` (root org first, then
   sorted actors, so callers can't deadlock). Org-membership pre-checks outside the transaction stay only for
   their error messages; they don't close the race.
@@ -876,9 +892,10 @@ Rules for code outside the consumer:
 ### Organization Deletion
 
 Every organization delete (the org's own admin, a server admin, a sub-org's parent) goes through
-`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById`
-directly. It runs the cross-table cleanups and emits `OrganizationModifiedEventV1` (`org-events.ts`) inside
-the delete transaction; `license-org-deleted-consumer.ts` then tells the license server to cancel the
+`orgDeletionService.deleteOrganization` (`services/org/org-deletion-service.ts`), never `orgDAL.deleteById` or
+Organizations' `organizationsService.within(tx).deleteOrganization` directly. It runs the cross-table cleanups, then
+has Organizations delete the org, which emits `OrganizationModifiedEventV1` inside the delete transaction;
+`license-org-deleted-consumer.ts` then tells the license server to cancel the
 subscription, retrying through the outbox. A delete that skips the service leaves the customer billing.
 
 ### Soft-Delete + Async Cleanup
@@ -1132,10 +1149,11 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 Every row a tenant can create and every field a tenant can send needs an upper bound.
 
 - **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
-- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a `secretManagerMappings` entry in `feature-mapping.ts`, all named with the `secrets` prefix (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management and PAM only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a mapping entry in `feature-mapping.ts`, all named with the product prefix: `secrets` in `secretManagerMappings` (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`) or `pam` in `pamMappings` (`pamFoldersPerOrgLimit`). A per-org PAM cap counts rows in the PAM projects of the whole org tree (`pamProjectIdsInOrgTree`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
 - **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
 - **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
 - **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
+- **Secret sizes are capped on Infisical Cloud only.** `SECRET_SIZE_LIMIT_MODE` (`off` by default, `observe` logs and counts `infisical.secret.size_limit.exceeded.count` without refusing, `enforce` refuses) applies only when `isCloud`, so a self-hosted instance stores whatever its users send; every refusal goes through `refuseOverSizeLimit`, and code that queries a folder's size only for the check skips the query unless `isSecretSizeLimitActive()`. `SECRET_VALUE_MAX_BYTES` bounds one value and `SECRET_FOLDER_MAX_BYTES` bounds a folder's secrets (names, values, comments and metadata, subfolders excluded) in separate buckets: the shared secrets, and each user's personal overrides, each held to the cap on its own so a user's overrides never compete with the shared secrets a team decides on or with another user's (`sumSecretBytesInFolder` returns `TFolderBytes`, checked with `assertFolderBytesWithinLimit`), both checked from the stored ciphertext in `secret-v2-bridge/secret-size-limit-fns.ts` without decrypting. `fnSecretBulkInsert`, `fnSecretBulkUpdate`, the reference rewrites after a rename or move (`fnUpdateSecretLinkedReferences`, `fnUpdateMovedSecretReferences`) and point-in-time rollback and revert (`processSecretChanges`) all run them, so code that writes `secrets_v2` rows any other way must call them too. The update, rewrite and rollback checks run after the write and throw to roll it back, so they need a transaction (`tx` is required on those functions for that reason). An operation that applies several writes to one folder in one transaction (change request merge, `processNewCommitRaw`, replication, a move or duplicate that both creates and overwrites) passes `deferFolderSizeCheck` and checks the final size once with `startDeferredFolderSizeCheck`, or a replacement that ends smaller is refused halfway; a folder whose secrets a change policy deletes only at merge is measured without them. One that rewrites references more than once (a batch of renames, a move, a merge) passes the same `collectRewrites` map to every rewrite and checks it once with `assertRewrittenSecretsWithinSizeLimits` (passing the folders it checks itself in `deferredFolderIds`), and collects their syncs in `deferredSyncs` to send after commit with `queueDeferredReferenceSyncs`, so a refusal later in the transaction never notifies anyone and a sync that fails to queue never reports a committed change as failed. Only values a provider generated after it already changed the credential (secret rotation) pass `providerGeneratedValues`: they skip the folder limit, because refusing them would leave the provider and the stored secret out of sync with nothing to undo it, and their value limit never drops below `PROVIDER_GENERATED_VALUE_MIN_LIMIT_BYTES` (64 KB), so a lowered setting can't fail a real credential while an absurd one is still refused.
 
 ### Enterprise (EE) Features
 
@@ -1206,6 +1224,11 @@ Code in a domain records through `auditLogRecorderService.record(actor, { projec
 domain, after its transaction commits, and never reads the plan, the project's retention or the audit settings: the
 actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
 through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
+
+An event that names a certificate records its ID, serial number, common name or certificate request ID under a key
+already listed in `ee/services/audit-log/audit-log-certificate-filter.ts` (`certId`, `certificateId`, `serialNumber`,
+`commonName`, `certificateRequestId`, ...), or adds the new key there. The audit log `certificate` filter matches only
+those keys, so an event that uses any other key drops out of the certificate's history without an error.
 
 ### Audit Log Storage
 
@@ -1279,7 +1302,7 @@ Rules for the route check:
 - **Only validate a value the caller is setting.** A schema check on an editable field blocks every edit
   of a row that already holds a legacy value, because clients resend the whole body. For updates, check
   in the service with `containsLogUnsafeCharacters` and `LOG_UNSAFE_TEXT_MESSAGE`, and only when the
-  value differs from the stored one, as `identity-service.ts` and `project-template-service.ts` do.
+  value differs from the stored one, as `identity-service.ts` and the `ProjectTemplate` model (`domains/platform/project-management/ee/models/project-template.ts`) do.
   Write-once fields (approval comments, justifications, break-glass reasons) can use the schema directly.
 - **Never put it on a response schema.** Stored rows predate the check and would fail serialization.
 
@@ -1358,7 +1381,7 @@ Key plugins in `src/server/plugins/`:
 - `secret-read-concurrency-limit.ts`: decorates `server.secretReadSlot(req, reply)`, which counts the secrets list requests hold in memory on the instance, held until the wrapped work finishes even if the client disconnects, and in enforce mode refuses a request the instance has no room for with a 503 and `Retry-After: 1`; see `src/server/plugins/AGENTS.md`
 - `secret-scanner.ts` / `secret-scanner-v2.ts` — secret scanning webhooks
 - `serve-ui.ts` — frontend asset serving
-- `swagger.ts` — Swagger/OpenAPI UI
+- `swagger.ts` — Swagger/OpenAPI UI and the spec routes, served in production from the files `npm run build` writes
 - `maintenanceMode.ts` — maintenance mode middleware
 - `ip.ts` — IP extraction and validation
 

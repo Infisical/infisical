@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CaType } from "../certificate-authority/certificate-authority-enums";
 import {
   CertExtendedKeyUsageType,
   CertKeyUsageType,
@@ -13,6 +14,7 @@ import {
   applyCommonNameDefaultSan,
   applyIssuerNameOverride,
   applyProfileDefaults,
+  describeExternalCaValidityRetry,
   getCommonNameCopySubjectAltNames,
   resolveEffectiveTtl
 } from "./certificate-v3-fns";
@@ -103,6 +105,121 @@ describe("resolveEffectiveTtl", () => {
     expect(() =>
       resolveEffectiveTtl({ profileDefaultTtlDays: 31, policyMaxValidity: "1m", flowDefaultTtl: "90d" })
     ).toThrow();
+  });
+
+  describe("with validity dates and no request TTL", () => {
+    const notBefore = new Date("2027-01-01T00:00:00Z");
+    const thirtyDaysLater = new Date("2027-01-31T00:00:00Z");
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: notBefore, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("uses the span, in days when it is whole days", () => {
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter: thirtyDaysLater } })).toBe(
+        "30d"
+      );
+    });
+
+    it("keeps a partial day exact", () => {
+      const notAfter = new Date("2027-01-02T12:30:00Z");
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter } })).toBe("2190m");
+    });
+
+    it("measures from now when only notAfter is given", () => {
+      const notAfter = new Date("2027-01-11T00:00:00Z");
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter } })).toBe("10d");
+    });
+
+    it("records 30 days from now as 30d, not 29 days, though now has moved on a little since the request was made", () => {
+      vi.setSystemTime(notBefore.getTime() + 5);
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter: thirtyDaysLater } })).toBe("30d");
+    });
+
+    it("ranks the dates above the profile default, since the certificate is signed with them", () => {
+      expect(
+        resolveEffectiveTtl({
+          profileDefaultTtlDays: 7,
+          flowDefaultTtl: "",
+          validityDates: { notBefore, notAfter: thirtyDaysLater }
+        })
+      ).toBe("30d");
+    });
+
+    it("keeps the request TTL first", () => {
+      expect(
+        resolveEffectiveTtl({
+          requestTtl: "12h",
+          flowDefaultTtl: "",
+          validityDates: { notBefore, notAfter: thirtyDaysLater }
+        })
+      ).toBe("12h");
+    });
+
+    it("refuses a notAfter that is not after notBefore", () => {
+      vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+      const notAfter = new Date("2026-12-31T00:00:00Z");
+      expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter } })).toThrow(
+        "notAfter (2026-12-31T00:00:00.000Z) must be after notBefore (2027-01-01T00:00:00.000Z)."
+      );
+    });
+
+    it.each([
+      ["with notBefore", { notBefore: new Date("2026-12-01T00:00:00Z") }],
+      ["without notBefore", {}]
+    ])("refuses a notAfter in the past, %s", (_label, dates) => {
+      const notAfter = new Date("2026-12-31T00:00:00Z");
+      expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter, ...dates } })).toThrow(
+        "notAfter (2026-12-31T00:00:00.000Z) must be in the future. The server's current time is 2027-01-01T00:00:00.000Z."
+      );
+    });
+  });
+
+  it("names notAfter in the error only for flows that accept dates", () => {
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: {} })).toThrow("Pass ttl or notAfter");
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore: new Date() } })).toThrow(
+      "Add notAfter, replace notBefore with ttl, or set a default TTL on the certificate profile."
+    );
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "" })).toThrow(
+      "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+    );
+  });
+});
+
+describe("describeExternalCaValidityRetry", () => {
+  const retry = (caType: CaType, profileDefaultTtlDays?: number) =>
+    describeExternalCaValidityRetry({ caType, profileDefaultTtlDays });
+
+  it.each([
+    [CaType.DIGICERT, undefined, "Remove them and pass ttl."],
+    [CaType.DIGICERT, 30, "Remove them and pass ttl, or leave ttl out to use the profile's default TTL."],
+    [CaType.AZURE_AD_CS, undefined, "Remove them and pass ttl."],
+    [
+      CaType.AWS_ACM_PUBLIC_CA,
+      30,
+      'Remove them and pass ttl "198d". AWS Certificate Manager issues every certificate for 198 days.'
+    ],
+    [
+      CaType.AWS_ACM_PUBLIC_CA,
+      198,
+      'Remove them and pass ttl "198d", or leave ttl out to use the profile\'s default TTL. AWS Certificate Manager issues every certificate for 198 days.'
+    ],
+    [
+      CaType.ADCS,
+      undefined,
+      "Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl."
+    ],
+    [CaType.ADCS, 30, "Remove them. Microsoft ADCS takes the validity from its certificate template."]
+  ])("advises a %s profile with default TTL %s days to: %s", (caType, defaultDays, expected) => {
+    expect(retry(caType, defaultDays)).toBe(expected);
+  });
+
+  it("names no other certificate authority's limits", () => {
+    expect(retry(CaType.DIGICERT, 30)).not.toMatch(/AWS|ADCS/);
   });
 });
 

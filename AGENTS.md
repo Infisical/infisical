@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Temporary: v3 and v4 frontends run side by side
+
+Until v3 is removed, make every user-facing frontend change in both v3 and v4: pages, components, copy, forms, validation, permission gating, routes and links, and fields a page shows, including ones a backend change adds. v4 is `frontend/src/pages/v4/`, built on Cipher with its own rules (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)); v3 is every other page under `frontend/src/`.
+
+- A change to a hook or API type under `frontend/src/hooks/api/` does not reach v4 by itself. v4 pages read data only through `useV4Adapter(domain)`, so also update that domain under `frontend/src/pages/v4/data/<domain>/`: the adapter contract (`contract*.ts`), the live wiring (`live*.ts`) and a demo fixture (`demo*.ts`).
+- When the v4 route for a page is still a `readiness: "none"` stub rendering `NotPortedPage`, make the change in v3 only and don't port the page.
+- When a change has no counterpart (an unported v4 stub, a v4-only switch or Cipher pin, a v3 page v4 has no equivalent of), add a line to the PR description that starts with `No counterpart:` and says why, naming the stub route when there is one.
+- Reviewers block PRs that cover only one side without that line.
+
 ## Essential Commands
 
 - `make reviewable-api` / `make reviewable-ui` — lint:fix + type:check (run before PRs). Neither checks [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md); review backend changes against it yourself.
@@ -211,13 +220,42 @@ reported.
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
-provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. A
+provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
+a provider or condition, decide whether secrets management policies may use it and list it in
+`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
+nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
+update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
+it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
+(project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy
+service, which checks SecretApproval permissions and passes the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
+condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
+availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /
+after the secret change checks, which read `ctx.changeRequestedAt`). A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved
 requests' evidence and claimed under an advisory lock in the auto-approve transaction. The
 stored evidence holds data fetched from that service, so responses return only its outcome (`autoApproval`),
 never `autoApprovalEvidence`.
+
+Secret change requests evaluate the rules only when the user who opened the request asks, never in the secret write
+endpoints, which must not wait on an external call. The opener calls
+`POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields (a Jira ticket), or with none when the
+policy has a rule that reads no request form field. Each request is checked once, as PAM checks only at creation:
+`$findAutoApprovalBlocker` refuses a request that already has `autoApprovalEvidence`, and a call refused before
+`evaluate` (a malformed or missing field) doesn't count. A request a
+machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
+assignee check only know users. `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on
+`GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.
+Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
+request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
+PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it,
+and the submit response gets only `autoApprovedAt`. An approval sets
+`autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
+merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+`approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
+`claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls
@@ -403,11 +441,11 @@ Run `make lint-docs-branch` after any change under `docs/` (or `make lint-docs` 
 
 ## UI Development
 
-When building frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system — colors, typography, components, and voice.
+When building v3 frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system: colors, typography, components, and voice. v4 pages under `frontend/src/pages/v4/` use Cipher instead (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)).
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. Build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. On v3 pages, build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
 
 ## Issue and PR Guidelines
 

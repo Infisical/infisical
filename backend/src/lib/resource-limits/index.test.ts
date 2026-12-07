@@ -66,4 +66,55 @@ describe("resource limits", () => {
     expect(check(95, 5)).not.toThrow();
     expect(check(95, 6)).toThrow(BadRequestError);
   });
+
+  test("every PAM cap reads its own plan field", async () => {
+    const licenseService = new FakeLicenseService().setPlan(ORG_ID, {
+      pamFoldersPerOrgLimit: 1,
+      pamAccountsPerFolderLimit: 2,
+      pamAccountTemplatesPerOrgLimit: 3,
+      pamDiscoverySourcesPerOrgLimit: 4,
+      pamMembersPerFolderLimit: 5,
+      pamMembersPerAccountLimit: 6,
+      pamPendingAccessRequestsPerUserLimit: 7,
+      pamPostgresRecordingStorageGbPerOrgLimit: 8,
+      pamActivePostgresRecordingSessionsPerOrgLimit: 9,
+      pamDiscoveredAccountsPerSourceLimit: 11,
+      pamDependenciesPerAccountLimit: 12,
+      pamCliSessionsPerUserLimit: 13
+    });
+    const limits = await getResourceLimits(licenseService, ORG_ID);
+    expect(
+      [
+        ResourceLimit.PamFoldersPerOrg,
+        ResourceLimit.PamAccountsPerFolder,
+        ResourceLimit.PamAccountTemplatesPerOrg,
+        ResourceLimit.PamDiscoverySourcesPerOrg,
+        ResourceLimit.PamMembersPerFolder,
+        ResourceLimit.PamMembersPerAccount,
+        ResourceLimit.PamPendingAccessRequestsPerUser,
+        ResourceLimit.PamPostgresRecordingStorageGbPerOrg,
+        ResourceLimit.PamActivePostgresRecordingSessionsPerOrg,
+        ResourceLimit.PamDiscoveredAccountsPerSource,
+        ResourceLimit.PamDependenciesPerAccount,
+        ResourceLimit.PamCliSessionsPerUser
+      ].map((limit) => limits.max(limit))
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13]);
+  });
+
+  test("the refusal names the limit, its maximum and the current usage", async () => {
+    const limits = await getResourceLimits(licenseWithWebhookCap(2), ORG_ID);
+    let caught: unknown;
+    try {
+      limits.assertWithin({ limit: ResourceLimit.WebhooksPerProject, used: 2, describe: () => "over" });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(BadRequestError);
+    expect((caught as BadRequestError).details).toEqual({
+      limit: ResourceLimit.WebhooksPerProject,
+      max: 2,
+      used: 2,
+      adding: 1
+    });
+  });
 });

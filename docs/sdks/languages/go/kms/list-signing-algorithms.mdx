@@ -1,0 +1,47 @@
+---
+title: "List signing algorithms"
+description: "List the algorithms a KMS signing key supports with the Go SDK."
+---
+
+`client.Kms().Signing().ListSigningAlgorithms()` lists the algorithms that a signing key can [sign](/sdks/languages/go/kms/sign) with.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsListSigningAlgorithmsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="algorithms" type="[]string">
+  The signing algorithms.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+algorithms, err := client.Kms().Signing().ListSigningAlgorithms(infisical.KmsListSigningAlgorithmsOptions{
+	KeyId: "<key-id>",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  "RSASSA_PSS_SHA_512",
+  "RSASSA_PSS_SHA_384",
+  "RSASSA_PSS_SHA_256",
+  "RSASSA_PKCS1_V1_5_SHA_512",
+  "RSASSA_PKCS1_V1_5_SHA_384",
+  "RSASSA_PKCS1_V1_5_SHA_256"
+]
+```
+
+</ResponseExample>

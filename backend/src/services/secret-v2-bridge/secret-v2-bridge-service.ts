@@ -2,6 +2,7 @@ import { Knex } from "knex";
 import { z } from "zod";
 
 import { ProjectMembershipRole, SecretsV2Schema, SecretType, TableName, TSecretsV2 } from "@app/db/schemas";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   ProjectPermission,
@@ -16,8 +17,8 @@ import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-chan
 import { scanSecretPolicyViolations } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { effectiveActorForProject } from "@app/lib/auth/principal";
 import { compressZstd, decompressZstd } from "@app/lib/compression";
+import { getConfig } from "@app/lib/config/env";
 import { generateCacheKeyFromBuffer, generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { utcDayStamp } from "@app/lib/dates";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -39,6 +40,7 @@ import {
   recordSecretCacheAccessMetric,
   recordSecretCacheWriteMetric,
   recordSecretOperationDuration,
+  recordSecretReadBytesMetric,
   recordSecretReadMetric,
   recordSecretWriteMetric,
   SecretCacheAccessResult,
@@ -79,6 +81,12 @@ import {
 import { secretMetadataServiceFactory } from "./secret-metadata-service";
 import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
 import {
+  assertRewrittenSecretsWithinSizeLimits,
+  secretReadPayloadBytes,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "./secret-size-limit-fns";
+import {
   LARGE_SECRET_CACHE_LOG_BYTES,
   MAX_SECRET_CACHE_BYTES,
   SECRET_DAL_TTL,
@@ -93,6 +101,7 @@ import {
   fnSecretBulkUpdate,
   fnSecretMoveInTransaction,
   fnUpdateSecretLinkedReferences,
+  queueDeferredReferenceSyncs,
   recursivelyGetSecretPaths,
   reshapeBridgeSecret
 } from "./secret-v2-bridge-fns";
@@ -747,8 +756,19 @@ export const secretV2BridgeServiceFactory = ({
         })
       : undefined;
 
+    // A rename rewrites the references to it afterwards, which can shrink the folder again, so the folder is checked
+    // once both ran.
+    const isSharedRename = Boolean(inputSecret.newSecretName && inputSecret.type === SecretType.Shared);
+    const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const updatedSecret = await secretDAL.transaction(async (tx) => {
+      const finishFolderSizeCheck = isSharedRename
+        ? await startDeferredFolderSizeCheck(() => secretDAL.sumSecretBytesInFolder(folderId, tx), {
+            environment,
+            secretPath: folder.path
+          })
+        : undefined;
       const modifiedSecretsInDB = await fnSecretBulkUpdate({
+        deferFolderSizeCheck: isSharedRename,
         folderId,
         eventEmitter,
         eventScope: { projectId, environment, secretPath: folder.path },
@@ -788,7 +808,8 @@ export const secretV2BridgeServiceFactory = ({
         tx
       });
 
-      if (inputSecret.newSecretName && inputSecret.type === SecretType.Shared) {
+      if (isSharedRename && inputSecret.newSecretName) {
+        const referenceRewrites = new Map<string, TRewrittenSecret>();
         await fnUpdateSecretLinkedReferences({
           orgId: actor.org.id,
           projectId,
@@ -807,15 +828,25 @@ export const secretV2BridgeServiceFactory = ({
           encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
-          tx
+          tx,
+          deferredSyncs: referenceSyncs,
+          collectRewrites: referenceRewrites
+        });
+        await assertRewrittenSecretsWithinSizeLimits({
+          rewrites: referenceRewrites.values(),
+          deferredFolderIds: [folderId],
+          sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
         });
       }
+      if (finishFolderSizeCheck) await finishFolderSizeCheck();
 
       if (preparedReminder) await reminderService.applyReminder(preparedReminder, tx);
 
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
     });
+
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
 
     if (inputSecret.type === SecretType.Shared) {
       await secretQueueService.syncSecrets({
@@ -1274,8 +1305,7 @@ export const secretV2BridgeServiceFactory = ({
     let permissionFingerprint = "";
 
     if (principal.type === ActorType.USER || principal.type === ActorType.IDENTITY) {
-      const { actorType, actorId: grantActorId } = effectiveActorForProject(principal, projectId);
-      const grantActor = { type: actorType, id: grantActorId };
+      const grantActor = Actor.fromPrincipal(principal, { projectId });
       // The fingerprint of the permission this request is answered with, read from the permission cache's own
       // marker. It gates only the ETag cache; the real check is still getSecretsPermission below. It includes the
       // project's folder version, so folder grants are covered, at the cost of any folder change churning the ETag.
@@ -1344,6 +1374,24 @@ export const secretV2BridgeServiceFactory = ({
         projectId
       });
 
+    // Measures the serialized payload, the bytes the response is built from, so an oversized read shows up whether
+    // the cache served it or not. Called right before each return, so a request that fails over from the cache to a
+    // fresh read is recorded once.
+    const recordReadBytes = (
+      serialized: Buffer,
+      referencedIds: string[],
+      cacheResult: SecretCacheAccessResult,
+      secretCount: number
+    ) => {
+      const bytes = secretReadPayloadBytes(serialized, referencedIds);
+      const isLarge = bytes > getConfig().SECRET_READ_LARGE_RESPONSE_BYTES;
+      recordSecretReadBytesMetric({ bytes, cacheResult, isLarge });
+      if (!isLarge) return;
+      logger.warn(
+        `getSecrets: large secret read [projectId=${projectId}] [actorType=${actor.principal.type}] [actorId=${actorId}] [bytes=${bytes}] [secretCount=${secretCount}] [cache=${cacheResult}] [environment=${environment}] [path=${path}] [recursive=${Boolean(recursive)}] [includeImports=${Boolean(includeImports)}]`
+      );
+    };
+
     const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
       const encryptedCachedSecrets = await keyStore.getItemBuffer(cacheKey);
       if (encryptedCachedSecrets) {
@@ -1364,7 +1412,9 @@ export const secretV2BridgeServiceFactory = ({
             imports: typeof importedSecrets;
             referencedSecretIds?: string[];
           };
-          reportSize(secrets.length + imports.reduce((count, folder) => count + folder.secrets.length, 0));
+          const cachedSecretCount =
+            secrets.length + imports.reduce((count, folder) => count + folder.secrets.length, 0);
+          reportSize(cachedSecretCount);
           cachedReferencedSecretIds.forEach((secretId) => onSecretReferenced?.(secretId));
           // Parsed array is owned here, so rehydrate dates in place instead of cloning every secret.
           for (const secret of secrets) {
@@ -1375,6 +1425,7 @@ export const secretV2BridgeServiceFactory = ({
           await keyStore.hashSet(etagRedisKey, etagField, cachedEtag);
           await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
           recordSecretCacheAccessMetric(SecretCacheAccessResult.HIT, { hasIfNoneMatch, etagMissReason });
+          recordReadBytes(cachedSecrets, cachedReferencedSecretIds, SecretCacheAccessResult.HIT, cachedSecretCount);
           return { ...payload, etag: cachedEtag };
         } catch (err) {
           if (err instanceof ServerBusyError) throw err;
@@ -1622,6 +1673,12 @@ export const secretV2BridgeServiceFactory = ({
         await keyStore.hashSet(etagRedisKey, etagField, computedEtag);
         await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
         reportReferencedSecrets();
+        recordReadBytes(
+          serializedPayload,
+          [...referencedSecretIds],
+          SecretCacheAccessResult.MISS,
+          decryptedSecrets.length
+        );
         return { ...payload, etag: computedEtag };
       }
 
@@ -1711,17 +1768,24 @@ export const secretV2BridgeServiceFactory = ({
         await keyStore.setItemWithExpiry(cacheKey, SECRET_DAL_TTL(), encryptedUpdatedCachedSecrets);
       }
       recordSecretCacheWriteMetric({ bytes: cacheBytes, stored });
+      const importedSecretCount = importedSecrets.reduce((count, folder) => count + folder.secrets.length, 0);
       logLargeSecretCacheEntry({
         cacheBytes,
         uncompressedBytes: serializedPayload.byteLength,
         stored,
         etag: computedEtag,
-        importedSecretCount: importedSecrets.reduce((count, folder) => count + folder.secrets.length, 0)
+        importedSecretCount
       });
       recordSecretCacheAccessMetric(SecretCacheAccessResult.MISS, { hasIfNoneMatch, etagMissReason });
       await keyStore.hashSet(etagRedisKey, etagField, computedEtag);
       await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
       reportReferencedSecrets();
+      recordReadBytes(
+        serializedPayload,
+        [...referencedSecretIds],
+        SecretCacheAccessResult.MISS,
+        decryptedSecrets.length + importedSecretCount
+      );
       return { ...payload, etag: computedEtag };
     };
 
@@ -2129,11 +2193,14 @@ export const secretV2BridgeServiceFactory = ({
     secrets: inputSecrets,
     tx: providedTx,
     commitChanges,
-    skipPostProcessing = false
+    skipPostProcessing = false,
+    deferFolderSizeCheck
   }: TCreateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    // See TFnSecretBulkInsert.deferFolderSizeCheck.
+    deferFolderSizeCheck?: boolean;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -2300,7 +2367,8 @@ export const secretV2BridgeServiceFactory = ({
           type: actor.principal.type,
           actorId: actor.principal.id
         },
-        tx
+        tx,
+        deferFolderSizeCheck
       });
       await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
       return modifiedSecretsInDB;
@@ -2357,12 +2425,15 @@ export const secretV2BridgeServiceFactory = ({
     tx: providedTx,
     commitChanges,
     skipPostProcessing = false,
-    deferredReferenceSyncs
+    deferredReferenceSyncs,
+    deferFolderSizeCheck
   }: TUpdateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // See TFnSecretBulkInsert.deferFolderSizeCheck.
+    deferFolderSizeCheck?: boolean;
   }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
@@ -2409,6 +2480,11 @@ export const secretV2BridgeServiceFactory = ({
     const { blindIndexer } = ciphers;
 
     // Function to execute the bulk update operation
+    // Reference rewrites queue their syncs here and they go out once the writes commit, so a rename refused later in
+    // the same transaction never notifies anyone. A caller holding the transaction (or its own list) sends them.
+    const ownReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] | undefined =
+      !deferredReferenceSyncs && !providedTx ? [] : undefined;
+    const referenceSyncs = deferredReferenceSyncs ?? ownReferenceSyncs;
     const executeBulkUpdate = async (tx: Knex) => {
       const updatedSecrets: Array<
         TSecretsV2 & {
@@ -2677,6 +2753,15 @@ export const secretV2BridgeServiceFactory = ({
           })
         );
 
+        // Renames rewrite references afterwards, which can shrink the folder again, so the folder is checked once both
+        // ran, unless the caller already checks it for its whole operation.
+        const finishRenameFolderSizeCheck =
+          !deferFolderSizeCheck && secretKeyUpdates.length
+            ? await startDeferredFolderSizeCheck(() => secretDAL.sumSecretBytesInFolder(folderId, tx), {
+                environment,
+                secretPath
+              })
+            : undefined;
         const bulkUpdatedSecrets = await fnSecretBulkUpdate({
           folderId,
           eventEmitter,
@@ -2694,10 +2779,12 @@ export const secretV2BridgeServiceFactory = ({
             type: actor.principal.type,
             actorId: actor.principal.id
           },
-          resourceMetadataDAL
+          resourceMetadataDAL,
+          deferFolderSizeCheck: deferFolderSizeCheck || Boolean(finishRenameFolderSizeCheck)
         });
 
         if (secretKeyUpdates.length) {
+          const referenceRewrites = new Map<string, TRewrittenSecret>();
           for await (const secretKeyUpdate of secretKeyUpdates) {
             await fnUpdateSecretLinkedReferences({
               orgId: actor.org.id,
@@ -2718,10 +2805,17 @@ export const secretV2BridgeServiceFactory = ({
               decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
               blindIndexer,
               tx,
-              deferredSyncs: deferredReferenceSyncs
+              deferredSyncs: referenceSyncs,
+              collectRewrites: referenceRewrites
             });
           }
+          await assertRewrittenSecretsWithinSizeLimits({
+            rewrites: referenceRewrites.values(),
+            deferredFolderIds: [folderId],
+            sumSecretBytesInFolder: (rewrittenFolderId) => secretDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+          });
         }
+        if (finishRenameFolderSizeCheck) await finishRenameFolderSizeCheck();
 
         updatedSecrets.push(
           ...bulkUpdatedSecrets.map((el, i) => ({
@@ -2800,6 +2894,8 @@ export const secretV2BridgeServiceFactory = ({
     const updatedSecrets = providedTx
       ? await executeBulkUpdate(providedTx)
       : await secretDAL.transaction(executeBulkUpdate);
+
+    if (ownReferenceSyncs) await queueDeferredReferenceSyncs(secretQueueService, ownReferenceSyncs);
 
     if (!skipPostProcessing) {
       await Promise.allSettled(
@@ -3148,8 +3244,11 @@ export const secretV2BridgeServiceFactory = ({
     sourceFolder,
     destinationFolder,
     isSourceUpdated,
-    isDestinationUpdated
+    isDestinationUpdated,
+    referenceSyncs
   }: TDispatchSecretMoveSideEffectsDTO) => {
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
+
     if (isDestinationUpdated) {
       await secretQueueService.syncSecrets({
         projectId,

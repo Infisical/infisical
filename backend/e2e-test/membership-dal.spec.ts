@@ -39,7 +39,8 @@ const removalDeps = {
   pamPermissionService: new FakePamPermissionService(),
   pamAccountDAL: pamAccountDALFactory(testDb),
   pamSessionDAL: pamSessionDALFactory(testDb),
-  gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
+  gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) },
+  eventBusService: { publish: () => Promise.resolve() }
 };
 
 describe("membershipDAL.lockUserProjectMemberships", () => {

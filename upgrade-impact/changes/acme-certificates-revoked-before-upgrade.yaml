@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: medium
-title: ACME certificates revoked before the upgrade are still valid at the CA
-description: The previous version marked ACME-issued certificates as revoked in Infisical without contacting the ACME CA, so those certificates stay valid at the CA, and revoking them again in Infisical reports them as already revoked.
-action: After upgrading, revoke any ACME-issued certificate that Infisical shows as Revoked directly at its ACME CA if clients must stop trusting it.

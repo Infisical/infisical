@@ -48,7 +48,7 @@ import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders";
 import { reminderKeys } from "@app/hooks/api/reminders/queries";
 import { Reminder } from "@app/hooks/api/reminders/types";
-import { secretKeys } from "@app/hooks/api/secrets/queries";
+import { invalidateProjectSecrets } from "@app/hooks/api/secrets/queries";
 import { ChannelsField } from "@app/views/Alerts";
 
 const MIN_REPEAT_DAYS = 1;
@@ -222,9 +222,7 @@ export const SecretReminderForm = ({
     queryClient.invalidateQueries({
       queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
     });
-    queryClient.invalidateQueries({
-      queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-    });
+    invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
     queryClient.invalidateQueries({
       queryKey: reminderKeys.getReminder(secretId)
     });
