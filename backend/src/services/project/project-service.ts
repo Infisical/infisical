@@ -875,6 +875,9 @@ export const projectServiceFactory = ({
 
     let defaultMembershipRole: string | undefined;
     if (update.defaultMembershipRoleSlug !== undefined) {
+      if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+        throw new ForbiddenRequestError({ message: "Only project admins can change the default role" });
+      }
       productPolicy.assertHasDefaultMembershipRole();
       defaultMembershipRole = await getDefaultProjectMembershipRoleForUpdateProject({
         membershipRoleSlug: update.defaultMembershipRoleSlug,

@@ -63,6 +63,7 @@ import {
   ProjectPermissionSub,
   useOrganization,
   useProject,
+  useProjectPermission,
   useSubscription
 } from "@app/context";
 import { getInstancePinningLink, getProjectBaseURL, hidesProjects } from "@app/helpers/project";
@@ -107,6 +108,8 @@ export const ProjectRoleList = () => {
   const projectId = currentProject?.id || "";
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
   const supportsDefaultRole = currentProject?.type === ProjectType.SecretManager;
+  const { hasProjectRole } = useProjectPermission();
+  const isAdmin = hasProjectRole(ProjectMembershipRole.Admin);
   const projectsHidden = hidesProjects(currentProject?.type);
   const canOfferFolderAccess =
     currentProject?.type === ProjectType.SecretManager && !subscription?.secretsFolderRbac;
@@ -460,23 +463,16 @@ export const ProjectRoleList = () => {
                                 </ProjectPermissionCan>
                               )}
                               {supportsDefaultRole && !isDefaultProjectRole && (
-                                <ProjectPermissionCan
-                                  I={ProjectPermissionActions.Edit}
-                                  a={ProjectPermissionSub.Settings}
+                                <DropdownMenuItem
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleSetRoleAsDefault(slug);
+                                  }}
+                                  isDisabled={!isAdmin}
                                 >
-                                  {(isAllowed) => (
-                                    <DropdownMenuItem
-                                      onClick={(event) => {
-                                        event.stopPropagation();
-                                        handleSetRoleAsDefault(slug);
-                                      }}
-                                      isDisabled={!isAllowed}
-                                    >
-                                      <IdCardIcon />
-                                      Set as Default Role
-                                    </DropdownMenuItem>
-                                  )}
-                                </ProjectPermissionCan>
+                                  <IdCardIcon />
+                                  Set as Default Role
+                                </DropdownMenuItem>
                               )}
                               {!isNonMutatable && (
                                 <Tooltip>

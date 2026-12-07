@@ -24,7 +24,9 @@ export const findProjectDefaultRole = <T extends { id: string; slug: string }>(
 ) => {
   if (project?.type !== ProjectType.SecretManager) return undefined;
   const { defaultMembershipRole } = project;
-  return roles.find((r) => r.id === defaultMembershipRole || r.slug === defaultMembershipRole);
+  return isCustomProjectRole(defaultMembershipRole)
+    ? roles.find((r) => r.id === defaultMembershipRole)
+    : roles.find((r) => r.slug === defaultMembershipRole);
 };
 
 // PAM has no externally visible project, so the generic project role copy ("...over a project") does

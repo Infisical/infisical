@@ -87,10 +87,7 @@ export const ProjectRolesTab = () => {
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Role);
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Role);
   const canDelete = permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Role);
-  const canEditSettings = permission.can(
-    ProjectPermissionActions.Edit,
-    ProjectPermissionSub.Settings
-  );
+  const isAdmin = Boolean(projectSettings.useMembershipFacts(projectId).data?.isAdmin);
   const supportsDefaultRole = scope.projectType === ProjectType.SecretManager;
   const defaultRole = findProjectDefaultRole(roles, project);
   const isDefault = (role: ProjectRoleRow) => defaultRole?.id === role.id;
@@ -231,8 +228,8 @@ export const ProjectRolesTab = () => {
           </DropdownMenuItem>
           {supportsDefaultRole && !roleIsDefault && (
             <DropdownMenuItem
-              disabled={!canEditSettings}
-              description={canEditSettings ? undefined : RESTRICTED}
+              disabled={!isAdmin}
+              description={isAdmin ? undefined : "Only project admins can change the default role"}
               onSelect={() => setDefault(role)}
             >
               <Icon name="id-card" />
