@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { accountTypeSupportsSessionLogMasking, PamAccountType } from "./pam-enums";
 import {
+  assertGatewayEnforcesResultPolicies,
   buildPamPolicyRules,
   defaultTemplatePolicies,
   getApplicablePolicies,
@@ -466,5 +467,33 @@ describe("resolveOutputMasking", () => {
         [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.AccountCredentials], patterns: "" }
       })
     ).toEqual({ patterns: [], accountCredentials: true, creditCards: false });
+  });
+});
+
+describe("assertGatewayEnforcesResultPolicies", () => {
+  const masked = {
+    accountType: PamAccountType.Postgres,
+    templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email], patterns: "" } }
+  };
+  const gatewayDAL = (capabilities: Record<string, boolean>) => ({
+    findById: async () => ({ name: "edge", capabilities }) as never
+  });
+
+  test("refuses a gateway that can't enforce the account's policies", async () => {
+    await expect(assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", masked)).rejects.toThrow(
+      "Gateway 'edge' must be updated to the latest version before it can enforce this account's output masking"
+    );
+  });
+
+  test("accepts a gateway that can, and any gateway for an account without them", async () => {
+    await expect(
+      assertGatewayEnforcesResultPolicies(gatewayDAL({ outputMasking: true }), "gw", masked)
+    ).resolves.toBeUndefined();
+    await expect(
+      assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", {
+        accountType: PamAccountType.Postgres,
+        templatePolicies: {}
+      })
+    ).resolves.toBeUndefined();
   });
 });

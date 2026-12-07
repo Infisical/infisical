@@ -19,6 +19,7 @@ import {
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import {
+  assertGatewayEnforcesResultPolicies,
   resolveAccessControls,
   resolveMaxRowsReturned,
   resultPolicyGatewayOptions
@@ -290,6 +291,7 @@ export const pamWebAccessServiceFactory = ({
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {
+      await assertGatewayEnforcesResultPolicies(gatewayV2DAL, directGatewayId, account);
       await assertGatewaySupportsRecording(gatewayV2DAL, directGatewayId, account);
     }
 

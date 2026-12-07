@@ -62,9 +62,9 @@ import { resolveAccountByPath as resolveAccountByPathFn } from "../pam/pam-fns";
 import { enforceMfa } from "../pam/pam-mfa";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import {
+  assertGatewayEnforcesResultPolicies,
   buildPamPolicyRules,
   resultPolicyGatewayOptions,
-  resultPolicyNames,
   PamPolicyType,
   policyAppliesTo,
   resolveAccessControls,
@@ -254,21 +254,6 @@ export const pamSessionServiceFactory = ({
     return session;
   };
 
-  // An older gateway ignores rules it does not know, which would show the user unmasked or unlimited results.
-  const assertGatewayEnforcesResultPolicies = async (
-    gatewayId: string,
-    account: { accountType: string; templatePolicies: unknown }
-  ) => {
-    const { filter } = resultPolicyGatewayOptions(account);
-    if (!filter) return;
-    const gateway = await gatewayV2DAL.findById(gatewayId);
-    if (!gateway || !filter(gateway)) {
-      throw new BadRequestError({
-        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can enforce this account's ${resultPolicyNames(account)}`
-      });
-    }
-  };
-
   // Called by the gateway
   const getSessionCredentials = async (sessionId: string, gatewayId: string, orgId: string) => {
     const session = await pamSessionDAL.findOne({ id: sessionId, gatewayId });
@@ -290,7 +275,7 @@ export const pamSessionServiceFactory = ({
     }
 
     // Before activating the session or claiming recording secrets, so a refused fetch leaves nothing behind.
-    await assertGatewayEnforcesResultPolicies(gatewayId, account);
+    await assertGatewayEnforcesResultPolicies(gatewayV2DAL, gatewayId, account);
     await assertGatewaySupportsRecording(gatewayV2DAL, gatewayId, account);
 
     const connectionDetails = await decrypt(session.projectId, account.encryptedConnectionDetails);
@@ -891,7 +876,7 @@ export const pamSessionServiceFactory = ({
       throw new BadRequestError({ message: "Gateway not configured for this account" });
     }
 
-    await assertGatewayEnforcesResultPolicies(effectiveGatewayId, account);
+    await assertGatewayEnforcesResultPolicies(gatewayV2DAL, effectiveGatewayId, account);
     await assertGatewaySupportsRecording(gatewayV2DAL, effectiveGatewayId, account);
 
     if (awsIamThroughGateway) {
