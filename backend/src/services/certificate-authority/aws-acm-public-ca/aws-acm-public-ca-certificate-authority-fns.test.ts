@@ -110,7 +110,10 @@ describe("AWS ACM public CA renewal", () => {
     route53UpsertRecord.mockReset();
   });
 
-  const renew = (canWriteForRenewal: (params: { submitsRenewal: boolean }) => Promise<boolean>) =>
+  const renew = (
+    canWriteForRenewal: (params: { submitsRenewal: boolean }) => Promise<boolean>,
+    onRenewalAccepted?: () => Promise<void>
+  ) =>
     AwsAcmPublicCaCertificateAuthorityFns({
       certificateAuthorityDAL: {
         findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
@@ -146,7 +149,8 @@ describe("AWS ACM public CA renewal", () => {
       commonName: "example.com",
       isRenewal: true,
       originalCertificateId: "cert-1",
-      canWriteForRenewal
+      canWriteForRenewal,
+      onRenewalAccepted
     });
 
   const validation = { DomainValidationOptions: [{ ResourceRecord: { Name: "_x.example.com", Value: "_y.acm" } }] };
@@ -161,6 +165,38 @@ describe("AWS ACM public CA renewal", () => {
     expect(check).toHaveBeenCalledWith({ submitsRenewal: true });
     expect(route53UpsertRecord, "the validation record is not written").not.toHaveBeenCalled();
     expect(sentCommands()).not.toContain("RenewCertificateCommand");
+  });
+
+  test("marks the renewal accepted as soon as ACM takes it, even when the next read fails", async () => {
+    let describes = 0;
+    respondTo({
+      DescribeCertificateCommand: () => {
+        describes += 1;
+        if (describes > 1)
+          throw Object.assign(new Error("Service unavailable"), { $metadata: { httpStatusCode: 503 } });
+        return { Certificate: { Serial: SERIAL_NUMBER } };
+      },
+      RenewCertificateCommand: () => ({})
+    });
+    const accepted = vi.fn();
+
+    await expect(renew(vi.fn().mockResolvedValue(true), accepted)).rejects.toThrow("Service unavailable");
+
+    expect(accepted).toHaveBeenCalledOnce();
+  });
+
+  test("does not mark the renewal accepted when ACM refuses it", async () => {
+    respondTo({
+      DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER } }),
+      RenewCertificateCommand: () => {
+        throw Object.assign(new Error("Service unavailable"), { $metadata: { httpStatusCode: 503 } });
+      }
+    });
+    const accepted = vi.fn();
+
+    await expect(renew(vi.fn().mockResolvedValue(true), accepted)).rejects.toThrow("Service unavailable");
+
+    expect(accepted).not.toHaveBeenCalled();
   });
 
   test("keeps polling a renewal ACM already has without writing the validation record when told not to", async () => {

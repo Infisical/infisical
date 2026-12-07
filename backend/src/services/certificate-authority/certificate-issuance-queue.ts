@@ -517,6 +517,12 @@ export const certificateIssuanceQueueFactory = ({
     // Infisical's own checks run before any CA call, so a failure there mustn't be reported as the CA's.
     let failureStage = CaOperationFailureStage.Infisical;
     let externalCaWaitStartedAt: Date | undefined;
+    let acmOrderAcceptedSaved = Boolean(data.acmOrderAccepted);
+    const markAcmOrderAccepted = async () => {
+      if (!job || acmOrderAcceptedSaved) return;
+      await job.updateData({ ...data, acmOrderAccepted: true });
+      acmOrderAcceptedSaved = true;
+    };
 
     try {
       logger.info(`Processing certificate issuance job for [certificateId=${certificateId}] [caId=${caId}]`);
@@ -930,6 +936,7 @@ export const certificateIssuanceQueueFactory = ({
           state,
           locality,
           isCancelled,
+          onRenewalAccepted: markAcmOrderAccepted,
           canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
             const originalCertificate = await findOriginalCertificate();
             if (!originalCertificate) return true;
@@ -1617,7 +1624,7 @@ export const certificateIssuanceQueueFactory = ({
       // in flight. Don't mark the request as FAILED on every poll — only after the queue exhausts attempts.
       const isRetryable = error instanceof AcmPendingError;
       if (isRetryable) {
-        if (job && !data.acmOrderAccepted) await job.updateData({ ...data, acmOrderAccepted: true });
+        await markAcmOrderAccepted();
         await setPending(`AWS ACM is validating DNS records — ${error.message}`);
         logger.info(
           `Certificate issuance pending ACM operation — will retry [certificateId=${certificateId}] [caId=${caId}]`

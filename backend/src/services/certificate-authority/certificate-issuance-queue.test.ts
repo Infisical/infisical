@@ -887,6 +887,21 @@ describe("certificate issuance queue, a renewal retried after its original was d
     expect(runJob.updateData).not.toHaveBeenCalled();
   });
 
+  test("saves that AWS ACM accepted the renewal as soon as ACM reports it, before later reads can fail", async () => {
+    const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockImplementation(async ({ onRenewalAccepted }: { onRenewalAccepted: () => Promise<void> }) => {
+      await onRenewalAccepted();
+      throw new RetryableCaError("AWS Certificate Manager failed with a temporary error");
+    });
+
+    await expect(
+      runJob({ caType: CaType.AWS_ACM_PUBLIC_CA }, "lock-token", { attemptsMade: 0, attempts: 30 })
+    ).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(runJob.updateData).toHaveBeenCalledWith(expect.objectContaining({ acmOrderAccepted: true }));
+  });
+
   test("remembers that AWS ACM accepted the order, so later polls skip the start-of-run check", async () => {
     const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
     runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
