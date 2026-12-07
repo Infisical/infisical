@@ -135,6 +135,8 @@ export class InvitationService implements TInvitationService {
     }
     const org = await this.findOrg(orgId);
     const isSubOrg = Boolean(org.rootOrgId);
+    // Read before any member is added, so a failed read can't leave them added and unmailed.
+    const ssoLoginUrl = !isSubOrg && org.authEnforced ? await this.findSsoLoginUrl(org) : null;
     const { existingUsers, newUserEmails } = await this.resolveUsers(
       usernames.map((username) => sanitizeEmail(username)),
       orgId,
@@ -210,7 +212,8 @@ export class InvitationService implements TInvitationService {
       actor,
       org,
       candidates.filter((user) => added.has(user.id)),
-      isEmailLoginEnabled
+      isEmailLoginEnabled,
+      ssoLoginUrl
     );
   }
 
@@ -543,7 +546,8 @@ export class InvitationService implements TInvitationService {
     actor: TActorContext,
     org: TOrganizationRow,
     newMembers: User[],
-    isEmailLoginEnabled: boolean
+    isEmailLoginEnabled: boolean,
+    ssoLoginUrl: string | null
   ): Promise<{ signUpTokens: TInviteLink[] }> {
     const signUpTokens: TInviteLink[] = [];
     const inviter =
@@ -576,8 +580,7 @@ export class InvitationService implements TInvitationService {
           }
         });
       }
-    } else if (org.authEnforced) {
-      const ssoLoginUrl = await this.findSsoLoginUrl(org);
+    } else if (ssoLoginUrl) {
       const emails = newMembers.map((user) => user.email).filter((email): email is string => Boolean(email));
       if (!this.config.isSmtpConfigured) {
         emails.forEach((email) => signUpTokens.push({ email, link: ssoLoginUrl }));

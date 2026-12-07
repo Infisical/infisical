@@ -27,7 +27,7 @@ to Org Core.
   It also answers `GET /api/v1/organization/permissions`.
 - **Org routes (`router/organization-router.ts`, ce):** `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
   `/:organizationId`, `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`,
-  over Org Core's `organizationsService` with Org Core's response schemas. `GET /` and `/accessible-with-sub-orgs` add
+  over Org Core's `organizationsService` and `sanitizedOrganizationSchema`. `GET /` and `/accessible-with-sub-orgs` add
   `orgAuthMethod` from `TOrgSsoMethods`, and `GET /:organizationId` adds `pamProjectId` from Projects'
   `findNewestProjectId`; it can take both directly because Org Management is built after them.
 - **Incident contacts (`incidentContactsService`, ce):** `/api/v1/organization/:organizationId/incidentContactOrg`.

@@ -68,8 +68,7 @@ built after this domain; something another domain needs stays here.
     (`organizationLocks.lockInviteSeats`, the same JS hash legacy pods take) before it counts seat holders
     (`billableActorStore.countSeatHolders`: every user member, invited or not, and the org's machine identities) and
     adds all the invitees or none (`InviteSeats.assertRoom`). Never count seat holders before taking that lock.
-  - `organizationsService.findOrganizationWithAuthMethod` reads any org, root or sub-org, with its active SSO method,
-    for mail that sends people to sign in to it.
+  - `organizationsService.findOrganizationRow` reads any org's row, root or sub-org.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which Org Management will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`
