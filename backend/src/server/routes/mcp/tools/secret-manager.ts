@@ -13,7 +13,8 @@ import {
   SecretApprovalEvent,
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
-import { TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
+import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
+import { DynamicSecretStatus, TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { DynamicSecretProviders, DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
 import { SECRET_READ_ACTIVITY_WINDOW_DAYS } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
@@ -83,22 +84,24 @@ const DynamicSecretNameSchema = z
   .max(255)
   .toLowerCase()
   .describe("The dynamic secret's name, from list-dynamic-secrets.");
-const NewDynamicSecretNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
+const NewDynamicSecretNameSchema = slugSchema({ max: 64, field: "Name" });
 const DynamicSecretLeaseIdSchema = z
   .string()
   .trim()
   .uuid()
   .describe("The lease ID, from create-dynamic-secret-lease or list-dynamic-secret-leases.");
 // The bounds the REST routes put on every dynamic secret and lease TTL. ms() returns undefined for a string it can't
-// read, which fails both comparisons.
+// read, which fails both comparisons, but throws on an empty one, so the length checks have to pass first.
 const TtlSchema = z
   .string()
   .trim()
   .min(1)
   .max(32)
-  .refine((ttl) => ms(ttl) >= ms("1m") && ms(ttl) <= ms("10y"), {
-    message: "Use a duration from 1m to 10y, such as 30m, 12h or 7d."
-  });
+  .pipe(
+    z.string().refine((ttl) => ms(ttl) >= ms("1m") && ms(ttl) <= ms("10y"), {
+      message: "Use a duration from 1m to 10y, such as 30m, 12h or 7d."
+    })
+  );
 // Each provider takes different inputs. Typing them all here would add every provider's fields to every client's tool
 // list, so the type and inputs are checked against the provider's own schema instead.
 const DynamicSecretProviderInputSchema = z
@@ -149,8 +152,8 @@ const $toDynamicSecretOutput = ({
   name,
   provider: type,
   defaultTTL,
-  maxTTL: maxTTL ?? null,
-  status: status ?? null,
+  maxTTL,
+  status,
   createdAt,
   updatedAt
 });
@@ -166,10 +169,12 @@ const $toDynamicSecretLeaseOutput = ({
   id,
   externalEntityId,
   expireAt,
-  status: status ?? null,
-  statusDetails: statusDetails ?? null,
+  status,
+  statusDetails,
   createdAt
 });
+
+const $leaseTtlForEvent = (expireAt: Date) => `${Math.round((new Date(expireAt).getTime() - Date.now()) / 1000)}s`;
 
 type TRawSecret = {
   id: string;
@@ -332,19 +337,10 @@ export const registerSecretManagerTools = ({
     return environment.id;
   };
 
-  // The dynamic secret services find a project by its slug in any product, while these scopes cover Secrets
-  // Management only.
-  const $getDynamicSecretProjectSlug = async (projectId: string) => {
+  const $getProjectSlug = async (projectId: string) => {
     const project = await server.services.projectManagement.getProject({ ...actor, filter: { projectId } });
-    if (project.type !== ProjectType.SecretManager) {
-      throw new BadRequestError({
-        message: `Project ${projectId} isn't a Secrets Management project. Dynamic secrets are in Secrets Management projects, which list-projects returns.`
-      });
-    }
     return project.slug;
   };
-
-  const $leaseTtlForEvent = (expireAt: Date) => `${Math.round((new Date(expireAt).getTime() - Date.now()) / 1000)}s`;
 
   registerTool(
     "list-projects",
@@ -1143,11 +1139,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: true }
     },
     async ({ projectId, environmentSlug, secretPath }) => {
-      const {
-        dynamicSecrets,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecret.listDynamicSecretsByEnv({
+      const { dynamicSecrets } = await server.services.dynamicSecret.listDynamicSecretsByEnv({
         ...actor,
         projectId,
         environmentSlug,
@@ -1157,7 +1149,10 @@ export const registerSecretManagerTools = ({
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
         projectId,
-        event: { type: EventType.LIST_DYNAMIC_SECRETS, metadata: { environment, secretPath: path, projectId } }
+        event: {
+          type: EventType.LIST_DYNAMIC_SECRETS,
+          metadata: { environment: environmentSlug, secretPath, projectId }
+        }
       });
 
       return dynamicSecrets.map((dynamicSecret) => $toDynamicSecretOutput(dynamicSecret));
@@ -1168,10 +1163,10 @@ export const registerSecretManagerTools = ({
     "create-dynamic-secret",
     {
       description:
-        "Create a dynamic secret. Infisical stores the provider's admin credentials and uses them to create a new credential for each lease. Those admin credentials pass through this conversation. Needs a plan that includes dynamic secrets.",
+        "Create a dynamic secret. Infisical stores the provider's admin credentials and uses them to create a new credential for each lease. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
         secretPath: PathSchema.describe("The folder to create the dynamic secret in."),
-        name: NewDynamicSecretNameSchema.describe("The dynamic secret's name, such as postgres-readonly."),
+        dynamicSecretName: NewDynamicSecretNameSchema.describe("The dynamic secret's name, such as postgres-readonly."),
         provider: DynamicSecretProviderInputSchema.describe("The provider and its settings."),
         defaultTTL: TtlSchema.describe("How long a lease lasts when it's created without a TTL, such as 1h."),
         maxTTL: TtlSchema.optional().describe(
@@ -1180,14 +1175,14 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
-    async ({ projectId, environmentSlug, secretPath, name, provider, defaultTTL, maxTTL }) => {
+    async ({ projectId, environmentSlug, secretPath, dynamicSecretName, provider, defaultTTL, maxTTL }) => {
       $assertCanManageDynamicSecrets();
       const dynamicSecret = await server.services.dynamicSecret.create({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
-        name,
+        name: dynamicSecretName,
         provider,
         defaultTTL,
         maxTTL
@@ -1195,7 +1190,7 @@ export const registerSecretManagerTools = ({
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
-        projectId: dynamicSecret.projectId,
+        projectId,
         event: {
           type: EventType.CREATE_DYNAMIC_SECRET,
           metadata: {
@@ -1206,9 +1201,9 @@ export const registerSecretManagerTools = ({
             maxTTL: dynamicSecret.maxTTL,
             gatewayV2Id: dynamicSecret.gatewayV2Id,
             usernameTemplate: dynamicSecret.usernameTemplate,
-            environment: dynamicSecret.environment,
-            secretPath: dynamicSecret.secretPath,
-            projectId: dynamicSecret.projectId
+            environment: environmentSlug,
+            secretPath,
+            projectId
           }
         }
       });
@@ -1219,9 +1214,9 @@ export const registerSecretManagerTools = ({
         organizationId: req.actor.orgId,
         properties: {
           provider: dynamicSecret.type,
-          projectId: dynamicSecret.projectId,
-          environment: dynamicSecret.environment,
-          secretPath: dynamicSecret.secretPath,
+          projectId,
+          environment: environmentSlug,
+          secretPath,
           defaultTTL: `${ms(dynamicSecret.defaultTTL) / 1000}s`,
           maxTTL: dynamicSecret.maxTTL ? `${ms(dynamicSecret.maxTTL) / 1000}s` : null,
           hasGateway: Boolean(dynamicSecret.gatewayV2Id)
@@ -1236,11 +1231,10 @@ export const registerSecretManagerTools = ({
     "update-dynamic-secret",
     {
       description:
-        "Change a dynamic secret's name, TTLs or provider settings. Only what you pass changes. New provider settings, such as rotated admin credentials, pass through this conversation.",
+        "Change a dynamic secret's name, TTLs or provider settings. Only what you pass changes. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
-        name: DynamicSecretNameSchema,
-        newName: NewDynamicSecretNameSchema.optional().describe("A new name for the dynamic secret."),
+        dynamicSecretName: DynamicSecretNameSchema,
+        newDynamicSecretName: NewDynamicSecretNameSchema.optional().describe("A new name for the dynamic secret."),
         defaultTTL: TtlSchema.optional().describe(
           "How long a lease lasts when it's created without a TTL, such as 1h."
         ),
@@ -1258,20 +1252,24 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
-    async ({ projectId, environmentSlug, secretPath, name, newName, defaultTTL, maxTTL, inputs }) => {
+    async ({
+      projectId,
+      environmentSlug,
+      secretPath,
+      dynamicSecretName,
+      newDynamicSecretName,
+      defaultTTL,
+      maxTTL,
+      inputs
+    }) => {
       $assertCanManageDynamicSecrets();
-      const {
-        dynamicSecret,
-        updatedFields,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecret.updateByName({
+      const { dynamicSecret, updatedFields } = await server.services.dynamicSecret.updateByName({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
-        name,
-        newName,
+        name: dynamicSecretName,
+        newName: newDynamicSecretName,
         defaultTTL,
         maxTTL,
         // Partial: the service lays these over the stored inputs and checks the result with the provider's schema.
@@ -1287,8 +1285,8 @@ export const registerSecretManagerTools = ({
             dynamicSecretName: dynamicSecret.name,
             dynamicSecretType: dynamicSecret.type,
             dynamicSecretId: dynamicSecret.id,
-            environment,
-            secretPath: path,
+            environment: environmentSlug,
+            secretPath,
             projectId,
             updatedFields
           }
@@ -1299,7 +1297,7 @@ export const registerSecretManagerTools = ({
         event: PostHogEventTypes.DynamicSecretUpdated,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
-        properties: { provider: dynamicSecret.type, projectId, environment, secretPath: path }
+        properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath }
       });
 
       return $toDynamicSecretOutput(dynamicSecret);
@@ -1309,11 +1307,9 @@ export const registerSecretManagerTools = ({
   registerTool(
     "delete-dynamic-secret",
     {
-      description:
-        "Delete a dynamic secret. Its leases are revoked first, so anything using their credentials loses access. While that runs in the background, the dynamic secret shows the status Revocation in process.",
+      description: `Delete a dynamic secret. Its leases are revoked first, so anything using their credentials loses access. While that runs in the background, the dynamic secret shows the status ${DynamicSecretStatus.Deleting}.`,
       inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
-        name: DynamicSecretNameSchema,
+        dynamicSecretName: DynamicSecretNameSchema,
         isForced: z
           .boolean()
           .default(false)
@@ -1323,29 +1319,29 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
-    async ({ projectId, environmentSlug, secretPath, name, isForced }) => {
+    async ({ projectId, environmentSlug, secretPath, dynamicSecretName, isForced }) => {
       $assertCanManageDynamicSecrets();
       const dynamicSecret = await server.services.dynamicSecret.deleteByName({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
-        name,
+        name: dynamicSecretName,
         isForced
       });
 
       await server.services.auditLog.createAuditLog({
         ...auditLogInfo,
-        projectId: dynamicSecret.projectId,
+        projectId,
         event: {
           type: EventType.DELETE_DYNAMIC_SECRET,
           metadata: {
             dynamicSecretName: dynamicSecret.name,
             dynamicSecretType: dynamicSecret.type,
             dynamicSecretId: dynamicSecret.id,
-            environment: dynamicSecret.environment,
-            secretPath: dynamicSecret.secretPath,
-            projectId: dynamicSecret.projectId
+            environment: environmentSlug,
+            secretPath,
+            projectId
           }
         }
       });
@@ -1354,13 +1350,7 @@ export const registerSecretManagerTools = ({
         event: PostHogEventTypes.DynamicSecretDeleted,
         distinctId: getTelemetryDistinctId(req),
         organizationId: req.actor.orgId,
-        properties: {
-          provider: dynamicSecret.type,
-          projectId: dynamicSecret.projectId,
-          environment: dynamicSecret.environment,
-          secretPath: dynamicSecret.secretPath,
-          isForced
-        }
+        properties: { provider: dynamicSecret.type, projectId, environment: environmentSlug, secretPath, isForced }
       });
 
       return $toDynamicSecretOutput(dynamicSecret);
@@ -1371,9 +1361,8 @@ export const registerSecretManagerTools = ({
     "create-dynamic-secret-lease",
     {
       description:
-        "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once and passes through this conversation. It's revoked when the lease expires. Needs a plan that includes dynamic secrets.",
+        "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once. It's revoked when the lease expires. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
         dynamicSecretName: DynamicSecretNameSchema,
         ttl: TtlSchema.optional().describe(
           "How long the lease lasts, such as 1h. Without it, the dynamic secret's default TTL applies."
@@ -1403,15 +1392,9 @@ export const registerSecretManagerTools = ({
     },
     async ({ projectId, environmentSlug, secretPath, dynamicSecretName, ttl, config }) => {
       $assertCanManageDynamicSecrets();
-      const {
-        lease,
-        data,
-        dynamicSecret,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecretLease.create({
+      const { lease, data, dynamicSecret } = await server.services.dynamicSecretLease.create({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName,
@@ -1429,8 +1412,8 @@ export const registerSecretManagerTools = ({
             dynamicSecretType: dynamicSecret.type,
             dynamicSecretId: dynamicSecret.id,
             projectId,
-            environment,
-            secretPath: path,
+            environment: environmentSlug,
+            secretPath,
             leaseId: lease.id,
             leaseExternalEntityId: lease.externalEntityId,
             leaseExpireAt: lease.expireAt
@@ -1445,8 +1428,8 @@ export const registerSecretManagerTools = ({
         properties: {
           provider: dynamicSecret.type,
           projectId,
-          environment,
-          secretPath: path,
+          environment: environmentSlug,
+          secretPath,
           dynamicSecretId: dynamicSecret.id,
           ttl: $leaseTtlForEvent(lease.expireAt)
         }
@@ -1460,22 +1443,14 @@ export const registerSecretManagerTools = ({
     "list-dynamic-secret-leases",
     {
       description: "List a dynamic secret's leases, with when each expires. Their credentials aren't returned.",
-      inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
-        dynamicSecretName: DynamicSecretNameSchema
-      }),
+      inputSchema: SecretLocationSchema.extend({ dynamicSecretName: DynamicSecretNameSchema }),
       annotations: { readOnlyHint: true }
     },
     async ({ projectId, environmentSlug, secretPath, dynamicSecretName }) => {
       $assertCanManageDynamicSecrets();
-      const {
-        leases,
-        dynamicSecret,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecretLease.listLeases({
+      const { leases, dynamicSecret } = await server.services.dynamicSecretLease.listLeases({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName
@@ -1490,8 +1465,8 @@ export const registerSecretManagerTools = ({
             dynamicSecretName: dynamicSecret.name,
             dynamicSecretType: dynamicSecret.type,
             dynamicSecretId: dynamicSecret.id,
-            environment,
-            secretPath: path,
+            environment: environmentSlug,
+            secretPath,
             projectId,
             leaseCount: leases.length
           }
@@ -1506,9 +1481,8 @@ export const registerSecretManagerTools = ({
     "renew-dynamic-secret-lease",
     {
       description:
-        "Extend a lease by adding time to its current expiry. The new expiry can't go past the dynamic secret's max TTL, counted from when the lease was created.",
+        "Extend a lease by adding time to its current expiry. The new expiry can't go past the dynamic secret's max TTL, counted from when the lease was created. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
         leaseId: DynamicSecretLeaseIdSchema,
         ttl: TtlSchema.optional().describe(
           "How much time to add, such as 1h. Without it, the dynamic secret's default TTL is added."
@@ -1518,14 +1492,9 @@ export const registerSecretManagerTools = ({
     },
     async ({ projectId, environmentSlug, secretPath, leaseId, ttl }) => {
       $assertCanManageDynamicSecrets();
-      const {
-        lease,
-        dynamicSecret,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecretLease.renewLease({
+      const { lease, dynamicSecret } = await server.services.dynamicSecretLease.renewLease({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
         leaseId,
@@ -1544,8 +1513,8 @@ export const registerSecretManagerTools = ({
             leaseId: lease.id,
             leaseExternalEntityId: lease.externalEntityId,
             newLeaseExpireAt: lease.expireAt,
-            environment,
-            secretPath: path,
+            environment: environmentSlug,
+            secretPath,
             projectId
           }
         }
@@ -1558,8 +1527,8 @@ export const registerSecretManagerTools = ({
         properties: {
           provider: dynamicSecret.type,
           projectId,
-          environment,
-          secretPath: path,
+          environment: environmentSlug,
+          secretPath,
           dynamicSecretId: dynamicSecret.id,
           ttl: $leaseTtlForEvent(lease.expireAt)
         }
@@ -1572,10 +1541,8 @@ export const registerSecretManagerTools = ({
   registerTool(
     "revoke-dynamic-secret-lease",
     {
-      description:
-        "Revoke a lease: the provider deletes its credential, so anything using it loses access. If the provider fails to delete it, the lease stays with the status Failed to delete and the reason in statusDetails.",
+      description: `Revoke a lease: the provider deletes its credential, so anything using it loses access. If the provider fails to delete it, the lease stays with the status ${DynamicSecretLeaseStatus.FailedDeletion} and the reason in statusDetails.`,
       inputSchema: SecretLocationSchema.extend({
-        secretPath: PathSchema.describe("The folder the dynamic secret is in."),
         leaseId: DynamicSecretLeaseIdSchema,
         isForced: z
           .boolean()
@@ -1588,14 +1555,9 @@ export const registerSecretManagerTools = ({
     },
     async ({ projectId, environmentSlug, secretPath, leaseId, isForced }) => {
       $assertCanManageDynamicSecrets();
-      const {
-        lease,
-        dynamicSecret,
-        environment,
-        secretPath: path
-      } = await server.services.dynamicSecretLease.revokeLease({
+      const { lease, dynamicSecret } = await server.services.dynamicSecretLease.revokeLease({
         ...actor,
-        projectSlug: await $getDynamicSecretProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(projectId),
         environmentSlug,
         path: secretPath,
         leaseId,
@@ -1614,8 +1576,8 @@ export const registerSecretManagerTools = ({
             leaseId: lease.id,
             leaseExternalEntityId: lease.externalEntityId,
             leaseStatus: lease.status,
-            environment,
-            secretPath: path,
+            environment: environmentSlug,
+            secretPath,
             projectId,
             isForced
           }
@@ -1629,8 +1591,8 @@ export const registerSecretManagerTools = ({
         properties: {
           provider: dynamicSecret.type,
           projectId,
-          environment,
-          secretPath: path,
+          environment: environmentSlug,
+          secretPath,
           dynamicSecretId: dynamicSecret.id
         }
       });

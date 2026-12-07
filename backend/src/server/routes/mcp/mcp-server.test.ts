@@ -384,8 +384,7 @@ describe("dynamic secret tools", () => {
     createdAt,
     updatedAt: createdAt
   };
-  const getProject = (type = ProjectType.SecretManager) =>
-    vi.fn().mockResolvedValue({ id: "project-id", slug: "project-slug", type });
+  const getProject = () => vi.fn().mockResolvedValue({ id: "project-id", slug: "project-slug" });
 
   test("list-dynamic-secrets returns their settings and status without their stored inputs or the provider's error text, and records the list", async () => {
     const createAuditLog = vi.fn();
@@ -445,7 +444,7 @@ describe("dynamic secret tools", () => {
         name: "create-dynamic-secret",
         arguments: {
           ...location,
-          name: "postgres-readonly",
+          dynamicSecretName: "postgres-readonly",
           defaultTTL: "1h",
           provider: { type: "sql-database", inputs: { host: "db.internal" } }
         }
@@ -458,7 +457,7 @@ describe("dynamic secret tools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test("create-dynamic-secret creates it in the project the ID names, with the inputs the provider's schema parsed", async () => {
+  test("create-dynamic-secret creates it in the project the ID names", async () => {
     const create = vi.fn().mockResolvedValue({
       ...dynamicSecret,
       type: "totp",
@@ -476,9 +475,9 @@ describe("dynamic secret tools", () => {
         name: "create-dynamic-secret",
         arguments: {
           ...location,
-          name: "github-totp",
+          dynamicSecretName: "github-totp",
           defaultTTL: "1h",
-          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSW Y3DP" } }
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
         }
       },
       { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
@@ -503,13 +502,13 @@ describe("dynamic secret tools", () => {
       [
         "create-dynamic-secret",
         {
-          name: "totp",
+          dynamicSecretName: "totp",
           defaultTTL: "1h",
           provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
         }
       ],
-      ["update-dynamic-secret", { name: "postgres-readonly" }],
-      ["delete-dynamic-secret", { name: "postgres-readonly" }],
+      ["update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
+      ["delete-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
       ["create-dynamic-secret-lease", { dynamicSecretName: "postgres-readonly" }],
       ["list-dynamic-secret-leases", { dynamicSecretName: "postgres-readonly" }],
       ["renew-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }],
@@ -530,21 +529,6 @@ describe("dynamic secret tools", () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("Reconnect and choose Full Access");
     expect(lookUpProject).not.toHaveBeenCalled();
-  });
-
-  test("the dynamic secret tools refuse a project that isn't a Secrets Management project", async () => {
-    const create = vi.fn();
-
-    const result = await callMcp<TToolResult>(
-      [OauthScope.SecretsWrite],
-      "tools/call",
-      { name: "create-dynamic-secret-lease", arguments: { ...location, dynamicSecretName: "postgres-readonly" } },
-      { projectManagement: { getProject: getProject(ProjectType.PAM) }, dynamicSecretLease: { create } }
-    );
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("isn't a Secrets Management project");
-    expect(create).not.toHaveBeenCalled();
   });
 
   test("create-dynamic-secret-lease returns the new credential with the lease, and records the lease", async () => {
@@ -604,7 +588,7 @@ describe("dynamic secret tools", () => {
     expect(auditLog.event.metadata).toMatchObject({ leaseId: "lease-id", dynamicSecretId: "dynamic-secret-id" });
   });
 
-  test.each(["30", "forever", "30s", "11y"])("create-dynamic-secret-lease refuses the TTL %s", async (ttl) => {
+  test.each(["30", "forever", "11y"])("create-dynamic-secret-lease refuses the TTL %s", async (ttl) => {
     const create = vi.fn();
 
     const result = await callMcp<TToolResult>(

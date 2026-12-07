@@ -110,8 +110,8 @@ describe("MCP tool refusals", () => {
   });
 
   test("input a service validates itself is reported with the fields it names", async () => {
-    const parsed = z.object({ host: z.string(), port: z.number() }).safeParse({ port: "5432" });
-    const { result } = await callFailingTool(parsed.success ? undefined : parsed.error);
+    const { error } = z.object({ host: z.string(), port: z.number() }).safeParse({ port: "5432" });
+    const { result } = await callFailingTool(error);
 
     expect(result).toEqual({
       content: [{ type: "text", text: "Invalid input: host: Required; port: Expected number, received string" }],
