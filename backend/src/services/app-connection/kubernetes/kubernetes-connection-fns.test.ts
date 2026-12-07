@@ -164,6 +164,15 @@ describe("a response read from the gateway's HTTP proxy", () => {
     await expect(body).resolves.toBe('{"gitVersion":"v1.34.1"}');
   });
 
+  it("fails when the stream is closed before it ends, as an aborted request leaves it", async () => {
+    const stream = new PassThrough();
+    const body = readBodyUntilIdle(stream, 60_000);
+    stream.write('{"gitVersion":');
+    stream.destroy();
+
+    await expect(body).rejects.toMatchObject({ code: "ECONNABORTED" });
+  });
+
   it("fails when the stream fails", async () => {
     const stream = new PassThrough();
     const body = readBodyUntilIdle(stream, 60_000);

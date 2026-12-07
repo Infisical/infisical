@@ -1,4 +1,4 @@
-import { isAxiosError } from "axios";
+import { AxiosError, isAxiosError } from "axios";
 import { Readable } from "stream";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -191,10 +191,21 @@ export const readBodyUntilIdle = (stream: Readable, idleMs = GATEWAY_PROXY_BODY_
     const chunks: Buffer[] = [];
     let size = 0;
     let idleTimer: NodeJS.Timeout | undefined;
-    const finish = () => {
+    let settled = false;
+    const settle = () => {
+      settled = true;
       if (idleTimer) clearTimeout(idleTimer);
+    };
+    const finish = () => {
+      if (settled) return;
+      settle();
       stream.destroy();
       resolve(Buffer.concat(chunks).toString("utf8"));
+    };
+    const fail = (error: Error) => {
+      if (settled) return;
+      settle();
+      reject(error);
     };
     stream.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
@@ -207,10 +218,11 @@ export const readBodyUntilIdle = (stream: Readable, idleMs = GATEWAY_PROXY_BODY_
       idleTimer = setTimeout(finish, idleMs);
     });
     stream.on("end", finish);
-    stream.on("error", (error) => {
-      if (idleTimer) clearTimeout(idleTimer);
-      reject(error);
-    });
+    stream.on("error", fail);
+    // A stream destroyed without an error, as the request's timeout can leave it, emits only close.
+    stream.on("close", () =>
+      fail(new AxiosError("The response closed before it was complete", AxiosError.ECONNABORTED))
+    );
   });
 
 const parseJsonObject = (body: string): Record<string, unknown> | undefined => {
