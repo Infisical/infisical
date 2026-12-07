@@ -292,6 +292,37 @@ export const AgentVaultMcpAuthorizePage = () => {
     );
   }
 
+  // There's nothing to approve or deny when the link itself is broken: Deny would return to the address that failed.
+  const requestStatus = axios.isAxiosError(requestError)
+    ? requestError.response?.status
+    : undefined;
+  let linkError: string | null = null;
+  if (!params) linkError = "This sign-in link is missing the app's details.";
+  else if (
+    requestStatus !== undefined &&
+    requestStatus >= 400 &&
+    requestStatus < 500 &&
+    requestStatus !== 429
+  )
+    linkError = errorMessageOf(requestError) ?? "This sign-in request is invalid.";
+  if (linkError) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-page px-4">
+        <PageTitle title={PAGE_TITLE} />
+        <link rel="icon" href="/infisical.ico" />
+        <Card className="w-full max-w-md gap-4 p-6">
+          <CardTitle className="justify-center font-alliance text-xl font-normal">
+            {PAGE_TITLE}
+          </CardTitle>
+          <Alert variant="danger">
+            <AlertDescription>{linkError}</AlertDescription>
+          </Alert>
+          <p className="text-sm text-label">Go back to the app and connect again.</p>
+        </Card>
+      </div>
+    );
+  }
+
   const renderHeader = (loadedRequest: TAgentVaultMcpAuthorizationRequest | undefined) => (
     <div className="flex flex-col items-center gap-3 text-center">
       <div className="flex items-center gap-3">
@@ -334,30 +365,8 @@ export const AgentVaultMcpAuthorizePage = () => {
   );
 
   const renderBody = () => {
-    if (!params) {
-      return (
-        <Alert variant="danger">
-          <AlertDescription>
-            This sign-in link is missing the app&apos;s details. Start connecting again from the
-            app.
-          </AlertDescription>
-        </Alert>
-      );
-    }
     if (isRequestPending) return <Skeleton className="h-48 w-full" />;
     if (requestError || !request) {
-      const status = axios.isAxiosError(requestError) ? requestError.response?.status : undefined;
-      const isBadLink = status !== undefined && status >= 400 && status < 500 && status !== 429;
-      if (isBadLink) {
-        return (
-          <Alert variant="danger">
-            <AlertDescription>
-              {errorMessageOf(requestError) ??
-                "This sign-in request is invalid. Start connecting again from the app."}
-            </AlertDescription>
-          </Alert>
-        );
-      }
       return (
         <Alert variant="danger">
           <AlertDescription className="flex flex-col items-start gap-2">
@@ -509,7 +518,7 @@ export const AgentVaultMcpAuthorizePage = () => {
       <link rel="icon" href="/infisical.ico" />
 
       <Card className="my-auto w-full max-w-md shrink-0 gap-5 p-6 pt-7">
-        {renderHeader(params ? request : undefined)}
+        {renderHeader(request)}
         {renderBody()}
 
         <div className="grid grid-cols-[1fr_2fr] gap-2">

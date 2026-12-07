@@ -62,7 +62,11 @@ const SETUPS: TSetup[] = [
     label: "Claude Code",
     add: (mcpUrl) => (
       <Stack gap={8}>
-        <CodeBlock code={`claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`} />
+        <CodeBlock
+          label="Run in your terminal"
+          copyLabel="Copy command"
+          code={`claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`}
+        />
         <Text muted>
           Then run <Mono>/mcp</Mono> in Claude Code, select <Mono>{SERVER_NAME}</Mono> and sign in.
         </Text>
@@ -90,6 +94,8 @@ const SETUPS: TSetup[] = [
           Palette, then start the server and sign in when VS Code asks.
         </Text>
         <CodeBlock
+          label=".vscode/mcp.json"
+          copyLabel="Copy configuration"
           language="json"
           code={JSON.stringify(
             { servers: { [SERVER_NAME]: { type: "http", url: mcpUrl } } },
@@ -105,6 +111,8 @@ const SETUPS: TSetup[] = [
     label: "Codex",
     add: (mcpUrl) => (
       <CodeBlock
+        label="Run in your terminal"
+        copyLabel="Copy commands"
         code={`codex mcp add ${SERVER_NAME} --url ${mcpUrl}\ncodex mcp login ${SERVER_NAME}`}
       />
     )

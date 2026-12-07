@@ -1033,18 +1033,19 @@ const DEMO_MCP_SERVICES = [
   mcpService(7, "zendesk-mcp", "mcp.zendesk.com:443")
 ];
 
+// The backend's exact refusal messages (agent-vault-mcp-endpoint-service.ts), so the demo reads like the product.
 const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotInOrg]:
-    "This MCP URL belongs to an organization you aren't a member of. Ask an admin of that organization to invite you.",
-  [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization this MCP URL belongs to.",
+    "This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to. Check the URL you added to the app.",
+  [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization to connect this app in.",
   [AgentVaultMcpAuthorizationRefusal.SwitchOrg]:
-    "This MCP URL belongs to Acme. Switch to it to continue.",
+    "This MCP URL belongs to another of your organizations. Switch to it to continue.",
   [AgentVaultMcpAuthorizationRefusal.NotAMember]:
     "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
   [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
-    "This proxy's MCP endpoint is turned off. Ask a project admin to turn it back on.",
+    "This proxy's MCP endpoint is turned off. Ask an Agent Vault admin to turn it on in the proxy's settings.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
-    "This MCP URL belongs to Acme. Switch to it to continue."
+    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
 };
 
 // The client ID picks the scenario: "claude" is an app Infisical recognizes, "demo-<refusal>" is refused with that

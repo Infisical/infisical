@@ -55,7 +55,8 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization to connect this app in.",
   [AgentVaultMcpAuthorizationRefusal.SwitchOrg]:
     "This MCP URL belongs to another of your organizations. Switch to it to continue.",
-  [AgentVaultMcpAuthorizationRefusal.NotAMember]: `${NOT_IN_ORG_MESSAGE} If it should be, ask an Agent Vault admin to add you to its project.`,
+  [AgentVaultMcpAuthorizationRefusal.NotAMember]:
+    "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
   [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
     "This proxy's MCP endpoint is turned off. Ask an Agent Vault admin to turn it on in the proxy's settings.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:

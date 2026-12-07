@@ -45,6 +45,11 @@ import { useProject } from "@app/context";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostListIssues } from "@app/helpers/agentVaultHostPattern";
 import {
+  MCP_PUBLIC_URL_MAX_LENGTH,
+  parseMcpPublicUrl,
+  toMcpOrigin
+} from "@app/helpers/agentVaultMcpUrl";
+import {
   AgentVaultTrafficPolicy,
   isServiceHostsPolicy,
   useCreateAgentVaultProxy,
@@ -66,24 +71,6 @@ const TRAFFIC_POLICY_CHOICES = [
     description: "Only allow requests to reach hosts that the session's services cover."
   }
 ];
-
-const MCP_PUBLIC_URL_MAX_LENGTH = 2048;
-
-// The origin the server would store, or null when the value can't be one. Only the shape is checked here: the server
-// refuses Infisical's own address and a URL another proxy uses.
-const toMcpOrigin = (value: string) => {
-  try {
-    const url = new URL(value.trim());
-    const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) return null;
-    if (url.username || url.password || url.search || url.hash) return null;
-    if (url.pathname !== "/") return null;
-    if (url.hostname.endsWith(".")) url.hostname = url.hostname.replace(/\.+$/, "");
-    return url.origin;
-  } catch {
-    return null;
-  }
-};
 
 const schema = z
   .object({
@@ -107,12 +94,9 @@ const schema = z
     mcpPublicUrl: z.string().trim().max(MCP_PUBLIC_URL_MAX_LENGTH)
   })
   .superRefine((data, ctx) => {
-    if (data.mcpPublicUrl && !toMcpOrigin(data.mcpPublicUrl)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["mcpPublicUrl"],
-        message: "Enter only the https address, with no path, such as https://mcp.example.com."
-      });
+    const urlError = data.mcpPublicUrl ? parseMcpPublicUrl(data.mcpPublicUrl).error : undefined;
+    if (urlError) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mcpPublicUrl"], message: urlError });
     } else if (data.mcpEndpointEnabled && !data.mcpPublicUrl) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

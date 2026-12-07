@@ -35,6 +35,7 @@ import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { liveQueryClient } from "../../data/live-query-client";
 import { orgHref, v4Path } from "../../links";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
+import { ServiceIcon } from "../resources/shared";
 
 const ROUTE = v4Path("/agent-vault/mcp/authorize");
 const PAGE_TITLE = "Connect an App";
@@ -125,6 +126,7 @@ const ServiceRow = ({
     <ListRow
       value={service.id}
       label={service.name}
+      media={<ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />}
       title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
       meta={meta}
     />
@@ -233,28 +235,27 @@ const McpAuthorize = () => {
     );
   }
 
+  // There's nothing to approve or deny when the link itself is broken: Deny would return to the address that failed.
+  let linkError: string | null = null;
+  if (!params) linkError = "This sign-in link is missing the app's details.";
+  else if (request.error && isBadLink(request.error))
+    linkError = serverMessage(request.error) ?? "This sign-in request is invalid.";
+  if (linkError) {
+    return (
+      <AuthPage variant="focused" pageTitle={PAGE_TITLE} title="Connect an app">
+        <Alert tone="bad" title={linkError}>
+          Go back to the app and connect again.
+        </Alert>
+      </AuthPage>
+    );
+  }
+
+  // The host is what tells a lookalike apart, so it stays beside a self-chosen name.
+  const allowLabel = data ? `Allow ${mcpAppLabel(data.app)}` : "Allow";
+
   const renderBody = () => {
-    if (!params) {
-      return (
-        <Alert
-          tone="bad"
-          title="This sign-in link is missing the app's details. Start connecting again from the app."
-        />
-      );
-    }
     if (request.isPending) return <Skeleton lines={4} />;
     if (request.error || !data) {
-      if (isBadLink(request.error)) {
-        return (
-          <Alert
-            tone="bad"
-            title={
-              serverMessage(request.error) ??
-              "This sign-in request is invalid. Start connecting again from the app."
-            }
-          />
-        );
-      }
       return (
         <Alert
           tone="bad"
@@ -411,13 +412,13 @@ const McpAuthorize = () => {
             <Button
               variant="accent"
               size="lg"
-              className="flex-2"
+              className="min-w-0 flex-2"
               onClick={handleAllow}
               loading={createAuthorization.isPending}
               disabled={!data || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending}
+              title={allowLabel}
             >
-              {/* The host is what tells a lookalike apart, so it stays beside a self-chosen name. */}
-              {data ? `Allow ${mcpAppLabel(data.app)}` : "Allow"}
+              <span className="min-w-0 truncate">{allowLabel}</span>
             </Button>
           )}
         </Inline>
