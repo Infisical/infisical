@@ -39,6 +39,7 @@ export const RelativeTime = ({ date, timezone }: Props) => {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users need focus to open the exact-time tooltip */}
         <time dateTime={value.toISOString()} className="w-fit cursor-help" tabIndex={0}>
           {timeAgo(value, new Date(current))}
         </time>
