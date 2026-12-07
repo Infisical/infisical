@@ -7915,7 +7915,7 @@ describe("Agent Vault V1 Router", async () => {
 
         const relabel = await bot.as("PATCH", `${sessionsUrl}/${id}`, { label: "after" });
         expect(relabel.statusCode).toBe(400);
-        expect(relabel.json().message).toContain("the user it was started on behalf of, was deleted");
+        expect(relabel.json().message).toContain("the user it was started on behalf of was deleted");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
