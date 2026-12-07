@@ -5,23 +5,29 @@ import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
 
-// The v4 layout can mount on OAuth callback URLs, so its events must not carry query strings or fragments.
-const withoutUrlQueries = (properties?: Record<string, unknown>) =>
+// v4 events need only their own properties; page URLs can hold OAuth codes or resource names.
+const V4_DROPPED_KEYS = new Set([
+  "$current_url",
+  "$pathname",
+  "$referrer",
+  "$referring_domain",
+  "$initial_current_url",
+  "$initial_pathname",
+  "$initial_referrer",
+  "$initial_referring_domain"
+]);
+
+const withoutUrls = (properties?: Record<string, unknown>) =>
   properties &&
-  Object.fromEntries(
-    Object.entries(properties).map(([key, value]) => [
-      key,
-      typeof value === "string" && /^https?:\/\//.test(value) ? value.replace(/[?#].*$/, "") : value
-    ])
-  );
+  Object.fromEntries(Object.entries(properties).filter(([key]) => !V4_DROPPED_KEYS.has(key)));
 
 const beforeSend: BeforeSendFn = (event) =>
   event?.event.startsWith("V4 ")
     ? {
         ...event,
-        properties: withoutUrlQueries(event.properties) ?? event.properties,
-        $set: withoutUrlQueries(event.$set),
-        $set_once: withoutUrlQueries(event.$set_once)
+        properties: withoutUrls(event.properties) ?? event.properties,
+        $set: withoutUrls(event.$set),
+        $set_once: withoutUrls(event.$set_once)
       }
     : event;
 
