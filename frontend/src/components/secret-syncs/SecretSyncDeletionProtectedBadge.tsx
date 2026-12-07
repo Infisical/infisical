@@ -11,7 +11,7 @@ type Props = {
 export const SecretSyncDeletionProtectedBadge = ({ destination }: Props) => (
   <Tooltip>
     <TooltipTrigger asChild>
-      <Badge variant="neutral">
+      <Badge variant="neutral" tabIndex={0}>
         <ShieldCheckIcon />
         Deletion Off
       </Badge>
