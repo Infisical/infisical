@@ -24,6 +24,7 @@ const V4_INFRA = new Set([
 const V4_INFRA_DIRS = ["frontend/src/pages/v4/redirects/"];
 const SOURCE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
 const ROUTE_TREE = join(repoRoot, "frontend/src/routeTree.gen.ts");
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const ESCAPE = /^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?No counterpart:(?:\*\*)?[ \t]*\S/im;
 
 const IMPORT_FROM =
@@ -109,7 +110,7 @@ const importedNames = (clause) => {
       names.push(item.split(/\s+as\s+/)[0].trim());
     }
   }
-  return names;
+  return names.filter((name) => name === "*" || IDENTIFIER.test(name));
 };
 
 const importsOf = (file) => {
@@ -145,12 +146,14 @@ const isBarrel = (file) => {
 };
 
 const declares = (file, name) =>
-  new RegExp(
+  IDENTIFIER.test(name) &&
+  (new RegExp(
     String.raw`export\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|enum|type|interface|namespace)\s+${name}\b`
   ).test(read(file)) ||
-  new RegExp(String.raw`export\s*\{[^}]*\b${name}\b[^}]*\}(?!\s*from)`).test(read(file));
+    new RegExp(String.raw`export\s*\{[^}]*\b${name}\b[^}]*\}(?!\s*from)`).test(read(file)));
 
 const declaresTypeOnly = (file, name) =>
+  IDENTIFIER.test(name) &&
   new RegExp(String.raw`export\s+(?:declare\s+)?(?:type|interface)\s+${name}\b`).test(read(file)) &&
   !new RegExp(
     String.raw`export\s+(?:declare\s+)?(?:const|let|var|function\*?|class|enum)\s+${name}\b`
@@ -290,8 +293,10 @@ for (const path of changed) {
     const domains = module === "" ? [...changedDomains] : domainsReading(module);
     if (domains.some((domain) => changedDomains.has(domain))) groups.data.push(path);
     else groups.uncoveredData.push({ path, domains });
-  } else if (!isFile(abs(path))) groups.ignored.push(path);
-  else if (reachableFromV4().has(abs(path))) groups.shared.push(path);
+  } else if (!isFile(abs(path))) {
+    if (V3_UI_DIRS.some((dir) => path.startsWith(dir)) && isSource(path)) groups.v3.push(path);
+    else groups.ignored.push(path);
+  } else if (reachableFromV4().has(abs(path))) groups.shared.push(path);
   else if (V3_UI_DIRS.some((dir) => path.startsWith(dir))) groups.v3.push(path);
   else groups.ignored.push(path);
 }
@@ -300,32 +305,33 @@ const v3Side = groups.v3.length + groups.uncoveredData.length + groups.data.leng
 const v4Side = groups.v4.length + groups.data.length > 0;
 const hasEscape = ESCAPE.test(prBody());
 const oneSided = v3Side !== v4Side;
-const fails = oneSided && !hasEscape;
+const fails = (oneSided || groups.uncoveredData.length > 0) && !hasEscape;
 
-const list = (paths) => paths.map((path) => `  - ${path}`).join("\n");
+const display = (path) => path.replace(/[^\w./@$()[\]+-]/g, "?");
+const list = (paths) => paths.map((path) => `  - \`${display(path)}\``).join("\n");
 const summary = [
   `v3 files: ${groups.v3.length}, v4 files: ${groups.v4.length}, data hooks with v4 wiring: ${groups.data.length}, data hooks without v4 wiring: ${groups.uncoveredData.length}, shared files: ${groups.shared.length}`
 ];
-if (!oneSided) {
+if (!fails && !oneSided) {
   summary.push(v3Side ? "Both v3 and v4 changed." : "No one-sided v3 or v4 change.");
 } else if (hasEscape) {
-  summary.push('Only one side changed, and the PR description explains why ("No counterpart:").');
-} else if (v3Side) {
-  summary.push("This PR changes the v3 frontend only.");
-  if (groups.v3.length) summary.push("v3 pages and components:", list(groups.v3));
+  summary.push('The PR description explains the missing counterpart ("No counterpart:").');
+} else {
+  if (oneSided && v3Side) summary.push("This PR changes the v3 frontend only.");
+  if (oneSided && v3Side && groups.v3.length)
+    summary.push("v3 pages and components:", list(groups.v3));
+  if (oneSided && v4Side) summary.push("This PR changes the v4 frontend only:", list(groups.v4));
   if (groups.uncoveredData.length) {
     summary.push(
       "Data hooks with no matching v4 data change. v4 pages read data through useV4Adapter, so also update the domain's contract, live and demo files under frontend/src/pages/v4/data/<domain>/:",
       groups.uncoveredData
         .map(
           ({ path, domains }) =>
-            `  - ${path} (${domains.length ? `read by v4 data domains: ${domains.join(", ")}` : "no v4 data domain reads it yet"})`
+            `  - \`${display(path)}\` (${domains.length ? `read by v4 data domains: ${domains.join(", ")}` : "no v4 data domain reads it yet"})`
         )
         .join("\n")
     );
   }
-} else {
-  summary.push("This PR changes the v4 frontend only:", list(groups.v4));
 }
 if (fails) {
   summary.push(
@@ -339,7 +345,7 @@ if (fails) {
   console.error(text);
   if (process.env.GITHUB_ACTIONS) {
     const files = [...groups.v3, ...groups.uncoveredData.map(({ path }) => path), ...groups.v4];
-    console.log(`::error title=Missing v3/v4 parity::${files.join(", ")}`);
+    console.log(`::error title=Missing v3/v4 parity::${files.map(display).join(", ")}`);
   }
   process.exit(1);
 }
