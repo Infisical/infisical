@@ -44,10 +44,9 @@ export type TSlackIntegrationConfig = { siteUrl: string | undefined; isCloud: bo
 export type THandleSlackOAuthCallbackInput = {
   request: IncomingMessage;
   response: ServerResponse;
-  // orgId is undefined when the install's metadata names none. returnTo is a path in that org to open, when the
-  // reinstall URL asked for one.
-  onSuccess: (result: { orgId?: string; returnTo?: string }) => Promise<void>;
-  onFailure: () => Promise<void>;
+  // Sends the browser on once the install is handled: to the reinstall URL's return path, or the org's workflow
+  // integration settings, or the site root when the install failed or its metadata named no org.
+  redirect: (url: string) => Promise<void>;
 };
 
 export type TSlackIntegrationService = {
@@ -123,8 +122,9 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     return { url, integration };
   }
 
-  async handleOAuthCallback({ request, response, onSuccess, onFailure }: THandleSlackOAuthCallbackInput) {
+  async handleOAuthCallback({ request, response, redirect }: THandleSlackOAuthCallbackInput) {
     const credentials = await this.credentials();
+    const { siteUrl } = this.config;
     await this.slackClient.handleOAuthCallback({
       credentials,
       request,
@@ -133,12 +133,14 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       onSuccess: (metadata) => {
         const parsed = parseMetadata(metadata);
         const orgId = parsed?.orgId;
-        return onSuccess({
-          orgId,
-          returnTo: orgId && isReturnPathInOrg(orgId, parsed?.returnTo) ? parsed?.returnTo : undefined
-        });
+        if (!orgId) return redirect(siteUrl as string);
+        return redirect(
+          isReturnPathInOrg(orgId, parsed?.returnTo)
+            ? `${siteUrl}${parsed?.returnTo}`
+            : `${siteUrl}/organizations/${orgId}/settings?selectedTab=workflow-integrations`
+        );
       },
-      onFailure
+      onFailure: () => redirect(siteUrl as string)
     });
   }
 

@@ -26,11 +26,10 @@ export const registerSlackRoutes = async (
   {
     slackIntegrationService,
     slackInteractionService,
-    siteUrl,
     auditLogRecorderService
   }: Pick<
     TWorkflowIntegrationsRouterDeps,
-    "slackIntegrationService" | "slackInteractionService" | "siteUrl" | "auditLogRecorderService"
+    "slackIntegrationService" | "slackInteractionService" | "auditLogRecorderService"
   >
 ) => {
   server.route({
@@ -335,21 +334,8 @@ export const registerSlackRoutes = async (
       await slackIntegrationService.handleOAuthCallback({
         request: req.raw,
         response: res.raw,
-        onFailure: async () => {
-          await res.redirect(siteUrl as string);
-        },
-        // Fall back to the site root (like the failure path) if orgId is missing, rather than
-        // redirecting to a broken /organizations/undefined/settings page.
-        onSuccess: async ({ orgId, returnTo }) => {
-          if (!orgId) {
-            await res.redirect(siteUrl as string);
-            return;
-          }
-          await res.redirect(
-            returnTo
-              ? `${siteUrl}${returnTo}`
-              : `${siteUrl}/organizations/${orgId}/settings?selectedTab=workflow-integrations`
-          );
+        redirect: async (url) => {
+          await res.redirect(url);
         }
       });
     }

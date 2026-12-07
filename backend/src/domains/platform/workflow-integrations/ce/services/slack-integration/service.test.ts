@@ -38,21 +38,18 @@ const seedSlackWithToken = async (h: TH, orgId: string, token: string, slug?: st
 };
 
 const runCallback = async (h: TH) => {
-  const outcome: { result?: "success" | "failure"; orgId?: string; returnTo?: string } = {};
+  const outcome: { url?: string } = {};
   await h.module.slackIntegrationService.handleOAuthCallback({
     request: {} as never,
     response: {} as never,
-    onSuccess: async ({ orgId, returnTo }) => {
-      outcome.result = "success";
-      outcome.orgId = orgId;
-      if (returnTo) outcome.returnTo = returnTo;
-    },
-    onFailure: async () => {
-      outcome.result = "failure";
+    redirect: async (url) => {
+      outcome.url = url;
     }
   });
   return outcome;
 };
+
+const settingsUrl = (orgId: string) => `${SITE_URL}/organizations/${orgId}/settings?selectedTab=workflow-integrations`;
 
 describe("SlackIntegrationService.getInstallUrl", () => {
   test("should carry the slug, description and org in the metadata and redirect to the Slack OAuth route", async () => {
@@ -131,7 +128,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
 
     // Assert
     const [created] = await h.memory.workflowIntegrationStore.listByOrg(orgId);
-    expect(outcome).toEqual({ result: "success", orgId });
+    expect(outcome.url).toBe(settingsUrl(orgId));
     expect(created).toMatchObject({
       slug: "alerts",
       description: "Alert channel",
@@ -153,7 +150,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
 
     // Assert
     const all = await h.memory.workflowIntegrationStore.listByOrg(orgId);
-    expect(outcome).toEqual({ result: "success", orgId });
+    expect(outcome.url).toBe(settingsUrl(orgId));
     expect(all.map((integration) => [integration.id, integration.slug])).toEqual([[existing.id, "alerts"]]);
     expect(await h.decryptForOrg(orgId, all[0].slackInstallation().encryptedBotAccessToken)).toBe("xoxb-new");
   });
@@ -207,7 +204,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
     const outcome = await runCallback(h);
 
     // Assert
-    expect(outcome).toEqual({ result: "success", orgId, returnTo });
+    expect(outcome.url).toBe(`${SITE_URL}${returnTo}`);
   });
 
   test("should drop a return path outside the install's org", async () => {
@@ -223,7 +220,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
     const outcome = await runCallback(h);
 
     // Assert
-    expect(outcome).toEqual({ result: "success", orgId });
+    expect(outcome.url).toBe(settingsUrl(orgId));
   });
 
   test("should fail an enterprise install and store nothing", async () => {
@@ -236,7 +233,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
     const outcome = await runCallback(h);
 
     // Assert
-    expect(outcome.result).toBe("failure");
+    expect(outcome.url).toBe(SITE_URL);
     expect(await h.memory.workflowIntegrationStore.listByOrg(orgId)).toEqual([]);
   });
 
@@ -255,7 +252,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
 
     // Assert
     const stored = await h.memory.workflowIntegrationStore.findById(theirs.id);
-    expect(outcome.result).toBe("failure");
+    expect(outcome.url).toBe(SITE_URL);
     expect(stored?.toJSON()).toEqual(theirs.toJSON());
   });
 
@@ -271,7 +268,7 @@ describe("SlackIntegrationService.handleOAuthCallback", () => {
 
     // Assert
     const stored = await h.memory.workflowIntegrationStore.findById(teams.id);
-    expect(outcome.result).toBe("failure");
+    expect(outcome.url).toBe(SITE_URL);
     expect(stored?.toJSON()).toEqual(teams.toJSON());
   });
 });

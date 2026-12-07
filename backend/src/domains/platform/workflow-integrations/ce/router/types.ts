@@ -11,7 +11,5 @@ export type TWorkflowIntegrationsRouterDeps = {
   slackIntegrationService: TSlackIntegrationService;
   microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
   slackInteractionService: TSlackInteractionService;
-  // Where Slack's OAuth redirect sends the browser back to.
-  siteUrl: string | undefined;
   auditLogRecorderService: TAuditLogRecorderService;
 };

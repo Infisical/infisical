@@ -18,6 +18,7 @@ import { FakeSlackClient } from "@app/domains/platform/workflow-integrations/ce/
 
 const SLACK = { clientId: "slack-client", clientSecret: "slack-secret" };
 const TEAMS = { appId: "teams-app", clientSecret: "teams-secret", botId: "teams-bot" };
+const SITE_URL = "https://app.infisical.test";
 
 // For integration tests that need real Slack and Teams integration rows (the chat config tables point at them). It
 // installs them through Workflow Integrations' own services, over Postgres, with fake providers.
@@ -39,7 +40,7 @@ export const seedWorkflowIntegrations = async (db: TDbClient) => {
     orgPermissionService,
     kmsDataKeyService: new FakeKmsCore().kmsDataKeyService,
     instanceConfigService,
-    siteUrl: "https://app.infisical.test",
+    siteUrl: SITE_URL,
     authSecret: "auth-secret",
     isCloud: false,
     isProductionMode: false,
@@ -66,9 +67,9 @@ export const seedWorkflowIntegrations = async (db: TDbClient) => {
     await module.slackIntegrationService.handleOAuthCallback({
       request: {} as never,
       response: {} as never,
-      onSuccess: async () => undefined,
-      onFailure: async () => {
-        throw new Error("The Slack install failed");
+      // A failed install sends the browser to the site root; a stored one, to the org's settings.
+      redirect: async (url) => {
+        if (url === SITE_URL) throw new Error("The Slack install failed");
       }
     });
     const actor = await adminOf(orgId);

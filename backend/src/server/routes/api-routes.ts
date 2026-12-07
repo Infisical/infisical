@@ -151,7 +151,6 @@ export const registerApiRoutes = async (
               slackIntegrationService: domains.workflowIntegrations.slackIntegrationService,
               microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
               slackInteractionService: domains.workflowIntegrations.slackInteractionService,
-              siteUrl: getConfig().SITE_URL,
               auditLogRecorderService: domains.auditLog.auditLogRecorderService
             });
           },
