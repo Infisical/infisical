@@ -27,6 +27,7 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
+import { expandedChainBytes, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
 import { CA_ONLY_WINDOWS_STORES, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
 import {
   HostCertificateChainKind,
@@ -199,25 +200,6 @@ const buildStoreLocationDetails = (
 
 const isWindowsCertificateStore = (store: string): store is WindowsCertificateStore =>
   (Object.values(WindowsCertificateStore) as string[]).includes(store);
-
-type TPooledChains = Pick<TWindowsStoreCertificate, "chains">;
-
-export const expandedChainBytes = (certificates: TPooledChains[], pool: Buffer[]) =>
-  certificates.reduce(
-    (total, cert) =>
-      total +
-      (cert.chains ?? []).reduce(
-        (sum, chain) => sum + chain.indexes.reduce((bytes, idx) => bytes + (pool[idx]?.length ?? 0), 0),
-        0
-      ),
-    0
-  );
-
-export const resolveStoreChains = (cert: TPooledChains, pool: Buffer[], importStandaloneCa: boolean) =>
-  (cert.chains ?? [])
-    .filter((chain) => chain.kind === HostCertificateChainKind.Leaf || importStandaloneCa)
-    .filter((chain) => chain.indexes.length > 0 && chain.indexes.every((idx) => idx < pool.length))
-    .map((chain) => chain.indexes.map((idx) => pool[idx]));
 
 export const writeStoreCertificate = async (
   host: TScannedWindowsHost,

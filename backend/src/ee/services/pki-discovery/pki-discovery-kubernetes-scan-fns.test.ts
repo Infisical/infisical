@@ -211,7 +211,17 @@ describe("removeMissingKubernetesSecrets", () => {
   const scanTime = new Date("2026-12-02T00:00:00Z");
   const installationDAL = () => ({
     findKubernetesSecretsByCluster: vi.fn().mockResolvedValue([installation("deleted", "prod", "old-tls")]),
-    deleteByIds: vi.fn().mockResolvedValue([{ id: "deleted", name: "prod/old-tls" }]),
+    deleteByIds: vi.fn(
+      async (
+        _projectId: string,
+        _ids: string[],
+        options?: { lastSeenBefore?: Date; onBatchDeleted?: (rows: { id: string; name: string }[]) => Promise<void> }
+      ) => {
+        const rows = [{ id: "deleted", name: "prod/old-tls" }];
+        await options?.onBatchDeleted?.(rows);
+        return rows;
+      }
+    ),
     primaryNode: vi.fn().mockReturnValue("primary")
   });
   const remove = (
@@ -234,24 +244,23 @@ describe("removeMissingKubernetesSecrets", () => {
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
     await expect(remove(scan, dal, onRemoved)).resolves.toBe(1);
-    expect(dal.deleteByIds).toHaveBeenCalledWith("project-1", ["deleted"], { lastSeenBefore: scanTime });
+    const [projectId, ids, options] = dal.deleteByIds.mock.calls[0];
+    expect([projectId, ids]).toEqual(["project-1", ["deleted"]]);
+    expect(options?.lastSeenBefore).toBe(scanTime);
     expect(onRemoved).toHaveBeenCalledWith([{ id: "deleted", name: "prod/old-tls" }]);
   });
 
-  test("reports each batch it deleted before a later batch fails", async () => {
-    const stale = Array.from({ length: 501 }, (_, i) => installation(`gone-${i}`, "prod", `old-${i}-tls`));
+  test("reports each batch that committed before a later batch fails", async () => {
     const dal = installationDAL();
-    dal.findKubernetesSecretsByCluster.mockResolvedValue(stale);
-    dal.deleteByIds
-      .mockImplementationOnce(async (_projectId: string, ids: string[]) => ids.map((id) => ({ id, name: id })))
-      .mockRejectedValueOnce(new Error("connection lost"));
+    dal.deleteByIds.mockImplementationOnce(async (_projectId, _ids, options) => {
+      await options?.onBatchDeleted?.([{ id: "deleted", name: "prod/old-tls" }]);
+      throw new Error("connection lost");
+    });
     const onRemoved = vi.fn().mockResolvedValue(undefined);
     const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
 
     await expect(remove(scan, dal, onRemoved)).rejects.toThrow("connection lost");
-    expect(dal.deleteByIds).toHaveBeenCalledTimes(2);
-    expect(onRemoved).toHaveBeenCalledTimes(1);
-    expect(onRemoved.mock.calls[0][0]).toHaveLength(500);
+    expect(onRemoved).toHaveBeenCalledWith([{ id: "deleted", name: "prod/old-tls" }]);
   });
 
   test("does not look for installations to remove after a scan that stopped early", async () => {

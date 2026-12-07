@@ -6,6 +6,7 @@ import { GatewayTransportError, NotFoundError } from "@app/lib/errors";
 
 import { computeCertFingerprint, parseCertificateDer } from "./pki-discovery-fns";
 import {
+  importCertificateChains,
   scanHost,
   THostScanDeps,
   toHostScanErrorMessage,
@@ -254,6 +255,45 @@ describe("upsertInstallationWithLinks", () => {
     expect(result.upsertCertLink).toHaveBeenCalledTimes(2);
     expect(result.deleteLinksNotIn).toHaveBeenCalledWith("installation-1", ["leaf", "standalone-ca"], result.tx);
   });
+});
+
+test("importCertificateChains tries a certificate once per scan, even when the import failed", async () => {
+  const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify"
+  ])) as CryptoKeyPair;
+  const der = Buffer.from(
+    (
+      await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: "0e0f10",
+        name: "CN=repeated.example.com",
+        notBefore: new Date("2026-01-01T00:00:00Z"),
+        notAfter: new Date("2027-01-01T00:00:00Z"),
+        keys,
+        signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+      })
+    ).rawData
+  );
+  const findOneLiveFirst = vi.fn().mockResolvedValue(undefined);
+  const deps = {
+    certificateDAL: {
+      findOneLiveFirst,
+      primaryNode: vi.fn(),
+      transaction: vi.fn().mockRejectedValue(new Error("database unavailable"))
+    },
+    certificateBodyDAL: {}
+  } as unknown as THostScanDeps;
+  const ctx = {
+    projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+    scanTime: new Date("2026-10-07T00:00:00Z"),
+    importStandaloneCaCertificates: false,
+    kmsEncryptor: vi.fn(),
+    certificateIdsByFingerprint: new Map<string, string | null>()
+  };
+
+  await expect(importCertificateChains([[der]], {}, ctx, deps)).resolves.toEqual([]);
+  await expect(importCertificateChains([[der], [der]], {}, ctx, deps)).resolves.toEqual([]);
+  expect(findOneLiveFirst).toHaveBeenCalledTimes(1);
 });
 
 test("parseCertificateDer reads subject and issuer fields without escaping", async () => {

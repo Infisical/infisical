@@ -9,8 +9,6 @@ import {
   WindowsCertificateStore
 } from "./pki-discovery-types";
 import {
-  expandedChainBytes,
-  resolveStoreChains,
   storeCertificatePath,
   summarizeWindowsScanIssues,
   WindowsCertificateScanResponseSchema
@@ -109,31 +107,6 @@ describe("WindowsCertificateScanResponseSchema", () => {
     });
     expect(parsed.certificates?.[0].status).toBe(HostCertificateFileStatus.ReadFailed);
     expect(parsed.certificates?.[0].chains?.[0].kind).toBe(HostCertificateChainKind.Ca);
-  });
-});
-
-describe("resolveStoreChains", () => {
-  const pool = [Buffer.from("leaf"), Buffer.from("issuer")];
-  const cert = (chains: { kind: HostCertificateChainKind; indexes: number[] }[]) => ({
-    store: WindowsCertificateStore.Personal,
-    thumbprint: "AA",
-    hasPrivateKey: true,
-    status: HostCertificateFileStatus.Ok,
-    chains
-  });
-
-  test("maps pool indexes to certificates, leaf first", () => {
-    expect(resolveStoreChains(cert([{ kind: HostCertificateChainKind.Leaf, indexes: [0, 1] }]), pool, false)).toEqual([
-      [pool[0], pool[1]]
-    ]);
-  });
-
-  test("skips CA chains unless CA certificates are included, and drops out-of-range indexes", () => {
-    expect(resolveStoreChains(cert([{ kind: HostCertificateChainKind.Ca, indexes: [1] }]), pool, false)).toEqual([]);
-    expect(resolveStoreChains(cert([{ kind: HostCertificateChainKind.Ca, indexes: [1] }]), pool, true)).toHaveLength(1);
-    expect(resolveStoreChains(cert([{ kind: HostCertificateChainKind.Leaf, indexes: [0, 7] }]), pool, true)).toEqual(
-      []
-    );
   });
 });
 
@@ -251,19 +224,5 @@ describe("summarizeWindowsScanIssues", () => {
 
   test("reports nothing for a clean scan", () => {
     expect(summarizeWindowsScanIssues("web-01", { host: { hostname: "web-01" }, certificates: [] })).toEqual([]);
-  });
-});
-
-describe("expandedChainBytes", () => {
-  test("counts every pooled certificate a chain references", () => {
-    const pool = [Buffer.alloc(100), Buffer.alloc(40)];
-    const cert = {
-      store: WindowsCertificateStore.Personal,
-      thumbprint: "AA",
-      hasPrivateKey: false,
-      status: HostCertificateFileStatus.Ok,
-      chains: [{ kind: HostCertificateChainKind.Leaf, indexes: [0, 1] }]
-    };
-    expect(expandedChainBytes([cert, { ...cert, thumbprint: "BB" }], pool)).toBe(280);
   });
 });

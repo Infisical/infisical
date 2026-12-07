@@ -416,7 +416,8 @@ export type TWriteContext = {
   scanTime: Date;
   importStandaloneCaCertificates: boolean;
   kmsEncryptor: TKmsEncryptor;
-  certificateIdsByFingerprint: Map<string, string>;
+  // Null for a certificate that failed to import, so the scan tries each certificate once.
+  certificateIdsByFingerprint: Map<string, string | null>;
   targetInstallationId?: string;
 };
 
@@ -445,9 +446,9 @@ export const importCertificateChains = async (
   for (const chain of chains) {
     const parsed = parseCertificateDer(chain[0]);
     if (!parsed) continue; // eslint-disable-line no-continue
-    const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
-    if (knownCertificateId) {
-      certificateIds.push(knownCertificateId);
+    if (ctx.certificateIdsByFingerprint.has(parsed.fingerprint)) {
+      const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
+      if (knownCertificateId) certificateIds.push(knownCertificateId);
       continue; // eslint-disable-line no-continue
     }
     parsed.pemChain = [...parsed.pemChain, ...chain.slice(1).map(derToPem)];
@@ -468,10 +469,8 @@ export const importCertificateChains = async (
         issuerOrganization: parsed.issuerOrganization
       }
     );
-    if (certificateId) {
-      ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
-      certificateIds.push(certificateId);
-    }
+    ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
+    if (certificateId) certificateIds.push(certificateId);
   }
   return certificateIds;
 };

@@ -5,7 +5,6 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
 import {
   callKubernetesCertificateScan,
   KubernetesScanAuthMethod,
@@ -42,6 +41,7 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
+import { countItemsWithinChainBudget, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import { KubernetesTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -55,7 +55,6 @@ import {
   TKubernetesTargetConfig,
   TPkiInstallationLocationDetails
 } from "./pki-discovery-types";
-import { expandedChainBytes, resolveStoreChains } from "./pki-discovery-windows-scan-fns";
 
 export const MAX_KUBERNETES_SCAN_SECRETS = 5000;
 const MAX_KUBERNETES_CHAINS_PER_SECRET = 10;
@@ -354,8 +353,6 @@ export const selectKubernetesSecretsToRemove = (
 
 type TRemovedInstallation = { id: string; name?: string | null };
 
-const REMOVAL_BATCH_SIZE = 500;
-
 export const removeMissingKubernetesSecrets = async (
   projectId: string,
   clusterId: string,
@@ -373,23 +370,16 @@ export const removeMissingKubernetesSecrets = async (
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
-  let removedCount = 0;
-  // Each batch commits on its own, so it is reported before the next one runs: if a later batch fails, every
-  // deletion that already committed has still been recorded.
-  for (let start = 0; start < idsToRemove.length; start += REMOVAL_BATCH_SIZE) {
-    // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
-    // this listing, so the check runs in the delete itself, against the row as it is then.
-    // eslint-disable-next-line no-await-in-loop
-    const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(
-      projectId,
-      idsToRemove.slice(start, start + REMOVAL_BATCH_SIZE),
-      { lastSeenBefore: scanTime }
-    );
-    removedCount += removed.length;
-    // eslint-disable-next-line no-await-in-loop
-    if (removed.length > 0) await onRemoved(removed);
-  }
-  return removedCount;
+  if (idsToRemove.length === 0) return 0;
+  // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
+  // this listing, so the check runs in the delete itself, against the row as it is then.
+  const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove, {
+    lastSeenBefore: scanTime,
+    onBatchDeleted: async (batch) => {
+      if (batch.length > 0) await onRemoved(batch);
+    }
+  });
+  return removed.length;
 };
 
 // The installation is already gone when this runs, so a failure to record it is logged rather than failing the scan.
@@ -517,14 +507,16 @@ const scanKubernetesConnection = async (
     const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
     const secrets = response.secrets ?? [];
     const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
-    if (expandedChainBytes(secrets, pool) > MAX_KUBERNETES_EXPANDED_CHAIN_BYTES) {
-      throw new BadRequestError({
-        message: "The scan found more certificate data than one scan can return. List fewer namespaces on the job."
-      });
+    // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
+    const importable = countItemsWithinChainBudget(secrets, pool, MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
+    if (importable < secrets.length) {
+      issues.push(
+        `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - importable).toLocaleString("en-US")} secrets were not checked`
+      );
     }
 
     await run.writeLimit(async () => {
-      for (const secret of secrets) {
+      for (const secret of secrets.slice(0, importable)) {
         try {
           // eslint-disable-next-line no-await-in-loop
           const result = await writeKubernetesSecret(scannedCluster, secret, pool, run.ctx, deps);

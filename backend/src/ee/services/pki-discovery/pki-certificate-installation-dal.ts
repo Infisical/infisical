@@ -355,7 +355,19 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
   };
 
   // lastSeenBefore skips a row that a later scan saw, checked against the row at delete time.
-  const deleteByIds = async (projectId: string, ids: string[], { lastSeenBefore }: { lastSeenBefore?: Date } = {}) => {
+  const deleteByIds = async (
+    projectId: string,
+    ids: string[],
+    {
+      lastSeenBefore,
+      onBatchDeleted
+    }: {
+      lastSeenBefore?: Date;
+      // Each batch commits on its own, so a caller that records deletions gets every batch that committed, even when a
+      // later batch fails.
+      onBatchDeleted?: (rows: Pick<TPkiCertificateInstallations, "id" | "name">[]) => Promise<void>;
+    } = {}
+  ) => {
     try {
       const deleted: Pick<TPkiCertificateInstallations, "id" | "name">[] = [];
       for (let start = 0; start < ids.length; start += DELETE_BATCH_SIZE) {
@@ -369,6 +381,8 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
           .delete()
           .returning(["id", "name"])) as Pick<TPkiCertificateInstallations, "id" | "name">[];
         deleted.push(...rows);
+        // eslint-disable-next-line no-await-in-loop
+        if (onBatchDeleted) await onBatchDeleted(rows);
       }
       return deleted;
     } catch (error) {
