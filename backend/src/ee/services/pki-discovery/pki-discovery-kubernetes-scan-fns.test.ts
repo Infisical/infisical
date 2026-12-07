@@ -14,6 +14,7 @@ import {
   recordRemovedInstallations,
   removeMissingKubernetesSecrets,
   selectKubernetesSecretsToRemove,
+  selectStillScannedByJob,
   summarizeKubernetesScanIssues,
   TKubernetesCertificateScanResponse,
   widensKubernetesNamespaces
@@ -29,6 +30,8 @@ import {
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
 const CLUSTER_ID = "0b0f1c0e-6f1c-4f6e-9d53-2f3a1c9f7a11";
+const CONNECTION_ID = "5d1e3f0a-2b4c-4d6e-8f10-2a3b4c5d6e7f";
+const OTHER_CONNECTION_ID = "9a8b7c6d-5e4f-4a3b-9c1d-0e1f2a3b4c5d";
 const ALL_NAMESPACES = "";
 
 const response = (
@@ -220,34 +223,68 @@ describe("selectKubernetesSecretsToRemove", () => {
   });
 });
 
+describe("selectStillScannedByJob", () => {
+  const job = (namespaces: string[], overrides: { isActive?: boolean; connectionIds?: string[] } = {}) => ({
+    isActive: overrides.isActive ?? true,
+    targetConfig: { connectionIds: overrides.connectionIds ?? [CONNECTION_ID], namespaces }
+  });
+  const installations = [
+    { id: "in-prod", namespace: "prod" },
+    { id: "in-staging", namespace: "staging" }
+  ];
+
+  test("keeps every installation while the job still scans the connection in every namespace", () => {
+    expect(selectStillScannedByJob(job([]), CONNECTION_ID, installations)).toEqual(["in-prod", "in-staging"]);
+  });
+
+  test("keeps only installations in namespaces the job still scans", () => {
+    expect(selectStillScannedByJob(job(["prod"]), CONNECTION_ID, installations)).toEqual(["in-prod"]);
+  });
+
+  test("keeps nothing once the job is deleted, paused, or no longer scans the connection", () => {
+    expect(selectStillScannedByJob(undefined, CONNECTION_ID, installations)).toEqual([]);
+    expect(selectStillScannedByJob(job([], { isActive: false }), CONNECTION_ID, installations)).toEqual([]);
+    expect(
+      selectStillScannedByJob(job([], { connectionIds: [OTHER_CONNECTION_ID] }), CONNECTION_ID, installations)
+    ).toEqual([]);
+    expect(selectStillScannedByJob({ isActive: true, targetConfig: {} }, CONNECTION_ID, installations)).toEqual([]);
+  });
+});
+
 describe("removeMissingKubernetesSecrets", () => {
   const scanTime = new Date("2026-12-02T00:00:00Z");
+  type TDeleteOptions = {
+    lastSeenBefore?: Date;
+    removableInBatch?: (batchIds: string[], tx: unknown) => Promise<string[]>;
+    onBatchDeleted?: (rows: { id: string; name: string }[]) => Promise<void>;
+  };
   const installationDAL = () => ({
     findKubernetesSecretsByCluster: vi.fn().mockResolvedValue([installation("deleted", "prod", "old-tls")]),
-    deleteByIds: vi.fn(
-      async (
-        _projectId: string,
-        _ids: string[],
-        options?: { lastSeenBefore?: Date; onBatchDeleted?: (rows: { id: string; name: string }[]) => Promise<void> }
-      ) => {
-        const rows = [{ id: "deleted", name: "prod/old-tls" }];
-        await options?.onBatchDeleted?.(rows);
-        return rows;
-      }
-    ),
+    deleteByIds: vi.fn(async (_projectId: string, ids: string[], options?: TDeleteOptions) => {
+      const removable = options?.removableInBatch ? await options.removableInBatch(ids, "tx") : ids;
+      const rows = removable.map((id) => ({ id, name: "prod/old-tls" }));
+      await options?.onBatchDeleted?.(rows);
+      return rows;
+    }),
     primaryNode: vi.fn().mockReturnValue("primary")
   });
+  const configDAL = (job: { isActive: boolean; targetConfig: unknown } | undefined) => ({
+    findByIdForShare: vi.fn().mockResolvedValue(job)
+  });
+  const activeJob = { isActive: true, targetConfig: { connectionIds: [CONNECTION_ID], namespaces: [] } };
   const remove = (
     scan: TKubernetesCertificateScanResponse,
     dal: ReturnType<typeof installationDAL>,
-    onRemoved = vi.fn().mockResolvedValue(undefined)
+    onRemoved = vi.fn().mockResolvedValue(undefined),
+    jobs = configDAL(activeJob)
   ) =>
     removeMissingKubernetesSecrets(
-      "project-1",
-      CLUSTER_ID,
+      { projectId: "project-1", discoveryId: "discovery-1", connectionId: CONNECTION_ID, clusterId: CLUSTER_ID },
       scan,
       scanTime,
-      { pkiCertificateInstallationDAL: dal } as unknown as Parameters<typeof removeMissingKubernetesSecrets>[4],
+      { pkiCertificateInstallationDAL: dal, pkiDiscoveryConfigDAL: jobs } as unknown as Parameters<
+        typeof removeMissingKubernetesSecrets
+      >[3],
       onRemoved
     );
 
@@ -261,6 +298,17 @@ describe("removeMissingKubernetesSecrets", () => {
     expect([projectId, ids]).toEqual(["project-1", ["deleted"]]);
     expect(options?.lastSeenBefore).toBe(scanTime);
     expect(onRemoved).toHaveBeenCalledWith([{ id: "deleted", name: "prod/old-tls" }]);
+  });
+
+  test("rereads the job in each delete batch and removes nothing once it is gone", async () => {
+    const dal = installationDAL();
+    const jobs = configDAL(undefined);
+    const onRemoved = vi.fn().mockResolvedValue(undefined);
+    const scan = response({ scopes: [{ namespace: "prod", status: KubernetesScanScopeStatus.Ok }] });
+
+    await expect(remove(scan, dal, onRemoved, jobs)).resolves.toBe(0);
+    expect(jobs.findByIdForShare).toHaveBeenCalledWith("discovery-1", "tx");
+    expect(onRemoved).not.toHaveBeenCalled();
   });
 
   test("reports each batch that committed before a later batch fails", async () => {

@@ -2,6 +2,7 @@ import { HttpStatusCode } from "axios";
 import RE2 from "re2";
 import { z } from "zod";
 
+import { TPkiDiscoveryConfigs } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -357,28 +358,52 @@ export const selectKubernetesSecretsToRemove = (
 
 type TRemovedInstallation = { id: string; name?: string | null };
 
+// The job can be paused, edited or deleted while the gateway lists the cluster. A scan removes an installation only
+// while the job is active, still scans the connection the listing came from, and still scans the installation's
+// namespace.
+export const selectStillScannedByJob = (
+  job: Pick<TPkiDiscoveryConfigs, "isActive" | "targetConfig"> | undefined,
+  connectionId: string,
+  installations: { id: string; namespace: string | null }[]
+): string[] => {
+  if (!job?.isActive) return [];
+  const target = KubernetesTargetConfigSchema.safeParse(job.targetConfig);
+  if (!target.success || !target.data.connectionIds.includes(connectionId)) return [];
+  const { namespaces } = target.data;
+  return installations
+    .filter(({ namespace }) => namespaces.length === 0 || (namespace !== null && namespaces.includes(namespace)))
+    .map(({ id }) => id);
+};
+
 export const removeMissingKubernetesSecrets = async (
-  projectId: string,
-  clusterId: string,
+  scan: { projectId: string; discoveryId: string; connectionId: string; clusterId: string },
   response: TKubernetesCertificateScanResponse,
   scanTime: Date,
-  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL">,
+  deps: Pick<THostScanDeps, "pkiCertificateInstallationDAL" | "pkiDiscoveryConfigDAL">,
   onRemoved: (removed: TRemovedInstallation[]) => Promise<void>
 ): Promise<number> => {
   if (response.truncatedReason || !response.scopes.some((scope) => scope.status === KubernetesScanScopeStatus.Ok)) {
     return 0;
   }
   const existing = await deps.pkiCertificateInstallationDAL.findKubernetesSecretsByCluster(
-    projectId,
-    clusterId,
+    scan.projectId,
+    scan.clusterId,
     deps.pkiCertificateInstallationDAL.primaryNode()
   );
   const idsToRemove = selectKubernetesSecretsToRemove(existing, response);
   if (idsToRemove.length === 0) return 0;
+  const namespaceById = new Map(existing.map(({ id, namespace }) => [id, namespace]));
   // Another scan of the same cluster can finish first. An installation it saw after this scan started is newer than
-  // this listing, so the check runs in the delete itself, against the row as it is then.
-  const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(projectId, idsToRemove, {
+  // this listing, so the check runs in the delete itself, against the row as it is then. The job is read in the same
+  // transaction, under a lock that makes an edit or delete of the job wait for the batch.
+  const removed = await deps.pkiCertificateInstallationDAL.deleteByIds(scan.projectId, idsToRemove, {
     lastSeenBefore: scanTime,
+    removableInBatch: async (batchIds, tx) =>
+      selectStillScannedByJob(
+        await deps.pkiDiscoveryConfigDAL.findByIdForShare(scan.discoveryId, tx),
+        scan.connectionId,
+        batchIds.map((id) => ({ id, namespace: namespaceById.get(id) ?? null }))
+      ),
     onBatchDeleted: async (batch) => {
       if (batch.length > 0) await onRemoved(batch);
     }
@@ -561,8 +586,12 @@ const scanKubernetesConnection = async (
 
       try {
         const removedCount = await removeMissingKubernetesSecrets(
-          run.projectId,
-          scannedCluster.clusterId,
+          {
+            projectId: run.projectId,
+            discoveryId: run.discoveryId,
+            connectionId: scannedCluster.connectionId,
+            clusterId: scannedCluster.clusterId
+          },
           response,
           run.ctx.scanTime,
           deps,

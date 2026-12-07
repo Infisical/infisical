@@ -360,9 +360,12 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
     ids: string[],
     {
       lastSeenBefore,
+      removableInBatch,
       onBatchDeleted
     }: {
       lastSeenBefore?: Date;
+      // Runs in each batch's transaction, before its delete, and returns the IDs in the batch that may be deleted.
+      removableInBatch?: (batchIds: string[], tx: Knex) => Promise<string[]>;
       // Each batch commits on its own, so a caller that records deletions gets every batch that committed, even when a
       // later batch fails.
       onBatchDeleted?: (rows: Pick<TPkiCertificateInstallations, "id" | "name">[]) => Promise<void>;
@@ -372,14 +375,19 @@ export const pkiCertificateInstallationDALFactory = (db: TDbClient) => {
       const deleted: Pick<TPkiCertificateInstallations, "id" | "name">[] = [];
       for (let start = 0; start < ids.length; start += DELETE_BATCH_SIZE) {
         // eslint-disable-next-line no-await-in-loop
-        const rows = (await db(TableName.PkiCertificateInstallation)
-          .where({ projectId })
-          .whereIn("id", ids.slice(start, start + DELETE_BATCH_SIZE))
-          .modify((query) => {
-            if (lastSeenBefore) void query.where("lastSeenAt", "<", lastSeenBefore);
-          })
-          .delete()
-          .returning(["id", "name"])) as Pick<TPkiCertificateInstallations, "id" | "name">[];
+        const rows = await db.transaction(async (tx) => {
+          const batchIds = ids.slice(start, start + DELETE_BATCH_SIZE);
+          const removable = removableInBatch ? await removableInBatch(batchIds, tx) : batchIds;
+          if (removable.length === 0) return [];
+          return (await tx(TableName.PkiCertificateInstallation)
+            .where({ projectId })
+            .whereIn("id", removable)
+            .modify((query) => {
+              if (lastSeenBefore) void query.where("lastSeenAt", "<", lastSeenBefore);
+            })
+            .delete()
+            .returning(["id", "name"])) as Pick<TPkiCertificateInstallations, "id" | "name">[];
+        });
         deleted.push(...rows);
         // eslint-disable-next-line no-await-in-loop
         if (onBatchDeleted) await onBatchDeleted(rows);

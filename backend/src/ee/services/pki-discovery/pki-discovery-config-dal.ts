@@ -198,8 +198,20 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
+  // FOR SHARE, so an edit or delete of the job waits until the caller's transaction ends.
+  const findByIdForShare = async (id: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.PkiDiscoveryConfig).where({ id }).forShare().first()) as
+        | TPkiDiscoveryConfigs
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find PKI discovery config by ID for share" });
+    }
+  };
+
   return {
     ...pkiDiscoveryConfigOrm,
+    findByIdForShare,
     findByProjectId,
     countByProjectId,
     findDueForScan,
