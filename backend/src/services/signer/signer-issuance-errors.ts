@@ -107,8 +107,6 @@ export const isTerminalIssuanceError = (err: unknown): boolean => {
   if (
     err instanceof BadRequestError ||
     err instanceof NotFoundError ||
-    err instanceof RuleViolationError ||
-    err instanceof EntityNotFoundError ||
     err instanceof ForbiddenRequestError ||
     err instanceof CryptographyError ||
     err instanceof RuleViolationError ||

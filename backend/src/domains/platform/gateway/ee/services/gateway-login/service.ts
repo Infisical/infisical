@@ -229,14 +229,10 @@ export class GatewayLoginService implements TGatewayLoginService {
     const owner = await this.loadInActorOrg(resource, actor);
     const label = RESOURCE_LABEL[resource.type];
 
-    // Read without the legacy identity, which would answer with an identity view: an identity-bound resource with no
-    // binding is "not configured", before the identity refusal.
-    const view = await this.resourceAuthMethodService.getView({
-      resource,
-      orgId: actor.org.id,
-      legacyIdentityId: null
-    });
-    if (!view) {
+    // Read without the legacy identity: an identity-bound resource with no binding is "not configured", before the
+    // identity refusal.
+    const method = await this.resourceAuthMethodService.findMethod(resource);
+    if (!method) {
       throw new EntityNotFoundError({ message: `${label} has no auth method configured` });
     }
     if (owner.identityId) {
@@ -262,7 +258,7 @@ export class GatewayLoginService implements TGatewayLoginService {
       resourceId: resource.id,
       resourceName: owner.name,
       orgId: actor.org.id,
-      method: view.method as `${TSettableAuthMethod}`
+      method: method as `${TSettableAuthMethod}`
     };
   }
 

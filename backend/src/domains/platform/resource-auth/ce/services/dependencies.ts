@@ -1,7 +1,12 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
 
-import { GcpAuthType, KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/auth-method";
+import {
+  GcpAuthType,
+  KubernetesTokenReviewMode,
+  ResourceAuthMethodType,
+  TSettableAuthMethod
+} from "../models/auth-method";
 import { ResourceType, TResourceRef } from "../models/resource-ref";
 
 // One shape for both routes to a Kubernetes API server: straight out from Infisical, or tunnelled through a gateway.
@@ -155,6 +160,9 @@ export type TResourceAuthMethodService = {
     legacyIdentityId: string | null;
     readFrom?: ReadFrom;
   }): Promise<TAuthMethodView | null>;
+  // The configured method without opening its config, for revokes: a missing config row or a Kubernetes CA that no
+  // longer decrypts must not stop an admin from cutting off a token. Null when nothing is configured.
+  findMethod(resource: TResourceRef): Promise<TSettableAuthMethod | null>;
   // Does not bump the resource's tokenVersion: running resources keep their JWT until they next enroll.
   setMethod(input: {
     resource: TResourceRef;

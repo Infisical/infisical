@@ -166,7 +166,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   agentVaultAccessService: Pick<TAgentVaultAccessService, "assertCanBroker">;
-  resourceAuthMethodService: Pick<TResourceAuthMethodService, "getView" | "within">;
+  resourceAuthMethodService: Pick<TResourceAuthMethodService, "findMethod" | "within">;
   resourceTokenService: Pick<TResourceTokenService, "issueAccessToken">;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "refreshServiceToken" | "reportMissingScopes">;
 };
@@ -531,8 +531,8 @@ export const agentVaultProxyServiceFactory = ({
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Revoke);
     const proxy = await $findProxyOr404({ projectId, proxyId });
     const resource = { type: ResourceType.AgentVaultProxy, id: proxy.id };
-    const view = await resourceAuthMethodService.getView({ resource, orgId: ctx.org.id, legacyIdentityId: null });
-    if (!view) throw new NotFoundError({ message: "Agent Vault proxy has no auth method configured" });
+    const method = await resourceAuthMethodService.findMethod(resource);
+    if (!method) throw new NotFoundError({ message: "Agent Vault proxy has no auth method configured" });
     // The proxy owns its tokenVersion: bumping it here invalidates the JWT it holds, and dropping the unused enrollment
     // token in the same transaction stops it from enrolling again.
     await agentVaultProxyDAL.transaction(async (tx) => {

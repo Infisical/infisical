@@ -136,9 +136,8 @@ export const kmipServerAuthServiceFactory = ({
     await $checkPermission(actor, "revoke");
     const kmipServer = await $loadInActorOrg(kmipServerId, actor);
     const resource = kmipResource(kmipServerId);
-    const view = $requireView(
-      await resourceAuthMethodService.getView({ resource, orgId: actor.org.id, legacyIdentityId: null })
-    );
+    const method = await resourceAuthMethodService.findMethod(resource);
+    if (!method) throw new EntityNotFoundError({ message: "KMIP server has no auth method configured" });
 
     await kmipServerDAL.transaction(async (tx) => {
       await resourceAuthMethodService.within(sealKnexTransaction(tx)).dropPendingTokens(resource);
@@ -146,7 +145,7 @@ export const kmipServerAuthServiceFactory = ({
     });
 
     // A KMIP server is never identity-bound, so its method is always a settable one; the audit log takes its string.
-    return { resourceName: kmipServer.name, orgId: actor.org.id, method: view.method as `${TSettableAuthMethod}` };
+    return { resourceName: kmipServer.name, orgId: actor.org.id, method: method as `${TSettableAuthMethod}` };
   };
 
   const $issue = async (kmipServerId: string, orgId: string) => {

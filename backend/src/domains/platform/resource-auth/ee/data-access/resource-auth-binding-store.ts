@@ -233,12 +233,15 @@ export class ResourceAuthBindingStore implements TResourceAuthBindingStore {
   }
 
   private async hydrate(rows: TResourceAuthMethods[], options?: TReadOptions): Promise<ResourceAuthBinding[]> {
-    const ids = rows.map((row) => row.id);
     const db = this.connection.reader(options);
+    // Only the table of each binding's own method can hold its config, so a token binding reads none.
+    const idsFor = (method: ResourceAuthMethodType) => rows.filter((row) => row.method === method).map((row) => row.id);
+    const readConfigs = <T>(table: TableName, ids: string[]): Promise<T[]> =>
+      ids.length ? (db(table).whereIn("authMethodId", ids) as Promise<T[]>) : Promise.resolve([]);
     const [aws, gcp, kubernetes] = await Promise.all([
-      db(TableName.ResourceAwsAuth).whereIn("authMethodId", ids) as Promise<TResourceAwsAuths[]>,
-      db(TableName.ResourceGcpAuth).whereIn("authMethodId", ids) as Promise<TResourceGcpAuths[]>,
-      db(TableName.ResourceKubernetesAuth).whereIn("authMethodId", ids) as Promise<TResourceKubernetesAuths[]>
+      readConfigs<TResourceAwsAuths>(TableName.ResourceAwsAuth, idsFor(ResourceAuthMethodType.Aws)),
+      readConfigs<TResourceGcpAuths>(TableName.ResourceGcpAuth, idsFor(ResourceAuthMethodType.Gcp)),
+      readConfigs<TResourceKubernetesAuths>(TableName.ResourceKubernetesAuth, idsFor(ResourceAuthMethodType.Kubernetes))
     ]);
     const configRows: TConfigRows = {
       aws: new Map(aws.map((row) => [row.authMethodId, row])),

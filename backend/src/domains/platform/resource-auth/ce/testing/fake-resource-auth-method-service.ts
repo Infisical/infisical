@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { KubernetesTokenReviewMode, ResourceAuthMethodType } from "../models/auth-method";
+import { KubernetesTokenReviewMode, ResourceAuthMethodType, TSettableAuthMethod } from "../models/auth-method";
 import { RESOURCE_LABEL, TResourceRef } from "../models/resource-ref";
 import {
   TAuthMethodView,
@@ -177,6 +177,11 @@ export class FakeResourceAuthMethodService implements TResourceAuthMethodService
       return { method: ResourceAuthMethodType.Identity, config: { identityId: legacyIdentityId, identityName: null } };
     }
     return this.state.findBinding(resource)?.view ?? null;
+  }
+
+  async findMethod(resource: TResourceRef): Promise<TSettableAuthMethod | null> {
+    const view = this.state.findBinding(resource)?.view;
+    return view && view.method !== ResourceAuthMethodType.Identity ? view.method : null;
   }
 
   async setMethod({

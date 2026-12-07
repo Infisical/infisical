@@ -197,6 +197,60 @@ describe("ResourceAuthMethodService.getView", () => {
   });
 });
 
+describe("ResourceAuthMethodService.findMethod", () => {
+  test("should return null when nothing is configured", async () => {
+    // Setup
+    const { h } = setup();
+
+    // Action
+    const method = await h.resourceAuthMethodService.findMethod(gateway());
+
+    // Assert
+    expect(method).toBeNull();
+  });
+
+  test.each([ResourceAuthMethodType.Aws, ResourceAuthMethodType.Gcp, ResourceAuthMethodType.Kubernetes] as const)(
+    "should return %s for a binding whose config is missing",
+    async (method) => {
+      // Setup
+      const { h } = setup();
+      const resource = gateway();
+      const now = new Date();
+      await h.resourceAuthBindingStore.insert(
+        ResourceAuthBinding.restore({
+          id: randomUUID(),
+          resource,
+          method,
+          config: null,
+          createdAt: now,
+          updatedAt: now
+        })
+      );
+
+      // Action
+      const found = await h.resourceAuthMethodService.findMethod(resource);
+
+      // Assert
+      expect(found).toBe(method);
+    }
+  );
+
+  test("should return Kubernetes for a binding whose CA no longer decrypts", async () => {
+    // Setup
+    const { h, seedKubernetes } = setup();
+    const resource = gateway();
+    await seedKubernetes(resource);
+    const view = h.resourceAuthMethodService.getView({ resource, orgId: "another-org", legacyIdentityId: null });
+    await expect(view).rejects.toThrow();
+
+    // Action
+    const found = await h.resourceAuthMethodService.findMethod(resource);
+
+    // Assert
+    expect(found).toBe(ResourceAuthMethodType.Kubernetes);
+  });
+});
+
 describe("ResourceAuthMethodService.setMethod", () => {
   test("should refuse a legacy identity-bound resource", async () => {
     // Setup

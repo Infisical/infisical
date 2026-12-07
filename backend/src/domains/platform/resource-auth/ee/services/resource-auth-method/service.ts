@@ -144,6 +144,11 @@ export class ResourceAuthMethodService implements TResourceAuthMethodService {
     return this.$toView(binding, orgId);
   }
 
+  async findMethod(resource: TResourceRef): Promise<TSettableAuthMethod | null> {
+    const binding = await this.resourceAuthBindingStore.findByResource(resource);
+    return binding?.method ?? null;
+  }
+
   async setMethod({
     resource,
     orgId,
