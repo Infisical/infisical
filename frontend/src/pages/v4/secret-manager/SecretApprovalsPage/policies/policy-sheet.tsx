@@ -45,6 +45,7 @@ import {
   type TAccessApprovalPolicy,
   type TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
+import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies";
 import type { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import type { Project } from "@app/hooks/api/projects/types";
@@ -53,6 +54,14 @@ import type { TSecretApprovalPolicyImport } from "@app/hooks/api/secretApproval/
 import { failed, saved, toast } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 import type { ApproverOptions } from "../../../data/approval-policies/contract";
+import { AutoApprovalEditor } from "../../../pam/PamAccountsPage/auto-approval";
+import {
+  isRuleComplete,
+  serializeAutoApprovalDraft,
+  type TAutoApprovalDraft,
+  toAutoApprovalConfig,
+  toAutoApprovalDraft
+} from "../../../pam/PamAccountsPage/auto-approval-draft";
 import { ApproverPicker } from "./approver-picker";
 import { DelegatedApprovalFields } from "./delegated-approval-fields";
 import { approvalPolicyFormSchema, type TApprovalPolicyFormSchema } from "./policy-form.schema";
@@ -146,6 +155,9 @@ const createValues = (policyType: PolicyType): TApprovalPolicyFormSchema => ({
   delegatedApproval: {}
 });
 
+const hasAutoApproval = (draft: TAutoApprovalDraft) =>
+  draft.inputs.length > 0 || draft.rules.length > 0;
+
 const errorText = (...errors: ({ message?: string } | undefined)[]) =>
   errors.find((error) => error?.message)?.message;
 
@@ -195,8 +207,30 @@ const PolicyForm = ({
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [parentPath, setParentPath] = useState("/");
   const { members, groups } = approverOptions;
+  const savedAutoApproval = useMemo(() => toAutoApprovalDraft(policy?.autoApproval), [policy]);
+  const isAutoApprovalSaved = hasAutoApproval(savedAutoApproval);
+  const [autoApproval, setAutoApproval] = useState(savedAutoApproval);
+  const [isAutoApprovalOn, setIsAutoApprovalOn] = useState(isAutoApprovalSaved);
+  const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
+  const isAutoApprovalDirty =
+    isAutoApprovalOn !== isAutoApprovalSaved ||
+    (isAutoApprovalOn &&
+      serializeAutoApprovalDraft(autoApproval) !== serializeAutoApprovalDraft(savedAutoApproval));
+  const autoApprovalScope = useMemo(
+    () => ({
+      policyType: ApprovalPolicyType.SecretChange,
+      scope: ApprovalPolicyScope.Project,
+      scopeId: project.id
+    }),
+    [project.id]
+  );
+  const { data: autoApprovalCatalog } =
+    useV4Adapter("pamAccess").useAutoApprovalCatalog(autoApprovalScope);
 
-  useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
+  useEffect(
+    () => onDirtyChange(isDirty || isAutoApprovalDirty),
+    [isDirty, isAutoApprovalDirty, onDirtyChange]
+  );
 
   const values = useWatch({ control }) as TApprovalPolicyFormSchema;
   const isAccess = values.policyType === PolicyType.AccessPolicy;
@@ -224,6 +258,15 @@ const PolicyForm = ({
           .replace(/-+$/, "");
   const bypasserCount = (values.userBypassers?.length ?? 0) + (values.groupBypassers?.length ?? 0);
 
+  const autoApprovalInput = () => {
+    if (!policy)
+      return isAutoApprovalOn && hasAutoApproval(autoApproval)
+        ? toAutoApprovalConfig(autoApproval)
+        : undefined;
+    if (!isAutoApprovalOn) return isAutoApprovalSaved ? { inputs: [], rules: [] } : undefined;
+    return isAutoApprovalDirty ? toAutoApprovalConfig(autoApproval) : undefined;
+  };
+
   const submit = async ({
     environments,
     userApprovers,
@@ -248,6 +291,15 @@ const PolicyForm = ({
       numberOfApprovals: step.approvals
     }));
     let savedChangePolicyId: string | undefined;
+    if (
+      data.policyType === PolicyType.ChangePolicy &&
+      isAutoApprovalOn &&
+      autoApproval.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog?.connections))
+    ) {
+      setShowAutoApprovalErrors(true);
+      toast({ tone: "bad", title: "Finish the auto-approval rules before saving" });
+      return;
+    }
     try {
       if (data.policyType === PolicyType.ChangePolicy) {
         const dto = {
@@ -256,7 +308,8 @@ const PolicyForm = ({
           bypassers: bypassers.length > 0 ? bypassers : undefined,
           enforceOnSecretImports,
           environments: slugs,
-          projectId: project.id
+          projectId: project.id,
+          autoApproval: autoApprovalInput()
         };
         const result = policy
           ? await updateChange.mutateAsync({ id: policy.id, ...dto })
@@ -857,6 +910,33 @@ const PolicyForm = ({
                             ? "Self approvals are off, so nobody can bypass this policy until you select bypassers."
                             : "Without specific users or groups, anyone can bypass this policy."}
                         </Alert>
+                      )}
+                    </>
+                  )}
+                  {!isAccess && (
+                    <>
+                      <Separator />
+                      <Switch
+                        layout="row"
+                        label="Auto-approval"
+                        description="Approve change requests automatically when they pass every condition of a rule. Requests that don't pass wait for the approvers above."
+                        checked={isAutoApprovalOn}
+                        onCheckedChange={setIsAutoApprovalOn}
+                      />
+                      {isAutoApprovalOn && (
+                        <>
+                          <AutoApprovalEditor
+                            scope={autoApprovalScope}
+                            draft={autoApproval}
+                            onChange={setAutoApproval}
+                            showErrors={showAutoApprovalErrors}
+                            hasApprovers
+                          />
+                          <Alert tone="info">
+                            Auto-approval approves the change request but never merges it. The
+                            requester merges it when ready.
+                          </Alert>
+                        </>
                       )}
                     </>
                   )}

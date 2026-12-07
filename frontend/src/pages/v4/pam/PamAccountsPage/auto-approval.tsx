@@ -32,6 +32,7 @@ import {
   type TAutoApprovalCatalogConnection,
   type TAutoApprovalCatalogConstraint
 } from "@app/hooks/api/approvalPolicies";
+import type { TGetAutoApprovalCatalogDTO } from "@app/hooks/api/approvalPolicies/types";
 
 import { useOrgConnectionCreateAction } from "../../components/connection-create-action";
 import { ProviderIcon } from "../../components/provider-icon";
@@ -46,7 +47,6 @@ import {
   conditionError,
   defaultRuleConditions,
   findSubject,
-  type folderAutoApprovalScope,
   missingRequiredChecks,
   newKey,
   recordKind,
@@ -62,7 +62,7 @@ import {
 
 import css from "./auto-approval.module.css";
 
-type Scope = ReturnType<typeof folderAutoApprovalScope>;
+type Scope = TGetAutoApprovalCatalogDTO;
 type TAi = TAutoApprovalCatalog["ai"];
 
 const NO_AI: TAi = { model: null, contextApps: [], contextConnections: [] };
@@ -723,9 +723,7 @@ const RulesSection = ({
           size="sm"
           icon="plus"
           disabledReason={
-            ruleLimitReached
-              ? `A folder can have at most ${AUTO_APPROVAL_LIMITS.rules} rules`
-              : undefined
+            ruleLimitReached ? `You can add at most ${AUTO_APPROVAL_LIMITS.rules} rules` : undefined
           }
           onClick={() =>
             onChange({
@@ -751,7 +749,7 @@ const RulesSection = ({
         />
       )}
       {draft.rules.length === 0 ? (
-        <SmallText muted>No rules yet. Every request waits for the approvers below.</SmallText>
+        <SmallText muted>No rules yet. Every request waits for the approvers.</SmallText>
       ) : (
         draft.rules.map((rule, index) => (
           <Stack key={rule.key} gap={8}>
@@ -842,19 +840,21 @@ const InputList = ({
   ));
 };
 
-export const AutoApprovalCard = ({
-  scope,
-  draft,
-  onChange,
-  showErrors,
-  hasApprovers
-}: {
+type AutoApprovalEditorProps = {
   scope: Scope;
   draft: TAutoApprovalDraft;
   onChange: Dispatch<SetStateAction<TAutoApprovalDraft>>;
   showErrors: boolean;
   hasApprovers: boolean;
-}) => {
+};
+
+export const AutoApprovalEditor = ({
+  scope,
+  draft,
+  onChange,
+  showErrors,
+  hasApprovers
+}: AutoApprovalEditorProps) => {
   const { data, isPending, error, refetch } =
     useV4Adapter("pamAccess").useAutoApprovalCatalog(scope);
   const catalog = data?.connections ?? [];
@@ -984,12 +984,18 @@ export const AutoApprovalCard = ({
     );
 
   return (
-    <Card
-      title="Auto-approval"
-      description="Requests that pass a rule are approved automatically when the account's template allows auto-approval. Others wait for the approvers below."
-    >
+    <>
       {body}
       {createField.sheet}
-    </Card>
+    </>
   );
 };
+
+export const AutoApprovalCard = (props: AutoApprovalEditorProps) => (
+  <Card
+    title="Auto-approval"
+    description="Requests that pass a rule are approved automatically when the account's template allows auto-approval. Others wait for the approvers below."
+  >
+    <AutoApprovalEditor {...props} />
+  </Card>
+);

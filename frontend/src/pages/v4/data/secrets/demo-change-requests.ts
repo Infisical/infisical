@@ -295,6 +295,24 @@ export const secretsChangeRequestsDemo: SecretsChangeRequestsAdapter = {
       }
     };
   },
+  useSubmitAutoApproval: () => {
+    const store = useStore();
+    return {
+      isPending: false,
+      mutateAsync: async ({ id }) => {
+        const autoApprovedAt = new Date().toISOString();
+        store.update((state) => ({
+          ...state,
+          approvals: state.approvals.map((request) =>
+            request.id === id
+              ? { ...request, canSubmitAutoApproval: false, autoApprovedAt }
+              : request
+          )
+        }));
+        return { autoApprovedAt };
+      }
+    };
+  },
   useBulkActOnApprovalRequests: () => {
     const store = useStore();
     return {

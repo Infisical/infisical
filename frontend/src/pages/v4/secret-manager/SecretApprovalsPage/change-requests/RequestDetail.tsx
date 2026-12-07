@@ -15,10 +15,12 @@ import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
 import { parsePathFromReplicatedPath } from "@app/lib/fn/string";
 
+import { AutoApprovalOutcome } from "../../../components/auto-approval-outcome";
 import { useV4Adapter } from "../../../data/adapters";
 import { useV4Session } from "../../../data/session/contract";
 import { useGo } from "../../../links";
 import { PageLoader } from "../../../shell/project-gate";
+import { AutoApproveCard } from "./AutoApproveCard";
 import { ChangeItem } from "./ChangeItem";
 import { ChangeSummary } from "./ChangeSummary";
 import { MergeButtons, ReopenButton } from "./MergeButtons";
@@ -46,11 +48,13 @@ type ReviewerRow = {
 export const RequestDetail = ({
   projectId,
   requestId,
+  focusAutoApproval,
   environmentName,
   listHref
 }: {
   projectId: string;
   requestId: string;
+  focusAutoApproval: boolean;
   environmentName: (slug: string) => string;
   listHref: string;
 }) => {
@@ -94,7 +98,8 @@ export const RequestDetail = ({
     )
   );
   const approvals = approvedCount(request);
-  const isMergeable = policy.approvals <= approvals;
+  const isAutoApproved = Boolean(request.autoApprovedAt);
+  const isMergeable = isAutoApproved || policy.approvals <= approvals;
   const mergesOnApprove =
     policy.approvals <=
     policy.approvers.filter(
@@ -136,6 +141,7 @@ export const RequestDetail = ({
       tone={isMergeable ? "ok" : "warn"}
       title={isMergeable ? "Good to merge" : "Merging is blocked"}
     >
+      {isMergeable && isAutoApproved && "Auto-approved. Nothing to wait for."}
       {!isMergeable &&
         `At least ${plural(policy.approvals, "approving review")} required by eligible reviewers.${changedBy ? ` Reopened by ${changedBy}.` : ""}`}
     </Alert>
@@ -234,6 +240,7 @@ export const RequestDetail = ({
       header: "Review",
       width: 136,
       render: (row) => {
+        if (!row.review && isAutoApproved) return <Badge tone="outline">Not needed</Badge>;
         const state = reviewStatus[row.review?.status ?? ApprovalStatus.PENDING];
         const badge = <Badge tone={state.tone}>{state.label}</Badge>;
         return row.review ? (
@@ -337,6 +344,23 @@ export const RequestDetail = ({
                 ["Secret path", <code key="path">{pathOf(request)}</code>, { span: "half" }],
                 ...(policy.name ? [["Policy", policy.name, { span: "half" }] as const] : []),
                 ["Approvals", `${approvals} of ${policy.approvals} required`, { span: "half" }],
+                ...(isAutoApproved || request.hasFailedAutoApproval
+                  ? [
+                      [
+                        "Auto-approval",
+                        isAutoApproved ? (
+                          <StatusText key="auto" tone="ok" icon="check-c">
+                            Approved
+                          </StatusText>
+                        ) : (
+                          <StatusText key="auto" tone="bad" icon="x">
+                            Not approved
+                          </StatusText>
+                        ),
+                        { span: "half" }
+                      ] as const
+                    ]
+                  : []),
                 ["Enforcement", isSoft ? "Soft, can be bypassed" : "Hard", { span: "half" }],
                 ["Opened", stamp(request.createdAt), { span: "half" }],
                 ...(request.commitMessage ? [["Message", request.commitMessage] as const] : [])
@@ -347,6 +371,14 @@ export const RequestDetail = ({
       >
         <Stack gap={24}>
           {outcome}
+          {isOpen && request.canSubmitAutoApproval && (
+            <AutoApproveCard request={request} projectId={projectId} focus={focusAutoApproval} />
+          )}
+          {request.autoApproval && (
+            <Card variant="framed" title="Auto-approval">
+              <AutoApprovalOutcome outcome={request.autoApproval} />
+            </Card>
+          )}
           <Card variant="framed" title="Reviewers" flush>
             <DataTable
               label="Reviewers"

@@ -363,6 +363,18 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
       }
     };
   },
+  useFetchFolderHasAutoApproval: () => {
+    const store = useStore();
+    return async ({ environment, secretPath }) =>
+      store
+        .get()
+        .change.some(
+          (policy) =>
+            policy.environments.some((entry) => entry.slug === environment) &&
+            picomatch.isMatch(secretPath, policy.secretPath || "/") &&
+            Boolean(policy.autoApproval?.rules.length)
+        );
+  },
   useDirectImports: () => {
     const store = useStore();
     return async (policyId) => {

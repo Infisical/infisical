@@ -20,7 +20,7 @@ const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectI
 
 export const SecretApprovalsPage = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
-  const { selectedTab, requestId } = useSearch({ from: ROUTE });
+  const { selectedTab, requestId, focus } = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
   const [openAddPolicy, setOpenAddPolicy] = useState<PolicyType | null>(null);
   const secrets = useV4Adapter("secrets");
@@ -46,8 +46,11 @@ export const SecretApprovalsPage = () => {
       { selectedTab: nextTab, requestId: nextRequestId },
       { selectedTab: "", requestId: "" }
     );
-  const hrefFor = (id: string) =>
-    `${base}?${new URLSearchParams(approvalSearch(TabSection.SecretApprovalRequests, id))}`;
+  const hrefFor = (id: string, focusAutoApproval = false) =>
+    `${base}?${new URLSearchParams({
+      ...approvalSearch(TabSection.SecretApprovalRequests, id),
+      ...(focusAutoApproval ? { focus: "auto-approval" } : {})
+    })}`;
   const environmentName = (slug: string) =>
     project?.environments.find((environment) => environment.slug === slug)?.name ?? slug;
   const configurePolicy = (policyType: PolicyType) => {
@@ -60,6 +63,7 @@ export const SecretApprovalsPage = () => {
       <RequestDetail
         projectId={projectId}
         requestId={requestId}
+        focusAutoApproval={focus === "auto-approval"}
         environmentName={environmentName}
         listHref={`${base}?selectedTab=${TabSection.SecretApprovalRequests}`}
       />
