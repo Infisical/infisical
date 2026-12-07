@@ -173,6 +173,34 @@ describe("dispatchApprovalNotification when the requester's membership can't be 
   });
 });
 
+describe("dispatchApprovalNotification when the decider's name can't be read", () => {
+  it("still sends the requester the decision without a name, and posts it to chat", async () => {
+    const findByIdWithWorkflowIntegrationDetails = vi.fn().mockResolvedValue(undefined);
+    const createUserNotifications = vi.fn().mockResolvedValue(undefined);
+    const deps = {
+      userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
+      userDAL: { find: vi.fn().mockRejectedValue(new Error("db down")) },
+      inAppNotificationService: { createUserNotifications },
+      slackIntegrationDAL: { findByIdWithWorkflowIntegrationDetails },
+      orgDAL: orgDALWith(["requester"])
+    } as unknown as TApprovalNotificationDeps;
+    const buildNotification = vi.fn(async () => ({
+      inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Rejected", body: "rejected" },
+      chat: [{ workflowIntegrationId: "slack-1", channelIds: ["C1"], notification: {} }]
+    }));
+    const resource = { buildNotification } as unknown as TApprovalResource;
+
+    await dispatchApprovalNotification(
+      { event: ApprovalNotificationEvent.Rejected, request, resource, approvers, actorId: "approver-1" },
+      deps
+    );
+
+    expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: undefined }));
+    expect(createUserNotifications).toHaveBeenCalledWith([expect.objectContaining({ userId: "requester" })]);
+    expect(findByIdWithWorkflowIntegrationDetails).toHaveBeenCalledWith("slack-1");
+  });
+});
+
 describe("dispatchApprovalNotification email", () => {
   it("returns once the in-app notice is queued when the email goes in the background", async () => {
     const createUserNotifications = vi.fn().mockResolvedValue(undefined);

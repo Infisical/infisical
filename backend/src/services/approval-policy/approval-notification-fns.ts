@@ -79,10 +79,16 @@ const findDecisionRecipient = async (
   deps: Pick<TApprovalNotificationDeps, "orgDAL">
 ) => (request.requesterId && request.requesterId !== actorId ? findActiveRequester(request, deps) : null);
 
+// Only the notice's wording needs the name, so a failed lookup sends the notice without it.
 const findDeciderName = async (actorId: string, { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">) => {
-  const [user] = await userDAL.find({ id: actorId });
-  if (!user) return undefined;
-  return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email || user.username;
+  try {
+    const [user] = await userDAL.find({ id: actorId });
+    if (!user) return undefined;
+    return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email || user.username;
+  } catch (err) {
+    logger.error({ err, actorId }, `Failed to look up the approver's name [actorId=${actorId}]`);
+    return undefined;
+  }
 };
 
 const resolveRecipients = async (
