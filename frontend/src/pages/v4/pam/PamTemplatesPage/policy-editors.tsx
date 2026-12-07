@@ -155,7 +155,8 @@ export const OutputMaskingPolicyEditor = ({
                   }
                 ]}
                 value={columns?.mode ?? COLUMNS_OFF}
-                onChange={(mode: string) =>
+                onChange={(mode: string) => {
+                  setRuleError(undefined);
                   update({
                     presets,
                     patterns,
@@ -163,8 +164,8 @@ export const OutputMaskingPolicyEditor = ({
                       mode === COLUMNS_OFF
                         ? undefined
                         : { mode: mode as PamColumnMaskingMode, rules: columns?.rules ?? [] }
-                  })
-                }
+                  });
+                }}
               />
               {columns && (
                 <Field

@@ -86,7 +86,8 @@ export const OutputMaskingPolicyEditor = ({
           <FieldLabel htmlFor="output-masking-columns-mode">{nounTitle}</FieldLabel>
           <Select
             value={columns?.mode ?? COLUMNS_OFF}
-            onValueChange={(mode) =>
+            onValueChange={(mode) => {
+              setRuleValidationError(null);
               update({
                 presets,
                 patterns,
@@ -94,8 +95,8 @@ export const OutputMaskingPolicyEditor = ({
                   mode === COLUMNS_OFF
                     ? undefined
                     : { mode: mode as PamColumnMaskingMode, rules: columns?.rules ?? [] }
-              })
-            }
+              });
+            }}
           >
             <SelectTrigger id="output-masking-columns-mode" className="w-full">
               <SelectValue />
