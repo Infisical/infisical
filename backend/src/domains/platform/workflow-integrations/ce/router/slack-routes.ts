@@ -102,7 +102,7 @@ export const registerSlackRoutes = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const url = await slackIntegrationService.getReinstallUrl({
+      const { url, integration } = await slackIntegrationService.getReinstallUrl({
         actor: req.actor,
         id: req.query.id,
         returnTo: req.query.returnTo
@@ -112,7 +112,8 @@ export const registerSlackRoutes = async (
         event: {
           type: EventType.ATTEMPT_REINSTALL_SLACK_INTEGRATION,
           metadata: {
-            id: req.query.id
+            id: integration.id,
+            slug: integration.slug
           }
         }
       });

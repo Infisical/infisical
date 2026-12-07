@@ -284,10 +284,15 @@ describe("SlackIntegrationService.getReinstallUrl", () => {
     const integration = await h.seed(slackIntegration({ orgId: actor.org.id }));
 
     // Action
-    const url = new URL(await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id }));
+    const { url: reinstallUrl, integration: reinstalled } = await h.module.slackIntegrationService.getReinstallUrl({
+      actor,
+      id: integration.id
+    });
 
     // Assert
+    const url = new URL(reinstallUrl);
     expect(JSON.parse(url.searchParams.get("metadata") as string)).toEqual({ id: integration.id, orgId: actor.org.id });
+    expect(reinstalled.slug).toBe(integration.slug);
   });
 
   test("should carry a return path in the integration's org", async () => {
@@ -299,7 +304,7 @@ describe("SlackIntegrationService.getReinstallUrl", () => {
 
     // Action
     const url = new URL(
-      await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id, returnTo })
+      (await h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id, returnTo })).url
     );
 
     // Assert
@@ -315,7 +320,9 @@ describe("SlackIntegrationService.getReinstallUrl", () => {
     // Action
     const urls = await Promise.all(
       ["https://evil.test/", "//evil.test/", `/organizations/${randomUUID()}/settings`].map((returnTo) =>
-        h.module.slackIntegrationService.getReinstallUrl({ actor, id: integration.id, returnTo })
+        h.module.slackIntegrationService
+          .getReinstallUrl({ actor, id: integration.id, returnTo })
+          .then((result) => result.url)
       )
     );
 

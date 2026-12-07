@@ -319,6 +319,7 @@ export interface AttemptReinstallSlackIntegration {
   type: EventType.ATTEMPT_REINSTALL_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 

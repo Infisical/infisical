@@ -53,7 +53,12 @@ export type THandleSlackOAuthCallbackInput = {
 export type TSlackIntegrationService = {
   getInstallUrl(input: { actor: TActorContext; slug: string; description?: string }): Promise<string>;
   // returnTo is kept only when it is a path in the integration's org.
-  getReinstallUrl(input: { actor: TActorContext; id: string; returnTo?: string }): Promise<string>;
+  // With the integration it reinstalls, for the audit event.
+  getReinstallUrl(input: {
+    actor: TActorContext;
+    id: string;
+    returnTo?: string;
+  }): Promise<{ url: string; integration: WorkflowIntegration }>;
   // Slack's redirect after an install: creates the integration, or reinstalls it when the URL came from
   // getReinstallUrl.
   handleOAuthCallback(input: THandleSlackOAuthCallbackInput): Promise<void>;
@@ -104,17 +109,18 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     actor: TActorContext;
     id: string;
     returnTo?: string;
-  }): Promise<string> {
+  }): Promise<{ url: string; integration: WorkflowIntegration }> {
     const integration = await this.findSlack(id, slackNotFound(id));
     await this.assertPermission(actor, integration, OrgPermissionActions.Create);
 
-    return this.installUrl(
+    const url = await this.installUrl(
       JSON.stringify({
         id,
         orgId: integration.orgId,
         returnTo: isReturnPathInOrg(integration.orgId, returnTo) ? returnTo : undefined
       })
     );
+    return { url, integration };
   }
 
   async handleOAuthCallback({ request, response, onSuccess, onFailure }: THandleSlackOAuthCallbackInput) {
