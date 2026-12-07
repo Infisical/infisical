@@ -60,6 +60,15 @@ export const PQC_KEY_ALGORITHMS = [
   ...SLH_DSA_KEY_ALGORITHMS
 ] as const;
 
+export const NON_PQC_KEY_ALGORITHMS = [
+  CertKeyAlgorithm.RSA_2048,
+  CertKeyAlgorithm.RSA_3072,
+  CertKeyAlgorithm.RSA_4096,
+  CertKeyAlgorithm.ECDSA_P256,
+  CertKeyAlgorithm.ECDSA_P384,
+  CertKeyAlgorithm.ECDSA_P521
+] as const;
+
 export const isPqcAlgorithm = (label: string): boolean =>
   (PQC_KEY_ALGORITHMS as readonly string[]).includes(label);
 
