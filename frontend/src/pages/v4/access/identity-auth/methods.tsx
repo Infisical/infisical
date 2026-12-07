@@ -213,50 +213,44 @@ const TokenFields = <D extends TokenDraft>({
       <Group legend="Access tokens">
         {!hideTtl && (
           <>
-            <Stack gap={8}>
-              <div className={css.split}>
-                <TextField
-                  name="accessTokenTTL"
-                  label="Access token TTL"
-                  type="number"
-                  placeholder="30"
-                  value={draft.accessTokenTTL}
-                  onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
-                />
-                <SelectField
-                  name="accessTokenTTLUnit"
-                  label="Access token TTL unit"
-                  value={draft.accessTokenTTLUnit}
-                  options={SECONDS_DURATION_UNIT_OPTIONS}
-                  onChange={(accessTokenTTLUnit) => set({ accessTokenTTLUnit } as Partial<D>)}
-                />
-              </div>
-              <FieldDescription>
-                Max: {secondsLabel(maxTtl)} <SetToMaxButton onClick={setTtlToMax} />
-              </FieldDescription>
-            </Stack>
-            <Stack gap={8}>
-              <div className={css.split}>
-                <TextField
-                  name="accessTokenMaxTTL"
-                  label="Access token max TTL"
-                  type="number"
-                  placeholder="30"
-                  value={draft.accessTokenMaxTTL}
-                  onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
-                />
-                <SelectField
-                  name="accessTokenMaxTTLUnit"
-                  label="Access token max TTL unit"
-                  value={draft.accessTokenMaxTTLUnit}
-                  options={SECONDS_DURATION_UNIT_OPTIONS}
-                  onChange={(accessTokenMaxTTLUnit) => set({ accessTokenMaxTTLUnit } as Partial<D>)}
-                />
-              </div>
-              <FieldDescription>
-                Max: {secondsLabel(maxTtl)} <SetToMaxButton onClick={setMaxTtlToMax} />
-              </FieldDescription>
-            </Stack>
+            <div className={css.split}>
+              <TextField
+                name="accessTokenTTL"
+                label="Access token TTL"
+                type="number"
+                placeholder="30"
+                description={`Max: ${secondsLabel(maxTtl)}`}
+                actions={<SetToMaxButton onClick={setTtlToMax} />}
+                value={draft.accessTokenTTL}
+                onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
+              />
+              <SelectField
+                name="accessTokenTTLUnit"
+                label="Access token TTL unit"
+                value={draft.accessTokenTTLUnit}
+                options={SECONDS_DURATION_UNIT_OPTIONS}
+                onChange={(accessTokenTTLUnit) => set({ accessTokenTTLUnit } as Partial<D>)}
+              />
+            </div>
+            <div className={css.split}>
+              <TextField
+                name="accessTokenMaxTTL"
+                label="Access token max TTL"
+                type="number"
+                placeholder="30"
+                description={`Max: ${secondsLabel(maxTtl)}`}
+                actions={<SetToMaxButton onClick={setMaxTtlToMax} />}
+                value={draft.accessTokenMaxTTL}
+                onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
+              />
+              <SelectField
+                name="accessTokenMaxTTLUnit"
+                label="Access token max TTL unit"
+                value={draft.accessTokenMaxTTLUnit}
+                options={SECONDS_DURATION_UNIT_OPTIONS}
+                onChange={(accessTokenMaxTTLUnit) => set({ accessTokenMaxTTLUnit } as Partial<D>)}
+              />
+            </div>
           </>
         )}
         <TextField

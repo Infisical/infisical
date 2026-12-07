@@ -23,6 +23,7 @@ type TextProps = {
   description?: ReactNode;
   optional?: boolean;
   type?: "text" | "password" | "number";
+  actions?: ReactNode;
 };
 
 export const TextField = ({
@@ -33,9 +34,10 @@ export const TextField = ({
   placeholder,
   description,
   optional,
-  type = "text"
+  type = "text",
+  actions
 }: TextProps) => (
-  <Field name={name} label={label} description={description} optional={optional}>
+  <Field name={name} label={label} description={description} optional={optional} actions={actions}>
     <Input
       type={type}
       autoComplete="off"
@@ -58,7 +60,7 @@ export const TextAreaField = ({
   optional,
   rows = 4,
   readOnly
-}: Omit<TextProps, "type"> & { rows?: number; readOnly?: boolean }) => (
+}: Omit<TextProps, "type" | "actions"> & { rows?: number; readOnly?: boolean }) => (
   <Field name={name} label={label} description={description} optional={optional}>
     <Textarea
       mono

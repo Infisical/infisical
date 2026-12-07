@@ -13,7 +13,7 @@ import {
 } from "@app/components/v3";
 import { describeDurationSeconds } from "@app/helpers/datetime";
 
-import { SecondsDurationInput } from "./SecondsDurationInput";
+import { SECONDS_DURATION_GRID, SecondsDurationInput } from "./SecondsDurationInput";
 
 type Props = {
   control: Control<any>;
@@ -41,15 +41,29 @@ const TtlDurationField = ({
   onSetMax
 }: TtlDurationFieldProps) => (
   <Field>
-    <FieldLabel htmlFor={id} className="inline-flex items-center gap-1.5">
-      {label}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <InfoIcon className="size-3.5 text-muted" />
-        </TooltipTrigger>
-        <TooltipContent className="max-w-md">{tooltip}</TooltipContent>
-      </Tooltip>
-    </FieldLabel>
+    {/* Same columns as the input row, so Set to Max sits above the amount, not the unit. */}
+    <div className={SECONDS_DURATION_GRID}>
+      <div className="flex items-center justify-between gap-3">
+        <FieldLabel htmlFor={id} className="inline-flex items-center gap-1.5">
+          {label}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <InfoIcon className="size-3.5 text-muted" />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-md">{tooltip}</TooltipContent>
+          </Tooltip>
+        </FieldLabel>
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          className="underline underline-offset-2"
+          onClick={onSetMax}
+        >
+          Set to Max
+        </Button>
+      </div>
+    </div>
     <SecondsDurationInput
       id={id}
       field={field}
@@ -58,12 +72,7 @@ const TtlDurationField = ({
       placeholder="30"
       isError={Boolean(error)}
     />
-    <FieldDescription className="flex items-center gap-2">
-      Max: {maxLabel}
-      <Button type="button" variant="link" size="xs" onClick={onSetMax}>
-        Set to Max
-      </Button>
-    </FieldDescription>
+    <FieldDescription>Max: {maxLabel}</FieldDescription>
     <FieldError>{error}</FieldError>
   </Field>
 );
