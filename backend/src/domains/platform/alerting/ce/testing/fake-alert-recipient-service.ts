@@ -31,6 +31,9 @@ export class FakeAlertRecipientService implements TAlertRecipientService {
 
   readonly outOfScopeSweeps: { limit: number; budgetMs: number }[] = [];
 
+  // How many times a sweep's caller advanced past what it found.
+  sweepAdvances = 0;
+
   // What findOutOfScopeUserRecipients answers, capped at the call's limit.
   outOfScopeUserRecipients: { orgId: string; userId: string }[] = [];
 
@@ -47,7 +50,12 @@ export class FakeAlertRecipientService implements TAlertRecipientService {
 
   findOutOfScopeUserRecipients = async (input: { limit: number; budgetMs: number }) => {
     this.outOfScopeSweeps.push(input);
-    return this.outOfScopeUserRecipients.slice(0, input.limit);
+    return {
+      recipients: this.outOfScopeUserRecipients.slice(0, input.limit),
+      advance: async () => {
+        this.sweepAdvances += 1;
+      }
+    };
   };
 
   filterInScope = async (scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]) => {

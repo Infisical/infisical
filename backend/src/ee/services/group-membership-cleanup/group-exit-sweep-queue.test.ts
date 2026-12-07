@@ -61,6 +61,7 @@ describe("groupExitSweepQueueFactory", () => {
     expect(alertRecipientService.pruned.every(({ transaction }) => transaction !== null)).toBe(true);
     expect(lockOrgAccess).toHaveBeenCalledTimes(3);
     expect(result).toEqual({ actors: 0, alertRecipients: ACTORS_PER_CLEANUP_TX + 2 });
+    expect(alertRecipientService.sweepAdvances).toBe(1);
   });
 
   test("should count only the batches that went through, leaving a failed one for the next run", async () => {
@@ -84,6 +85,7 @@ describe("groupExitSweepQueueFactory", () => {
     // Assert
     expect(alertRecipientService.pruned.map(({ userIds }) => userIds)).toEqual([[uuid(11)]]);
     expect(result).toEqual({ actors: 0, alertRecipients: 1 });
+    expect(alertRecipientService.sweepAdvances).toBe(0);
   });
 
   test("should still emit an org membership removal for actors with project leftovers", async () => {

@@ -33,12 +33,12 @@ export type TAlertRecipientService = {
     scope: TRecipientResolveScope
   ): Promise<Map<string, TAlertRecipient[]>>;
   // User recipients pruneOutOfScope would drop, with the channel's org, for the sweep to hand back to it. Pages
-  // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out, and starts
-  // the next call where this one stopped.
+  // through the recipient rows from the replica, stopping at `limit` results or when `budgetMs` runs out. The next call
+  // starts where this one stopped only once `advance` is called, so a caller that failed to prune them finds them again.
   findOutOfScopeUserRecipients(input: {
     limit: number;
     budgetMs: number;
-  }): Promise<{ orgId: string; userId: string }[]>;
+  }): Promise<{ recipients: { orgId: string; userId: string }[]; advance: () => Promise<void> }>;
   // For recipient lists carried in from outside Alerting, which can name someone who has since left the scope: an
   // out-of-scope user, group or project id is dropped rather than failing the write.
   filterInScope(scope: TRecipientResolveScope, recipients: TChannelRecipientInput[]): Promise<TChannelRecipientInput[]>;
@@ -176,7 +176,7 @@ export class AlertRecipientService implements TAlertRecipientService {
   }: {
     limit: number;
     budgetMs: number;
-  }): Promise<{ orgId: string; userId: string }[]> {
+  }): Promise<{ recipients: { orgId: string; userId: string }[]; advance: () => Promise<void> }> {
     const deadline = this.now().getTime() + budgetMs;
     const found = new Map<string, { orgId: string; userId: string }>();
     // Carries on where the last run stopped, so rows that use up the budget at the start of the table never keep the
@@ -211,8 +211,8 @@ export class AlertRecipientService implements TAlertRecipientService {
       }
       after = { channelId: checked.channelId, userId: checked.principalId };
     }
-    await this.alertRecipientSweepCursorCache.save(after);
-    return [...found.values()];
+    const next = after;
+    return { recipients: [...found.values()], advance: () => this.alertRecipientSweepCursorCache.save(next) };
   }
 
   async filterInScope(

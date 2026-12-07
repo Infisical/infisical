@@ -670,6 +670,12 @@ describe("deleteByPrincipals and prepareDeletedGroupCleanup", () => {
 });
 
 describe("findOutOfScopeUserRecipients", () => {
+  const sweepAndAdvance = async (w: ReturnType<typeof buildWorld>, input: { limit: number; budgetMs: number }) => {
+    const { recipients, advance } = await w.service.findOutOfScopeUserRecipients(input);
+    await advance();
+    return recipients;
+  };
+
   test("returns each out-of-scope user once per org, up to the limit", async () => {
     const w = buildWorld();
     const stayer = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
@@ -677,11 +683,11 @@ describe("findOutOfScopeUserRecipients", () => {
     await w.storeChannel([user(stayer), user(left1), user(left2)]);
     await w.storeChannel([user(left1)]);
 
-    const all = await w.service.findOutOfScopeUserRecipients({ limit: 10, budgetMs: 60_000 });
+    const all = await sweepAndAdvance(w, { limit: 10, budgetMs: 60_000 });
     expect(sorted(all.map((row) => row.userId))).toEqual(sorted([left1, left2]));
     expect(all.every((row) => row.orgId === w.orgId)).toBe(true);
 
-    expect(await w.service.findOutOfScopeUserRecipients({ limit: 1, budgetMs: 60_000 })).toHaveLength(1);
+    expect(await sweepAndAdvance(w, { limit: 1, budgetMs: 60_000 })).toHaveLength(1);
   });
 
   test("reads no page once the budget has run out", async () => {
@@ -689,7 +695,7 @@ describe("findOutOfScopeUserRecipients", () => {
     await w.storeChannel([user(await w.member())]);
     const listUserRecipients = vi.spyOn(w.stores.alertChannelStore, "listUserRecipients");
 
-    expect(await w.service.findOutOfScopeUserRecipients({ limit: 10, budgetMs: 0 })).toEqual([]);
+    expect(await sweepAndAdvance(w, { limit: 10, budgetMs: 0 })).toEqual([]);
     expect(listUserRecipients).not.toHaveBeenCalled();
   });
 
@@ -706,7 +712,7 @@ describe("findOutOfScopeUserRecipients", () => {
       return page;
     };
 
-    const found = await w.service.findOutOfScopeUserRecipients({ limit: 1_000, budgetMs: 500 });
+    const found = await sweepAndAdvance(w, { limit: 1_000, budgetMs: 500 });
 
     expect(pages).toEqual([500]);
     expect(found).toHaveLength(500);
@@ -727,7 +733,7 @@ describe("findOutOfScopeUserRecipients", () => {
       w.advanceClock(1_000);
       return page;
     };
-    const sweep = () => w.service.findOutOfScopeUserRecipients({ limit: 10, budgetMs: 500 });
+    const sweep = () => sweepAndAdvance(w, { limit: 10, budgetMs: 500 });
 
     const found = [...(await sweep()), ...(await sweep())];
     await sweep();
@@ -744,8 +750,8 @@ describe("findOutOfScopeUserRecipients", () => {
     const leavers = await Promise.all(Array.from({ length: 3 }, () => w.member()));
     await w.storeChannel(leavers.map((id) => user(id)));
 
-    const first = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
-    const second = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+    const first = await sweepAndAdvance(w, { limit: 2, budgetMs: 60_000 });
+    const second = await sweepAndAdvance(w, { limit: 2, budgetMs: 60_000 });
 
     expect(first).toHaveLength(2);
     expect(sorted([...first, ...second].map((row) => row.userId))).toEqual(sorted(leavers));
@@ -757,9 +763,21 @@ describe("findOutOfScopeUserRecipients", () => {
     const leavers = await Promise.all(Array.from({ length: 2 }, () => w.member()));
     await w.storeChannel(leavers.map((id) => user(id)));
 
-    const found = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+    const found = await sweepAndAdvance(w, { limit: 2, budgetMs: 60_000 });
 
     expect(sorted(found.map((row) => row.userId))).toEqual(sorted(leavers));
+    expect(await w.stores.alertRecipientSweepCursorCache.load()).toBeUndefined();
+  });
+
+  test("finds the same recipients again until the caller advances", async () => {
+    const w = buildWorld();
+    const leavers = await Promise.all(Array.from({ length: 3 }, () => w.member()));
+    await w.storeChannel(leavers.map((id) => user(id)));
+
+    const first = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+    const retried = await w.service.findOutOfScopeUserRecipients({ limit: 2, budgetMs: 60_000 });
+
+    expect(retried.recipients).toEqual(first.recipients);
     expect(await w.stores.alertRecipientSweepCursorCache.load()).toBeUndefined();
   });
 });
