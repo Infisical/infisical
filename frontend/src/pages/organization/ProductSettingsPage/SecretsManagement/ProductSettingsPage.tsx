@@ -113,7 +113,9 @@ export const ProductSettingsPage = () => {
                 <FieldGroup>
                   <Field orientation="horizontal">
                     <FieldContent>
-                      <FieldTitle>Unique Secret Sync Destination Policy</FieldTitle>
+                      <FieldTitle id="block-duplicate-secret-sync-destinations-title">
+                        Unique Secret Sync Destination Policy
+                      </FieldTitle>
                       <FieldDescription>
                         When enabled, ensures each destination can only be used by one secret sync
                         configuration, preventing potential conflicts or overwrites.
@@ -126,6 +128,7 @@ export const ProductSettingsPage = () => {
                       {(isAllowed) => (
                         <Toggle
                           id="block-duplicate-secret-sync-destinations"
+                          aria-labelledby="block-duplicate-secret-sync-destinations-title"
                           variant="project"
                           checked={currentOrg?.blockDuplicateSecretSyncDestinations ?? false}
                           onCheckedChange={(value) => handleToggle(value)}
@@ -136,7 +139,9 @@ export const ProductSettingsPage = () => {
                   </Field>
                   <Field orientation="horizontal">
                     <FieldContent>
-                      <FieldTitle>Cross-project secret sharing</FieldTitle>
+                      <FieldTitle id="allow-cross-project-secret-sharing-title">
+                        Cross-project secret sharing
+                      </FieldTitle>
                       <FieldDescription>
                         When enabled, allows secret imports and secret references to target folders
                         and secrets from other projects within the same organization.
@@ -149,6 +154,7 @@ export const ProductSettingsPage = () => {
                       {(isAllowed) => (
                         <Toggle
                           id="allow-cross-project-secret-sharing"
+                          aria-labelledby="allow-cross-project-secret-sharing-title"
                           variant="project"
                           checked={currentOrg?.allowCrossProjectSecretSharing ?? false}
                           onCheckedChange={(value) => {
