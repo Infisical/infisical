@@ -24,7 +24,8 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
     fn().catch((error: unknown) => {
       if (error instanceof AxiosError) {
         throw new BadRequestError({
-          message: `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`
+          message: `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`,
+          error: { httpStatus: error.response?.status }
         });
       }
       throw error;

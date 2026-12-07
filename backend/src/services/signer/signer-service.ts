@@ -2405,10 +2405,10 @@ export const signerServiceFactory = ({
             unsettledRevocation.id,
             {
               status: SignerRevocationStatus.Submitting,
-              revocationReason: dto.revocationReason,
               failureReason: null,
-              // A retry that resumes the request already at DigiCert is still the original requester's revocation.
-              ...(unsettledRevocation.caRequestId ? {} : requester)
+              // A retry that resumes the request already at DigiCert keeps that request's requester and reason;
+              // $submitRevocation replaces both if it has to send a new request instead.
+              ...(unsettledRevocation.caRequestId ? {} : { revocationReason: dto.revocationReason, ...requester })
             },
             tx
           )
@@ -2433,16 +2433,23 @@ export const signerServiceFactory = ({
       return {
         revocation: openedRevocation as TPkiSignerCertificateRevocations,
         certificate: lockedCertificate,
-        isRetryOfUnknownOutcome: Boolean(unsettledRevocation)
+        isRetryOfUnknownOutcome: Boolean(unsettledRevocation),
+        requester
       };
     });
   };
 
   const $submitRevocation = async (
     signer: TSignerWithCertificate,
-    { revocation, certificate, isRetryOfUnknownOutcome }: Awaited<ReturnType<typeof $openRevocation>>,
+    {
+      revocation: openedRevocation,
+      certificate,
+      isRetryOfUnknownOutcome,
+      requester
+    }: Awaited<ReturnType<typeof $openRevocation>>,
     dto: TRevokeSignerCertificateDTO
   ) => {
+    let revocation = openedRevocation;
     if (certificate.status === CertStatus.REVOKED) {
       await $settleRevocation(revocation, { status: SignerRevocationStatus.Completed });
       return $buildRevokeResponse(signer, certificate);
@@ -2452,6 +2459,11 @@ export const signerServiceFactory = ({
       const resumed = await $resumeDigiCertRevocation(revocation, revocation.caRequestId, certificate);
       if (resumed === DigiCertRevocationRequestStatus.Approved) return $buildRevokeResponse(signer, certificate);
       if (resumed) return $buildRevokeResponse(signer, certificate, { caRequestId: revocation.caRequestId });
+      revocation =
+        (await signerRevocationDAL.updateIfUnsettled(revocation.id, {
+          revocationReason: dto.revocationReason,
+          ...requester
+        })) ?? revocation;
     }
 
     let revokeResult: Awaited<ReturnType<typeof signerIssuanceService.revokeAtCa>>;

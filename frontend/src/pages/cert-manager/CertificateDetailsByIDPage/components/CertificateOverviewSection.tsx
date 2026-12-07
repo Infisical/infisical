@@ -87,10 +87,13 @@ const CertificateChangeValue = ({
         {summary.actorKind && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <ActorIcon
-                className="size-3.5 shrink-0 text-muted"
+              <button
+                type="button"
+                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
-              />
+              >
+                <ActorIcon className="size-3.5" />
+              </button>
             </TooltipTrigger>
             <TooltipContent>
               <div className="flex flex-col">
@@ -220,10 +223,13 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                         {revokedAtNote && (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <InfoIcon
-                                className="size-3.5 shrink-0 text-muted"
+                              <button
+                                type="button"
+                                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 aria-label={revokedAtNote}
-                              />
+                              >
+                                <InfoIcon className="size-3.5" />
+                              </button>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">{revokedAtNote}</TooltipContent>
                           </Tooltip>

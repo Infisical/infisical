@@ -1118,6 +1118,7 @@ describe("signerService retrying a revocation that is already at DigiCert", () =
         buildRevocation({
           status: SignerRevocationStatus.Failed,
           caRequestId: 41,
+          revocationReason: CrlReason.SUPERSEDED,
           requestedByActorType: ActorType.USER,
           requestedByActorId: "user-original",
           requestedByActorName: "Grace Hopper",
@@ -1129,7 +1130,11 @@ describe("signerService retrying a revocation that is already at DigiCert", () =
 
     await revoke(service).catch(() => undefined);
 
-    expect(revocation()).toMatchObject({ requestedByActorId: "user-original", requestedByActorName: "Grace Hopper" });
+    expect(revocation()).toMatchObject({
+      requestedByActorId: "user-original",
+      requestedByActorName: "Grace Hopper",
+      revocationReason: CrlReason.SUPERSEDED
+    });
     expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
       expect.objectContaining({
         revokedBy: expect.objectContaining({ actorId: "user-original", via: CertificateChangeVia.Ui }) as object
@@ -1177,6 +1182,34 @@ describe("signerService revoking again when DigiCert no longer knows the request
     expect(deps.digicertFns.revokeCertificate).toHaveBeenCalled();
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);
     expect(signer().status).toBe(SignerStatus.Revoked);
+  });
+
+  it("records the retrying admin and their reason with the new request", async () => {
+    const { service, deps, revocation } = buildService({
+      ca: digicertCa,
+      certificate: digicertCertificate(),
+      signer: buildSigner({ status: SignerStatus.RevocationPending, caType: CaType.DIGICERT }),
+      revocations: [
+        buildRevocation({
+          status: SignerRevocationStatus.Failed,
+          caRequestId: 41,
+          revocationReason: CrlReason.SUPERSEDED,
+          requestedByActorType: ActorType.USER,
+          requestedByActorId: "user-original",
+          requestedByActorName: "Grace Hopper",
+          requestedVia: CertificateChangeVia.Ui
+        })
+      ]
+    });
+    deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(null);
+
+    await revoke(service);
+
+    expect(deps.digicertFns.revokeCertificate).toHaveBeenCalled();
+    expect(revocation()).toMatchObject({
+      requestedByActorId: "user-1",
+      revocationReason: CrlReason.KEY_COMPROMISE
+    });
   });
 
   it("keeps the tracked request and submits nothing when the lookup is refused", async () => {

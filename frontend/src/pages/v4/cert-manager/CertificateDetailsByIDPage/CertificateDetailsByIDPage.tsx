@@ -16,7 +16,7 @@ import { DataList, type DataListItem, List, ListRow } from "@infisical/cipher/ui
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SmallText } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -222,7 +222,8 @@ const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChang
       <Inline gap={6} align="center">
         {summary.actorKind && (
           <TooltipProvider>
-            <Tooltip
+            <TooltipText
+              className="inline-flex"
               content={
                 <Stack gap={0}>
                   <span>{kindLabel}</span>
@@ -230,14 +231,12 @@ const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChang
                 </Stack>
               }
             >
-              <span className="inline-flex">
-                <Icon
-                  name={summary.actorKind === "machine-identity" ? "machine" : "user"}
-                  size={14}
-                  label={kindLabel}
-                />
-              </span>
-            </Tooltip>
+              <Icon
+                name={summary.actorKind === "machine-identity" ? "machine" : "user"}
+                size={14}
+                label={kindLabel}
+              />
+            </TooltipText>
           </TooltipProvider>
         )}
         <span>{summary.actor}</span>
@@ -275,11 +274,9 @@ const statusChangeItems = (cert: TCertificate): DataListItem[] => {
               <span>{dateTime(cert.revokedAt)}</span>
               {revokedAtNote && (
                 <TooltipProvider>
-                  <Tooltip content={revokedAtNote}>
-                    <span className="inline-flex">
-                      <Icon name="info" size={13} label={revokedAtNote} />
-                    </span>
-                  </Tooltip>
+                  <TooltipText className="inline-flex" content={revokedAtNote}>
+                    <Icon name="info" size={13} label={revokedAtNote} />
+                  </TooltipText>
                 </TooltipProvider>
               )}
             </Inline>

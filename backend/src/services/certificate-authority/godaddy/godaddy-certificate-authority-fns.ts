@@ -189,6 +189,14 @@ export const getGoDaddyClientCredentials = async (
   };
 };
 
+// True when GoDaddy answered the request and refused it, as opposed to no answer or a server error. The API client
+// keeps the HTTP status in the error's `error` field, which is never sent to the caller.
+const isGoDaddyRefusal = (error: unknown) => {
+  const httpStatus =
+    error instanceof BadRequestError ? (error.error as { httpStatus?: number } | undefined)?.httpStatus : undefined;
+  return httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500;
+};
+
 export const GoDaddyCertificateAuthorityFns = ({
   appConnectionDAL,
   appConnectionService,
@@ -667,10 +675,13 @@ export const GoDaddyCertificateAuthorityFns = ({
       ) {
         throw revokeError;
       }
+      // Only a refusal shows the certificate was revoked before this request. With no answer or a server error,
+      // GoDaddy may have applied this revoke and lost the response, so it stays the requester's revocation.
+      const alreadyRevoked = isGoDaddyRefusal(revokeError);
       logger.info(
-        `GoDaddy certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}]`
+        `GoDaddy certificate revoked upstream after a failed revoke, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}] [alreadyRevoked=${alreadyRevoked}]`
       );
-      return { alreadyRevoked: true };
+      return { alreadyRevoked };
     }
 
     logger.info(
