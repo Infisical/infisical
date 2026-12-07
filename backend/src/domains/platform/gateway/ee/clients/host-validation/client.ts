@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { parseDirectAddress } from "../../../ce/models/gateway-transport";
+import { DirectAddress } from "../../models/direct-address";
 import { THostValidationClient } from "../../services/dependencies";
 
 // The lib helpers refuse with the HTTP layer's BadRequestError, whose default name is "BadRequest". A DNS failure they
@@ -16,7 +16,7 @@ export class HostValidationClient implements THostValidationClient {
   async assertDirectAddressDialable(directAddress: string): Promise<void> {
     let host: string;
     try {
-      ({ host } = parseDirectAddress(directAddress));
+      ({ host } = DirectAddress.create(directAddress));
     } catch (error) {
       throw asRuleViolation(error);
     }

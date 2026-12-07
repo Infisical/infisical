@@ -2,17 +2,17 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { GatewayTransportError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
-import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
 import {
   TGatewayConnectionService,
   TGatewayPoolMemberFilter,
   TGatewayRecord,
   TGatewayRoutingService,
+  TGatewayV2ConnectionDetails,
   TRunWithPoolFailoverInput,
   TSelectGatewayFromPoolInput
 } from "../../../ce/services/dependencies";
-import { isAttemptRetryable } from "../../models/gateway-attempt";
 import { TGatewayAttemptContext, TGatewayLoadCache, TGatewayPoolStore } from "../dependencies";
+import { isAttemptRetryable } from "../helpers/gateway-attempt";
 import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "../helpers/gateway-pool-selection";
 
 // One retry past the first attempt. Higher multiplies load onto whichever members are still up, which is the flood

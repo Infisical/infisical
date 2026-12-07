@@ -5,7 +5,7 @@ import {
   GatewayHttpProxyActions,
   GatewayProxyProtocol,
   TGatewayV2ConnectionDetails
-} from "../../../ce/models/gateway-tunnel";
+} from "../../../ce/services/dependencies";
 import { TGatewayTunnelClient, TKubernetesTunnelClient } from "../../services/dependencies";
 
 const PROXY_TIMEOUT_MS = 10_000;

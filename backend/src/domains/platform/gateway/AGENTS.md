@@ -44,7 +44,7 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
 ## Offline alerts
 
 `GatewayHealthService` raises the `networking.gateway.offline` event and the in-app bell. The alert provider is in
-`src/services/alert/providers/gateway-alert-provider.ts`; the event contract is `ce/models/gateway-events.ts`.
+`src/services/alert/providers/gateway-alert-provider.ts`; the event contract is `ce/services/helpers/gateway-events.ts`.
 
 A gateway is due when it was probed at least once, is not reachable, and `healthAlertedAt` is null or both older than
 its last successful probe (the later of `heartbeat` and `directHeartbeat`) and over an hour old. So a down gateway

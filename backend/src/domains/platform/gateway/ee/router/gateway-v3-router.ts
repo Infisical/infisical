@@ -28,7 +28,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { gatewayTransports } from "../../ce/models/gateway-transport";
+import { GatewayTransports } from "../../ce/models/gateway-transport";
 import { TGatewayV3RouterDeps } from "./types";
 
 const loginRateLimit = { windowMs: 60 * 1000, max: 10 };
@@ -836,7 +836,7 @@ export const registerGatewayV3Router = async (
           metadata: {
             gatewayId: connected.gatewayId,
             name: connected.gatewayName,
-            transports: gatewayTransports(connected),
+            transports: GatewayTransports.listOffered(connected),
             directAddress: connected.directAddress,
             relayName: req.body.relayName
           }

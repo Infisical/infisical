@@ -4,7 +4,7 @@ import {
   GatewayHttpProxyActions,
   GatewayProxyProtocol,
   TGatewayV2ConnectionDetails
-} from "../../../ce/models/gateway-tunnel";
+} from "../../../ce/services/dependencies";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { KubernetesTunnelClient } from "./client";
 

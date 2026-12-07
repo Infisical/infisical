@@ -19,7 +19,7 @@ import {
   GATEWAY_OFFLINE_EVENT,
   GATEWAY_RESOURCE_TYPE,
   TGatewayOfflinePayload
-} from "../../../ce/models/gateway-events";
+} from "../../../ce/services/helpers/gateway-events";
 import { Gateway } from "../../models/gateway";
 import { Relay } from "../../models/relay";
 import { InMemoryGatewayLocks } from "../../testing/in-memory-gateway-locks";

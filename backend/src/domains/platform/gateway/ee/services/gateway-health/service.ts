@@ -16,7 +16,7 @@ import {
   GATEWAY_OFFLINE_EVENT,
   GATEWAY_RESOURCE_TYPE,
   TGatewayOfflinePayload
-} from "../../../ce/models/gateway-events";
+} from "../../../ce/services/helpers/gateway-events";
 import { TGatewayOfflineClaim, TGatewayStore, TGatewayStores, TRelayStore } from "../dependencies";
 
 const INSTANCE_RELAY_GROUP = "instance";

@@ -11,8 +11,8 @@ import {
 import { crypto } from "@app/lib/crypto";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
-import { parseDirectAddress } from "../../../ce/models/gateway-transport";
-import { GATEWAY_IDENTITY_URI_PREFIX } from "../../../ce/models/gateway-tunnel";
+import { GATEWAY_IDENTITY_URI_PREFIX } from "../../../ce/services/dependencies";
+import { DirectAddress } from "../../models/direct-address";
 
 export const issueGatewayServerCertificate = async ({
   orgId,
@@ -37,7 +37,7 @@ export const issueGatewayServerCertificate = async ({
     { type: "url", value: `${GATEWAY_IDENTITY_URI_PREFIX}${gateway.id}` }
   ];
   if (gateway.directAddress) {
-    const { host } = parseDirectAddress(gateway.directAddress);
+    const { host } = DirectAddress.create(gateway.directAddress);
     subjectAlternativeNames.push(net.isIP(host) ? { type: "ip", value: host } : { type: "dns", value: host });
   }
 

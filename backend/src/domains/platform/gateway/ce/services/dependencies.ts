@@ -6,25 +6,7 @@ import { TGatewayPools, TGatewaysV2, TRelays } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TKubernetesProxyResolver } from "@app/domains/platform/resource-auth/ce/module";
 
-import type {
-  AdcsRpcEndpoint,
-  AdcsRpcRequestBody,
-  AdcsRpcResponse,
-  Pkcs11RpcEndpoint,
-  Pkcs11RpcRequestBody,
-  Pkcs11RpcResponse,
-  SshExecCredentials,
-  SshExecResponse,
-  TCertificateScanRequest,
-  TCertificateScanRpcFailure,
-  TestConnectionResponse,
-  TSqlRpcResponse,
-  WinRmRpcEndpoint,
-  WinRmRpcRequestBody,
-  WinRmRpcResponse
-} from "../models/gateway-agent";
-import { GatewayProxyProtocol, GatewayTransport, TGatewayV2ConnectionDetails } from "../models/gateway-tunnel";
-import { GatewayUsageKind, TPoolUsageKind } from "../models/gateway-usage";
+import { GatewayTransport } from "../models/gateway-transport";
 
 // Records keep the gateways_v2 / gateway_pools / relays column names, so consumers that read TGatewaysV2 today keep
 // working unchanged.
@@ -301,3 +283,279 @@ export type TGatewayTokenCheck = {
   findGatewayForToken(gatewayId: string): Promise<Pick<TGatewayRecord, "id" | "orgId" | "tokenVersion"> | null>;
   findRelayForToken(relayId: string): Promise<Pick<TRelayRecord, "id" | "orgId" | "tokenVersion"> | null>;
 };
+
+export enum GatewayProxyProtocol {
+  Http = "http",
+  Tcp = "tcp",
+  Ping = "ping",
+  Health = "health",
+  Pam = "pam",
+  PamRdpBrowser = "pam-rdp-browser",
+  PamSessionCancellation = "pam-session-cancellation",
+  Pkcs11 = "pkcs11",
+  Adcs = "adcs",
+  Discovery = "discovery",
+  ConnectionTest = "connection-test",
+  WinRm = "winrm",
+  Sql = "sql"
+}
+
+export enum GatewayHttpProxyActions {
+  InjectGatewayK8sServiceAccountToken = "inject-k8s-sa-auth-token",
+  UseGatewayK8sServiceAccount = "use-k8s-sa"
+}
+
+export type TGatewayV2ConnectionDetails = {
+  gatewayId: string;
+  directAddress?: string;
+  relayHost?: string;
+  gateway: {
+    clientCertificate: string;
+    clientPrivateKey: string;
+    serverCertificateChain: string;
+  };
+  relay?: {
+    clientCertificate: string;
+    clientPrivateKey: string;
+    serverCertificateChain: string;
+  };
+};
+
+export const GATEWAY_ROUTING_INFO_OID = "1.3.6.1.4.1.12345.100.1";
+export const GATEWAY_ACTOR_OID = "1.3.6.1.4.1.12345.100.2";
+export const PAM_INFO_OID = "1.3.6.1.4.1.12345.100.3";
+
+export const GATEWAY_IDENTITY_URI_PREFIX = "urn:infisical:gateway:";
+
+// The keys of the "connected resources" responses. Each is filled by the usage provider of that kind.
+export enum GatewayUsageKind {
+  AppConnections = "appConnections",
+  DynamicSecrets = "dynamicSecrets",
+  KubernetesAuths = "kubernetesAuths",
+  PkiDiscoveryConfigs = "pkiDiscoveryConfigs",
+  PamAccounts = "pamAccounts",
+  PamAccountTemplates = "pamAccountTemplates"
+}
+
+// Kinds that can bind to a pool; the pool "connected resources" response has exactly these keys.
+export const POOL_USAGE_KINDS = [
+  GatewayUsageKind.KubernetesAuths,
+  GatewayUsageKind.PkiDiscoveryConfigs,
+  GatewayUsageKind.AppConnections,
+  GatewayUsageKind.DynamicSecrets
+] as const;
+
+export type TPoolUsageKind = (typeof POOL_USAGE_KINDS)[number];
+
+// Older gateways send no kind, which the caller must treat as unclassified rather than as either outcome.
+export type GatewayFailureKind = "auth" | "transport" | "unknown";
+
+export type TestConnectionResponse =
+  | { ok: true; status: number }
+  | {
+      ok: false;
+      status: number;
+      errorMessage: string;
+      kind: GatewayFailureKind | null;
+    };
+
+export enum SshExecAuthMethod {
+  Password = "password",
+  PublicKey = "public-key",
+  Certificate = "certificate"
+}
+
+export type SshExecCredentials = {
+  authMethod: string;
+  username: string;
+  password?: string;
+  privateKey?: string;
+  passphrase?: string;
+  certificate?: string;
+};
+
+export type SshExecResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+};
+
+export type SshExecSuccess = {
+  ok: true;
+  status: number;
+  result: SshExecResult;
+};
+export type SshExecFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+};
+export type SshExecResponse = SshExecSuccess | SshExecFailure;
+
+export type TSqlRpcResponse = { ok: true } | { ok: false; errorMessage: string; kind: GatewayFailureKind | null };
+
+export enum CertificateScanRpcStatus {
+  Busy = 503,
+  Timeout = 504
+}
+
+export type TCertificateScanRequest = {
+  searchFolderPaths: string[];
+  skipFolderPaths: string[];
+  maxFolderDepth: number;
+  maxFileSizeBytes: number;
+  filePaths: string[];
+  keystorePasswords: { path: string; password: string }[];
+};
+
+export type TCertificateScanRpcFailure = {
+  ok: false;
+  status: number;
+  kind: GatewayFailureKind | null;
+  detail: string;
+};
+
+export enum WinRmRpcEndpoint {
+  Test = "/v1/test-connection",
+  DeliverFiles = "/v1/deliver-files",
+  RemoveFiles = "/v1/remove-files",
+  RunCommand = "/v1/run-command",
+  EnumerateAccounts = "/v1/enumerate-accounts",
+  EnumerateDependencies = "/v1/enumerate-dependencies",
+  RotateCredential = "/v1/rotate-credential",
+  SyncDependency = "/v1/sync-dependency",
+  ValidateCredential = "/v1/validate-credential",
+  ScanCertificates = "/v1/scan-certificates"
+}
+
+export type WinRmTransportParams = {
+  useHttps?: boolean;
+  insecure?: boolean;
+  caCertificate?: string;
+};
+
+export type WinRmDeliverFile = {
+  path: string;
+  contentBase64: string;
+};
+
+export type WinRmRpcRequestBody = {
+  username: string;
+  password: string;
+  params?: Record<string, unknown>;
+};
+
+export type WinRmTestResult = { ok: boolean };
+export type WinRmDeliverResult = { delivered: number };
+export type WinRmRemoveResult = { removed: number };
+export type WinRmRunCommandResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+};
+
+export type WinRmRpcSuccess<T> = { ok: true; status: number; result: T };
+export type WinRmRpcFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+  // Older gateways send nothing.
+  kind?: GatewayFailureKind | null;
+};
+export type WinRmRpcResponse<T> = WinRmRpcSuccess<T> | WinRmRpcFailure;
+
+export type AdcsRpcEndpoint = "/v1/test" | "/v1/discover-ca" | "/v1/templates" | "/v1/enroll" | "/v1/revoke";
+
+export enum AdcsRpcAuthMethod {
+  UsernamePassword = "username-password",
+  Kerberos = "kerberos"
+}
+
+// Codes the gateway sends with a failed operation. errorCode stays a string, so a code from a newer gateway reaches the
+// caller's default branch.
+export enum AdcsErrorCode {
+  KerberosUserUnknown = "kerberos_user_unknown",
+  KerberosSpnUnknown = "kerberos_spn_unknown",
+  KerberosBadPassword = "kerberos_bad_password",
+  KerberosAccountRevoked = "kerberos_account_revoked",
+  KerberosPasswordExpired = "kerberos_password_expired",
+  KerberosNoAesKeys = "kerberos_no_aes_keys",
+  KerberosSpnNoAes = "kerberos_spn_no_aes",
+  KerberosClockSkew = "kerberos_clock_skew",
+  KerberosWrongRealm = "kerberos_wrong_realm",
+  KerberosKdcNotFound = "kerberos_kdc_not_found",
+  KerberosKdcUnreachable = "kerberos_kdc_unreachable",
+  KerberosFailed = "kerberos_failed",
+  NtlmRefused = "ntlm_refused"
+}
+
+export type AdcsRpcRequestBody = {
+  authMethod: AdcsRpcAuthMethod;
+  username: string;
+  password: string;
+  realm?: string;
+  kdcAddress?: string;
+  spn?: string;
+  caName?: string;
+  params?: Record<string, unknown>;
+};
+
+export type AdcsTemplate = { name: string };
+export type AdcsTemplatesResult = { templates: AdcsTemplate[] };
+export type AdcsEnrollResult = {
+  disposition: number;
+  requestId: number;
+  certificatePem: string;
+  chainPem: string;
+  dispositionMessage?: string;
+  hresult?: number;
+};
+export type AdcsRevokeResult = { ok: boolean };
+
+export type AdcsRpcSuccess<T> = { ok: true; status: number; result: T };
+export type AdcsRpcFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+  errorCode?: string;
+  errorDetails?: Record<string, unknown>;
+};
+export type AdcsRpcResponse<T> = AdcsRpcSuccess<T> | AdcsRpcFailure;
+
+export type Pkcs11RpcEndpoint =
+  | "/v1/test"
+  | "/v1/generate-key-pair"
+  | "/v1/sign"
+  | "/v1/get-public-key"
+  | "/v1/find-keys";
+
+export enum Pkcs11ErrorCode {
+  KeyNotFound = "key_not_found",
+  KeyAmbiguous = "key_ambiguous",
+  KeyTypeMismatch = "key_type_mismatch",
+  SignatureMismatch = "signature_mismatch",
+  MechanismInvalid = "mechanism_invalid",
+  BadRequest = "bad_request",
+  Internal = "internal",
+  DriverUnavailable = "driver_unavailable",
+  GatewayTimeout = "gateway_timeout",
+  NotSupported = "pkcs11_not_supported",
+  UnsupportedGatewayVersion = "unsupported_gateway_version",
+  GatewayUnreachable = "gateway_unreachable",
+  GatewayNotFound = "gateway_not_found"
+}
+
+export type Pkcs11RpcRequestBody = {
+  slotLabel: string;
+  pin: string;
+  params: Record<string, unknown>;
+};
+
+export type Pkcs11RpcSuccess<T> = { ok: true; status: number; result: T };
+export type Pkcs11RpcFailure = {
+  ok: false;
+  status: number;
+  errorCode: string;
+  errorMessage: string;
+};
+export type Pkcs11RpcResponse<T> = Pkcs11RpcSuccess<T> | Pkcs11RpcFailure;

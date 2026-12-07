@@ -1,20 +1,19 @@
 export {
-  ADCS_DISPOSITION_ISSUED,
-  ADCS_RPC_TIMEOUT_MS,
   AdcsErrorCode,
   AdcsRpcAuthMethod,
   CertificateScanRpcStatus,
-  describeAdcsDisposition,
-  isPkcs11Error,
-  isRetryablePkcs11RpcError,
-  PKCS11_RPC_TIMEOUT_MS,
+  GATEWAY_ACTOR_OID,
+  GATEWAY_IDENTITY_URI_PREFIX,
+  GATEWAY_ROUTING_INFO_OID,
+  GatewayHttpProxyActions,
+  GatewayProxyProtocol,
+  GatewayUsageKind,
+  PAM_INFO_OID,
   Pkcs11ErrorCode,
-  SSH_EXEC_RPC_TIMEOUT_MS,
+  POOL_USAGE_KINDS,
   SshExecAuthMethod,
-  TEST_CONNECTION_RPC_TIMEOUT_MS,
-  WINRM_RPC_TIMEOUT_MS,
   WinRmRpcEndpoint
-} from "./models/gateway-agent";
+} from "./services/dependencies";
 export type {
   AdcsEnrollResult,
   AdcsRevokeResult,
@@ -39,43 +38,6 @@ export type {
   TCertificateScanRequest,
   TCertificateScanRpcFailure,
   TestConnectionResponse,
-  TSqlRpcResponse,
-  WinRmDeliverFile,
-  WinRmDeliverResult,
-  WinRmRemoveResult,
-  WinRmRpcFailure,
-  WinRmRpcRequestBody,
-  WinRmRpcResponse,
-  WinRmRpcSuccess,
-  WinRmRunCommandResult,
-  WinRmTestResult,
-  WinRmTransportParams
-} from "./models/gateway-agent";
-export {
-  DEFAULT_HEARTBEAT_TTL,
-  GATEWAY_ACTOR_OID,
-  GATEWAY_IDENTITY_URI_PREFIX,
-  GATEWAY_ROUTING_INFO_OID,
-  GatewayHttpProxyActions,
-  GatewayProxyProtocol,
-  GatewayTransport,
-  getMissingGatewayMessage,
-  getRetiredGatewayMessage,
-  HEARTBEAT_BUFFER_SECONDS,
-  PAM_INFO_OID
-} from "./models/gateway-tunnel";
-export type { TGatewayV2ConnectionDetails } from "./models/gateway-tunnel";
-export { buildGatewayReachableSql } from "./data-access/gateway-reachability-sql";
-export {
-  GATEWAY_OFFLINE_BATCH_SIZE,
-  GATEWAY_OFFLINE_EVENT,
-  GATEWAY_RESOURCE_TYPE,
-  GatewayOfflinePayloadSchema
-} from "./models/gateway-events";
-export type { TGatewayOfflinePayload } from "./models/gateway-events";
-export { GatewayUsageKind, POOL_USAGE_KINDS } from "./models/gateway-usage";
-export type { TPoolUsageKind } from "./models/gateway-usage";
-export type {
   TGatewayAgent,
   TGatewayAttachService,
   TGatewayConnectedAppConnection,
@@ -89,9 +51,9 @@ export type {
   TGatewayPoolConnectedResources,
   TGatewayPoolMemberFilter,
   TGatewayPoolRecord,
+  TGatewayPoolUsageItems,
   TGatewayProxyOptions,
   TGatewayProxyServer,
-  TGatewayPoolUsageItems,
   TGatewayReadService,
   TGatewayRecord,
   TGatewayRoutingService,
@@ -99,10 +61,39 @@ export type {
   TGatewayUsageItems,
   TGatewayUsageProvider,
   TGatewayUsageRegistry,
+  TGatewayV2ConnectionDetails,
   TGatewayWithOrgName,
   TGetPamConnectionDetailsInput,
   TGetPlatformConnectionDetailsInput,
+  TPoolUsageKind,
   TRelayRecord,
   TRunWithPoolFailoverInput,
-  TSelectGatewayFromPoolInput
+  TSelectGatewayFromPoolInput,
+  TSqlRpcResponse,
+  WinRmDeliverFile,
+  WinRmDeliverResult,
+  WinRmRemoveResult,
+  WinRmRpcFailure,
+  WinRmRpcRequestBody,
+  WinRmRpcResponse,
+  WinRmRpcSuccess,
+  WinRmRunCommandResult,
+  WinRmTestResult,
+  WinRmTransportParams
 } from "./services/dependencies";
+export { GatewayTransport } from "./models/gateway-transport";
+export {
+  ADCS_DISPOSITION_ISSUED,
+  describeAdcsDisposition,
+  isPkcs11Error,
+  isRetryablePkcs11RpcError
+} from "./services/helpers/gateway-agent-errors";
+export { getMissingGatewayMessage, getRetiredGatewayMessage } from "./services/helpers/gateway-messages";
+export { buildGatewayReachableSql } from "./data-access/gateway-reachability-sql";
+export {
+  GATEWAY_OFFLINE_BATCH_SIZE,
+  GATEWAY_OFFLINE_EVENT,
+  GATEWAY_RESOURCE_TYPE,
+  GatewayOfflinePayloadSchema
+} from "./services/helpers/gateway-events";
+export type { TGatewayOfflinePayload } from "./services/helpers/gateway-events";

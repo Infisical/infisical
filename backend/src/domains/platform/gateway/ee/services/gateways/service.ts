@@ -27,9 +27,9 @@ import { crypto } from "@app/lib/crypto";
 import { logger } from "@app/lib/logger";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { DEFAULT_HEARTBEAT_TTL, GatewayTransport } from "../../../ce/models/gateway-tunnel";
-import { GatewayUsageKind } from "../../../ce/models/gateway-usage";
+import { GatewayTransport, GatewayTransports } from "../../../ce/models/gateway-transport";
 import {
+  GatewayUsageKind,
   TGatewayAttachService,
   TGatewayConnectedResources,
   TGatewayConnectionService,
@@ -145,7 +145,7 @@ const cliVersionFields = (userAgent?: string) => {
 
 // New gateways answer the probe with {"status":"ok","heartbeatTTL":N}, old ones with PONG.
 const parseHeartbeatTtl = (gatewayId: string, reply: string) => {
-  if (!reply.startsWith("{")) return DEFAULT_HEARTBEAT_TTL;
+  if (!reply.startsWith("{")) return GatewayTransports.DEFAULT_HEARTBEAT_TTL;
   try {
     const parsed = JSON.parse(reply) as { status?: string; heartbeatTTL?: number };
     if (parsed.status === "ok" && typeof parsed.heartbeatTTL === "number" && parsed.heartbeatTTL > 0) {
@@ -158,7 +158,7 @@ const parseHeartbeatTtl = (gatewayId: string, reply: string) => {
       "Gateway health probe returned unparseable JSON, using default TTL"
     );
   }
-  return DEFAULT_HEARTBEAT_TTL;
+  return GatewayTransports.DEFAULT_HEARTBEAT_TTL;
 };
 
 export class GatewayService implements TGatewayService {

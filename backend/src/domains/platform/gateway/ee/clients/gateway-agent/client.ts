@@ -8,28 +8,23 @@ import {
   AdcsRpcEndpoint,
   AdcsRpcRequestBody,
   AdcsRpcResponse,
-  ADCS_RPC_TIMEOUT_MS,
   GatewayFailureKind,
   Pkcs11ErrorCode,
   Pkcs11RpcEndpoint,
   Pkcs11RpcRequestBody,
   Pkcs11RpcResponse,
-  PKCS11_RPC_TIMEOUT_MS,
-  SSH_EXEC_RPC_TIMEOUT_MS,
   SshExecCredentials,
   SshExecResponse,
   SshExecResult,
   TCertificateScanRequest,
   TCertificateScanRpcFailure,
-  TEST_CONNECTION_RPC_TIMEOUT_MS,
   TestConnectionResponse,
+  TGatewayAgent,
   TSqlRpcResponse,
-  WINRM_RPC_TIMEOUT_MS,
   WinRmRpcEndpoint,
   WinRmRpcRequestBody,
   WinRmRpcResponse
-} from "../../../ce/models/gateway-agent";
-import { TGatewayAgent } from "../../../ce/services/dependencies";
+} from "../../../ce/services/dependencies";
 import { GatewayRpcResponseTooLargeError } from "./errors";
 
 type GatewayRpcRawResponse = { status: number; text: string };
@@ -37,6 +32,15 @@ type GatewayRpcRawResponse = { status: number; text: string };
 const MAX_LARGE_RPC_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAX_SMALL_RPC_RESPONSE_BYTES = 1024 * 1024;
 const MAX_WINRM_RPC_RESPONSE_BYTES = 1024 * 1024;
+const TEST_CONNECTION_RPC_TIMEOUT_MS = 60_000;
+const SSH_EXEC_RPC_TIMEOUT_MS = 120_000;
+// Must exceed the gateway's own connection deadline (op 120s + 15s flush margin) so a gateway-side timeout
+// surfaces as its structured error rather than an opaque client timeout.
+const WINRM_RPC_TIMEOUT_MS = 150_000;
+// Enrollment can take longer than a simple property read (CA policy modules,
+// pending approval checks), so allow a generous ceiling.
+const ADCS_RPC_TIMEOUT_MS = 90_000;
+const PKCS11_RPC_TIMEOUT_MS = 30_000;
 const SQL_RPC_TIMEOUT_MS = 60_000;
 const CERTIFICATE_SCAN_RPC_TIMEOUT_MS = 12 * 60 * 1000;
 const MAX_CERTIFICATE_SCAN_RESPONSE_BYTES = 16 * 1024 * 1024;

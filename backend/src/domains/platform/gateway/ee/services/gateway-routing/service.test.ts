@@ -1,8 +1,7 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTransportError } from "@app/lib/errors";
 
-import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
-import { TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
+import { TGatewayV2ConnectionDetails, TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { GatewayAttemptContext } from "../../clients/gateway-tunnel/attempt-context";
 import { Gateway } from "../../models/gateway";

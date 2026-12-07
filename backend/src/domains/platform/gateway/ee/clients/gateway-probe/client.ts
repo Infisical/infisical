@@ -1,6 +1,6 @@
 import net from "node:net";
 
-import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
+import { GatewayProxyProtocol, TGatewayV2ConnectionDetails } from "../../../ce/services/dependencies";
 import { TGatewayProbeClient, TGatewayTunnelClient } from "../../services/dependencies";
 
 const PROBE_TIMEOUT_MS = 10_000;

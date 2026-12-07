@@ -28,9 +28,12 @@ import {
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
-import { GatewayUsageKind } from "../../../ce/models/gateway-usage";
-import { TGatewayConnectedResources, TGatewayPoolConnectedResources } from "../../../ce/services/dependencies";
+import {
+  GatewayUsageKind,
+  TGatewayConnectedResources,
+  TGatewayPoolConnectedResources,
+  TGatewayV2ConnectionDetails
+} from "../../../ce/services/dependencies";
 import { FakeGatewayAttachService } from "../../../ce/testing/fake-gateway-attach-service";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { Gateway } from "../../models/gateway";

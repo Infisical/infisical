@@ -1,13 +1,13 @@
 import { TableName } from "@app/db/schemas";
 
-import { HEARTBEAT_BUFFER_SECONDS } from "../models/gateway-tunnel";
+import { GatewayTransports } from "../models/gateway-transport";
 
 // Any configured transport with a fresh probe, so a dual gateway stays up when one path breaks.
 const TABLE = TableName.GatewayV2;
 
 export const buildGatewayReachableSql = () => {
   const isFresh = (probe: string) =>
-    `("${TABLE}"."${probe}" IS NOT NULL AND "${TABLE}"."${probe}" + make_interval(secs => COALESCE("${TABLE}"."heartbeatTTL", 0) + ${HEARTBEAT_BUFFER_SECONDS}) > NOW())`;
+    `("${TABLE}"."${probe}" IS NOT NULL AND "${TABLE}"."${probe}" + make_interval(secs => COALESCE("${TABLE}"."heartbeatTTL", 0) + ${GatewayTransports.HEARTBEAT_BUFFER_SECONDS}) > NOW())`;
 
   return `(COALESCE("${TABLE}"."heartbeatTTL", 0) > 0 AND (("${TABLE}"."directAddress" IS NOT NULL AND ${isFresh(
     "directHeartbeat"

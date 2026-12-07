@@ -6,13 +6,13 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 
+import { GatewayTransport } from "../../../ce/models/gateway-transport";
 import {
   GATEWAY_ACTOR_OID,
   GATEWAY_ROUTING_INFO_OID,
   GatewayProxyProtocol,
-  GatewayTransport,
   PAM_INFO_OID
-} from "../../../ce/models/gateway-tunnel";
+} from "../../../ce/services/dependencies";
 import { FakeGatewayAgent } from "../../../ce/testing/fake-gateway-agent";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { Gateway } from "../../models/gateway";

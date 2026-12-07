@@ -4,14 +4,14 @@ import type {
   TKubernetesRequestExecutor
 } from "@app/domains/platform/resource-auth/ce/module";
 
-import type { TGatewayV2ConnectionDetails } from "../../ce/models/gateway-tunnel";
-import { GatewayUsageKind } from "../../ce/models/gateway-usage";
 import {
+  GatewayUsageKind,
   TGatewayConnectedResources,
   TGatewayConnectionService,
   TGatewayPoolConnectedResources,
   TGatewayRecord,
   TGatewayUsageItems,
+  TGatewayV2ConnectionDetails,
   TGatewayWithOrgName
 } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";

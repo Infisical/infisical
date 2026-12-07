@@ -11,21 +11,19 @@ import {
 import { crypto } from "@app/lib/crypto";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 
-import { resolveClientTransports, resolveTransports } from "../../../ce/models/gateway-transport";
+import { GatewayTransports } from "../../../ce/models/gateway-transport";
 import {
   GATEWAY_ACTOR_OID,
   GATEWAY_ROUTING_INFO_OID,
   PAM_INFO_OID,
-  TGatewayV2ConnectionDetails
-} from "../../../ce/models/gateway-tunnel";
-import {
   TGatewayAgent,
   TGatewayConnectionService,
   TGatewayProxyOptions,
   TGatewayProxyServer,
+  TGatewayV2ConnectionDetails,
+  TGatewayWithOrgName,
   TGetPamConnectionDetailsInput,
-  TGetPlatformConnectionDetailsInput,
-  TGatewayWithOrgName
+  TGetPlatformConnectionDetailsInput
 } from "../../../ce/services/dependencies";
 import { TGatewayStore, TGatewayTunnelClient, TRelayCredentialIssuer } from "../dependencies";
 import { constructPemChain } from "../helpers/pem-chain";
@@ -137,7 +135,7 @@ export class GatewayConnectionService implements TGatewayConnectionService {
 
     const cas = await this.findCas(gateway.orgId);
 
-    const { useDirect, useRelay, hasTransport } = resolveTransports({ gateway, transport });
+    const { useDirect, useRelay, hasTransport } = GatewayTransports.restore(gateway).resolve(transport);
     if (!hasTransport) {
       throw new RuleViolationError({
         message: `Gateway does not have a ${transport ?? "reachable"} transport configured`
@@ -198,10 +196,8 @@ export class GatewayConnectionService implements TGatewayConnectionService {
 
     const cas = await this.findCas(gateway.orgId);
 
-    const { allowDirect, hasTransport, isDirectOnlyForOlderClient, gatewayHasTransport } = resolveClientTransports({
-      gateway,
-      clientSupportsDirect
-    });
+    const { allowDirect, hasTransport, isDirectOnlyForOlderClient, gatewayHasTransport } =
+      GatewayTransports.restore(gateway).resolveForClient(clientSupportsDirect);
     if (isDirectOnlyForOlderClient) {
       throw new RuleViolationError({
         message: "This gateway only supports direct connections. Upgrade the Infisical CLI to connect to it."

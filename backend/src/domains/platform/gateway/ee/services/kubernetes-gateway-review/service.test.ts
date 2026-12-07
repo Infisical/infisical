@@ -8,7 +8,7 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 import { FakeResourceAuthMethodService } from "@app/domains/platform/resource-auth/ce/testing/fake-resource-auth-method-service";
 
-import { TGatewayV2ConnectionDetails } from "../../../ce/models/gateway-tunnel";
+import { TGatewayV2ConnectionDetails } from "../../../ce/services/dependencies";
 import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { FakeGatewayRoutingService } from "../../../ce/testing/fake-gateway-routing-service";
 import { Gateway } from "../../models/gateway";

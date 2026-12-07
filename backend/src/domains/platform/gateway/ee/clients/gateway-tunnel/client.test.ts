@@ -7,7 +7,7 @@ import forge from "node-forge";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
-import { GATEWAY_IDENTITY_URI_PREFIX, GatewayProxyProtocol } from "../../../ce/models/gateway-tunnel";
+import { GATEWAY_IDENTITY_URI_PREFIX, GatewayProxyProtocol } from "../../../ce/services/dependencies";
 import { TGatewayLoadCache } from "../../services/dependencies";
 import { issueGatewayServerCertificate } from "../../services/helpers/gateway-certificate";
 import { GatewayAttemptContext } from "./attempt-context";

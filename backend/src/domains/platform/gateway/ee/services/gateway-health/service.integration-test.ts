@@ -15,7 +15,7 @@ import {
   GATEWAY_OFFLINE_EVENT,
   GatewayOfflinePayloadSchema,
   TGatewayOfflinePayload
-} from "../../../ce/models/gateway-events";
+} from "../../../ce/services/helpers/gateway-events";
 import { PostgresGatewayLocks } from "../../data-access/gateway-locks";
 import { GatewayPoolStore } from "../../data-access/gateway-pool-store";
 import { GatewayStore } from "../../data-access/gateway-store";

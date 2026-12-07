@@ -1,12 +1,12 @@
-import type {
+import {
   AdcsRpcResponse,
   Pkcs11RpcResponse,
   SshExecResponse,
   TestConnectionResponse,
+  TGatewayAgent,
   TSqlRpcResponse,
   WinRmRpcResponse
-} from "../models/gateway-agent";
-import { TGatewayAgent } from "../services/dependencies";
+} from "../services/dependencies";
 
 type TAgentMethod = keyof TGatewayAgent;
 

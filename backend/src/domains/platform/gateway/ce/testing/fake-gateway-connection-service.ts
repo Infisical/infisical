@@ -6,11 +6,11 @@ import { isAxiosError } from "axios";
 // eslint-disable-next-line no-restricted-imports
 import { BadRequestError } from "@app/lib/errors";
 
-import type { TGatewayV2ConnectionDetails } from "../models/gateway-tunnel";
 import {
   TGatewayConnectionService,
   TGatewayProxyOptions,
   TGatewayProxyServer,
+  TGatewayV2ConnectionDetails,
   TGetPamConnectionDetailsInput,
   TGetPlatformConnectionDetailsInput
 } from "../services/dependencies";

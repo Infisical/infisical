@@ -1,5 +1,4 @@
-import { GatewayUsageKind, POOL_USAGE_KINDS } from "../../../ce/models/gateway-usage";
-import { TGatewayUsageProvider } from "../../../ce/services/dependencies";
+import { GatewayUsageKind, POOL_USAGE_KINDS, TGatewayUsageProvider } from "../../../ce/services/dependencies";
 import { GatewayUsageRegistry } from "./registry";
 
 const POOL_KINDS = new Set<GatewayUsageKind>(POOL_USAGE_KINDS);

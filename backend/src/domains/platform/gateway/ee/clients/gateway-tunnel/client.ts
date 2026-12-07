@@ -13,10 +13,14 @@ import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { assertHostNotInfisicalInfrastructure, verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
-import { GATEWAY_IDENTITY_URI_PREFIX, GatewayProxyProtocol } from "../../../ce/models/gateway-tunnel";
-import { TGatewayProxyOptions, TGatewayProxyServer } from "../../../ce/services/dependencies";
-import { isGatewayTransportFailure } from "../../models/gateway-attempt";
+import {
+  GATEWAY_IDENTITY_URI_PREFIX,
+  GatewayProxyProtocol,
+  TGatewayProxyOptions,
+  TGatewayProxyServer
+} from "../../../ce/services/dependencies";
 import { TGatewayAttemptContext, TGatewayLoadCache, TGatewayTunnelClient } from "../../services/dependencies";
+import { isGatewayTransportFailure } from "./helpers";
 
 const DEFAULT_RELAY_CONNECTION_TIMEOUT_MS = 100000;
 

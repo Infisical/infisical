@@ -9,7 +9,7 @@ import { gatewayMetricsReportLimit, readLimit, writeLimit } from "@app/server/co
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { gatewayTransports } from "../../ce/models/gateway-transport";
+import { GatewayTransports } from "../../ce/models/gateway-transport";
 import { TGatewayV2RouterDeps } from "./types";
 
 const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
@@ -87,7 +87,7 @@ export const registerGatewayV2Router = async (
           metadata: {
             gatewayId: registered.gatewayId,
             name: registered.gatewayName,
-            transports: gatewayTransports(registered),
+            transports: GatewayTransports.listOffered(registered),
             directAddress: registered.directAddress,
             relayName: req.body.relayName
           }

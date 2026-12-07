@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { GatewayTransport } from "../../ce/models/gateway-tunnel";
+import { GatewayTransport } from "../../ce/models/gateway-transport";
 import { Gateway, TGatewayRecord } from "./gateway";
 
 const now = new Date("2026-06-01T12:00:00Z");
@@ -195,6 +195,56 @@ describe("Gateway.rearmsOfflineAlert", () => {
 
     // Assert
     expect(results).toEqual([false, false]);
+  });
+
+  describe("across a gateway's transports", () => {
+    const alertedAt = new Date("2026-11-24T10:05:00Z");
+    const beforeAlert = new Date("2026-11-24T09:00:00Z");
+    const afterAlert = new Date("2026-11-24T10:20:00Z");
+
+    test("should re-arm when a dropped transport recovered after the alert", () => {
+      // Setup
+      const subject = gateway({ heartbeat: beforeAlert, directHeartbeat: afterAlert, healthAlertedAt: alertedAt });
+
+      // Action
+      const rearms = subject.rearmsOfflineAlert({ heartbeat: beforeAlert, directHeartbeat: null });
+
+      // Assert
+      expect(rearms).toBe(true);
+    });
+
+    test("should keep the stamp when a new direct address mid-outage clears a heartbeat older than the alert", () => {
+      // Setup
+      const subject = gateway({ heartbeat: beforeAlert, directHeartbeat: beforeAlert, healthAlertedAt: alertedAt });
+
+      // Action
+      const rearms = subject.rearmsOfflineAlert({ heartbeat: beforeAlert, directHeartbeat: null });
+
+      // Assert
+      expect(rearms).toBe(false);
+    });
+
+    test("should keep the hourly floor when a restart with the same transports clears nothing", () => {
+      // Setup
+      const subject = gateway({ heartbeat: afterAlert, directHeartbeat: afterAlert, healthAlertedAt: alertedAt });
+
+      // Action
+      const rearms = subject.rearmsOfflineAlert({ heartbeat: afterAlert, directHeartbeat: afterAlert });
+
+      // Assert
+      expect(rearms).toBe(false);
+    });
+
+    test("should have nothing to re-arm on a gateway that was never alerted", () => {
+      // Setup
+      const subject = gateway({ heartbeat: afterAlert, healthAlertedAt: null });
+
+      // Action
+      const rearms = subject.rearmsOfflineAlert({ heartbeat: null, directHeartbeat: null });
+
+      // Assert
+      expect(rearms).toBe(false);
+    });
   });
 });
 

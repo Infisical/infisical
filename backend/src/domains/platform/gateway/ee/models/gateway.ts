@@ -3,8 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TGatewaysV2 } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { rearmsOfflineAlert } from "../../ce/models/gateway-transport";
-import { GatewayTransport, HEARTBEAT_BUFFER_SECONDS } from "../../ce/models/gateway-tunnel";
+import { GatewayTransport, GatewayTransports } from "../../ce/models/gateway-transport";
 
 export type TGatewayRecord = TGatewaysV2;
 
@@ -15,7 +14,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export class Gateway {
   // Gateways check in every 180 seconds, and one failed check-in marks a gateway unreachable until the next one, so
   // wait out a second miss before alerting.
-  static readonly OFFLINE_ALERT_MIN_SILENCE_SECONDS = 2 * 180 + HEARTBEAT_BUFFER_SECONDS;
+  static readonly OFFLINE_ALERT_MIN_SILENCE_SECONDS = 2 * 180 + GatewayTransports.HEARTBEAT_BUFFER_SECONDS;
 
   private constructor(
     private readonly idValue: string,
@@ -199,7 +198,8 @@ export class Gateway {
     const ttl = this.heartbeatTTLValue ?? 0;
     if (ttl <= 0) return false;
     const isFresh = (probedAt: Date | null) =>
-      probedAt !== null && probedAt.getTime() + (ttl + HEARTBEAT_BUFFER_SECONDS) * 1000 > now.getTime();
+      probedAt !== null &&
+      probedAt.getTime() + (ttl + GatewayTransports.HEARTBEAT_BUFFER_SECONDS) * 1000 > now.getTime();
     return (
       (this.directAddressValue !== null && isFresh(this.directHeartbeatValue)) ||
       (this.relayIdValue !== null && isFresh(this.heartbeatValue))
@@ -218,16 +218,18 @@ export class Gateway {
     return alertedAt < lastSeen && alertedAt.getTime() < now.getTime() - HOUR_MS;
   }
 
-  // Whether clearing these heartbeats must also clear healthAlertedAt, so the next outage is still alerted.
+  // Whether clearing these heartbeats must also clear healthAlertedAt, so the next outage is still alerted. Clearing a
+  // heartbeat can move the last-seen time back before the last alert, which would hide the next outage. Re-arm only
+  // when a cleared heartbeat is newer than that alert, which proves the gateway recovered since; a restart that clears
+  // an older one (a new pod IP mid-outage) keeps the hourly floor.
   rearmsOfflineAlert(transports: { heartbeat?: Date | null; directHeartbeat?: Date | null }): boolean {
-    return rearmsOfflineAlert(
-      {
-        heartbeat: this.heartbeatValue,
-        directHeartbeat: this.directHeartbeatValue,
-        healthAlertedAt: this.healthAlertedAtValue
-      },
-      transports
-    );
+    const alertedAt = this.healthAlertedAtValue;
+    if (!alertedAt) return false;
+    const cleared = [
+      transports.heartbeat === null ? this.heartbeatValue : null,
+      transports.directHeartbeat === null ? this.directHeartbeatValue : null
+    ];
+    return cleared.some((probedAt) => probedAt && new Date(probedAt) > new Date(alertedAt));
   }
 
   // The last successful probe on any transport, null when never probed.

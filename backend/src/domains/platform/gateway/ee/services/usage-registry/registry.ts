@@ -1,10 +1,12 @@
-import { GatewayUsageKind, POOL_USAGE_KINDS, TPoolUsageKind } from "../../../ce/models/gateway-usage";
 import {
+  GatewayUsageKind,
+  POOL_USAGE_KINDS,
   TGatewayConnectedResources,
   TGatewayPoolConnectedResources,
   TGatewayUsageItems,
   TGatewayUsageProvider,
-  TGatewayUsageRegistry
+  TGatewayUsageRegistry,
+  TPoolUsageKind
 } from "../../../ce/services/dependencies";
 import { TGatewayUsageReader } from "../dependencies";
 

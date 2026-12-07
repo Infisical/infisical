@@ -3,7 +3,7 @@ import { AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Pkcs11ErrorCode, WinRmRpcEndpoint } from "../../../ce/models/gateway-agent";
+import { Pkcs11ErrorCode, WinRmRpcEndpoint } from "../../../ce/services/dependencies";
 import { GatewayAgentClient } from "./client";
 
 vi.mock("@app/lib/logger", () => ({
