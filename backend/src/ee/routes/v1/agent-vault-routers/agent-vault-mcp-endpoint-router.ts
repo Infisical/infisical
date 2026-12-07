@@ -16,6 +16,7 @@ import { MAX_OAUTH_CLIENT_ID_LENGTH } from "@app/services/oauth-client/oauth-cli
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext } from "./agent-vault-router-fns";
+import { AgentVaultProjectIdSchema } from "./agent-vault-schemas";
 
 // The OAuth parameters the app sent to /authorize, passed through by the approval page. Bounded like core's.
 const ClientIdSchema = z.string().trim().min(1).max(MAX_OAUTH_CLIENT_ID_LENGTH);
@@ -109,7 +110,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
         scope: ScopeSchema,
         resource: ResourceSchema,
         orgId: z.string().uuid(),
-        projectId: z.string().uuid()
+        projectId: AgentVaultProjectIdSchema.unwrap()
       }),
       response: { 200: z.object({ authorization: z.object({ callbackUrl: z.string() }) }) }
     },
