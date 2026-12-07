@@ -5,6 +5,7 @@ import fastifyPlugin from "fastify-plugin";
 import jwt from "jsonwebtoken";
 import { ZodError } from "zod";
 
+import { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "@app/domains/platform/oauth-server/ce/module";
 import { AcmeError } from "@app/ee/services/pki-acme/pki-acme-errors";
 import { getConfig } from "@app/lib/config/env";
 import {
@@ -37,7 +38,6 @@ import {
   shouldRecordHighCardinalityMetrics
 } from "@app/lib/telemetry/metrics";
 import { toHttpError } from "@app/server/lib/domain-errors";
-import { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "@app/services/oauth-client/oauth-token-error";
 
 enum JWTErrors {
   JwtExpired = "jwt expired",

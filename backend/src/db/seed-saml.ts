@@ -1,3 +1,4 @@
+import { SamlProviders } from "@app/domains/domains";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 /* eslint-disable no-console */
 // Standalone dev helper: stands up SAML SSO + real SCIM provisioning against the local Authentik
@@ -13,7 +14,6 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 //
 // Run: `make seed-dev-saml` / `npm run seed-saml`. See sso.md.
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
-import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { initLogger, logger } from "@app/lib/logger";
@@ -137,7 +137,7 @@ const main = async () => {
       codeExpiresAt: new Date(Date.now() + ONE_YEAR_MS)
     });
 
-    // ---- Infisical: SCIM token (scim_tokens row + JWT signed with AUTH_SECRET, mirrors scim-service) ----
+    // ---- Infisical: SCIM token (scim_tokens row + JWT signed with AUTH_SECRET, mirrors User Federation's ScimService) ----
     // Regenerated each run; the Authentik SCIM provider is re-PATCHed with it below so the two never
     // drift (e.g. after an Infisical DB reset that leaves Authentik holding a now-dangling token).
     await db(TableName.ScimToken).where({ orgId: org.id }).del();

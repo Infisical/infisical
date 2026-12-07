@@ -16,6 +16,17 @@ describe("Plan.assert", () => {
     }
   );
 
+  test("should refuse with the caller's message when one is given", () => {
+    // Setup
+    const plan = Plan.restore({ ...testFeatures(), externalKms: false });
+
+    // Action
+    const result = () => plan.assert(PlanFeature.ExternalKms, "External KMS needs an upgrade.");
+
+    // Assert
+    expect(result).toThrow("External KMS needs an upgrade.");
+  });
+
   test("should allow a feature the plan includes", () => {
     // Setup
     const plan = Plan.restore({ ...testFeatures(), externalKms: true });

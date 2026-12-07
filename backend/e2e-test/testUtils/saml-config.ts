@@ -3,9 +3,9 @@ import { Knex } from "knex";
 import { TableName } from "@app/db/schemas";
 
 // Seeds a minimal SAML config so SSO-login specs are self-contained rather than relying on the
-// absence of a config. samlLogin() only reads `enableGroupSync` and stamps `lastUsed` from this row
+// absence of a config. The SAML sign-in only reads `enableGroupSync` and stamps `lastUsed` from this row
 // (the SAML assertion itself is validated upstream by passport), so the encrypted blobs only need to
-// satisfy the NOT NULL constraints — they're never decrypted on this path.
+// satisfy the NOT NULL constraints; they're never decrypted on this path.
 export const seedSamlConfig = async (
   orgId: string,
   knex: Knex,

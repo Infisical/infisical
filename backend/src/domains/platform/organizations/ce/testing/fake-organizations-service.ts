@@ -1,5 +1,12 @@
 /* eslint-disable class-methods-use-this */
-import { TOrganizationWithSubOrgs } from "../services/dependencies";
+import { OrganizationsSchema, OrgMembershipRole } from "@app/db/schemas";
+
+import {
+  TOrganizationSettings,
+  TOrganizationRow,
+  TOrganizationWithSubOrgs,
+  TOrgMfaSettings
+} from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -24,8 +31,93 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findOrganization: TOrganizationsService["findOrganization"] = async (orgId) =>
     this.missing.has(orgId) ? null : { id: orgId, name: `org ${orgId}`, slug: `org-${orgId}` };
 
+  listOrganizations: TOrganizationsService["listOrganizations"] = async (orgIds) =>
+    (await Promise.all([...new Set(orgIds)].map((orgId) => this.findOrganization(orgId)))).flatMap((org) =>
+      org ? [org] : []
+    );
+
+  // orgId -> row overrides for findOrganizationRow (rootOrgId, authEnforced, scimEnabled, ...).
+  orgRows = new Map<string, Partial<TOrganizationRow>>();
+
+  findOrganizationRow: TOrganizationsService["findOrganizationRow"] = async (orgId) => {
+    if (this.missing.has(orgId)) return null;
+    const now = new Date();
+    return OrganizationsSchema.parse({
+      id: orgId,
+      name: `org ${orgId}`,
+      slug: `org-${orgId}`,
+      createdAt: now,
+      updatedAt: now,
+      ...this.orgRows.get(orgId)
+    });
+  };
+
+  // Root orgs only: an org whose root is another org reads as missing, as do slugs missing from rootSlugs.
+  findRootOrganization: TOrganizationsService["findRootOrganization"] = async (orgId) => {
+    if ((await this.findRootOrgId(orgId)) !== orgId) return null;
+    return this.findOrganizationRow(orgId);
+  };
+
+  // slug -> root org id; slugs missing from it don't exist.
+  rootSlugs = new Map<string, string>();
+
+  findRootOrganizationBySlug: TOrganizationsService["findRootOrganizationBySlug"] = async (slug) => {
+    const orgId = this.rootSlugs.get(slug);
+    return orgId ? this.findRootOrganization(orgId) : null;
+  };
+
+  // slug -> org; slugs missing from it don't exist.
+  slugs = new Map<string, { id: string; name: string; slug: string }>();
+
+  findOrganizationBySlug: TOrganizationsService["findOrganizationBySlug"] = async (slug) =>
+    this.slugs.get(slug) ?? null;
+
+  // orgId -> creation time; orgs missing from it don't exist.
+  createdAt = new Map<string, Date>();
+
+  // orgId -> the org's own session lifetime; others get defaultUserTokenExpiration.
+  userTokenExpirations = new Map<string, string>();
+
+  defaultUserTokenExpiration = "90d";
+
+  getUserTokenExpiration: TOrganizationsService["getUserTokenExpiration"] = async (orgId) =>
+    this.userTokenExpirations.get(orgId) ?? this.defaultUserTokenExpiration;
+
+  // orgId -> the MFA settings of its root; orgs missing from it don't exist.
+  mfaSettings = new Map<string, TOrgMfaSettings>();
+
+  // userId -> the root orgs enforcing MFA that the user belongs to.
+  mfaEnforcingOrgs = new Map<string, TOrgMfaSettings[]>();
+
+  findRootMfaSettings: TOrganizationsService["findRootMfaSettings"] = async (orgId) =>
+    this.mfaSettings.get(orgId) ?? null;
+
+  // orgId -> the org's own settings; orgs missing from it don't exist.
+  settings = new Map<string, TOrganizationSettings>();
+
+  findOrganizationSettings: TOrganizationsService["findOrganizationSettings"] = async (orgId) =>
+    this.settings.get(orgId) ?? null;
+
+  listMfaEnforcingOrgs: TOrganizationsService["listMfaEnforcingOrgs"] = async (userId) =>
+    this.mfaEnforcingOrgs.get(userId) ?? [];
+
+  findCreatedAt: TOrganizationsService["findCreatedAt"] = async (orgId) => this.createdAt.get(orgId) ?? null;
+
   // What the name lists return; tests set it.
   orgNames: { id: string; name: string; rootOrgId: string | null }[] = [];
+
+  listOrgNames: TOrganizationsService["listOrgNames"] = async (orgIds) =>
+    this.orgNames.filter((org) => orgIds.includes(org.id));
+
+  // Built from orgNames: an org without a rootOrgId is a root.
+  listRootOrgTrees: TOrganizationsService["listRootOrgTrees"] = async (orgIds) =>
+    this.orgNames
+      .filter((org) => !org.rootOrgId && orgIds.includes(org.id))
+      .map((root) => ({
+        id: root.id,
+        name: root.name,
+        orgIds: [root.id, ...this.orgNames.filter((org) => org.rootOrgId === root.id).map((org) => org.id)]
+      }));
 
   listOrgTreeNames: TOrganizationsService["listOrgTreeNames"] = async (orgId) => {
     const rootOrgId = (await this.findRootOrgId(orgId)) ?? orgId;
@@ -61,12 +153,23 @@ export class FakeOrganizationsService implements TOrganizationsService {
 
   listUserOrganizations: TOrganizationsService["listUserOrganizations"] = async () => [];
 
+  isAdminOfAnyOrg: TOrganizationsService["isAdminOfAnyOrg"] = async (userId) =>
+    (await this.listUserOrganizations(userId)).some(
+      (organization) => organization.userRole === OrgMembershipRole.Admin
+    );
+
   listUserOrganizationsWithSubOrgs: TOrganizationsService["listUserOrganizationsWithSubOrgs"] = async (userId) =>
     this.userOrgTrees.get(userId) ?? [];
 
   upgradePrivilegeSystem: TOrganizationsService["upgradePrivilegeSystem"] = async () => {
     throw new Error("FakeOrganizationsService.upgradePrivilegeSystem not configured");
   };
+
+  findSubOrganization: TOrganizationsService["findSubOrganization"] = async () => null;
+
+  findSubOrganizationBySlug: TOrganizationsService["findSubOrganizationBySlug"] = async () => null;
+
+  listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
 
   renameSubOrganization: TOrganizationsService["renameSubOrganization"] = async () => {
     throw new Error("FakeOrganizationsService does not rename sub-organizations");

@@ -1,10 +1,10 @@
 import { describe, expectTypeOf, test } from "vitest";
 
+import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
-import type { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import type {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,
@@ -18,7 +18,6 @@ import type {
   ResourceAuthMethodType,
   TSettableAuthMethod
 } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
-import type { SamlProviders, TSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-types";
 import type { ApprovalStatus } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import type {
   SecretRotation,

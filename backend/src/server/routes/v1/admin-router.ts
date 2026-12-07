@@ -10,6 +10,7 @@ import {
 } from "@app/db/schemas";
 import { LoginMethod, OVERRIDABLE_ENV_KEYS } from "@app/domains/platform/instance-config-core/ce/module";
 import { RootKeyEncryptionStrategy } from "@app/domains/platform/kms-core/ce/module";
+import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
 import { CRON_JOB_TRIGGER, ENCRYPTION_KEY_ROTATION } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -24,7 +25,7 @@ import {
   PKCS12_PASSWORD_POLICY
 } from "@app/lib/validator/password-policy";
 import { invalidateCacheLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { addAuthOriginDomainCookie } from "@app/server/lib/cookie";
+import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { auditSafeText, GenericResourceNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifySuperAdmin } from "@app/server/plugins/auth/superAdmin";
@@ -75,7 +76,10 @@ const SanitizedSuperAdminSchema = z.object({
   pkcs12PasswordPolicy: PasswordPolicyConfigSchema
 });
 
-export const registerAdminRouter = async (server: FastifyZodProvider) => {
+export const registerAdminRouter = async (
+  server: FastifyZodProvider,
+  { invitationService }: { invitationService: Pick<TInvitationService, "resendInvitationAsServerAdmin"> }
+) => {
   server.route({
     method: "GET",
     url: "/config",
@@ -261,45 +265,6 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           pkcs12PasswordPolicy: PKCS12_PASSWORD_POLICY
         }
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/user-management/users",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listAdminUsers",
-      querystring: z.object({
-        searchTerm: z.string().default(""),
-        offset: z.coerce.number().default(0),
-        limit: z.coerce.number().max(100).default(20),
-        // TODO: remove this once z.coerce.boolean() is supported
-        adminsOnly: z
-          .string()
-          .transform((val) => val === "true")
-          .default("false")
-      }),
-      response: {
-        200: z.object({
-          users: SuperAdminSchema.array(),
-          total: z.number()
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const result = await server.services.superAdmin.getUsers({
-        ...req.query
-      });
-
-      return result;
     }
   });
 
@@ -610,28 +575,6 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
       return {
         users
       };
-    }
-  });
-
-  server.route({
-    method: "PATCH",
-    url: "/user-management/users/:userId/admin-access",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "grantAdminAccessToUser",
-      params: z.object({
-        userId: z.string()
-      })
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      await server.services.superAdmin.grantServerAdminAccessToUser(req.params.userId);
     }
   });
 
@@ -1013,12 +956,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
         );
       }
 
-      void res.setCookie("jid", token.refresh, {
-        httpOnly: true,
-        path: "/api",
-        sameSite: "strict",
-        secure: appCfg.HTTPS_ENABLED
-      });
+      setRefreshTokenCookie(res, token.refresh, appCfg.HTTPS_ENABLED);
 
       addAuthOriginDomainCookie(res);
 
@@ -1062,37 +1000,6 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
 
       return {
         identity
-      };
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/user-management/users/:userId/admin-access",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "revokeAdminAccessFromUser",
-      params: z.object({
-        userId: z.string()
-      }),
-      response: {
-        200: z.object({
-          user: SanitizedUserSchema
-        })
-      }
-    },
-    onRequest: (req, res, done) => {
-      verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN])(req, res, () => {
-        verifySuperAdmin(req, res, done);
-      });
-    },
-    handler: async (req) => {
-      const user = await server.services.superAdmin.deleteUserSuperAdminAccess(req.params.userId);
-
-      return {
-        user
       };
     }
   });
@@ -1330,7 +1237,11 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
       });
     },
     handler: async (req) => {
-      const organizationMembership = await server.services.superAdmin.resendOrgInvite(req.params, req.actor);
+      const organizationMembership = await invitationService.resendInvitationAsServerAdmin({
+        orgId: req.params.organizationId,
+        membershipId: req.params.membershipId,
+        adminUserId: req.actor.principal.id
+      });
 
       return {
         organizationMembership: {

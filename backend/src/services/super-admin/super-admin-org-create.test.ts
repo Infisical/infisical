@@ -16,30 +16,27 @@ const USER_ID = "00000000-0000-4000-8000-000000000002";
 const build = () => {
   const tx = { executionPromise: Promise.resolve() };
   const addMember = vi.fn().mockResolvedValue({});
+  const findOrCreateInvitees = vi.fn(async (emails: string[]) =>
+    emails.map((email) => ({ id: USER_ID, email, username: email, isAccepted: true }))
+  );
   const deps = {
     userDAL: {
-      findById: vi.fn().mockResolvedValue({ id: "admin", firstName: "Ada", email: "admin@example.com" }),
-      findOne: vi.fn().mockResolvedValue({
-        id: USER_ID,
-        email: "invitee@example.com",
-        username: "invitee@example.com",
-        isAccepted: true
-      }),
-      findUserEncKeyByUserId: vi.fn().mockResolvedValue({ userId: USER_ID })
+      findById: vi.fn().mockResolvedValue({ id: "admin", firstName: "Ada", email: "admin@example.com" })
     },
     licenseService: { getInstanceEntitlements: () => ({ plan: () => ({ isLimited: () => false }) }) },
     orgDAL: { transaction: vi.fn((fn: (trx: unknown) => unknown) => fn(tx)) },
     orgService: { createOrganization: vi.fn().mockResolvedValue({ id: ORG_ID, name: "Acme" }) },
     orgMembershipService: { within: vi.fn(() => ({ addMember })) },
+    inviteeAccountService: { within: vi.fn(() => ({ findOrCreateInvitees })) },
     usageMeteringService: { syncSeats: vi.fn(), emit: vi.fn() },
     smtpService: { sendMail: vi.fn() }
   };
-  return { service: superAdminServiceFactory(deps as never), deps, addMember };
+  return { service: superAdminServiceFactory(deps as never), deps, addMember, findOrCreateInvitees };
 };
 
 test("should make each invited address an org admin once, however its case is written", async () => {
   // Setup
-  const { service, deps, addMember } = build();
+  const { service, deps, addMember, findOrCreateInvitees } = build();
 
   // Action
   await service.createOrganization(
@@ -48,6 +45,7 @@ test("should make each invited address an org admin once, however its case is wr
   );
 
   // Assert
+  expect(findOrCreateInvitees).toHaveBeenCalledWith(["invitee@example.com"]);
   expect(addMember).toHaveBeenCalledTimes(1);
   expect(addMember).toHaveBeenCalledWith({
     orgId: ORG_ID,

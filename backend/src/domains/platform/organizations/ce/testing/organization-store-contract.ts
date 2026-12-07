@@ -1,38 +1,28 @@
 import { randomUUID } from "node:crypto";
 
-import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
-
 import { Organization } from "../models/organization";
-import { TIncidentContactStore, TOrganizationStore } from "../services/dependencies";
+import { TOrganizationStore } from "../services/dependencies";
 import { actorOrg } from "./actor-context-fixture";
-import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
 
 export type TNewOrgInput = { rootOrgId?: string; shouldUseNewPrivilegeSystem?: boolean };
 
-export type TUserMembershipInput = {
-  orgId: string;
-  userId: string;
-  role?: string;
-  status?: OrgMembershipStatus;
-  isActive?: boolean;
-};
-
-// Users, memberships and projects aren't owned by these stores, so each backend creates its own.
+// Users aren't owned by these stores, so each backend creates its own.
 export type TOrganizationStoreFixture = {
   organizationStore: TOrganizationStore;
-  incidentContactStore: TIncidentContactStore;
   newOrg: (input?: TNewOrgInput) => Promise<string>;
   newUser: () => Promise<string>;
-  addUserMembership: (input: TUserMembershipInput) => Promise<void>;
-  addPamProject: (orgId: string) => Promise<string>;
+  setMfaSettings: (
+    orgId: string,
+    settings: { enforceMfa: boolean; allowedMfaMethods?: string[]; ssoMfaTrust?: string }
+  ) => Promise<void>;
+  setSessionSettings: (orgId: string, settings: { mcpEnabled: boolean; userTokenExpiration: string }) => Promise<void>;
 };
 
 export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationStoreFixture> => {
   const organizationStore = new InMemoryOrganizationStore();
   return {
     organizationStore,
-    incidentContactStore: new InMemoryIncidentContactStore(),
     newOrg: async ({ rootOrgId, shouldUseNewPrivilegeSystem = true } = {}) => {
       const org = actorOrg({
         shouldUseNewPrivilegeSystem,
@@ -42,18 +32,14 @@ export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationS
       return org.id;
     },
     newUser: async () => randomUUID(),
-    addUserMembership: async ({
-      orgId,
-      userId,
-      role = OrgMembershipRole.Member,
-      status = OrgMembershipStatus.Accepted,
-      isActive = true
-    }) => organizationStore.addUserMembership({ orgId, userId, role, status, isActive, joinedAt: new Date() }),
-    addPamProject: async (orgId) => {
-      const projectId = randomUUID();
-      organizationStore.pamProjects.set(orgId, projectId);
-      return projectId;
-    }
+    setMfaSettings: async (orgId, { enforceMfa, allowedMfaMethods, ssoMfaTrust = "none" }) => {
+      organizationStore.mfaSettings.set(orgId, {
+        enforceMfa,
+        allowedMfaMethods: allowedMfaMethods ?? null,
+        ssoMfaTrust
+      });
+    },
+    setSessionSettings: async (orgId, settings) => organizationStore.setSessionSettings(orgId, settings)
   };
 };
 
@@ -75,13 +61,23 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         createdByUserId: creatorUserId,
         orgWideSecretValueTrackingEnabled: true
       });
-      expect(await organizationStore.findRootWithAuthMethod(inserted.id)).toMatchObject({
-        id: inserted.id,
-        orgAuthMethod: ""
-      });
+      expect(await organizationStore.findRootRow(inserted.id)).toMatchObject({ id: inserted.id, name: "Acme" });
       expect((await organizationStore.deleteById(inserted.id))?.id).toBe(inserted.id);
       expect(await organizationStore.deleteById(inserted.id)).toBeNull();
       expect(await organizationStore.findById(inserted.id)).toBeNull();
+    });
+
+    test("should find an org by its slug", async () => {
+      // Setup
+      const { organizationStore } = await setup();
+      const inserted = await organizationStore.insert(Organization.create({ name: "Slugged" }));
+
+      // Action
+      const found = await organizationStore.findBySlug(inserted.slug);
+
+      // Assert
+      expect(found).toEqual({ id: inserted.id, name: "Slugged", slug: inserted.slug });
+      expect(await organizationStore.findBySlug(`${inserted.slug}-missing`)).toBeNull();
     });
 
     test("should insert a sub-org under its root with value tracking on, and rename it", async () => {
@@ -119,12 +115,120 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       // Action
       const underRoot = await organizationStore.findSubOrg(root, subOrg);
       const underOther = await organizationStore.findSubOrg(otherRoot, subOrg);
-      const asRoot = await organizationStore.findRootWithAuthMethod(subOrg);
+      const asRoot = await organizationStore.findRootRow(subOrg);
 
       // Assert
       expect(underRoot?.id).toBe(subOrg);
       expect(underOther).toBeNull();
       expect(asRoot).toBeNull();
+    });
+
+    test("should read any org's row, root or sub-org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+
+      // Action
+      const asRoot = await organizationStore.findRow(root);
+      const asSubOrg = await organizationStore.findRow(subOrg);
+      const missing = await organizationStore.findRow(randomUUID());
+
+      // Assert
+      expect(asRoot).toMatchObject({ id: root });
+      expect(asRoot?.rootOrgId ?? null).toBeNull();
+      expect(asSubOrg).toMatchObject({ id: subOrg, rootOrgId: root });
+      expect(missing).toBeNull();
+    });
+
+    test("should list the name and slug of the given orgs once each, leaving out missing ones", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      const [rootRow, subOrgRow] = [await organizationStore.findById(root), await organizationStore.findById(subOrg)];
+
+      // Action
+      const found = await organizationStore.listByIds([subOrg, root, subOrg, randomUUID()]);
+
+      // Assert
+      expect([...found].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+        [rootRow, subOrgRow].sort((a, b) => a!.id.localeCompare(b!.id))
+      );
+      expect(await organizationStore.listByIds([])).toEqual([]);
+    });
+
+    test("should list the given orgs, roots and sub-orgs, once each and none that are missing", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      await newOrg();
+
+      // Action
+      const found = await organizationStore.listRowsByIds([root, subOrg, root, randomUUID()]);
+      const none = await organizationStore.listRowsByIds([]);
+
+      // Assert
+      expect(found.map((org) => [org.id, org.rootOrgId ?? null]).sort()).toEqual(
+        [
+          [root, null],
+          [subOrg, root]
+        ].sort()
+      );
+      expect(none).toEqual([]);
+    });
+
+    test("should list the enforcing roots of the given orgs once each, whichever org of the tree is given", async () => {
+      // Setup
+      const { organizationStore, newOrg, setMfaSettings } = await setup();
+      const enforcingRoot = await newOrg();
+      const enforcingSub = await newOrg({ rootOrgId: enforcingRoot });
+      const otherEnforcingRoot = await newOrg();
+      const otherEnforcingSub = await newOrg({ rootOrgId: otherEnforcingRoot });
+      const looseRoot = await newOrg();
+      const looseSub = await newOrg({ rootOrgId: looseRoot });
+      await setMfaSettings(enforcingRoot, { enforceMfa: true, allowedMfaMethods: ["totp"] });
+      await setMfaSettings(otherEnforcingRoot, { enforceMfa: true });
+      await setMfaSettings(looseSub, { enforceMfa: true });
+
+      // Action
+      const enforcing = await organizationStore.listMfaEnforcingRoots([
+        enforcingRoot,
+        enforcingSub,
+        otherEnforcingSub,
+        looseSub,
+        randomUUID()
+      ]);
+      const none = await organizationStore.listMfaEnforcingRoots([]);
+
+      // Assert
+      expect([...enforcing].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+        [
+          { id: enforcingRoot, enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "none" },
+          { id: otherEnforcingRoot, enforceMfa: true, allowedMfaMethods: null, ssoMfaTrust: "none" }
+        ].sort((a, b) => a.id.localeCompare(b.id))
+      );
+      expect(none).toEqual([]);
+    });
+
+    test("should find a root org by its slug and never a sub-org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      const rootSlug = (await organizationStore.findById(root))!.slug;
+      const subOrgSlug = (await organizationStore.findById(subOrg))!.slug;
+
+      // Action
+      const asRoot = await organizationStore.findRootRowBySlug(rootSlug);
+      const asSubOrg = await organizationStore.findRootRowBySlug(subOrgSlug);
+      const missing = await organizationStore.findRootRowBySlug(`missing-${randomUUID()}`);
+
+      // Assert
+      expect(asRoot).toMatchObject({ id: root, slug: rootSlug });
+      expect(asSubOrg).toBeNull();
+      expect(missing).toBeNull();
     });
 
     test("should upgrade the privilege system only once", async () => {
@@ -142,115 +246,173 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(second).toBeNull();
     });
 
-    test("should count only created root orgs the creator still actively belongs to", async () => {
+    test("should list the root orgs a user created, leaving out sub-orgs and other creators' orgs", async () => {
       // Setup
-      const { organizationStore, newUser, addUserMembership } = await setup();
-      const creatorUserId = await newUser();
-      const kept = await organizationStore.insert(
-        Organization.create({ name: "Kept", createdByUserId: creatorUserId })
+      const { organizationStore, newUser } = await setup();
+      const [creatorUserId, otherUserId] = [await newUser(), await newUser()];
+      const first = await organizationStore.insert(
+        Organization.create({ name: "First", createdByUserId: creatorUserId })
       );
-      const left = await organizationStore.insert(
-        Organization.create({ name: "Left", createdByUserId: creatorUserId })
+      const second = await organizationStore.insert(
+        Organization.create({ name: "Second", createdByUserId: creatorUserId })
       );
-      const invited = await organizationStore.insert(
-        Organization.create({ name: "Invited", createdByUserId: creatorUserId })
-      );
-      await addUserMembership({ orgId: kept.id, userId: creatorUserId });
-      await addUserMembership({ orgId: left.id, userId: creatorUserId, isActive: false });
-      await addUserMembership({ orgId: invited.id, userId: creatorUserId, status: OrgMembershipStatus.Invited });
+      await organizationStore.insert(Organization.create({ name: "Other", createdByUserId: otherUserId }));
+      await organizationStore.insertSubOrganization({
+        id: randomUUID(),
+        name: "Team",
+        slug: `team-${randomUUID().slice(0, 8)}`,
+        rootOrgId: first.id,
+        parentOrgId: first.id
+      });
 
       // Action
-      const count = await organizationStore.countJoinedRootOrgsCreatedBy(creatorUserId);
+      const orgIds = await organizationStore.listRootOrgIdsCreatedBy(creatorUserId);
 
       // Assert
-      expect(count).toBe(1);
+      expect(orgIds.sort()).toEqual([first.id, second.id].sort());
     });
 
-    test("should list a user's root orgs with role and status, invitations included, sub-orgs left out", async () => {
+    test("should list the names of root orgs and sub-orgs by id, leaving out missing ones", async () => {
       // Setup
-      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
-      const userId = await newUser();
+      const { organizationStore, newOrg } = await setup();
       const root = await newOrg();
-      const invitedTo = await newOrg();
       const subOrg = await newOrg({ rootOrgId: root });
-      await addUserMembership({ orgId: root, userId, role: OrgMembershipRole.Admin });
-      await addUserMembership({ orgId: invitedTo, userId, status: OrgMembershipStatus.Invited });
-      await addUserMembership({ orgId: subOrg, userId });
+      await newOrg();
 
       // Action
-      const organizations = await organizationStore.listUserOrganizations(userId);
+      const names = await organizationStore.listNamesByIds([root, subOrg, randomUUID()]);
+      const none = await organizationStore.listNamesByIds([]);
+
+      // Assert
+      expect(names.sort((a, b) => (a.rootOrgId ?? "").localeCompare(b.rootOrgId ?? ""))).toEqual([
+        { id: root, name: (await organizationStore.findById(root))?.name, rootOrgId: null },
+        { id: subOrg, name: (await organizationStore.findById(subOrg))?.name, rootOrgId: root }
+      ]);
+      expect(none).toEqual([]);
+    });
+
+    test("should give the tree of each root org asked for, leaving out sub-orgs and missing orgs", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const [first, second] = [await newOrg({ rootOrgId: root }), await newOrg({ rootOrgId: root })];
+      const lone = await newOrg();
+      const otherRoot = await newOrg();
+      const otherSubOrg = await newOrg({ rootOrgId: otherRoot });
+
+      // Action
+      const trees = await organizationStore.listRootTrees([root, lone, otherSubOrg, randomUUID()]);
+      const none = await organizationStore.listRootTrees([]);
 
       // Assert
       expect(
-        organizations
-          .map((org) => [org.id, org.userRole, org.userStatus])
-          .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+        trees.map((tree) => ({ ...tree, orgIds: [...tree.orgIds].sort() })).sort((a, b) => a.id.localeCompare(b.id))
       ).toEqual(
         [
-          [root, OrgMembershipRole.Admin, OrgMembershipStatus.Accepted],
-          [invitedTo, OrgMembershipRole.Member, OrgMembershipStatus.Invited]
-        ].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+          { id: root, name: (await organizationStore.findById(root))?.name, orgIds: [root, first, second].sort() },
+          { id: lone, name: (await organizationStore.findById(lone))?.name, orgIds: [lone] }
+        ].sort((a, b) => a.id.localeCompare(b.id))
       );
+      expect(none).toEqual([]);
     });
 
-    test("should list each root org with the sub-orgs the user belongs to directly", async () => {
+    test("should find the org's creation time, and none for a missing org", async () => {
       // Setup
-      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
-      const userId = await newUser();
-      const root = await newOrg();
-      const joined = await newOrg({ rootOrgId: root });
-      await newOrg({ rootOrgId: root });
-      await addUserMembership({ orgId: root, userId });
-      await addUserMembership({ orgId: joined, userId });
-
-      // Action
-      const organizations = await organizationStore.listUserOrganizationsWithSubOrgs(userId);
-
-      // Assert
-      expect(organizations.map((org) => [org.id, org.subOrganizations.map((subOrg) => subOrg.id)])).toEqual([
-        [root, [joined]]
-      ]);
-    });
-
-    test("should find the org's PAM project", async () => {
-      // Setup
-      const { organizationStore, newOrg, addPamProject } = await setup();
+      const { organizationStore, newOrg } = await setup();
       const orgId = await newOrg();
-      const emptyOrgId = await newOrg();
-      const projectId = await addPamProject(orgId);
 
       // Action
-      const found = await organizationStore.findLatestPamProjectId(orgId);
-      const none = await organizationStore.findLatestPamProjectId(emptyOrgId);
+      const found = await organizationStore.findCreatedAt(orgId);
+      const missing = await organizationStore.findCreatedAt(randomUUID());
 
       // Assert
-      expect(found).toBe(projectId);
-      expect(none).toBeNull();
+      expect(found).toBeInstanceOf(Date);
+      expect(missing).toBeNull();
     });
-  });
 
-  describe(`IncidentContactStore contract: ${name}`, () => {
-    test("should keep each org's contacts to itself", async () => {
+    test("should find no session lifetime for an org without one or a missing org", async () => {
       // Setup
-      const { incidentContactStore, newOrg } = await setup();
+      const { organizationStore, newOrg } = await setup();
       const orgId = await newOrg();
-      const otherOrgId = await newOrg();
-      const contact = await incidentContactStore.insert({ orgId, email: "sec@acme.com" });
-      await incidentContactStore.insert({ orgId: otherOrgId, email: "sec@acme.com" });
 
       // Action
-      const listed = await incidentContactStore.listByOrg(orgId);
-      const found = await incidentContactStore.findByEmail(orgId, "sec@acme.com");
-      const deletedElsewhere = await incidentContactStore.deleteById(otherOrgId, contact.id);
-      const deleted = await incidentContactStore.deleteById(orgId, contact.id);
+      const unset = await organizationStore.findUserTokenExpiration(orgId);
+      const missing = await organizationStore.findUserTokenExpiration(randomUUID());
 
       // Assert
-      expect(listed.map((row) => row.id)).toEqual([contact.id]);
-      expect(found?.id).toBe(contact.id);
-      expect(deletedElsewhere).toBeNull();
-      expect(deleted?.email).toBe("sec@acme.com");
-      expect(await incidentContactStore.listByOrg(orgId)).toEqual([]);
-      expect(await incidentContactStore.listByOrg(otherOrgId)).toHaveLength(1);
+      expect(unset).toBeNull();
+      expect(missing).toBeNull();
+    });
+
+    test("should find an org's default membership role, member until one is set, and none for a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const orgId = await newOrg();
+
+      // Action
+      const role = await organizationStore.findDefaultMembershipRole(orgId);
+      const missing = await organizationStore.findDefaultMembershipRole(randomUUID());
+
+      // Assert
+      expect(role).toBe("member");
+      expect(missing).toBeNull();
+    });
+
+    test("should find the MFA settings of an org's root from any org of the tree", async () => {
+      // Setup
+      const { organizationStore, newOrg, setMfaSettings } = await setup();
+      const rootId = await newOrg();
+      const subId = await newOrg({ rootOrgId: rootId });
+      await setMfaSettings(rootId, { enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" });
+
+      // Action
+      const fromRoot = await organizationStore.findRootMfaSettings(rootId);
+      const fromSub = await organizationStore.findRootMfaSettings(subId);
+      const missing = await organizationStore.findRootMfaSettings(randomUUID());
+
+      // Assert
+      const expected = { id: rootId, enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" };
+      expect(fromRoot).toEqual(expected);
+      expect(fromSub).toEqual(expected);
+      expect(missing).toBeNull();
+    });
+
+    test("should find an org's own settings, and none for a missing org", async () => {
+      // Setup
+      const { organizationStore, newOrg, setMfaSettings, setSessionSettings } = await setup();
+      const rootId = await newOrg();
+      const subId = await newOrg({ rootOrgId: rootId });
+      await setMfaSettings(rootId, { enforceMfa: true, allowedMfaMethods: ["totp"], ssoMfaTrust: "signal" });
+      await setSessionSettings(rootId, { mcpEnabled: false, userTokenExpiration: "7d" });
+
+      // Action
+      const root = await organizationStore.findSettings(rootId);
+      const sub = await organizationStore.findSettings(subId);
+      const missing = await organizationStore.findSettings(randomUUID());
+
+      // Assert
+      expect([typeof root?.name, typeof sub?.name]).toEqual(["string", "string"]);
+      expect(root).toEqual({
+        id: rootId,
+        name: root?.name,
+        rootOrgId: null,
+        mcpEnabled: false,
+        userTokenExpiration: "7d",
+        enforceMfa: true,
+        allowedMfaMethods: ["totp"],
+        ssoMfaTrust: "signal"
+      });
+      expect(sub).toEqual({
+        id: subId,
+        name: sub?.name,
+        rootOrgId: rootId,
+        mcpEnabled: true,
+        userTokenExpiration: null,
+        enforceMfa: false,
+        allowedMfaMethods: null,
+        ssoMfaTrust: "none"
+      });
+      expect(missing).toBeNull();
     });
   });
 };

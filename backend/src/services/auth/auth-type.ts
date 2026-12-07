@@ -5,7 +5,7 @@ export enum SsoMfaTrust {
   Signal = "signal"
 }
 
-// Result state from processProviderCallback — determines what the route handler should do
+// What a provider sign-in ends in, and so what the route handler does
 export enum ProviderAuthResult {
   // User is fully authenticated — set refresh cookie and redirect to app
   SESSION = "session",

@@ -1,6 +1,8 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionEmailDomainActions,
@@ -30,15 +32,32 @@ export type TEmailDomainService = {
   assignEmailDomainAsInstanceAdmin(input: { orgId: string; domain: string }): Promise<TEmailDomainRecord>;
   // Deletes any org's domain, enforced SSO or not. Returns the record as it was.
   deleteEmailDomainAsInstanceAdmin(emailDomainId: string): Promise<TEmailDomainRecord>;
+  // Why the user's own address is managed elsewhere, or null when the user owns it. SCIM provisions the address from
+  // the directory. SSO enforcement makes the identity provider authoritative for it, but only on a domain the
+  // enforcing org has verified: someone whose mailbox sits outside every such domain still owns it.
+  findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
+  // Whether the org has verified the address's domain, which is what lets it manage the address through SSO.
+  isEmailDomainOwnedBy(input: { email: string; orgId: string }): Promise<boolean>;
+  hasVerifiedDomain(orgId: string): Promise<boolean>;
+  // Whether the org that verified the domain enforces SSO, so an address on it signs in only through that org's
+  // identity provider.
+  isDomainSsoEnforced(domain: string): Promise<boolean>;
+  // The org that verified the domain, or null when no org has.
+  findVerifiedDomainOrgId(domain: string): Promise<string | null>;
 };
 
-export const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
+const toEmailDomainView = (domain: EmailDomain): TEmailDomainView => {
   const { verificationMethod, verificationCode, verificationRecordName, ...record } = domain.toJSON();
   return {
     ...record,
     verificationRecord: { type: "TXT", name: verificationRecordName, value: domain.expectedRecordValue }
   };
 };
+
+const SCIM_MANAGED_REASON = "Email changes are disabled because SCIM is enabled for one or more of your organizations";
+
+const SSO_MANAGED_REASON =
+  "Email changes are disabled because your address is on a domain belonging to an organization that enforces SSO. Your email address is managed by your identity provider.";
 
 const notFound = () => new EntityNotFoundError({ message: "Email domain not found." });
 
@@ -52,8 +71,50 @@ export class EmailDomainService implements TEmailDomainService {
     private readonly licenseService: TLicenseService,
     private readonly emailDomainStore: TEmailDomainStore,
     private readonly transactionRunner: TTransactionRunner<TEmailDomainStores>,
-    private readonly dnsClient: TDnsClient
+    private readonly dnsClient: TDnsClient,
+    private readonly membershipService: TMembershipService
   ) {}
+
+  // From the primary: an admin adds an SSO config right after verifying the domain.
+  async hasVerifiedDomain(orgId: string): Promise<boolean> {
+    return (await this.emailDomainStore.countVerifiedInOrg(orgId, { readFrom: ReadFrom.Primary })) > 0;
+  }
+
+  async findManagedEmailReason({ userId, username }: { userId: string; username: string }): Promise<string | null> {
+    const memberships = await this.membershipService.listUserOrgMemberships(userId);
+    if (!memberships.length) return null;
+
+    const orgs = await this.emailDomainStore.listOrgManagementFlags(memberships.map(({ orgId }) => orgId));
+    if (orgs.some((org) => org.scimEnabled)) return SCIM_MANAGED_REASON;
+
+    const enforcedOrgIds = orgs.filter((org) => org.authEnforced).map((org) => org.id);
+    if (!enforcedOrgIds.length) return null;
+
+    const domain = EmailDomain.normalize(username.split("@")[1] ?? "");
+    if (!domain) return null;
+
+    return (await this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: enforcedOrgIds }))
+      ? SSO_MANAGED_REASON
+      : null;
+  }
+
+  async isEmailDomainOwnedBy({ email, orgId }: { email: string; orgId: string }): Promise<boolean> {
+    const domain = EmailDomain.normalize(email.split("@")[1] ?? "");
+    if (!domain) return false;
+    return this.emailDomainStore.isDomainVerifiedByAny({ domain, orgIds: [orgId] });
+  }
+
+  async isDomainSsoEnforced(domain: string): Promise<boolean> {
+    const orgId = await this.findVerifiedDomainOrgId(domain);
+    return orgId ? this.emailDomainStore.isOrgAuthEnforced(orgId) : false;
+  }
+
+  async findVerifiedDomainOrgId(domain: string): Promise<string | null> {
+    const verified = (await this.emailDomainStore.listByDomain(EmailDomain.normalize(domain))).find(
+      (emailDomain) => emailDomain.isVerified
+    );
+    return verified?.orgId ?? null;
+  }
 
   async createEmailDomain({ actor, domain }: { actor: TActorContext; domain: string }): Promise<TEmailDomainView> {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
