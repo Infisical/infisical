@@ -345,7 +345,11 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
 // real time, so its time may be up to a day late.
 export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
   revokedVia === CertificateChangeVia.CertificateAuthority
-    ? "May be later than the actual revocation"
+    ? {
+        note: "May be later than the actual revocation",
+        explanation:
+          "This certificate was revoked at the certificate authority, outside Infisical. Unless the certificate authority reported the exact time, this is when Infisical found the revocation, which can be up to a day later."
+      }
     : null;
 
 // Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for

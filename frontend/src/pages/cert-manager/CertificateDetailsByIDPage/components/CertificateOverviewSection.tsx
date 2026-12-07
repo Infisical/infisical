@@ -1,7 +1,7 @@
 /* eslint-disable no-nested-ternary */
 import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { ExternalLinkIcon, HardDriveIcon, UserIcon } from "lucide-react";
+import { ExternalLinkIcon, HardDriveIcon, InfoIcon, UserIcon } from "lucide-react";
 
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
@@ -140,6 +140,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
     certificate.revocationReason !== null && certificate.revocationReason !== undefined
       ? crlReasonCodeToNameMap[certificate.revocationReason]
       : undefined;
+  const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
   const providerReference = getProviderReference(certificate.externalMetadata);
@@ -216,9 +217,20 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                     <DetailValue>
                       <div className="flex flex-col items-start">
                         <UtcDateWithLocalTooltip date={certificate.revokedAt} />
-                        {getRevokedAtNote(certificate.revokedVia) && (
-                          <span className="text-xs text-muted">
-                            {getRevokedAtNote(certificate.revokedVia)}
+                        {revokedAtNote && (
+                          <span className="flex items-center gap-1 text-xs text-muted">
+                            {revokedAtNote.note}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <InfoIcon
+                                  className="size-3.5 shrink-0"
+                                  aria-label={revokedAtNote.explanation}
+                                />
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                {revokedAtNote.explanation}
+                              </TooltipContent>
+                            </Tooltip>
                           </span>
                         )}
                       </div>
