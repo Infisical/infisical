@@ -1,3 +1,5 @@
+import * as certificateFns from "@app/services/certificate/certificate-fns";
+
 import { parseCertificateDer } from "./pki-discovery-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -328,5 +330,18 @@ describe("parseCertificateDer", () => {
 
     expect(result?.keyAlgorithm).toBe(keyAlgorithm);
     expect(result?.signatureAlgorithm).toBe(signatureAlgorithm);
+  });
+
+  it("keeps the certificate when its algorithms can't be read", () => {
+    const spy = vi.spyOn(certificateFns, "extractCertificateAlgorithms").mockImplementationOnce(() => {
+      throw new Error("malformed RSA-PSS parameters");
+    });
+
+    const result = parseCertificateDer(toDer(RSA_2048_PEM));
+
+    expect(spy).toHaveBeenCalled();
+    expect(result?.fingerprint).toBeTruthy();
+    expect(result?.keyAlgorithm).toBeUndefined();
+    expect(result?.signatureAlgorithm).toBeUndefined();
   });
 });

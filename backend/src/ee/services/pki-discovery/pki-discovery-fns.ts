@@ -312,11 +312,21 @@ export const scanEndpoint = async (
 
 const getNameField = (name: x509.Name, field: string) => name.getField(field).join(", ") || undefined;
 
+// A malformed algorithm parameter must not drop the certificate, or a TLS scan records the issuer instead.
+const readAlgorithms = (x509Cert: x509.X509Certificate): { keyAlgorithm?: string; signatureAlgorithm?: string } => {
+  try {
+    return extractCertificateAlgorithms(x509Cert);
+  } catch (error) {
+    logger.warn(error, "Failed to read discovered certificate algorithms");
+    return {};
+  }
+};
+
 export const parseCertificateDer = (derBuffer: Buffer): TScanCertificateResult | null => {
   try {
     const nodeCert = new crypto.X509Certificate(derBuffer);
     const x509Cert = new x509.X509Certificate(asNonSharedBuffer(derBuffer));
-    const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(x509Cert);
+    const { keyAlgorithm, signatureAlgorithm } = readAlgorithms(x509Cert);
 
     const altNames = nodeCert.subjectAltName
       ?.split(", ")
