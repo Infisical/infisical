@@ -49,8 +49,9 @@ which events go to which channels of a project.
 - `ProjectChatConfigService` (`get`, `update`, `delete`) backs the project routers' workflow-integration routes through
   `projectService`, which keeps their response shapes. It checks Settings read, edit and delete on the project through
   `projectPermissionService.getProjectPermission` with no project type, as the legacy code did: this is the one
-  exception to the rule above, since a project's Settings are shared by every project type. Another org's integration
-  reads as not found (`workflowIntegrationService.findInOrg` cannot tell it from a missing one).
+  exception to the rule above, since a project's Settings are shared by every project type. It looks integrations up
+  with `workflowIntegrationService.findById`, not `findInOrg`, to keep the legacy contract: a missing id is a 404, and
+  another org's integration is a 403 "not in the same organization".
 - `SlackProjectChatConfig` and `MicrosoftTeamsProjectChatConfig` hold the channel rules (the 20 channel limit, Teams
   needing channels for an enabled event) and `channelsFor(SecretsChatEvent)`, which answers null when the event is
   off or has no channels. Slack channels stay the sanitized ", "-joined string. Teams has no sync error channel.
