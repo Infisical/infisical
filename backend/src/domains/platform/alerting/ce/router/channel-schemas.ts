@@ -4,7 +4,7 @@ import { AlertChannelType, AlertPrincipalType, MAX_RECIPIENTS_PER_CHANNEL } from
 
 // Each channel type validates its own fields in the channel service; this only stops an oversized body reaching it.
 const MAX_CHANNEL_CONFIG_LENGTH = 8192;
-const ChannelConfigSchema = z
+export const ChannelConfigSchema = z
   .record(z.unknown())
   .refine((config) => JSON.stringify(config).length <= MAX_CHANNEL_CONFIG_LENGTH, "Channel config is too large");
 

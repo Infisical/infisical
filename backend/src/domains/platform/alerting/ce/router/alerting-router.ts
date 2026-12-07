@@ -15,7 +15,12 @@ import {
   MAX_RECIPIENTS_PER_CHANNEL
 } from "../models/enums";
 import { TAlertTelemetrySubject, TAlertView, TDeletedAlert } from "../services/alerts/service";
-import { ChannelRecipientSchema, CreateChannelInputSchema, UpdateChannelInputSchema } from "./channel-schemas";
+import {
+  ChannelConfigSchema,
+  ChannelRecipientSchema,
+  CreateChannelInputSchema,
+  UpdateChannelInputSchema
+} from "./channel-schemas";
 import { AlertResponseSchema } from "./responses";
 import { TAlertingRouterDeps } from "./types";
 
@@ -97,7 +102,7 @@ export const registerAlertingRouter = async (
         alertId: z.string().uuid().optional().describe(ALERTING.TEST_CHANNEL.alertId),
         channelId: z.string().uuid().optional().describe(ALERTING.TEST_CHANNEL.channelId),
         channelType: z.nativeEnum(AlertChannelType),
-        config: z.record(z.unknown()).default({}),
+        config: ChannelConfigSchema.default({}),
         recipients: z.array(ChannelRecipientSchema).max(MAX_RECIPIENTS_PER_CHANNEL).optional(),
         description: alertDescriptionSchema.optional().describe(ALERTING.TEST_CHANNEL.description)
       }),

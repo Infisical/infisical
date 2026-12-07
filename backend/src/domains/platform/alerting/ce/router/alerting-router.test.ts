@@ -48,3 +48,34 @@ describe("alert description", () => {
     expect(parse(OVER_LIMIT).success).toBe(false);
   });
 });
+
+describe("POST /api/v1/alerts/channels/test", () => {
+  test("refuses a channel config over 8 KiB, as create and update do", async () => {
+    const schema = await getBodySchema("POST", "/channels/test");
+    const parse = (url: string) =>
+      schema.safeParse({ resourceType: "cert-manager.application", channelType: "webhook", config: { url } });
+
+    expect(parse("https://hooks.example.com").success).toBe(true);
+    expect(parse(`https://hooks.example.com/${"x".repeat(8192)}`).success).toBe(false);
+  });
+});
+
+describe("project ids", () => {
+  test.each([
+    { route: "POST /api/v1/alerts/channels/test", method: "POST", url: "/channels/test" },
+    { route: "POST /api/v1/alerts", method: "POST", url: "/" }
+  ])("$route accepts a project id that is not a UUID", async ({ method, url }) => {
+    const schema = await getBodySchema(method, url);
+
+    const parsed = schema.safeParse({
+      name: "expiry",
+      resourceType: "cert-manager.application",
+      eventType: "expiration",
+      channelType: "webhook",
+      channels: [{ name: "ops", channelType: "webhook" }],
+      projectId: "5f8d0d55b54764421b7156c4"
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+});
