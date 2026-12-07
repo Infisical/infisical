@@ -1,10 +1,13 @@
+import { Button } from "@infisical/cipher/ui/button";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Navigate, useParams, useSearch } from "@tanstack/react-router";
+import { Navigate, useLocation, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { LEGACY_PKI_DEPRECATION_DATE } from "@app/const/legacyPkiDeprecation";
+import { toV3Href } from "@app/helpers/v4Bridge";
 
 import { v4Path } from "../../links";
+import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
 const POLICIES_ROUTE = v4Path("/organizations/$orgId/cert-manager/policies");
 
@@ -47,16 +50,23 @@ const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
   );
 };
 
-const LegacyPkiNotice = ({ resource }: { resource: string }) => (
-  <>
-    <PageTitle title={resource} />
-    <EmptyState
-      icon="archive"
-      title={`${resource} are only in the classic app`}
-      description={`They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
-    />
-  </>
-);
+const LegacyPkiNotice = ({ resource }: { resource: string }) => {
+  const { pathname } = useLocation();
+  const switchToClassic = useSwitchToClassic();
+  return (
+    <>
+      <PageTitle title={resource} />
+      <EmptyState
+        icon="archive"
+        title={`${resource} are only in the classic app`}
+        description={`Switching moves this browser to the classic UI for the whole app. They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
+        actions={
+          <Button onClick={() => switchToClassic(toV3Href(pathname))}>Switch to classic UI</Button>
+        }
+      />
+    </>
+  );
+};
 
 export const LegacyCertificateTemplatesNotice = () => (
   <LegacyPkiNotice resource="Certificate templates" />
