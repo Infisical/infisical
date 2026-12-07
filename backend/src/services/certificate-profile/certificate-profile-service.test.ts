@@ -456,6 +456,41 @@ describe("CertificateProfileService", () => {
       });
     });
 
+    it("checks the default SANs against the policy, resolving one that copies the common name", async () => {
+      mockCertificatePolicyService.validateRequestAgainstPolicy.mockReturnValueOnce({
+        isValid: false,
+        errors: ["wildcard refused"],
+        warnings: []
+      });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            ...validProfileData,
+            defaults: {
+              commonName: "api.example.com",
+              subjectAltNames: [
+                { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" },
+                ...commonNameDefaultSans.subjectAltNames
+              ]
+            }
+          }
+        })
+      ).rejects.toThrow("wildcard refused");
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+        samplePolicy,
+        expect.objectContaining({
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" },
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "api.example.com" }
+          ]
+        }),
+        { skipRequired: true }
+      );
+    });
+
     it("refuses a default SAN copying the common name when the policy allows no common name or no SAN of that type", async () => {
       const createUnderPolicy = (policy: object) => {
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, ...policy });
@@ -485,6 +520,22 @@ describe("CertificateProfileService", () => {
           sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*"] }]
         })
       ).resolves.toBeDefined();
+    });
+
+    it("explains a refused 'Same as common name' default SAN before checking the resolved SANs", async () => {
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+        ...samplePolicy,
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"] }]
+      });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: { ...validProfileData, defaults: { commonName: "api.example.com", ...commonNameDefaultSans } } as never
+        })
+      ).rejects.toThrow("does not allow that SAN type");
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).not.toHaveBeenCalled();
     });
 
     it("should create profile successfully", async () => {
@@ -774,6 +825,25 @@ describe("CertificateProfileService", () => {
           data: updateData
         })
       ).rejects.toThrow(NotFoundError);
+    });
+
+    it("checks updated default SANs against the policy", async () => {
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
+
+      await service.updateProfile({
+        ...mockActor,
+        profileId: "profile-123",
+        data: {
+          defaults: { subjectAltNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }] }
+        }
+      });
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+        samplePolicy,
+        expect.objectContaining({
+          subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }]
+        }),
+        { skipRequired: true }
+      );
     });
 
     it("refuses moving a profile whose default SAN copies the common name to a policy that allows no DNS SANs", async () => {

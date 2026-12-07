@@ -117,9 +117,12 @@ describe("CertificatePolicyService", () => {
     name: "web-server-template",
     description: "Template for web server certificates",
     ...samplePolicy,
+    allowWildcardCertificates: true,
     createdAt: new Date(),
     updatedAt: new Date()
   };
+
+  const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
 
   const mockPermission = {
     can: vi.fn().mockReturnValue(true),
@@ -319,7 +322,6 @@ describe("CertificatePolicyService", () => {
   });
 
   describe("SAN rules that reference the request common name", () => {
-    const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
     const sanRulePolicy = (rule: { allowed?: string[]; required?: string[]; denied?: string[] }) =>
       ({
         id: "p",
@@ -380,6 +382,140 @@ describe("CertificatePolicyService", () => {
       expect(() =>
         buildSubjectAlternativeNamesFromTemplate(request, sans({ denied: [RequestReference.CommonName] }))
       ).toThrow(BadRequestError);
+    });
+  });
+
+  describe("wildcard certificates", () => {
+    const policyWith = (overrides: Partial<TCertificatePolicy>): TCertificatePolicy => ({
+      ...sampleTemplate,
+      subject: undefined,
+      sans: undefined,
+      keyUsages: undefined,
+      extendedKeyUsages: undefined,
+      algorithms: undefined,
+      validity: undefined,
+      ...overrides
+    });
+    const blockingPolicy = policyWith({
+      allowWildcardCertificates: false,
+      subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }],
+      sans: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*.example.com"] },
+        { type: CertSubjectAlternativeNameType.EMAIL, allowed: ["*"] },
+        { type: CertSubjectAlternativeNameType.URI, allowed: ["*"] }
+      ]
+    });
+
+    it("refuses a wildcard common name, naming it", () => {
+      const result = service.validateRequestAgainstPolicy(blockingPolicy, {
+        commonName: "*.example.com",
+        subjectAlternativeNames: [dns("api.example.com")]
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's common name '*.example.com' cannot contain *."
+      ]);
+    });
+
+    it("refuses a DNS SAN with * anywhere in it, naming it", () => {
+      for (const value of ["*.example.com", "web*.example.com"]) {
+        const result = service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [dns("api.example.com"), dns(value)]
+        });
+
+        expect(result.isValid).toBe(false);
+        expect(result.errors.join(" ")).toContain(`DNS SAN '${value}'`);
+      }
+    });
+
+    it("still issues names a wildcard pattern allows", () => {
+      expect(
+        service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [dns("api.example.com")]
+        }).isValid
+      ).toBe(true);
+    });
+
+    it("ignores * in SAN types other than DNS", () => {
+      expect(
+        service.validateRequestAgainstPolicy(blockingPolicy, {
+          commonName: "api.example.com",
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.EMAIL, value: "a*b@example.com" },
+            { type: CertSubjectAlternativeNameType.URI, value: "spiffe://example.com/*" }
+          ]
+        }).isValid
+      ).toBe(true);
+    });
+
+    it("allows wildcard names when the setting is on", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          { ...blockingPolicy, allowWildcardCertificates: true },
+          { commonName: "*.example.com", subjectAlternativeNames: [dns("*.example.com")] }
+        ).isValid
+      ).toBe(true);
+    });
+
+    it("refuses wildcard names on a policy with no subject or SAN rules", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        commonName: "*.example.com",
+        subjectAlternativeNames: [dns("*.other.com")]
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's common name '*.example.com' and DNS SAN '*.other.com' cannot contain *."
+      ]);
+    });
+
+    it("lists several wildcard DNS SANs under one label", () => {
+      const result = service.validateRequestAgainstPolicy(policyWith({ allowWildcardCertificates: false }), {
+        subjectAlternativeNames: [dns("*.a.com"), dns("*.b.com")]
+      });
+
+      expect(result.errors).toEqual([
+        "This policy does not allow wildcard certificates, so the request's DNS SANs '*.a.com', '*.b.com' cannot contain *."
+      ]);
+    });
+  });
+
+  describe("partial requests without a common name", () => {
+    const sameAsCommonNamePolicy: TCertificatePolicy = {
+      ...sampleTemplate,
+      subject: [{ type: CertSubjectAttributeType.COMMON_NAME, allowed: ["*"] }],
+      sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: [RequestReference.CommonName] }]
+    };
+
+    it("leaves a 'Same as common name' allowed rule to issuance when skipping required values", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          sameAsCommonNamePolicy,
+          { subjectAlternativeNames: [dns("api.example.com")] },
+          { skipRequired: true }
+        ).isValid
+      ).toBe(true);
+    });
+
+    it("still refuses the SAN for a full request without a common name", () => {
+      expect(
+        service.validateRequestAgainstPolicy(sameAsCommonNamePolicy, {
+          subjectAlternativeNames: [dns("api.example.com")]
+        }).isValid
+      ).toBe(false);
+    });
+
+    it("still refuses a wildcard default SAN when wildcards are blocked", () => {
+      expect(
+        service.validateRequestAgainstPolicy(
+          { ...sameAsCommonNamePolicy, allowWildcardCertificates: false },
+          { subjectAlternativeNames: [dns("*.example.com")] },
+          { skipRequired: true }
+        ).isValid
+      ).toBe(false);
     });
   });
 

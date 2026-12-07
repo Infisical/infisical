@@ -18,16 +18,16 @@ This enforcement happens automatically — teams don't need to know the policy d
 
 ### Policy enforcement model
 
-Each policy field (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
+Each rule list in a policy (Subject Attributes, SANs, Key Usages, etc.) follows a three-state enforcement model:
 
 | State | Meaning | Behavior |
 |-------|---------|----------|
-| **Not configured** | No constraints | Any value is allowed |
+| **Not configured** | No constraints from this list | The list adds no restriction of its own |
 | **Configured but empty** | Explicit restriction | Nothing is allowed — all requests with this field are rejected |
 | **Configured with rules** | Whitelist | Only values matching the defined rules are allowed |
 
 <Info>
-  This model lets you be precise about intent. Leave a field unconfigured to allow anything, or configure it with an empty rule set to explicitly forbid it entirely.
+  Settings outside the rule lists, such as blocking wildcard names, apply even when every rule list is unconfigured.
 </Info>
 
 ## Create a certificate policy
@@ -138,6 +138,19 @@ To match a request's own common name, select **Same as common name** in the valu
 To use **Same as common name**, the policy's subject rules must allow or require a common name.
 
 To add the common name to the SANs without asking requesters to enter it, set a [default SAN](/documentation/platform/pki/settings/profiles#add-the-common-name-as-a-san) on the certificate profile.
+
+### Wildcard certificates
+
+**Allow wildcards in the common name and DNS SANs**, on the **Subject** step, is on by default. Turn it off to stop teams that use this policy from getting wildcard certificates, while still letting them request any hostname your subject and SAN rules allow.
+
+If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected.
+
+The setting also applies to:
+
+- Renewals. A renewal is refused if the renewed certificate would still have a wildcard common name or DNS SAN, including a wildcard certificate issued before you turned the setting off. [Renew it](/documentation/platform/pki/applications/certificate-renewal#renewing-a-certificate) with specific names, or issue a replacement before it expires. A certificate whose automatic renewal was refused isn't renewed automatically again, even after you turn the setting back on, so renew it manually.
+- Requests waiting for approval. A wildcard request approved after you turn the setting off isn't issued.
+- Certificate profile defaults. Creating a profile or changing its defaults fails when the default common name or a default DNS SAN contains `*`. Turning the setting off doesn't check profiles that already have such a default, but requests that rely on it are refused, so update those profiles' defaults first.
+- Imports linked to a certificate profile. A wildcard certificate can't be imported into a profile whose policy blocks wildcards.
 
 ### Key & signature algorithms
 

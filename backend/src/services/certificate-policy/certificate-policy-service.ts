@@ -512,8 +512,16 @@ export const certificatePolicyServiceFactory = ({
         // Check ALLOWED values - if present, all SANs must match at least one allowed pattern
         if (sanPolicy.allowed && sanPolicy.allowed.length > 0 && requestSans.length > 0) {
           const permittedValues = [...(sanPolicy.required ?? []), ...sanPolicy.allowed];
+          // A partial request (profile defaults) without a common name gets one at issuance, so a
+          // "Same as common name" rule may still permit the SAN then.
+          const isCommonNameDeferred = options?.skipRequired && !request.commonName;
           const disallowedSans = requestSans.filter(
-            (sanValue) => !permittedValues.some((ruleValue) => matchesRuleValue(sanValue, ruleValue))
+            (sanValue) =>
+              !permittedValues.some(
+                (ruleValue) =>
+                  (isCommonNameDeferred && ruleValue === RequestReference.CommonName) ||
+                  matchesRuleValue(sanValue, ruleValue)
+              )
           );
           if (disallowedSans.length > 0) {
             errors.push(describeDisallowedSans(sanPolicy.type, disallowedSans, permittedValues, request.commonName));
@@ -718,6 +726,25 @@ export const certificatePolicyServiceFactory = ({
         } else if (request.basicConstraints.pathLength < 0 && request.basicConstraints.pathLength !== -1) {
           errors.push("Path length must be -1 (unlimited), 0, or a positive integer.");
         }
+      }
+    }
+
+    if (template.allowWildcardCertificates === false) {
+      const wildcardDnsSans = (request.subjectAlternativeNames ?? [])
+        .filter((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && isWildcardPattern(san.value))
+        .map((san) => san.value);
+      const wildcardNames = [
+        ...(request.commonName && isWildcardPattern(request.commonName)
+          ? [`common name ${quotePolicyValues([request.commonName])}`]
+          : []),
+        ...(wildcardDnsSans.length
+          ? [`DNS ${wildcardDnsSans.length > 1 ? "SANs" : "SAN"} ${quotePolicyValues(wildcardDnsSans)}`]
+          : [])
+      ];
+      if (wildcardNames.length > 0) {
+        errors.push(
+          `This policy does not allow wildcard certificates, so the request's ${wildcardNames.join(" and ")} cannot contain *.`
+        );
       }
     }
 

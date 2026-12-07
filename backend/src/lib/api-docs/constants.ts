@@ -2780,6 +2780,8 @@ export const CERTIFICATE_POLICIES = {
     "Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.",
   isCA: "Whether CA certificates are allowed, required or denied. Defaults to denied.",
   maxPathLength: "The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.",
+  allowWildcardCertificates:
+    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. Defaults to true on create; on update, leaving it out keeps the current value.",
   SAN_RULE: {
     allowed: `${sanRuleValues("this type may take", "allows a SAN equal to the request's common name")} The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.`,
     required: `${sanRuleValues("the request must include", "requires a SAN of this type equal to the request's common name")} If it lists ${RequestReference.CommonName}, a request without a common name is refused.`,

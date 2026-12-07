@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Certificate profile default SANs must meet the policy
+description: Creating or updating a certificate profile with defaults (`POST /api/v1/cert-manager/certificate-profiles` or `PATCH /api/v1/cert-manager/certificate-profiles/:id`) now returns a 400 when its default subject alternative names break its certificate policy's SAN rules. The UI resends a profile's defaults on every edit, so even an unrelated change to such a profile is refused.
+action: If a profile create or update is refused, change the profile's default SANs or the policy's SAN rules so the defaults are allowed.

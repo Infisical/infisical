@@ -196,14 +196,27 @@ type CertificatePolicyRules = {
   /** An absent subject/SAN policy means no constraint at all, which is different from an empty one. */
   hasSubjectPolicy: boolean;
   hasSanPolicy: boolean;
+  blocksWildcards: boolean;
 };
 
 const EMPTY_POLICY_RULES: CertificatePolicyRules = {
   subject: {},
   sans: {},
   hasSubjectPolicy: false,
-  hasSanPolicy: false
+  hasSanPolicy: false,
+  blocksWildcards: false
 };
+
+const WILDCARD_BLOCKED_ERROR = "This policy does not allow wildcard names. Enter a specific name.";
+
+const findWildcardError = (
+  rules: CertificatePolicyRules,
+  isWildcardField: boolean,
+  value: string
+) =>
+  rules.blocksWildcards && isWildcardField && value.includes("*")
+    ? WILDCARD_BLOCKED_ERROR
+    : undefined;
 
 export const buildPolicyRules = (policy?: TCertificatePolicy | null): CertificatePolicyRules => {
   if (!policy) return EMPTY_POLICY_RULES;
@@ -224,7 +237,8 @@ export const buildPolicyRules = (policy?: TCertificatePolicy | null): Certificat
     subject,
     sans,
     hasSubjectPolicy: Boolean(policy.subject),
-    hasSanPolicy: Boolean(policy.sans)
+    hasSanPolicy: Boolean(policy.sans),
+    blocksWildcards: policy.allowWildcardCertificates === false
   };
 };
 
@@ -823,7 +837,9 @@ export const evaluateSubjectStep = ({
     if (attr.type !== CertSubjectAttributeType.DOMAIN_COMPONENT) {
       return {
         hint: getSubjectAttributeHint(rule),
-        error: validateSubjectAttributeValue(attr.type, attr.value, rule, rules.hasSubjectPolicy),
+        error:
+          validateSubjectAttributeValue(attr.type, attr.value, rule, rules.hasSubjectPolicy) ??
+          findWildcardError(rules, attr.type === CertSubjectAttributeType.COMMON_NAME, attr.value),
         isLocked: Boolean(rule?.required?.length)
       };
     }
@@ -908,7 +924,9 @@ export const evaluateSubjectStep = ({
 
     return {
       hint: getSanHint(rule),
-      error: validateSanValue(san.type, san.value, rule, rules.hasSanPolicy, request),
+      error:
+        validateSanValue(san.type, san.value, rule, rules.hasSanPolicy, request) ??
+        findWildcardError(rules, san.type === CertSubjectAlternativeNameType.DNS_NAME, san.value),
       isLocked: lockedSanRows.has(index)
     };
   });

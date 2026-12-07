@@ -94,3 +94,38 @@ describe("withRequiredRows with the profile's common name default SAN", () => {
     ).toEqual([]);
   });
 });
+
+describe("evaluateSubjectStep with a policy that blocks wildcards", () => {
+  const evaluate = (
+    commonName: string,
+    sans: { type: CertSubjectAlternativeNameType; value: string }[]
+  ) =>
+    evaluateSubjectStep({
+      rules: buildPolicyRules({
+        allowWildcardCertificates: false
+      } as unknown as TCertificatePolicy),
+      subjectAttributes: [{ type: CertSubjectAttributeType.COMMON_NAME, value: commonName }],
+      subjectAltNames: sans,
+      isSubjectSectionShown: true,
+      isSanSectionShown: true
+    });
+
+  it("blocks a wildcard common name and DNS SAN", () => {
+    const result = evaluate("*.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }
+    ]);
+
+    expect(result.subject.isBlocking).toBe(true);
+    expect(result.sans.isBlocking).toBe(true);
+  });
+
+  it("leaves specific names and other SAN types alone", () => {
+    const result = evaluate("api.example.com", [
+      { type: CertSubjectAlternativeNameType.DNS_NAME, value: "api.example.com" },
+      { type: CertSubjectAlternativeNameType.EMAIL, value: "*@example.com" }
+    ]);
+
+    expect(result.subject.isBlocking).toBe(false);
+    expect(result.sans.isBlocking).toBe(false);
+  });
+});

@@ -31,7 +31,8 @@ import {
   PolicyNoRulesSection,
   PolicySansRulesSection,
   PolicySubjectRulesSection,
-  PolicyValiditySection
+  PolicyValiditySection,
+  PolicyWildcardsSection
 } from "./components";
 
 const Page = () => {
@@ -71,6 +72,7 @@ const Page = () => {
     policy?.algorithms?.keyAlgorithm?.length ||
     policy?.validity?.max ||
     policy?.basicConstraints?.isCA ||
+    policy?.allowWildcardCertificates === false ||
     policy?.customExtensions
   );
 
@@ -156,6 +158,7 @@ const Page = () => {
                     {hasAnyEnforcement ? (
                       <>
                         <PolicyValiditySection policy={policy} />
+                        <PolicyWildcardsSection policy={policy} />
                         <PolicySubjectRulesSection policy={policy} />
                         <PolicySansRulesSection policy={policy} />
                         <PolicyKeyUsagesSection policy={policy} />
