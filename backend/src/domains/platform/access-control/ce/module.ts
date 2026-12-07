@@ -58,7 +58,12 @@ export type {
   TGroupMemberToAdd,
   TGroupRef
 } from "./services/group-members/group-members-transaction";
-export type { TActorPrivilegeScope, TPrivilegeApprovalStatus } from "./services/dependencies";
+export type {
+  TActorPrivilegeScope,
+  TAlertScopeInput,
+  TPrivilegeApprovalStatus,
+  TUserAccountState
+} from "./services/dependencies";
 export type { TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
@@ -68,7 +73,6 @@ export type {
   TResolveMembershipRolesInput
 } from "./services/memberships/service";
 export type { TMembershipsTransaction } from "./services/memberships/memberships-transaction";
-export type { TAlertScopeInput, TUserAccountState } from "./services/memberships/principal-scope-reads";
 export type {
   TAddMembersInput,
   TAddMembersResult,

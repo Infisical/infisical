@@ -289,6 +289,18 @@ export type TPrincipalReach = { orgId: string; projectId: string | null } & TPri
 
 export type TOwnOrgMembershipState = { isActive: boolean; status: string | null };
 
+export type TAlertScopeInput = {
+  orgId: string;
+  projectId: string | null;
+  userIds: string[];
+  groupIds: string[];
+  // At the org scope only: keep just the org's own groups. Off, the group ids come back unchanged.
+  checkGroupsInOrg?: boolean;
+};
+
+// What User Accounts knows about a user, which Access Control doesn't store.
+export type TUserAccountState = { userId: string; isAccepted: boolean; isGhost: boolean };
+
 export type TProjectResourceActors = {
   projectIds: string[];
   userIds?: string[];
