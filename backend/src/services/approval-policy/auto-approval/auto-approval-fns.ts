@@ -2,8 +2,10 @@ import { evaluateDevicePosture } from "@app/ee/services/pam-device-posture/pam-d
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
+  AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_CONSTRAINT_LABEL,
   AUTO_APPROVAL_AI_SUBJECT,
   AUTO_APPROVAL_AI_SUBJECT_LABEL,
@@ -13,6 +15,9 @@ import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
+  AutoApprovalConstraintValue,
+  TAutoApprovalAvailability,
+  TAutoApprovalConstraint,
   TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalOutcome,
@@ -25,6 +30,36 @@ export const getAutoApprovalSubjectKey = (condition: { inputId: string | null; c
   condition.inputId ?? `${AUTO_APPROVAL_REQUESTER_SUBJECT}:${condition.connectionId}`;
 
 export const isAiCondition = (condition: { subject: string }) => condition.subject === AUTO_APPROVAL_AI_SUBJECT;
+
+export const getAvailableAutoApprovalConstraints = (
+  availability: TAutoApprovalAvailability,
+  app: string,
+  subject: string
+): string[] | undefined => {
+  const subjects = Object.hasOwn(availability.providers, app)
+    ? availability.providers[app as keyof TAutoApprovalAvailability["providers"]]
+    : undefined;
+  return subjects && Object.hasOwn(subjects, subject) ? subjects[subject] : undefined;
+};
+
+// Leaving the availability out allows every provider and condition in the registry
+export const isAutoApprovalAppAvailable = (availability: TAutoApprovalAvailability | undefined, app: string) =>
+  !availability || Object.hasOwn(availability.providers, app);
+
+export const filterAvailableAutoApprovalApps = <T extends string>(
+  apps: T[],
+  availability: TAutoApprovalAvailability | undefined
+) => apps.filter((app) => isAutoApprovalAppAvailable(availability, app));
+
+export const isAutoApprovalConstraintAvailable = (
+  availability: TAutoApprovalAvailability | undefined,
+  app: string,
+  subject: string,
+  constraint: string
+) => !availability || (getAvailableAutoApprovalConstraints(availability, app, subject) ?? []).includes(constraint);
+
+export const isAutoApprovalAiAvailable = (availability: TAutoApprovalAvailability | undefined) =>
+  !availability || availability.ai.includes(AUTO_APPROVAL_AI_CONSTRAINT);
 
 export const isDevicePostureCondition = (condition: { subject: string }) =>
   condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT;
@@ -65,6 +100,53 @@ export const createOptionsErrorWrapper =
       throw new BadRequestError({ message: `Couldn't load ${what} from ${appName}: ${getErrorMessage(error)}` });
     }
   };
+
+const formatTime = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+const testCreatedRelativeToChange = (
+  { appName, noun, id, createdAt: created }: { appName: string; noun: string; id: string; createdAt: string | null },
+  ctx: TAutoApprovalContext,
+  expected: "before" | "after"
+): TAutoApprovalTestResult => {
+  const createdAt = created ? new Date(created) : null;
+  if (!createdAt || Number.isNaN(createdAt.getTime())) {
+    return { pass: false, reason: `${appName} didn't say when ${id} was created` };
+  }
+
+  const changeRequestedAt = ctx.changeRequestedAt ? new Date(ctx.changeRequestedAt) : null;
+  if (!changeRequestedAt || Number.isNaN(changeRequestedAt.getTime())) {
+    return { pass: false, reason: "Couldn't tell when the secret change was requested" };
+  }
+
+  const difference = createdAt.getTime() - changeRequestedAt.getTime();
+  if (expected === "after" ? difference > 0 : difference < 0) return { pass: true };
+
+  let actual = "at the same time as";
+  if (difference > 0) actual = "after";
+  if (difference < 0) actual = "before";
+  return {
+    pass: false,
+    reason: `${id} was created ${actual} the secret change (${noun} created ${formatTime(createdAt)}, change requested ${formatTime(changeRequestedAt)})`
+  };
+};
+
+export const createCreatedRelativeToChangeConstraints = <TFacts>({
+  appName,
+  noun,
+  getRecord
+}: {
+  appName: string;
+  noun: string;
+  getRecord: (facts: TFacts) => { id: string; createdAt: string | null };
+}): Record<"after" | "before", TAutoApprovalConstraint<unknown, TFacts>> => {
+  const build = (expected: "before" | "after"): TAutoApprovalConstraint<unknown, TFacts> => ({
+    label: `was created ${expected} the secret change`,
+    value: AutoApprovalConstraintValue.None,
+    policyTypes: [ApprovalPolicyType.SecretChange],
+    test: (facts, _values, ctx) => testCreatedRelativeToChange({ appName, noun, ...getRecord(facts) }, ctx, expected)
+  });
+  return { after: build("after"), before: build("before") };
+};
 
 export const describeAutoApprovalCondition = (subjectLabel: string, constraintLabel: string, values: string[]) =>
   [subjectLabel, constraintLabel, values.join(" or ")].filter(Boolean).join(" ");

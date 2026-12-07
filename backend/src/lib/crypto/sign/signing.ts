@@ -373,6 +373,7 @@ export const signingService = (algorithm: AsymmetricKeyAlgorithm): TAsymmetricSi
     [AsymmetricKeyAlgorithm.ECC_NIST_P256]: $verifyEccDigest,
     [AsymmetricKeyAlgorithm.ECC_NIST_P384]: $verifyEccDigest,
     [AsymmetricKeyAlgorithm.ECC_NIST_P521]: $verifyEccDigest,
+    [AsymmetricKeyAlgorithm.RSA_2048]: $verifyRsaDigest,
     [AsymmetricKeyAlgorithm.RSA_4096]: $verifyRsaDigest
   };
 
@@ -390,6 +391,7 @@ export const signingService = (algorithm: AsymmetricKeyAlgorithm): TAsymmetricSi
     [AsymmetricKeyAlgorithm.ECC_NIST_P256]: $signEccDigest,
     [AsymmetricKeyAlgorithm.ECC_NIST_P384]: $signEccDigest,
     [AsymmetricKeyAlgorithm.ECC_NIST_P521]: $signEccDigest,
+    [AsymmetricKeyAlgorithm.RSA_2048]: $signRsaDigest,
     [AsymmetricKeyAlgorithm.RSA_4096]: $signRsaDigest
   };
 

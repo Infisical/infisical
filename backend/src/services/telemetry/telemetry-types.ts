@@ -610,6 +610,16 @@ export type TSecretApprovalRequestMergedEvent = {
   };
 };
 
+export type TSecretApprovalRequestAutoApprovalSubmittedEvent = {
+  event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted;
+  properties: {
+    requestId: string;
+    projectId: string;
+    isApproved: boolean;
+    numberOfInputs: number;
+  };
+};
+
 export type TAccessApprovalPolicyCreatedEvent = {
   event: PostHogEventTypes.AccessApprovalPolicyCreated;
   properties: {
@@ -2538,6 +2548,7 @@ export type TPostHogEvent = {
   | TSecretApprovalRequestReviewedEvent
   | TSecretApprovalRequestStatusChangedEvent
   | TSecretApprovalRequestMergedEvent
+  | TSecretApprovalRequestAutoApprovalSubmittedEvent
   | TAccessApprovalPolicyCreatedEvent
   | TAccessApprovalPolicyDeletedEvent
   | TAccessApprovalRequestCreatedEvent
