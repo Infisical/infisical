@@ -392,8 +392,10 @@ const RequesterRow = ({
   onRemove: () => void;
 }) => {
   const known = new Set(options.map(({ value }) => value));
-  const error =
-    showErrors && condition.values.length === 0 ? "Choose at least one user or group" : null;
+  let error: string | null = null;
+  if (condition.values.length > AUTO_APPROVAL_LIMITS.values)
+    error = `Choose at most ${AUTO_APPROVAL_LIMITS.values} users or groups`;
+  else if (showErrors && condition.values.length === 0) error = "Choose at least one user or group";
   return (
     <Item
       variant="outline"
