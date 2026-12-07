@@ -53,17 +53,6 @@ export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsS
   };
 };
 
-const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-
-// Ids under a fresh random prefix, so a scan starting at `start` meets this test's rows before any other's.
-const idRange = () => {
-  const prefix = randomUUID().slice(0, 8);
-  return {
-    start: `${prefix}-0000-4000-8000-000000000000`,
-    at: (n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`
-  };
-};
-
 export const describeUserAccountsStoreContract = (name: string, setup: () => Promise<TUserAccountsStoreFixture>) => {
   describe(`UserStore contract: ${name}`, () => {
     test("should find a user by id and by its exact username", async () => {
@@ -408,116 +397,18 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(await userStore.listByUsernames([])).toEqual([]);
     });
 
-    test("should insert an invited placeholder once and touch the account an invitation reuses", async () => {
+    test("should insert an invited placeholder once and return the account an invitation reuses", async () => {
       // Setup
       const { userStore } = await setup();
       const email = `invited-${randomUUID()}@example.com`;
       const inserted = await userStore.findOrInsertInvited(User.invited(email));
-      const before = inserted.toJSON().updatedAt;
 
       // Action
-      await new Promise((resolve) => {
-        setTimeout(resolve, 5);
-      });
       const reused = await userStore.findOrInsertInvited(User.invited(email));
 
       // Assert
       expect(inserted).toMatchObject({ username: email, email, isAccepted: false, isEmailVerified: false });
       expect(reused.id).toBe(inserted.id);
-      expect(new Date(reused.toJSON().updatedAt).getTime()).toBeGreaterThan(new Date(before).getTime());
-    });
-
-    test("should keep a touched account from the orphan sweep and report one that is gone", async () => {
-      // Setup
-      const { userStore, newUser } = await setup();
-      const ids = idRange();
-      const userId = await newUser({ id: ids.at(1), isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) });
-
-      // Action
-      const touched = await userStore.touch(userId);
-      const candidates = await userStore.lockOrphanCandidates({
-        updatedBefore: daysAgo(7),
-        afterId: ids.start,
-        limit: 1
-      });
-
-      // Assert
-      expect(touched).toBe(true);
-      expect(candidates).not.toContain(userId);
-      expect(await userStore.touch(randomUUID())).toBe(false);
-    });
-
-    test("should give as orphan candidates only accounts nobody finished setting up", async () => {
-      // Setup
-      const { userStore, newUser } = await setup();
-      const ids = idRange();
-      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
-      const [candidate, accepted, withPassword, ghost, admin, recent] = await Promise.all([
-        newUser({ ...orphan, id: ids.at(1) }),
-        newUser({ ...orphan, id: ids.at(2), isAccepted: true }),
-        newUser({ ...orphan, id: ids.at(3), hashedPassword: "hash" }),
-        newUser({ ...orphan, id: ids.at(4), isGhost: true }),
-        newUser({ ...orphan, id: ids.at(5), superAdmin: true }),
-        newUser({ ...orphan, id: ids.at(6), updatedAt: new Date() })
-      ]);
-      const mine = new Set([candidate, accepted, withPassword, ghost, admin, recent]);
-
-      // Action
-      const candidates = await userStore.lockOrphanCandidates({
-        updatedBefore: daysAgo(7),
-        afterId: ids.start,
-        limit: 10
-      });
-
-      // Assert
-      expect(candidates.filter((id) => mine.has(id))).toEqual([candidate]);
-    });
-
-    test("should page orphan candidates in id order after the given id, at most the limit at once", async () => {
-      // Setup
-      const { userStore, newUser } = await setup();
-      const ids = idRange();
-      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
-      await Promise.all([3, 1, 2].map((n) => newUser({ ...orphan, id: ids.at(n) })));
-
-      // Action
-      const first = await userStore.lockOrphanCandidates({ updatedBefore: daysAgo(7), afterId: ids.start, limit: 2 });
-      const next = await userStore.lockOrphanCandidates({ updatedBefore: daysAgo(7), afterId: first[1], limit: 1 });
-
-      // Assert
-      expect(first).toEqual([ids.at(1), ids.at(2)]);
-      expect(next).toEqual([ids.at(3)]);
-    });
-
-    test("should delete only the given accounts that are still orphan candidates, key row and alias included", async () => {
-      // Setup
-      const { userStore, newUser, newAlias } = await setup();
-      const orphan = { isAccepted: false, hashedPassword: null, updatedAt: daysAgo(30) };
-      const [swept, accepted, withPassword, ghost, admin, recent, notGiven] = await Promise.all([
-        newUser(orphan),
-        newUser({ ...orphan, isAccepted: true }),
-        newUser({ ...orphan, hashedPassword: "hash" }),
-        newUser({ ...orphan, isGhost: true }),
-        newUser({ ...orphan, superAdmin: true }),
-        newUser({ ...orphan, updatedAt: new Date() }),
-        newUser(orphan)
-      ]);
-      await userStore.ensureKeyPlaceholder(swept);
-      await newAlias(swept);
-
-      // Action
-      const deleted = await userStore.deleteOrphans({
-        userIds: [swept, accepted, withPassword, ghost, admin, recent, randomUUID()],
-        updatedBefore: daysAgo(7)
-      });
-      const none = await userStore.deleteOrphans({ userIds: [], updatedBefore: daysAgo(7) });
-
-      // Assert
-      expect([deleted, none]).toEqual([1, 0]);
-      expect(await userStore.findById(swept)).toBeNull();
-      const kept = await userStore.listByIds([accepted, withPassword, admin, recent, notGiven]);
-      expect(kept.map((user) => user.id).sort()).toEqual([accepted, withPassword, admin, recent, notGiven].sort());
-      expect(await userStore.findById(ghost)).not.toBeNull();
     });
 
     test("should save a completed signup and an account a provider's signup verified, each without other columns", async () => {

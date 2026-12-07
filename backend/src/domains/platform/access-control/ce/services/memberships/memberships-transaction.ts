@@ -36,9 +36,6 @@ export type TMembershipsTransaction = {
   ): Promise<Membership[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
-  // Of these users, those holding a membership of any scope or a group membership (pending included). A row inserted
-  // for a user the caller holds FOR UPDATE waits for the caller's commit, so the answer holds until then.
-  findUsersWithAnyMembership(userIds: string[]): Promise<Set<string>>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   // For a scope created in the same transaction (a new project's template roles).
   createRoles(roles: Role[]): Promise<Role[]>;
@@ -90,14 +87,6 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {
     return this.transactionRunner.run(({ stores }) => stores.membershipStore.countAcceptedUserOrgs(input));
-  }
-
-  findUsersWithAnyMembership(userIds: string[]) {
-    return this.transactionRunner.run(async ({ stores }) => {
-      const members = await stores.membershipStore.findUsersWithMemberships(userIds);
-      const groupMembers = await stores.groupMemberStore.findUsersInGroups(userIds);
-      return new Set([...members, ...groupMembers]);
-    });
   }
 
   addMembers(input: TAddMembersInput) {

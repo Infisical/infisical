@@ -40,8 +40,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   rules, so change both together. `users/service-deletion.integration-test.ts` covers the composition with cases the
   legacy SQL also passes; nothing runs the rechecks against it. Both deletes emit one `UserDeletedEventV1`
   (`com.infisical.user-accounts.user.deleted.v1`, `{ userId }`) per deleted row through the outbox in that transaction, one per user so a bulk delete never nears the payload
-  limit; nothing consumes it yet. Delete users only through `within(tx)`, or a consumer misses the deletion; the one
-  exception is `orphanSweepService`, whose accounts have no membership or password left and emit nothing.
+  limit; nothing consumes it yet. Delete users only through `within(tx)`, or a consumer misses the deletion.
 - **`secretsActivationService.checkStatus`** decides the member-invite banner: the actor needs `Member` create, and
   an org older than `SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS` with at least `SECRETS_ACTIVATION_ORG_MAX_MEMBERS` members
   gets nothing (`organizationsService.findCreatedAt`, and Access Control's accepted user members paged until enough are
@@ -111,8 +110,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `adoptPlaceholder`, `providerLink`, `profileSync`, `verificationMailFailure`); never branch on the
   provider inside it. Rules that must hold:
   - `resolveExternalAccount` only creates or links the user and alias, in this domain's transaction. It never adds an
-    org membership: User Federation does that afterwards through Org Core (see its `AGENTS.md`), so an unaccepted
-    account it reuses is touched first, or the orphan sweep could delete it before the membership lands.
+    org membership: User Federation does that afterwards through Org Core (see its `AGENTS.md`).
   - Callers pass `expectedAliasId` (the alias `findExternalAccount` returned, or null). A sign-in whose alias changed
     since is a `StateConflictError`, and a new alias is inserted under an advisory lock on the provider identity with a
     re-read, because SSO aliases have no unique index.
@@ -162,21 +160,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `confirmProviderSignup`), because creating the user's org shares its transaction. `sendEmailVerificationCode`
   (`POST /api/v2/users/me/emails/code`) mails a provider signup its confirmation code.
 - **`inviteeAccountService`** gives Org Management's invitations their accounts and checks nothing:
-  `provisionInvitees` touches the unaccepted accounts an invitation reuses and finds or creates an invited placeholder
-  (with its key row) per new address, in one transaction; Org Management then adds the memberships through Org Core in
-  its own. A failed add leaves the accounts: a retry reuses them and `orphanSweepService` removes the rest. Super-admin
-  org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees` in its transaction.
-- **`orphanSweepService`** runs as the `user-orphan-sweep` cron (registered in `start()`, primary instance only). It
-  deletes accounts that are not accepted, have no password, no membership of any scope and no group membership, are
-  neither ghost users nor server admins, and were not touched for a week. Each batch is one transaction:
-  `UserStore.lockOrphanCandidates` locks the candidates `FOR UPDATE SKIP LOCKED`, Access Control's
-  `within(tx).findUsersWithAnyMembership` drops the ones with a membership, and `deleteOrphans` rechecks the user
-  columns. Keep the lock before the membership read: a membership insert holds the user row, so it is skipped or waits
-  for the commit, and never lands on a deleted account. It pages by id past pending invitations and stops a run after
-  50,000 deletions. An alias does not
-  protect an account (an SSO retry recreates it), and an email signup verified but never completed counts as an orphan
-  once the week passes. Anything that creates an account before adding its membership in another transaction
-  must touch `updatedAt` on reuse, or the sweep can delete an account it is about to add.
+  `provisionInvitees` finds or creates an invited placeholder (with its key row) per new address, in one transaction;
+  Org Management then adds the memberships through Org Core in its own. A failed add leaves the accounts, and a retry
+  reuses them. Super-admin org create calls `inviteeAccountService.within(sealKnexTransaction(tx)).findOrCreateInvitees`
+  in its transaction.
 - **`serverAdminService`** is the server admin's user list and the server admin flag (`router/server-admin-router.ts`,
   the `/user-management/users` routes under `/api/v1/admin`). Granting needs the instance user management
   entitlement, and the last server admin can't be revoked; both read the primary.

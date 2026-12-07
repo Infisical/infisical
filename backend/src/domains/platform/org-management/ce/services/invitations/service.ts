@@ -183,13 +183,8 @@ export class InvitationService implements TInvitationService {
     let candidates: User[];
     let addedUserIds: string[];
     try {
-      const accepted = newExistingUsers.filter((user) => user.isAccepted);
-      const unaccepted = newExistingUsers.filter((user) => !user.isAccepted);
-      const invitees =
-        newUserEmails.length || unaccepted.length
-          ? await this.inviteeAccountService.provisionInvitees({ unaccepted, emails: newUserEmails })
-          : [];
-      candidates = unique([...accepted, ...invitees], (user) => user.id);
+      const invitees = newUserEmails.length ? await this.inviteeAccountService.provisionInvitees(newUserEmails) : [];
+      candidates = unique([...newExistingUsers, ...invitees], (user) => user.id);
       ({ addedUserIds } = await this.orgMembershipService.addUserMember({
         orgId,
         users: candidates.map((user) => ({

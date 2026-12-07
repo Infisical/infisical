@@ -107,6 +107,7 @@ export type TUserTokens = { access: string; refresh: string; tokenVersionId: str
 // it creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together.
 export type TSessionTransaction = {
   createSession(device: TSessionDevice): Promise<Session>;
+  revokeSessionsByUserAgent(userAgent: string): Promise<void>;
 };
 
 export type TSessionService = {
@@ -417,7 +418,10 @@ export class SessionService implements TSessionService {
   within(tx: TTransaction): TSessionTransaction {
     const runner = this.transactionRunner.within(tx);
     return {
-      createSession: (device) => runner.run(({ stores }) => stores.sessionStore.insert(device))
+      createSession: (device) => runner.run(({ stores }) => stores.sessionStore.insert(device)),
+      revokeSessionsByUserAgent: async (userAgent) => {
+        await runner.run(({ stores }) => stores.sessionStore.deleteByUserAgent(userAgent));
+      }
     };
   }
 

@@ -303,7 +303,6 @@ const (
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
-	TriggerAdminCronJobParamsJobNameUserOrphanSweep                               TriggerAdminCronJobParamsJobName = "user-orphan-sweep"
 )
 
 // Defines values for CreateAgentVaultProxyJSONBodyTrafficPolicy.

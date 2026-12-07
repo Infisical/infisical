@@ -94,17 +94,10 @@ export type TUserStore = {
     input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
   ): Promise<{ users: TUsers[]; total: number }>;
-  // Inserts the invited placeholder, or returns the account that already holds its username with updatedAt touched,
-  // so the orphan sweep leaves an account an invitation is reusing alone.
+  // Inserts the invited placeholder, or returns the account that already holds its username.
   findOrInsertInvited(user: User): Promise<User>;
   // An unaccepted account gets an empty key row, which completing signup fills in. Nothing when it has one.
   ensureKeyPlaceholder(userId: string): Promise<void>;
-  // Up to `limit` ids, after `afterId` in id order, of accounts nobody finished setting up: never accepted, no password,
-  // not a ghost or a server admin, untouched since `updatedBefore`. Locks them FOR UPDATE and skips rows another
-  // transaction holds, such as an account whose membership is being inserted. Call it in a transaction.
-  lockOrphanCandidates(input: { updatedBefore: Date; afterId?: string; limit: number }): Promise<string[]>;
-  // Deletes the given accounts that still meet lockOrphanCandidates' conditions. Returns how many.
-  deleteOrphans(input: { userIds: string[]; updatedBefore: Date }): Promise<number>;
   // A username another account holds is a StateConflictError.
   insert(user: User): Promise<User>;
   // isAccepted and isEmailVerified.
@@ -112,8 +105,6 @@ export type TUserStore = {
   // Only isEmailVerified: an invitation or signup code proves the mailbox, and must not undo an acceptance that
   // committed since the account was read.
   saveEmailVerified(user: User): Promise<User>;
-  // Stamps updatedAt, which keeps the orphan sweep off an account about to get a membership; false when it is gone.
-  touch(userId: string): Promise<boolean>;
   saveDevices(user: User): Promise<User>;
   // The auth methods, the name and the provider verification flags, written when a sign-in links a provider.
   saveProviderLink(user: User): Promise<User>;

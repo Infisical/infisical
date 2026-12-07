@@ -215,8 +215,6 @@ export type TMembershipStore = {
   pageAcceptedUserMemberIds(input: TUserIdPage & { orgId: string }, options?: TReadOptions): Promise<string[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }, options?: TReadOptions): Promise<number>;
-  // Of these users, those holding a membership of any scope.
-  findUsersWithMemberships(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Its own and its groups', with status accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TPrincipalActor; orgIds: string[] },
@@ -337,8 +335,6 @@ export type TGroupMemberStore = {
     input: { groupId: string; actors: Actor<TGroupMemberKind>[] },
     options?: TReadOptions
   ): Promise<GroupMember[]>;
-  // Of these users, those in any group, pending or not.
-  findUsersInGroups(userIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Every user in the group, pending ones included, in no particular order.
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // The org that owns the group and every org it is linked into, for the removed event.

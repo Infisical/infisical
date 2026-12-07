@@ -1467,23 +1467,4 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       expect(count).toBe(1);
     });
   });
-
-  describe(`MembershipStore.findUsersWithMemberships contract (${name})`, () => {
-    test("should find users holding a membership of any scope, and not those reached only through a group", async () => {
-      // Setup
-      const { seed, membershipStore, orgId, projectId, newUser } = await arrange();
-      const [inOrg, inProject, viaGroup, none] = [await newUser(), await newUser(), await newUser(), await newUser()];
-      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: inOrg }, isActive: false });
-      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: inProject } });
-      const group = await seed.group({ orgId });
-      await seed.groupMember({ groupId: group.id, userId: viaGroup });
-      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
-
-      // Action
-      const found = await membershipStore.findUsersWithMemberships([inOrg, inProject, viaGroup, none]);
-
-      // Assert
-      expect([...found].sort()).toEqual([inOrg, inProject].sort());
-    });
-  });
 };
