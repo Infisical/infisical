@@ -16022,6 +16022,7 @@ const (
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyCommandBlocking    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "command-blocking"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyDevicePosture      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "device-posture"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxAccessDuration  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-access-duration"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxRowsReturned    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-rows-returned"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxSessionDuration ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-session-duration"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyOutputMasking      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "output-masking"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyRequireMfa         ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "require-mfa"
@@ -17614,6 +17615,12 @@ const (
 // Defines values for PamSessionChunkPresignedPut200JSONResponseBodyMethod.
 const (
 	PamSessionChunkPresignedPut200JSONResponseBodyMethodPUT PamSessionChunkPresignedPut200JSONResponseBodyMethod = "PUT"
+)
+
+// Defines values for GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode.
+const (
+	GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsModeAllow GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode = "allow"
+	GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsModeDeny  GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode = "deny"
 )
 
 // Defines values for GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend.
@@ -56883,6 +56890,9 @@ type PamSessionChunkPresignedPutJSONBody struct {
 // PamSessionChunkPresignedPut200JSONResponseBodyMethod defines parameters for PamSessionChunkPresignedPut.
 type PamSessionChunkPresignedPut200JSONResponseBodyMethod string
 
+// GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode defines parameters for GetPamSessionCredentials.
+type GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode string
+
 // GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend defines parameters for GetPamSessionCredentials.
 type GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend string
 
@@ -62297,6 +62307,8 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		ColumnMasking                     *bool     `json:"columnMasking,omitempty"`
+		MaxRowsReturned                   *bool     `json:"maxRowsReturned,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
@@ -132382,10 +132394,17 @@ type GetPamSessionCredentialsResponse struct {
 			CommandBlocking *struct {
 				Patterns []string `json:"patterns"`
 			} `json:"command-blocking,omitempty"`
+			MaxRowsReturned *struct {
+				MaxRows int `json:"maxRows"`
+			} `json:"max-rows-returned,omitempty"`
 			OutputMasking *struct {
-				AccountCredentials bool     `json:"accountCredentials"`
-				CreditCards        bool     `json:"creditCards"`
-				Patterns           []string `json:"patterns"`
+				AccountCredentials bool `json:"accountCredentials"`
+				Columns            *struct {
+					Mode  GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode `json:"mode"`
+					Rules []string                                                                       `json:"rules"`
+				} `json:"columns,omitempty"`
+				CreditCards bool     `json:"creditCards"`
+				Patterns    []string `json:"patterns"`
 			} `json:"output-masking,omitempty"`
 			SessionLogMasking *struct {
 				BuiltInDetection bool     `json:"builtInDetection"`
