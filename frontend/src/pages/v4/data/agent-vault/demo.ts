@@ -189,7 +189,7 @@ const seeds: Seed[] = [
     { runId: "8812", repo: "acme/web" }
   ],
   [
-    "Refund triage",
+    "Refund triage queue",
     sarah,
     null,
     1,
