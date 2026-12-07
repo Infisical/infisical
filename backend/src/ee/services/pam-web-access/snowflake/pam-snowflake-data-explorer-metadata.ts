@@ -1,4 +1,6 @@
-import { quoteSnowflakeIdent } from "@app/services/app-connection/snowflake";
+import snowflake from "snowflake-sdk";
+
+import { executeSnowflakeSql, quoteSnowflakeIdent } from "@app/services/app-connection/snowflake";
 
 // Unqualified, so it resolves against the database the session already opened
 export const SCHEMAS_QUERY = `SELECT SCHEMA_NAME AS "name"
@@ -15,10 +17,38 @@ export const COLUMNS_QUERY = `SELECT
     COLUMN_NAME AS "name",
     DATA_TYPE AS "type",
     IS_NULLABLE AS "isNullable",
-    IDENTITY_GENERATION AS "identityGeneration"
+    IDENTITY_GENERATION AS "identityGeneration",
+    ORDINAL_POSITION AS "position"
   FROM INFORMATION_SCHEMA.COLUMNS
   WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
   ORDER BY ORDINAL_POSITION`;
+
+const MAX_METADATA_ROWS = 10_000;
+
+// Max Rows Returned caps the explorer's metadata queries too, which would drop a schema's last tables or a wide
+// table's last columns. The driver doesn't say whether the gateway held rows back, so a result as long as the cap
+// is read on in pages of that size.
+export const executeAllSnowflakeRows = async <TRow>(
+  client: snowflake.Connection,
+  sqlText: string,
+  binds: snowflake.Binds,
+  orderBy: string,
+  maxRowsReturned?: number | null
+): Promise<TRow[]> => {
+  const rows = await executeSnowflakeSql<TRow>(client, sqlText, binds);
+  if (!maxRowsReturned || rows.length < maxRowsReturned) return rows;
+  for (let offset = maxRowsReturned; offset < MAX_METADATA_ROWS; offset += maxRowsReturned) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await executeSnowflakeSql<TRow>(
+      client,
+      `SELECT * FROM (${sqlText}) ORDER BY ${orderBy} LIMIT ${maxRowsReturned} OFFSET ${offset}`,
+      binds
+    );
+    rows.push(...page);
+    if (page.length < maxRowsReturned) break;
+  }
+  return rows;
+};
 
 // Snowflake has no KEY_COLUMN_USAGE view, so keys come from SHOW, which takes an identifier not a bind
 export const showPrimaryKeysQuery = (schema: string, table: string) =>

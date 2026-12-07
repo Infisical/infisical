@@ -18,7 +18,11 @@ import {
 } from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
-import { resultPolicyGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import {
+  resolveAccessControls,
+  resolveMaxRowsReturned,
+  resultPolicyGatewayOptions
+} from "@app/ee/services/pam/pam-policies";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -736,6 +740,7 @@ export const pamWebAccessServiceFactory = ({
         socket,
         relayPort: proxyServer.port,
         resourceName: account.name,
+        maxRowsReturned: resolveMaxRowsReturned(account.templatePolicies),
         sessionId: session.id,
         sendMessage: boundSendMessage,
         sendSessionEnd: boundSendSessionEnd,

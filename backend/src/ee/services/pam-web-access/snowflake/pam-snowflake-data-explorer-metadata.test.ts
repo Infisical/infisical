@@ -1,6 +1,13 @@
+import snowflake from "snowflake-sdk";
 import { describe, expect, test } from "vitest";
 
-import { toColumns, toForeignKeys, toPrimaryKeys } from "./pam-snowflake-data-explorer-metadata";
+import {
+  executeAllSnowflakeRows,
+  TABLES_QUERY,
+  toColumns,
+  toForeignKeys,
+  toPrimaryKeys
+} from "./pam-snowflake-data-explorer-metadata";
 
 describe("toPrimaryKeys", () => {
   test("orders columns by key sequence", () => {
@@ -73,5 +80,42 @@ describe("toColumns", () => {
       { name: "id", type: "NUMBER", nullable: false, identityGeneration: "BY DEFAULT" },
       { name: "note", type: "TEXT", nullable: true, identityGeneration: null }
     ]);
+  });
+});
+
+describe("executeAllSnowflakeRows", () => {
+  const fakeConnection = (all: { name: string }[], cap: number) => {
+    const statements: string[] = [];
+    const connection = {
+      execute: ({
+        sqlText,
+        complete
+      }: {
+        sqlText: string;
+        complete: (err: undefined, stmt: unknown, rows: { name: string }[]) => void;
+      }) => {
+        statements.push(sqlText);
+        const page = /LIMIT (\d+) OFFSET (\d+)/.exec(sqlText);
+        const rows = page ? all.slice(Number(page[2]), Number(page[2]) + Number(page[1])) : all;
+        complete(undefined, {}, rows.slice(0, cap));
+      }
+    };
+    return { connection: connection as unknown as snowflake.Connection, statements };
+  };
+
+  test("reads on in pages when a result fills the row cap", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ name: `T${i}` }));
+    const { connection, statements } = fakeConnection(all, 2);
+
+    expect(await executeAllSnowflakeRows(connection, TABLES_QUERY, ["PUBLIC"], '"name"', 2)).toEqual(all);
+    expect(statements).toHaveLength(3);
+  });
+
+  test("runs once when the result is shorter than the cap or there is none", async () => {
+    const { connection, statements } = fakeConnection([{ name: "T0" }], 2);
+
+    await executeAllSnowflakeRows(connection, TABLES_QUERY, ["PUBLIC"], '"name"', 2);
+    await executeAllSnowflakeRows(connection, TABLES_QUERY, ["PUBLIC"], '"name"', null);
+    expect(statements).toHaveLength(2);
   });
 });

@@ -48,6 +48,7 @@ export type TSessionContext = {
   socket: WebSocket;
   relayPort: number;
   resourceName: string;
+  maxRowsReturned: number | null;
   sessionId: string;
   sendMessage: (msg: TWebSocketServerMessage) => void;
   sendSessionEnd: (reason: SessionEndReason) => void;

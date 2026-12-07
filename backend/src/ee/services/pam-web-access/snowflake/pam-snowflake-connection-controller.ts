@@ -14,6 +14,7 @@ import { DATA_EXPLORER_MAX_RESULT_BYTES, estimateRowBytes } from "../pam-web-acc
 import { extractCommand, nextTransactionState, splitSnowflakeStatements } from "./pam-snowflake-data-explorer-fns";
 import {
   COLUMNS_QUERY,
+  executeAllSnowflakeRows,
   showImportedKeysQuery,
   showPrimaryKeysQuery,
   TColumnRow,
@@ -128,7 +129,13 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
   };
 
   const runTableDetail = async (schema: string, table: string) => {
-    const columns = await executeSnowflakeSql<TColumnRow>(client, COLUMNS_QUERY, [schema, table]);
+    const columns = await executeAllSnowflakeRows<TColumnRow>(
+      client,
+      COLUMNS_QUERY,
+      [schema, table],
+      '"position"',
+      params.maxRowsReturned
+    );
     if (columns.length === 0) return null;
 
     const primaryKeyRows = await executeSnowflakeSql(client, showPrimaryKeysQuery(schema, table));
