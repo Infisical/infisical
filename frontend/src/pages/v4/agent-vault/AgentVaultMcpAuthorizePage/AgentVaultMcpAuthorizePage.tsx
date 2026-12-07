@@ -35,7 +35,7 @@ import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { liveQueryClient } from "../../data/live-query-client";
 import { orgHref, v4Path } from "../../links";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
-import { ServiceIcon } from "../resources/shared";
+import { ServiceGlyph } from "../resources/shared";
 
 const ROUTE = v4Path("/agent-vault/mcp/authorize");
 const PAGE_TITLE = "Connect an App";
@@ -126,7 +126,7 @@ const ServiceRow = ({
     <ListRow
       value={service.id}
       label={service.name}
-      media={<ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />}
+      media={<ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />}
       title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
       meta={meta}
     />
@@ -165,7 +165,7 @@ const McpAuthorize = () => {
   };
 
   const handleAllow = async () => {
-    if (!data?.organization || !params || !search.code_challenge) return;
+    if (!data?.organization || !data.project || !params || !search.code_challenge) return;
     try {
       const { callbackUrl } = await createAuthorization.mutateAsync({
         clientId: params.clientId,
@@ -175,7 +175,8 @@ const McpAuthorize = () => {
         codeChallengeMethod: "S256",
         scope: params.scope,
         resource: params.resource,
-        orgId: data.organization.id
+        orgId: data.organization.id,
+        projectId: data.project.id
       });
       returnTo(callbackUrl, "allow");
     } catch (error) {

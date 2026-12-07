@@ -180,6 +180,7 @@ const CopyUrlButton = ({ url }: { url: string }) => {
       onClick={async (event) => {
         try {
           await copyToClipboard(url, event.currentTarget);
+          createNotification({ text: "MCP URL copied to clipboard", type: "success" });
           setIsCopied(true);
           setTimeout(() => setIsCopied(false), 2000);
         } catch {

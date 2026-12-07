@@ -116,7 +116,8 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
         code_challenge: codeChallenge,
         code_challenge_method: "S256",
         resource: RESOURCE,
-        orgId: seedData1.organization.id
+        orgId: seedData1.organization.id,
+        projectId
       }
     });
     expect(approved.statusCode, approved.payload).toBe(200);

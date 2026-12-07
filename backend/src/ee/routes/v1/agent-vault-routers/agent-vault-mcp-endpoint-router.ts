@@ -108,7 +108,8 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
         code_challenge_method: z.literal("S256"),
         scope: ScopeSchema,
         resource: ResourceSchema,
-        orgId: z.string().uuid()
+        orgId: z.string().uuid(),
+        projectId: z.string().uuid()
       }),
       response: { 200: z.object({ authorization: z.object({ callbackUrl: z.string() }) }) }
     },
@@ -128,6 +129,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
         codeChallengeMethod: req.body.code_challenge_method,
         resource: req.body.resource,
         orgId: req.body.orgId,
+        projectId: req.body.projectId,
         userId: req.auth.userId,
         actorName,
         actorEmail,

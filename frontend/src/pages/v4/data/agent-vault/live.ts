@@ -723,7 +723,9 @@ export const agentVaultLive: AgentVaultAdapter = {
         orgId,
         params ?? { clientId: "", redirectUri: "", resource: "" }
       ),
-      enabled: Boolean(params)
+      enabled: Boolean(params),
+      // Connect sets a service up in another tab, so coming back shows whether it's done.
+      refetchOnWindowFocus: "always"
     }),
   useCreateMcpAuthorization: useCreateAgentVaultMcpAuthorization,
   useDenyMcpAuthorization: useDenyAgentVaultMcpAuthorization

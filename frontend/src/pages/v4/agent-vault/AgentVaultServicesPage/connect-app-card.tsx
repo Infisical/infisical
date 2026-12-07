@@ -17,7 +17,7 @@ import {
 import { copyToClipboard } from "@app/helpers/clipboard";
 
 import { useProjectPermission } from "../../access/permissions";
-import { failed } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -176,6 +176,7 @@ const CopyUrlButton = ({ url }: { url: string }) => {
       onClick={async (event) => {
         try {
           await copyToClipboard(url, event.currentTarget);
+          saved("MCP URL copied");
           setIsCopied(true);
           setTimeout(() => setIsCopied(false), 2000);
         } catch (error) {

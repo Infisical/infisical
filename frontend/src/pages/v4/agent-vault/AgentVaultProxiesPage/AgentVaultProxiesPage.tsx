@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -8,7 +9,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -268,7 +270,7 @@ const ProxySettingsDialog = ({
   const resources = useV4Adapter("agentVaultResources");
   const create = resources.useCreateProxy(projectId);
   const update = resources.useUpdateProxy(projectId);
-  const [draft, setDraft] = useState<TSettingsDraft>({
+  const [initialDraft] = useState<TSettingsDraft>(() => ({
     name: proxy?.name ?? "",
     description: proxy?.description ?? "",
     trafficPolicy:
@@ -279,6 +281,14 @@ const ProxySettingsDialog = ({
     pollInterval: String(proxy?.pollInterval ?? 60),
     mcpEndpointEnabled: proxy?.mcpEndpointEnabled ?? false,
     mcpPublicUrl: proxy?.mcpPublicUrl ?? ""
+  }));
+  const [draft, setDraft] = useState(initialDraft);
+  const isDirty = (Object.keys(draft) as (keyof TSettingsDraft)[]).some(
+    (key) => draft[key] !== initialDraft[key]
+  );
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty,
+    onDiscard: () => onOpenChange(false)
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string>();
@@ -370,7 +380,7 @@ const ProxySettingsDialog = ({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+    <Dialog open onOpenChange={(open) => !open && !pending && requestDiscard()}>
       <DialogContent pending={pending && !toConfirm}>
         <DialogHeader>
           <DialogTitle>{proxy ? "Edit settings" : "Create proxy"}</DialogTitle>
@@ -506,7 +516,7 @@ const ProxySettingsDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={pending} onClick={requestDiscard}>
             Cancel
           </Button>
           <Button variant="accent" type="submit" form="agent-vault-proxy" loading={pending}>
@@ -541,6 +551,7 @@ const ProxySettingsDialog = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <DiscardChangesAlertDialog {...discardDialogProps} />
     </Dialog>
   );
 };

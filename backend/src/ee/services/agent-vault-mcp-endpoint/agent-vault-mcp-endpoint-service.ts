@@ -50,6 +50,9 @@ export enum AgentVaultMcpAvailability {
 const NOT_IN_ORG_MESSAGE =
   "This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to. Check the URL you added to the app.";
 
+const URL_CHANGED_MESSAGE =
+  "This proxy's MCP URL changed while you were connecting. Add the new URL to the app and connect again.";
+
 const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotInOrg]: NOT_IN_ORG_MESSAGE,
   [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization to connect this app in.",
@@ -102,6 +105,8 @@ type TSubmitAuthorizationDTO = {
   codeChallengeMethod: "S256";
   resource: string;
   orgId: string;
+  // The project the approval page showed, so a URL moved to another project meanwhile isn't approved for it.
+  projectId: string;
   userId: string;
   actorName: string;
   actorEmail: string | null;
@@ -316,6 +321,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     });
     if (found.refusal !== null) throw new NotFoundError({ message: NOT_IN_ORG_MESSAGE });
     const { proxy } = found;
+    if (proxy.projectId !== dto.projectId) throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
 
     const access = await $getSessionPermission(ctx, proxy.projectId);
     if (!access) {
@@ -348,10 +354,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     }) => {
       const locked = await agentVaultProxyDAL.findMcpSettingsForShare(proxy.id, tx);
       if (!locked || locked.projectId !== proxy.projectId || locked.mcpPublicUrl !== publicUrl) {
-        throw new BadRequestError({
-          message:
-            "This proxy's MCP URL changed while you were connecting. Add the new URL to the app and connect again."
-        });
+        throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
       }
       if (!locked.mcpEndpointEnabled) {
         throw new BadRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.EndpointOff] });

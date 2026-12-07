@@ -1368,6 +1368,7 @@ export type TCreateAgentVaultMcpAuthorizationDTO = {
   scope?: string;
   resource: string;
   orgId: string;
+  projectId: string;
 };
 
 export type TDenyAgentVaultMcpAuthorizationDTO = {

@@ -216,6 +216,7 @@ describe("authorization", () => {
     codeChallenge: "c".repeat(43),
     codeChallengeMethod: "S256" as const,
     orgId: ORG_A,
+    projectId: `project-${ORG_A}`,
     actorName: "Ada",
     actorEmail: "ada@example.com",
     authMethod: AuthMethod.EMAIL,
@@ -254,6 +255,15 @@ describe("authorization", () => {
     const moved = setup({ lockedProxy: proxyIn(ORG_A, { mcpPublicUrl: "https://other.example.com" }) });
     await expect(moved.service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
     expect(moved.createWithId).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the URL now belongs to another project than the page showed", async () => {
+    const { service, createWithId, authorizeResourceConsent } = setup();
+    await expect(service.submitAuthorization(submit({ projectId: "project-shown" }))).rejects.toThrow(
+      "This proxy's MCP URL changed while you were connecting."
+    );
+    expect(authorizeResourceConsent).not.toHaveBeenCalled();
+    expect(createWithId).not.toHaveBeenCalled();
   });
 
   test("an org other than the session's is refused before any lookup", async () => {

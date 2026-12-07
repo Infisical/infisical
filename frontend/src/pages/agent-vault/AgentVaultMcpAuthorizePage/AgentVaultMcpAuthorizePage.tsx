@@ -200,7 +200,7 @@ export const AgentVaultMcpAuthorizePage = () => {
   const appName = request ? mcpAppLabel(request.app) : "This app";
 
   const handleAllow = async () => {
-    if (!request?.organization || !params || !search.code_challenge) return;
+    if (!request?.organization || !request.project || !params || !search.code_challenge) return;
     try {
       const { callbackUrl } = await createAuthorization.mutateAsync({
         clientId: params.clientId,
@@ -210,7 +210,8 @@ export const AgentVaultMcpAuthorizePage = () => {
         codeChallengeMethod: "S256",
         scope: params.scope,
         resource: params.resource,
-        orgId: request.organization.id
+        orgId: request.organization.id,
+        projectId: request.project.id
       });
       setRedirectingTo("allow");
       window.location.replace(callbackUrl);

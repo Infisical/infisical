@@ -1099,7 +1099,8 @@ export const useCreateAgentVaultMcpAuthorization = () =>
       codeChallengeMethod,
       scope,
       resource,
-      orgId
+      orgId,
+      projectId
     }: TCreateAgentVaultMcpAuthorizationDTO) => {
       const { data } = await apiRequest.post<{ authorization: { callbackUrl: string } }>(
         "/api/v1/agent-vault/mcp/authorizations",
@@ -1111,7 +1112,8 @@ export const useCreateAgentVaultMcpAuthorization = () =>
           code_challenge_method: codeChallengeMethod,
           scope,
           resource,
-          orgId
+          orgId,
+          projectId
         }
       );
       return data.authorization;
