@@ -32,17 +32,21 @@ export type TGroupExitSweepQueueFactory = ReturnType<typeof groupExitSweepQueueF
 export const groupExitSweepQueueFactory = (deps: TGroupExitSweepQueueDep) => {
   const { cronJob, groupMembershipCleanupDAL, alertRecipientService, eventEmitter } = deps;
 
+  // Returns how many users' recipient rows were rechecked; a failed batch is logged and left for the next run.
   const pruneAlertOrphans = async (alertOrphans: { orgId: string; userId: string }[]) => {
+    let checked = 0;
     for (const [orgId, rows] of Object.entries(groupBy(alertOrphans, (row) => row.orgId))) {
       for (const userIds of chunkArray([...new Set(rows.map((row) => row.userId))], ACTORS_PER_CLEANUP_TX)) {
         try {
           // eslint-disable-next-line no-await-in-loop
           await pruneAlertRecipientsInOrg(deps, orgId, userIds);
+          checked += userIds.length;
         } catch (error) {
           logger.error(error, `cron[group-exit-cleanup-sweep]: alert recipient prune failed [orgId=${orgId}]`);
         }
       }
     }
+    return checked;
   };
 
   const runSweep = async () => {
@@ -63,14 +67,14 @@ export const groupExitSweepQueueFactory = (deps: TGroupExitSweepQueueDep) => {
       // eslint-disable-next-line no-await-in-loop
       await emitOrgMembershipRemoved(eventEmitter, { orgId, actors: toOrgMembershipActors({ userIds, identityIds }) });
     }
-    await pruneAlertOrphans(alertOrphans);
+    const alertRecipients = await pruneAlertOrphans(alertOrphans);
 
     if (projectOrphans.length >= GROUP_EXIT_SWEEP_LIMIT || alertOrphans.length >= GROUP_EXIT_SWEEP_LIMIT) {
       logger.warn(
         `cron[group-exit-cleanup-sweep]: hit the ${GROUP_EXIT_SWEEP_LIMIT} row limit; the remainder waits for the next run`
       );
     }
-    return { actors: actorCount, alertRecipients: alertOrphans.length };
+    return { actors: actorCount, alertRecipients };
   };
 
   const init = () => {
@@ -83,7 +87,7 @@ export const groupExitSweepQueueFactory = (deps: TGroupExitSweepQueueDep) => {
       handler: async () => {
         const { actors, alertRecipients } = await runSweep();
         logger.info(
-          `cron[group-exit-cleanup-sweep]: queued ${actors} actors with leftovers from a group exit, pruned ${alertRecipients} out-of-scope alert recipients`
+          `cron[group-exit-cleanup-sweep]: queued ${actors} actors with leftovers from a group exit, rechecked the alert recipients of ${alertRecipients} users`
         );
       }
     });

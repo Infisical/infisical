@@ -186,6 +186,15 @@ describe("alert recipient resolver: send-time scope re-check", () => {
     expect(await w.resolve([user(u1), user(u2)])).toEqual([emailOf(u1)]);
   });
 
+  test("project scope: resolves no named users or groups in a project awaiting deletion", async () => {
+    const w = buildWorld();
+    const u1 = await w.member({}, { project: [{ role: ProjectMembershipRole.Member }] });
+    const g1 = await w.addGroup([await w.member()], { inProject: true });
+    w.projects[0].deleteAfter = new Date(Date.now() + 60_000);
+
+    expect(await w.resolve([user(u1), group(g1)], { projectId: w.projectId })).toEqual([]);
+  });
+
   test("project scope: expands a project group and drops a user with no project access", async () => {
     const w = buildWorld();
     const [u1, u3] = [await w.member(), await w.member()];
