@@ -16,6 +16,7 @@ import { DataList, type DataListItem, List, ListRow } from "@infisical/cipher/ui
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SmallText } from "@infisical/cipher/ui/text";
+import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -215,9 +216,25 @@ const dateTime = (value?: string | null) =>
 const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChangeSummary>[0] }) => {
   const summary = getCertificateChangeSummary(change);
   if (!summary) return <SmallText muted>Not recorded</SmallText>;
+  const kindLabel = summary.actorKind === "machine-identity" ? "Machine identity" : "User";
   return (
     <Stack gap={2}>
-      <span>{summary.actor}</span>
+      <Inline gap={6} align="center">
+        {summary.actorKind && (
+          <TooltipProvider>
+            <Tooltip content={kindLabel}>
+              <span className="inline-flex">
+                <Icon
+                  name={summary.actorKind === "machine-identity" ? "machine" : "user"}
+                  size={14}
+                  label={kindLabel}
+                />
+              </span>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+        <span>{summary.actor}</span>
+      </Inline>
       {summary.detail && <SmallText muted>{summary.detail}</SmallText>}
     </Stack>
   );

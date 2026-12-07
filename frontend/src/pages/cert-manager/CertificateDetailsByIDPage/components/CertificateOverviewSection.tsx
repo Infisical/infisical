@@ -1,7 +1,7 @@
 /* eslint-disable no-nested-ternary */
 import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, HardDriveIcon, UserIcon } from "lucide-react";
 
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
@@ -15,7 +15,10 @@ import {
   Detail,
   DetailGroup,
   DetailLabel,
-  DetailValue
+  DetailValue,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca/enums";
@@ -77,9 +80,25 @@ const CertificateChangeValue = ({
   const summary = getCertificateChangeSummary(change);
   if (!summary) return <span className="text-muted">Not recorded</span>;
 
+  const ActorIcon = summary.actorKind === "machine-identity" ? HardDriveIcon : UserIcon;
   return (
     <div className="flex flex-col">
-      <span>{summary.actor}</span>
+      <span className="flex items-center gap-1.5">
+        {summary.actorKind && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ActorIcon
+                className="size-3.5 shrink-0 text-muted"
+                aria-label={summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+              />
+            </TooltipTrigger>
+            <TooltipContent>
+              {summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {summary.actor}
+      </span>
       {summary.detail && <span className="text-xs text-muted">{summary.detail}</span>}
     </div>
   );

@@ -717,26 +717,26 @@ describe("getCertificateChangeSummary", () => {
         actorName: "terraform-ci",
         via: CertificateChangeVia.Terraform
       })
-    ).toEqual({ actor: "terraform-ci", detail: "Machine identity via Terraform" });
+    ).toEqual({ actor: "terraform-ci", actorKind: "machine-identity", detail: "via Terraform" });
     expect(
       getCertificateChangeSummary({
         actorType: ActorType.USER,
         actorName: "John Smith",
         via: CertificateChangeVia.ApprovalRequest
       })
-    ).toEqual({ actor: "John Smith", detail: "User via approval request" });
+    ).toEqual({ actor: "John Smith", actorKind: "user", detail: "via approval request" });
   });
 
-  it("falls back to the actor type when no name was recorded", () => {
+  it("falls back to the actor type when no name was recorded, with no client line when none was", () => {
     expect(getCertificateChangeSummary({ actorType: ActorType.IDENTITY, actorName: null })).toEqual(
       {
         actor: "A machine identity",
-        detail: "Machine identity"
+        actorKind: "machine-identity"
       }
     );
     expect(getCertificateChangeSummary({ actorType: ActorType.USER })).toEqual({
       actor: "A user",
-      detail: "User"
+      actorKind: "user"
     });
   });
 
@@ -787,7 +787,7 @@ describe("canRenewOnExistingKeyPair", () => {
 describe("getRevokedAtNote", () => {
   it("says a revocation the certificate authority made is dated when Infisical detected it", () => {
     expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toBe(
-      "When Infisical detected the revocation"
+      "When Infisical detected it"
     );
   });
 

@@ -332,7 +332,7 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
   },
   [CertificateChangeVia.CodeSigningCleanup]: {
     actor: "Code signing cleanup",
-    detail: "Issued for a signer that never used it"
+    detail: "Unused signer certificate"
   },
   [CertificateChangeVia.Est]: { actor: "EST client" },
   [CertificateChangeVia.Scep]: { actor: "SCEP client" },
@@ -343,9 +343,7 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
 // A revocation the certificate authority made outside Infisical is recorded when Infisical finds it, which can be
 // up to a day later, so its time needs saying so.
 export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
-  revokedVia === CertificateChangeVia.CertificateAuthority
-    ? "When Infisical detected the revocation"
-    : null;
+  revokedVia === CertificateChangeVia.CertificateAuthority ? "When Infisical detected it" : null;
 
 // Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for
 // changes made before Infisical recorded them.
@@ -353,14 +351,19 @@ export const getCertificateChangeSummary = ({
   actorType,
   actorName,
   via
-}: TCertificateChange): { actor: string; detail?: string } | null => {
+}: TCertificateChange): {
+  actor: string;
+  // Set for a user or machine identity, which the page marks with an icon rather than words.
+  actorKind?: "user" | "machine-identity";
+  detail?: string;
+} | null => {
   if (actorType === ActorType.USER || actorType === ActorType.IDENTITY) {
     const isIdentity = actorType === ActorType.IDENTITY;
-    const kind = isIdentity ? "Machine identity" : "User";
     const client = via ? CERTIFICATE_CHANGE_CLIENT_LABELS[via] : undefined;
     return {
       actor: actorName || (isIdentity ? "A machine identity" : "A user"),
-      detail: client ? `${kind} via ${client}` : kind
+      actorKind: isIdentity ? "machine-identity" : "user",
+      ...(client && { detail: `via ${client}` })
     };
   }
 
