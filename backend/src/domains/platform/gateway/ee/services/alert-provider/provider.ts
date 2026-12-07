@@ -21,12 +21,12 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { getConfig } from "@app/lib/config/env";
 
+import { TGatewayReadService } from "../../../ce/services/dependencies";
 import {
   GATEWAY_OFFLINE_EVENT,
   GATEWAY_RESOURCE_TYPE,
   GatewayOfflinePayloadSchema
 } from "../../../ce/services/helpers/gateway-events";
-import { TGatewayReadService } from "../../../ce/services/dependencies";
 
 const GatewayOfflineConditionSchema = z.object({}).nullish();
 
