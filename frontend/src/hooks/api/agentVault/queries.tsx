@@ -259,7 +259,7 @@ export const useGetAgentVaultOauthAuthorization = (authorizationId: string) => {
     enabled: Boolean(authorizationId),
     staleTime: 0,
     gcTime: 0,
-    retry: false,
+    retry: 0,
     refetchInterval: (query) => {
       const { data, error } = query.state;
       if (error && isTerminalOauthAuthorizationError(error)) return false;
