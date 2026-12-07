@@ -40,7 +40,7 @@ type DataExplorerToolbarProps = {
   offset: number;
   pageSize: number;
   rowLimitNotice: string | null;
-  rowCap: number | null;
+  pageStep: number;
   onOffsetChange: (offset: number) => void;
   onPageSizeChange: (size: number) => void;
   executionTimeMs: number | null;
@@ -70,7 +70,7 @@ export const DataExplorerToolbar = ({
   totalCount,
   pageRowCount,
   rowLimitNotice,
-  rowCap,
+  pageStep,
   offset,
   pageSize,
   onOffsetChange,
@@ -85,8 +85,6 @@ export const DataExplorerToolbar = ({
   hasData,
   dialect
 }: DataExplorerToolbarProps) => {
-  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
-  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const rangeEnd =
     totalCount === null ? offset + pageRowCount : Math.min(offset + pageStep, totalCount);
   const rangeStart = rangeEnd <= offset ? 0 : offset + 1;

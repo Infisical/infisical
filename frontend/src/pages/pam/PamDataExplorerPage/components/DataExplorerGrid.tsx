@@ -231,6 +231,8 @@ export const DataExplorerGrid = ({
   const [rowCap, setRowCap] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
+  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
+  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const [filters, setFilters] = useState<FilterCondition[]>([]);
   const [sorts, setSorts] = useState<SortCondition[]>([]);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | null>(null);
@@ -483,7 +485,7 @@ export const DataExplorerGrid = ({
           });
           const rowCount = await fetchData(offset, pageSize, filters, sorts);
           if (rowCount === 0 && offset > 0) {
-            setOffset(Math.max(0, offset - pageSize));
+            setOffset(Math.max(0, offset - pageStep));
           }
         } catch (err) {
           createNotification({
@@ -505,6 +507,7 @@ export const DataExplorerGrid = ({
       fetchData,
       offset,
       pageSize,
+      pageStep,
       filters,
       sorts
     ]
@@ -747,7 +750,7 @@ export const DataExplorerGrid = ({
         });
         const rowCount = await fetchData(offset, pageSize, filters, sorts);
         if (rowCount === 0 && offset > 0) {
-          setOffset(Math.max(0, offset - pageSize));
+          setOffset(Math.max(0, offset - pageStep));
         }
       } catch (err) {
         createNotification({
@@ -770,6 +773,7 @@ export const DataExplorerGrid = ({
     fetchData,
     offset,
     pageSize,
+    pageStep,
     filters,
     sorts
   ]);
@@ -800,7 +804,7 @@ export const DataExplorerGrid = ({
         totalCount={totalCount}
         pageRowCount={pageRowCount}
         rowLimitNotice={rowLimitNotice}
-        rowCap={rowCap}
+        pageStep={pageStep}
         offset={offset}
         pageSize={pageSize}
         onOffsetChange={handleOffsetChange}
