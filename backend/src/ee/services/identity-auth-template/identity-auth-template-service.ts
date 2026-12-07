@@ -1,5 +1,10 @@
 import { TIdentityKubernetesAuthsUpdate, TIdentityOidcAuthsUpdate } from "@app/db/schemas";
 import { TIdentityAuthTemplates } from "@app/db/schemas/identity-auth-templates";
+import {
+  getMissingGatewayMessage,
+  TGatewayAttachService,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -12,18 +17,14 @@ import {
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { withKubernetesHostScheme } from "@app/lib/credential-checks/kubernetes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { sanitizeUrlForLog } from "@app/lib/logger";
 import { TActorInput } from "@app/lib/types";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
-import { withKubernetesHostScheme } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-fns";
 import { IdentityKubernetesAuthTokenReviewMode } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-types";
 import { validateKubernetesConnectionFields } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-validators";
 import { TIdentityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
@@ -32,7 +33,6 @@ import {
   assertIdentityAuthAccessAllowed,
   TIdentityAuthPermissionDeps
 } from "@app/services/identity/identity-auth-permission-fns";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TIdentityAuthTemplateDALFactory } from "./identity-auth-template-dal";
 import { IdentityAuthTemplateMethod, TEMPLATE_SECRET_FIELDS_BY_METHOD } from "./identity-auth-template-enums";
@@ -56,9 +56,8 @@ type TIdentityAuthTemplateServiceFactoryDep = {
   identityLdapAuthDAL: Pick<TIdentityLdapAuthDALFactory, "updateByTemplateId">;
   identityKubernetesAuthDAL: Pick<TIdentityKubernetesAuthDALFactory, "updateByTemplateId">;
   identityOidcAuthDAL: Pick<TIdentityOidcAuthDALFactory, "updateByTemplateId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
-  gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "findPoolById">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertIndividualGatewayAllowed">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -74,9 +73,8 @@ export const identityAuthTemplateServiceFactory = ({
   identityLdapAuthDAL,
   identityKubernetesAuthDAL,
   identityOidcAuthDAL,
-  gatewayV2DAL,
-  gatewayPoolDAL,
-  orgDAL,
+  gatewayReadService,
+  gatewayAttachService,
   orgPermissionService,
   projectPermissionService,
   secretsPermissionService,
@@ -235,7 +233,7 @@ export const identityAuthTemplateServiceFactory = ({
   }) => {
     let resolvedGatewayV2Id: string | null = null;
     if (gatewayId && !gatewayPoolId) {
-      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId });
+      const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId });
       if (!gatewayV2) {
         throw new BadRequestError({
           message: getMissingGatewayMessage(gatewayId)
@@ -244,8 +242,8 @@ export const identityAuthTemplateServiceFactory = ({
       resolvedGatewayV2Id = gatewayId;
     }
     if (gatewayPoolId) {
-      const pool = await gatewayPoolDAL.findById(gatewayPoolId);
-      if (!pool || pool.orgId !== orgId) {
+      const pool = await gatewayReadService.findPoolById({ poolId: gatewayPoolId, orgId });
+      if (!pool) {
         throw new BadRequestError({
           message: `Gateway pool with ID '${gatewayPoolId}' was not found in this organization. Select an existing gateway pool for the template.`
         });
@@ -335,7 +333,10 @@ export const identityAuthTemplateServiceFactory = ({
           plan,
           permission
         });
-        await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId: normalizedFields.gatewayId });
+        await gatewayAttachService.assertIndividualGatewayAllowed({
+          orgId: actor.org.id,
+          gatewayId: normalizedFields.gatewayId
+        });
         const { resolvedGatewayV2Id, resolvedGatewayPoolId } = await $resolveKubernetesTemplateGateway({
           gatewayId: normalizedFields.gatewayId,
           gatewayPoolId: normalizedFields.gatewayPoolId,
@@ -493,8 +494,7 @@ export const identityAuthTemplateServiceFactory = ({
           plan,
           permission
         });
-        await assertIndividualGatewayAllowed({
-          orgDAL,
+        await gatewayAttachService.assertIndividualGatewayAllowed({
           orgId: template.orgId,
           gatewayId: merged.gatewayId,
           previousGatewayId: template.gatewayV2Id

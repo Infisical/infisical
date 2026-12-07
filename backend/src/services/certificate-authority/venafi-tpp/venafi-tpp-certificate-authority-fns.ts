@@ -6,9 +6,9 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -30,8 +30,7 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
   extractExternallyIssuedCertificateFields,
-  linkRenewedCertificate,
-  splitPemChain
+  linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import {
@@ -46,7 +45,7 @@ import {
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caAppConnectionNotFoundError, caNotFoundError, duplicateCaNameError } from "../certificate-authority-errors";
-import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TCreateVenafiTppCertificateAuthorityDTO,
@@ -123,7 +122,7 @@ const getVenafiTppConnection = async (
   appConnectionId: string,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
   kmsDataKeyService: TKmsDataKeyService,
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
   const appConnection = await appConnectionDAL.findById(appConnectionId);
   if (!appConnection) {
@@ -158,7 +157,7 @@ const getVenafiTppConnection = async (
     password: string;
   };
 
-  const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+  const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: appConnection.gatewayId,
     gatewayPoolId: appConnection.gatewayPoolId
   });
@@ -175,7 +174,7 @@ const submitCertificateToTpp = async ({
   objectName,
   altNames,
   workToDoTimeout = 30,
-  gatewayV2Service
+  gatewayConnectionService
 }: {
   appConnection: { gatewayId?: string | null };
   baseUrl: string;
@@ -185,7 +184,7 @@ const submitCertificateToTpp = async ({
   objectName: string;
   altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
   workToDoTimeout?: number;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<TVenafiTppRequestResponse> => {
   const requestBody: TVenafiTppCertificateRequest = {
     PolicyDN: policyDN,
@@ -211,7 +210,7 @@ const submitCertificateToTpp = async ({
 
   const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRequestResponse>(
     appConnection,
-    gatewayV2Service,
+    gatewayConnectionService,
     {
       method: "POST",
       url: `${baseUrl}/vedsdk/certificates/request`,
@@ -240,20 +239,20 @@ const retrieveCertificateFromTpp = async ({
   accessToken,
   certificateDN,
   includeChain = true,
-  gatewayV2Service
+  gatewayConnectionService
 }: {
   appConnection: { gatewayId?: string | null };
   baseUrl: string;
   accessToken: string;
   certificateDN: string;
   includeChain?: boolean;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<{ certificate: string; chain: string }> => {
   logger.info({ certificateDN, includeChain }, "Venafi TPP: Retrieving certificate");
 
   const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRetrieveResponse>(
     appConnection,
-    gatewayV2Service,
+    gatewayConnectionService,
     {
       method: "POST",
       url: `${baseUrl}/vedsdk/certificates/retrieve`,
@@ -355,8 +354,8 @@ type TVenafiTppCertificateAuthorityFnsDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const VenafiTppCertificateAuthorityFns = ({
@@ -370,8 +369,8 @@ export const VenafiTppCertificateAuthorityFns = ({
   kmsDataKeyService,
   kmsKeyService,
   certificateProfileDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TVenafiTppCertificateAuthorityFnsDeps) => {
   const createCertificateAuthority = async ({
     name,
@@ -627,7 +626,7 @@ export const VenafiTppCertificateAuthorityFns = ({
       venafiCa.configuration.appConnectionId,
       appConnectionDAL,
       kmsDataKeyService,
-      gatewayPoolService
+      gatewayRoutingService
     );
 
     const baseUrl = normalizeTppUrl(credentials.tppUrl);
@@ -714,7 +713,7 @@ export const VenafiTppCertificateAuthorityFns = ({
     let accessToken: string | undefined;
 
     try {
-      const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayV2Service);
+      const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayConnectionService);
       accessToken = authResponse.access_token;
 
       const requestResponse = await submitCertificateToTpp({
@@ -726,7 +725,7 @@ export const VenafiTppCertificateAuthorityFns = ({
         objectName: commonName,
         altNames,
         workToDoTimeout: 60,
-        gatewayV2Service
+        gatewayConnectionService
       });
 
       let certificateResult: { certificate: string; chain: string } | undefined;
@@ -756,7 +755,7 @@ export const VenafiTppCertificateAuthorityFns = ({
               accessToken,
               certificateDN: requestResponse.CertificateDN,
               includeChain: true,
-              gatewayV2Service
+              gatewayConnectionService
             });
             break;
           } catch (error) {
@@ -968,7 +967,7 @@ export const VenafiTppCertificateAuthorityFns = ({
       });
     } finally {
       if (accessToken) {
-        await revokeVenafiTppToken({ gatewayId, credentials }, accessToken, gatewayV2Service);
+        await revokeVenafiTppToken({ gatewayId, credentials }, accessToken, gatewayConnectionService);
       }
     }
   };

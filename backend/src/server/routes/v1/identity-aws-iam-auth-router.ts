@@ -4,18 +4,18 @@ import { IdentityAuthMethod, IdentityAwsAuthsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import {
+  validateAccountIds,
+  validateAccountIdsForUpdate,
+  validatePrincipalArns,
+  validatePrincipalArnsForUpdate
+} from "@app/lib/credential-checks/aws";
 import { UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import {
-  validateAccountIds,
-  validateAccountIdsForUpdate,
-  validatePrincipalArns,
-  validatePrincipalArnsForUpdate
-} from "@app/services/identity-aws-auth/identity-aws-auth-validators";
 import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";

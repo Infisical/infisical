@@ -34,7 +34,7 @@ func TestPamDiscovery_KnownIssues(t *testing.T) {
 
 	t.Run("should record an authentication failure for the instance when the credential account's password is wrong", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `withGatewayV2Proxy rethrows the pg error as a BadRequestError with only its
+		spec.Why(t, `The gateway tunnel (withProxy) rethrows the pg error as a BadRequestError with only its
 			message, so describeConnectionError never sees SQLSTATE 28P01 and records the catch-all
 			"Could not enumerate roles on this instance".`)
 

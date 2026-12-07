@@ -1,11 +1,10 @@
 import { KeySpec, SigningAlgorithmSpec } from "@aws-sdk/client-kms";
 
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
-
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 
 export const AWS_KMS_KEY_SPEC_BY_ALGORITHM: Partial<Record<CertKeyAlgorithm, KeySpec>> = {
   [CertKeyAlgorithm.RSA_2048]: KeySpec.RSA_2048,

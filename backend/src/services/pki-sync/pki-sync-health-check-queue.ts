@@ -1,8 +1,11 @@
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -87,8 +90,12 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 class HealthCheckBusyError extends Error {}
@@ -125,8 +132,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
   auditLogService,
   inAppNotificationService,
   pkiApplicationDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService
 }: TPkiSyncHealthCheckQueueFactoryDep) => {
   const appCfg = getConfig();
 
@@ -347,8 +355,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
           const checkResult = await PkiSyncFns.runHealthCheck(pkiSyncWithCredentials, certificateMap, {
             certificateSyncDAL,
             certificateDAL,
-            gatewayV2Service,
-            gatewayPoolService,
+            gatewayConnectionService,
+            gatewayRoutingService,
+            gatewayReadService,
             keyStore
           });
           if (!checkResult) {
@@ -446,8 +455,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
     await PkiSyncFns.testReachability(target, {
       certificateSyncDAL,
       certificateDAL,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
+      gatewayReadService,
       keyStore
     }).catch((err) => {
       if (err instanceof PkiSyncError) throw new BadRequestError({ message: err.message });
@@ -502,8 +512,9 @@ export const pkiSyncHealthCheckQueueFactory = ({
       const result = await PkiSyncFns.runHealthCheck(target, linkedCertificates, {
         certificateSyncDAL,
         certificateDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService,
         keyStore
       }).catch((err) => {
         if (err instanceof PkiSyncError) throw new BadRequestError({ message: err.message });

@@ -2,12 +2,10 @@ import { Knex } from "knex";
 import net from "net";
 import { z } from "zod";
 
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { EventBusServiceEvents } from "@app/ee/services/event-bus/event-bus-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -101,7 +99,7 @@ export const sendPamSessionCancellationSignal = ({
   actorId,
   actorType = ActorType.USER,
   actorEmail,
-  gatewayV2Service
+  gatewayConnectionService
 }: {
   sessionId: string;
   gatewayId: string;
@@ -109,11 +107,11 @@ export const sendPamSessionCancellationSignal = ({
   actorId: string;
   actorType?: ActorType.USER | ActorType.IDENTITY;
   actorEmail: string;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
 }) => {
   void (async () => {
     try {
-      const certs = await gatewayV2Service.getPAMConnectionDetails({
+      const certs = await gatewayConnectionService.getPAMConnectionDetails({
         gatewayId,
         sessionId,
         accountType: accountType as PamAccountType,
@@ -129,7 +127,7 @@ export const sendPamSessionCancellationSignal = ({
         );
         return;
       }
-      await withGatewayV2Proxy(
+      await gatewayConnectionService.withProxy(
         (port) =>
           new Promise<void>((resolve, reject) => {
             // The ALPN signal is the connection itself, so the tunnel must outlive the forward.
@@ -172,7 +170,7 @@ export const terminatePamSessions = async ({
   actorId,
   actorEmail,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   tx
 }: {
@@ -180,7 +178,7 @@ export const terminatePamSessions = async ({
   actorId: string;
   actorEmail: string;
   pamSessionDAL: Pick<TPamSessionDALFactory, "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   tx?: Knex;
 }) => {
@@ -206,7 +204,7 @@ export const terminatePamSessions = async ({
           accountType: session.accountType,
           actorId,
           actorEmail,
-          gatewayV2Service
+          gatewayConnectionService
         });
       }
     }

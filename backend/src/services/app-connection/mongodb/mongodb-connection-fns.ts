@@ -1,8 +1,8 @@
 import { MongoClient } from "mongodb";
 import RE2 from "re2";
 
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { BadRequestError } from "@app/lib/errors";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { MongoDBConnectionMethod } from "./mongodb-connection-enums";

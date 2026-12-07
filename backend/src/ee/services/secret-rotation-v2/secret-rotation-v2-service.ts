@@ -5,6 +5,7 @@ import { SecretType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -115,8 +116,6 @@ import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-serv
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { WebhookEvents } from "@app/services/webhook/webhook-types";
 
-import { TGatewayPoolServiceFactory } from "../gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "../gateway-v2/gateway-v2-service";
 import { awsIamUserSecretRotationFactory } from "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns";
 import { dbtServiceTokenRotationFactory } from "./dbt-service-token/dbt-service-token-rotation-fns";
 import { hpIloRotationFactory } from "./hp-ilo-rotation/hp-ilo-rotation-fns";
@@ -188,8 +187,8 @@ export type TSecretRotationV2ServiceFactoryDep = {
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   eventEmitter: TEventEmitter;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources" | "findOrphanedResourceIds">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
@@ -274,8 +273,8 @@ export const secretRotationV2ServiceFactory = ({
   eventEmitter,
   alertService,
   appConnectionDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   telemetryService,
   secretValidationRuleService,
   oidcIssuerService
@@ -636,8 +635,8 @@ export const secretRotationV2ServiceFactory = ({
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       passwordValidationContext,
@@ -1075,8 +1074,8 @@ export const secretRotationV2ServiceFactory = ({
         } as TSecretRotationV2WithConnection,
         appConnectionDAL,
         kmsDataKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         instanceConfigService,
         passwordValidationContext,
@@ -1439,8 +1438,8 @@ export const secretRotationV2ServiceFactory = ({
         } as TSecretRotationV2WithConnection,
         appConnectionDAL,
         kmsDataKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         instanceConfigService,
         passwordValidationContext,
@@ -1794,8 +1793,8 @@ export const secretRotationV2ServiceFactory = ({
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       undefined,
@@ -2164,8 +2163,8 @@ export const secretRotationV2ServiceFactory = ({
       } as TSecretRotationV2WithConnection,
       appConnectionDAL,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService,
+      gatewayConnectionService,
+      gatewayRoutingService,
       keyStore,
       instanceConfigService,
       passwordValidationContext,

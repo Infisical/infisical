@@ -2,10 +2,11 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { createAdcsHttpClient } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLL_ATTEMPTS = 120;
@@ -235,7 +236,7 @@ export const submitCsrToAdcs = async (params: {
       const certificateChain = await fetchAdcsCaChain(adcsClient);
       return { certificate: pemCert, certificateChain };
     } catch (error) {
-      if (error instanceof BadRequestError) {
+      if (error instanceof BadRequestError || error instanceof RuleViolationError) {
         throw error;
       }
       // Continue polling on transient errors

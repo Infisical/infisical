@@ -1,19 +1,11 @@
-import { BadRequestError } from "@app/lib/errors";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 
 import { HsmGatewayCapability } from "./hsm-connector-fns";
 import { hsmConnectorRoutingFactory } from "./hsm-connector-routing";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
-}));
-
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: vi.fn(async (fn: (port: number) => Promise<unknown>) => fn(1))
-}));
-
-vi.mock("@app/lib/gateway-v2/pkcs11-rpc", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/lib/gateway-v2/pkcs11-rpc")>()),
-  callPkcs11Endpoint: vi.fn(async () => ({ ok: true, status: 200, result: { signature: "c2ln" } }))
 }));
 
 type TPoolGateway = { id: string; capabilities: Record<string, unknown> };
@@ -31,19 +23,26 @@ const buildRouting = (members: TPoolGateway[], healthyIds?: string[]) => {
       unavailableMessage: string;
     }) => {
       const candidate = healthy.find((member) => !exclude.has(member.id) && filter(member));
-      if (!candidate) throw new BadRequestError({ message: unavailableMessage });
+      if (!candidate) throw new RuleViolationError({ message: unavailableMessage });
       return candidate;
     }
   );
-  const getPlatformConnectionDetailsByGatewayId = vi.fn(async ({ gatewayId }: { gatewayId: string }) => ({
-    gatewayId
-  }));
+  const gatewayConnectionService = new FakeGatewayConnectionService();
+  gatewayConnectionService.agent.responses.set("pkcs11", { ok: true, status: 200, result: { signature: "c2ln" } });
+  const getPlatformConnectionDetailsByGatewayId = vi.spyOn(
+    gatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId"
+  );
   const routing = hsmConnectorRoutingFactory({
-    gatewayV2Service: { getPlatformConnectionDetailsByGatewayId } as never,
-    gatewayV2DAL: { findById: vi.fn(async (id: string) => members.find((member) => member.id === id)) } as never,
-    gatewayPoolService: { selectGatewayFromPool, listHealthyGateways: vi.fn(async () => healthy) } as never
+    gatewayConnectionService,
+    gatewayReadService: {
+      findGatewayById: vi.fn(
+        async ({ gatewayId }: { gatewayId: string }) => members.find((member) => member.id === gatewayId) ?? null
+      )
+    } as never,
+    gatewayRoutingService: { selectGatewayFromPool, listHealthyGateways: vi.fn(async () => healthy) } as never
   });
-  return { routing, getPlatformConnectionDetailsByGatewayId };
+  return { routing, getPlatformConnectionDetailsByGatewayId, gatewayConnectionService };
 };
 
 const signThroughPool = (
@@ -61,12 +60,18 @@ const signThroughPool = (
 
 describe("HSM Connector routing", () => {
   test("ML-DSA operations skip pool members that do not advertise ML-DSA support", async () => {
-    const { routing, getPlatformConnectionDetailsByGatewayId } = buildRouting([
+    const { routing, getPlatformConnectionDetailsByGatewayId, gatewayConnectionService } = buildRouting([
       { id: "old-gateway", capabilities: { pkcs11: true } },
       { id: "new-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true } }
     ]);
 
     await signThroughPool(routing, HsmGatewayCapability.MlDsa);
+
+    expect(gatewayConnectionService.agent.calls).toHaveLength(1);
+    expect(gatewayConnectionService.agent.calls[0]).toMatchObject({
+      method: "pkcs11",
+      args: { port: FakeGatewayConnectionService.proxyPort, endpoint: "/v1/sign" }
+    });
 
     expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledTimes(1);
     expect(getPlatformConnectionDetailsByGatewayId.mock.calls[0][0]).toMatchObject({ gatewayId: "new-gateway" });

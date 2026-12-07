@@ -18,6 +18,8 @@ export type TServerAdminService = {
   grantServerAdmin(userId: string): Promise<void>;
   // Refuses to remove the instance's only server admin.
   revokeServerAdmin(userId: string): Promise<User>;
+  // For instance-wide alerts (an instance relay gone silent).
+  listServerAdminEmails(): Promise<string[]>;
 };
 
 export class ServerAdminService implements TServerAdminService {
@@ -28,6 +30,10 @@ export class ServerAdminService implements TServerAdminService {
 
   async listUsers(input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean }) {
     return this.userStore.listForServerAdmin(input);
+  }
+
+  listServerAdminEmails(): Promise<string[]> {
+    return this.userStore.listServerAdminEmails();
   }
 
   async grantServerAdmin(userId: string): Promise<void> {

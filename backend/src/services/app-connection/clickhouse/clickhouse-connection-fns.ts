@@ -5,14 +5,15 @@ import { gunzipSync } from "node:zlib";
 import { ClickHouseClient, createClient } from "@clickhouse/client";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { buildUncachedSsrfSafeAgent } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ClickHouseConnectionMethod } from "./clickhouse-connection-enums";
@@ -100,26 +101,26 @@ const runWithClient = async <T>(
 };
 
 type TClickHouseGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const executeWithClickHouseClient = async <T>(
   connection: Pick<TClickHouseConnection, "credentials" | "gatewayId" | "gatewayPoolId">,
-  { gatewayV2Service, gatewayPoolService }: TClickHouseGatewayDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TClickHouseGatewayDeps,
   operation: (client: ClickHouseClient) => Promise<T>
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = connection;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
       message: "This ClickHouse connection uses a Gateway pool, which is not supported on this operation"
     });
   }
 
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (gatewayId) {
@@ -128,7 +129,7 @@ export const executeWithClickHouseClient = async <T>(
       isGateway: true,
       isDynamicSecret: false
     });
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost,
       targetPort: credentials.port
@@ -140,7 +141,7 @@ export const executeWithClickHouseClient = async <T>(
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    return withGatewayV2Proxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
+    return gatewayConnectionService.withProxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
       protocol: GatewayProxyProtocol.Tcp,
       ...platformConnectionDetails
     });
@@ -151,10 +152,10 @@ export const executeWithClickHouseClient = async <T>(
 
 export const validateClickHouseConnectionCredentials = async (
   config: TClickHouseConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await executeWithClickHouseClient(config, { gatewayV2Service }, (client) =>
+    await executeWithClickHouseClient(config, { gatewayConnectionService }, (client) =>
       executeClickHouseStatement(client, "SELECT 1")
     );
 

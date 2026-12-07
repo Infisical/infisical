@@ -14,9 +14,9 @@ import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import { getTlsServerNameOptions } from "@app/lib/tls";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
-import { verifyHostInputValidity } from "../dynamic-secret-fns";
 import { DynamicSecretSapHanaSchema, TDynamicProviderFns } from "./models";
 import { generateUsername } from "./templateUtils";
 

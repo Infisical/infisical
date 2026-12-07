@@ -8,6 +8,7 @@ import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/dom
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
+import { TGcpIdentityDetails, validateIamIdentity, validateIdTokenIdentity } from "@app/lib/credential-checks/gcp";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -35,15 +36,9 @@ import { recordIdentityLastLoginDebounced } from "../membership-identity/members
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
 import { TIdentityGcpAuthDALFactory } from "./identity-gcp-auth-dal";
-import {
-  GCP_TRUST_BINDING_REQUIRED_MESSAGE,
-  hasGcpTrustBinding,
-  validateIamIdentity,
-  validateIdTokenIdentity
-} from "./identity-gcp-auth-fns";
+import { GCP_TRUST_BINDING_REQUIRED_MESSAGE, hasGcpTrustBinding } from "./identity-gcp-auth-fns";
 import {
   TAttachGcpAuthDTO,
-  TGcpIdentityDetails,
   TGetGcpAuthDTO,
   TLoginGcpAuthDTO,
   TRevokeGcpAuthDTO,

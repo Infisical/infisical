@@ -1,12 +1,15 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import {
+  GatewayFailureKind,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { testBuiltConnectionWithGateway } from "@app/ee/services/gateway-v2/gateway-v2-fns";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { testBuiltConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { NotFoundError } from "@app/lib/errors";
-import { GatewayFailureKind } from "@app/lib/gateway-v2/test-connection-rpc";
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -46,8 +49,12 @@ import {
 
 type TPamAccountHeartbeatServiceFactoryDep = {
   pamAccountDAL: TPamAccountDALFactory;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   pamPermissionService: TPamPermissionService;
@@ -59,8 +66,9 @@ export type TPamAccountHeartbeatServiceFactory = ReturnType<typeof pamAccountHea
 
 export const pamAccountHeartbeatServiceFactory = ({
   pamAccountDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayAttachService,
   kmsDataKeyService,
   instanceConfigService,
   pamPermissionService,
@@ -162,7 +170,7 @@ export const pamAccountHeartbeatServiceFactory = ({
       }
     }
 
-    await gatewayPoolService.assertGatewayBindingInOrg({
+    await gatewayAttachService.assertGatewayBindingInOrg({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
       orgId
@@ -194,7 +202,7 @@ export const pamAccountHeartbeatServiceFactory = ({
             gatewayId: account.gatewayId ?? account.templateGatewayId,
             gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId
           },
-          { gatewayV2Service, gatewayPoolService }
+          { gatewayConnectionService, gatewayRoutingService }
         );
       } catch (err) {
         const kind = (err as { gatewayFailureKind?: GatewayFailureKind | null }).gatewayFailureKind ?? null;
@@ -244,7 +252,7 @@ export const pamAccountHeartbeatServiceFactory = ({
       };
     }
 
-    const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+    const gatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
       gatewayId: account.gatewayId ?? account.templateGatewayId,
       gatewayPoolId:
         (account.gatewayId ?? account.templateGatewayId)
@@ -255,7 +263,12 @@ export const pamAccountHeartbeatServiceFactory = ({
       return { status: PamHeartbeatStatus.CannotCheck, message: "No gateway is attached to this account" };
     }
 
-    const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, HEARTBEAT_TIMEOUT_MS);
+    const result = await testBuiltConnectionWithGateway(
+      test,
+      gatewayId,
+      gatewayConnectionService,
+      HEARTBEAT_TIMEOUT_MS
+    );
 
     if (!result) {
       return { status: PamHeartbeatStatus.CannotCheck, message: "The gateway could not be reached" };

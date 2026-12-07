@@ -22,6 +22,7 @@ import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
+import { GatewayEeModule } from "./platform/gateway/ee/module";
 import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
@@ -37,6 +38,7 @@ import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectManagementModule } from "./platform/project-management/ce/module";
 import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { ResourceAuthEeModule } from "./platform/resource-auth/ee/module";
 import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
@@ -220,6 +222,16 @@ export type {
   TSsoSignUpTelemetry
 } from "./platform/user-federation/ee/module";
 
+// Gateway's EE routers, for the same reason as Organizations'.
+export {
+  registerGatewayPoolRouter,
+  registerGatewayV2Router,
+  registerGatewayV3Router,
+  registerRelayV1Router,
+  registerRelayV2Router
+} from "./platform/gateway/ee/module";
+export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+
 // Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
   // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
@@ -270,6 +282,12 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     readKnex: () => deps.db.replicaNode(),
     kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+
+  const resourceAuthEe = new ResourceAuthEeModule({
+    db: deps.db,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    envConfig: deps.envConfig
   });
 
   const instanceConfigCore = await InstanceConfigCoreModule.create({
@@ -377,6 +395,28 @@ export const createDomains = async (deps: TDomainDeps) => {
     pylonApiKey: deps.envConfig.PYLON_API_KEY
   });
   // Built on User Accounts, which reads from it only through what it registers there.
+  const gatewayEe = new GatewayEeModule({
+    db: deps.db,
+    cronJob: deps.cronJob,
+    mailer: deps.mailer,
+    isCloud: deps.envConfig.isCloud,
+    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+    keyStore: deps.keyStore,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    inAppNotificationService: inAppNotifications.inAppNotificationService,
+    serverAdminService: userAccounts.serverAdminService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    resourceAuthMethodService: resourceAuthEe.resourceAuthMethodService,
+    resourceLoginService: resourceAuthEe.resourceLoginService,
+    resourceTokenService: resourceAuthEe.resourceTokenService
+  });
+
   const userFederation = new UserFederationModule({
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
@@ -621,7 +661,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     certManager,
     codeSigning,
     kms,
-    agentVault
+    agentVault,
+    resourceAuthEe,
+    gatewayEe
   };
 };
 

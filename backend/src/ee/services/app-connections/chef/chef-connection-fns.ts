@@ -3,13 +3,11 @@ import crypto from "crypto";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -63,7 +61,7 @@ const formatPrivateKey = (key: string): string => {
   formattedKey = formattedKey.replace(/(-----BEGIN[^-]+-----)\s*/g, "$1\n").replace(/\s*(-----END[^-]+-----)/g, "\n$1");
 
   // Remove any duplicate newlines
-  formattedKey = formattedKey.replace(/\n{3,}/g, "\n\n");
+  formattedKey = formattedKey.replace(/\n{3}/g, "\n\n");
 
   return formattedKey;
 };
@@ -139,12 +137,14 @@ const getChefAuthHeaders = (
 
 export const requestWithChefGateway = async <T>(
   gatewayId: string | null | undefined,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   requestConfig: AxiosRequestConfig
 ): Promise<AxiosResponse<T>> => {
   const url = new URL(requestConfig.url as string);
 
-  if (gatewayId && gatewayV2Service) {
+  if (gatewayId && gatewayConnectionService) {
     await blockLocalAndPrivateIpAddresses(url.toString(), true);
 
     const targetHost = url.hostname;
@@ -152,7 +152,7 @@ export const requestWithChefGateway = async <T>(
     // eslint-disable-next-line no-nested-ternary
     const targetPort = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost,
       targetPort
@@ -162,7 +162,7 @@ export const requestWithChefGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const isHttps = url.protocol === "https:";
         url.host = `localhost:${proxyPort}`;
@@ -215,7 +215,9 @@ export const getChefConnectionListItem = () => {
 
 export const validateChefConnectionCredentials = async (
   config: TChefConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ) => {
   const { credentials: inputCredentials, gatewayId } = config;
 
@@ -227,13 +229,13 @@ export const validateChefConnectionCredentials = async (
     const headers = getChefAuthHeaders("GET", path, "", inputCredentials.userName, inputCredentials.privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    await requestWithChefGateway(gatewayId, gatewayV2Service, {
+    await requestWithChefGateway(gatewayId, gatewayConnectionService, {
       method: "GET",
       url: secureUrl,
       headers
     });
   } catch (error: unknown) {
-    // withGatewayV2Proxy re-throws callback failures as BadRequestError, so wrap
+    // gatewayConnectionService.withProxy re-throws callback failures as BadRequestError, so wrap
     // both error types to preserve the Chef operation context in the message
     if (error instanceof AxiosError || error instanceof BadRequestError || error instanceof RuleViolationError) {
       throw new BadRequestError({
@@ -250,7 +252,9 @@ export const validateChefConnectionCredentials = async (
 
 export const listChefDataBags = async (
   appConnection: Pick<TChefConnection, "credentials" | "gatewayId">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBag[]> => {
   const {
     credentials: { serverUrl, userName, privateKey, orgName },
@@ -266,7 +270,7 @@ export const listChefDataBags = async (
     const headers = getChefAuthHeaders("GET", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    const res = await requestWithChefGateway<Record<string, string>>(gatewayId, gatewayV2Service, {
+    const res = await requestWithChefGateway<Record<string, string>>(gatewayId, gatewayConnectionService, {
       method: "GET",
       url: secureUrl,
       headers
@@ -290,7 +294,9 @@ export const listChefDataBags = async (
 export const listChefDataBagItems = async (
   appConnection: Pick<TChefConnection, "credentials" | "gatewayId">,
   dataBagName: string,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBagItem[]> => {
   const {
     credentials: { serverUrl, userName, privateKey, orgName },
@@ -306,7 +312,7 @@ export const listChefDataBagItems = async (
     const headers = getChefAuthHeaders("GET", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    const res = await requestWithChefGateway<Record<string, string>>(gatewayId, gatewayV2Service, {
+    const res = await requestWithChefGateway<Record<string, string>>(gatewayId, gatewayConnectionService, {
       method: "GET",
       url: secureUrl,
       headers
@@ -329,7 +335,9 @@ export const listChefDataBagItems = async (
 
 export const getChefDataBagItem = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, gatewayId }: TGetChefDataBagItem,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<TChefDataBagItemContent> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
@@ -340,7 +348,7 @@ export const getChefDataBagItem = async (
     const headers = getChefAuthHeaders("GET", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    const res = await requestWithChefGateway<TChefDataBagItemContent>(gatewayId, gatewayV2Service, {
+    const res = await requestWithChefGateway<TChefDataBagItemContent>(gatewayId, gatewayConnectionService, {
       method: "GET",
       url: secureUrl,
       headers
@@ -369,7 +377,9 @@ export const createChefDataBagItem = async (
     data,
     gatewayId
   }: Omit<TUpdateChefDataBagItem, "dataBagItemName">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}`;
@@ -380,7 +390,7 @@ export const createChefDataBagItem = async (
     const headers = getChefAuthHeaders("POST", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    await requestWithChefGateway(gatewayId, gatewayV2Service, {
+    await requestWithChefGateway(gatewayId, gatewayConnectionService, {
       method: "POST",
       url: secureUrl,
       data,
@@ -400,7 +410,9 @@ export const createChefDataBagItem = async (
 
 export const updateChefDataBagItem = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, data, gatewayId }: TUpdateChefDataBagItem,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
@@ -411,7 +423,7 @@ export const updateChefDataBagItem = async (
     const headers = getChefAuthHeaders("PUT", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    await requestWithChefGateway(gatewayId, gatewayV2Service, {
+    await requestWithChefGateway(gatewayId, gatewayConnectionService, {
       method: "PUT",
       url: secureUrl,
       data,
@@ -439,7 +451,9 @@ export const removeChefDataBagItem = async (
     dataBagItemName,
     gatewayId
   }: Omit<TUpdateChefDataBagItem, "data">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined
 ): Promise<void> => {
   try {
     const path = `/organizations/${orgName}/data/${dataBagName}/${dataBagItemName}`;
@@ -450,7 +464,7 @@ export const removeChefDataBagItem = async (
     const headers = getChefAuthHeaders("DELETE", path, body, userName, privateKey);
 
     const secureUrl = buildSecureUrl(hostServerUrl, path);
-    await requestWithChefGateway(gatewayId, gatewayV2Service, {
+    await requestWithChefGateway(gatewayId, gatewayConnectionService, {
       method: "DELETE",
       url: secureUrl,
       headers

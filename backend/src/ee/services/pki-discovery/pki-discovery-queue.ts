@@ -1,7 +1,9 @@
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -37,9 +39,12 @@ type TPkiDiscoveryQueueFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
 };
@@ -63,9 +68,9 @@ export const pkiDiscoveryQueueFactory = ({
   appConnectionDAL,
   queueService,
   cronJob,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
   telemetryService,
   keyStore
 }: TPkiDiscoveryQueueFactoryDep) => {
@@ -81,9 +86,9 @@ export const pkiDiscoveryQueueFactory = ({
     projectDAL,
     kmsDataKeyService,
     kmsKeyService,
-    gatewayV2Service,
-    gatewayV2DAL,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayReadService,
+    gatewayRoutingService,
     telemetryService,
     keyStore
   };

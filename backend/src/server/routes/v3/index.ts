@@ -11,9 +11,11 @@ import { PostHogEventTypes, SignupAttributionType } from "@app/services/telemetr
 import { registerCertificatesRouter } from "./deprecated-certificates-router";
 import { registerDeprecatedSecretRouter } from "./deprecated-secret-router";
 import { registerExternalMigrationRouter } from "./external-migration-router";
+import { registerGatewayV3Routers } from "./gateway-routers";
 import { registerSignupRouter } from "./signup-router";
 
 export const registerV3Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
+  await registerGatewayV3Routers(server, domains);
   await server.register(registerSignupRouter, { prefix: "/signup" });
   await server.register(registerDomainSignupRouter, {
     prefix: "/signup",

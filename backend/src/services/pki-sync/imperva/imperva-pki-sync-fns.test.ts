@@ -97,7 +97,7 @@ vi.mock("@app/services/app-connection/imperva/imperva-connection-fns", async (im
     ...actual,
     withImpervaOperation: (
       _config: unknown,
-      _gatewayV2Service: unknown,
+      _gatewayConnectionService: unknown,
       operation: (makeRequest: unknown) => unknown
     ) => operation(impervaRequest)
   };

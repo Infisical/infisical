@@ -5,6 +5,7 @@ import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from 
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
@@ -24,7 +25,6 @@ import { MfaPolicy } from "@app/domains/platform/user-accounts/ce/module";
 import { TOrgSsoSettingsService } from "@app/domains/platform/user-federation/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
@@ -91,7 +91,7 @@ type TOrgServiceFactoryDep = {
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
 };
@@ -124,7 +124,7 @@ export const orgServiceFactory = ({
   auditLogService,
   certificatePolicyDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService
 }: TOrgServiceFactoryDep) => {
   // For token refresh: the session has no request context in its org.
@@ -600,7 +600,7 @@ export const orgServiceFactory = ({
           orgIds: [orgId, ...childOrgs.map((el) => el.id)],
           userIds: [updatedOrgMembership.actorUserId],
           pamSessionDAL,
-          gatewayV2Service,
+          gatewayConnectionService,
           eventBusService,
           tx
         });

@@ -3,6 +3,13 @@ import { Knex } from "knex";
 import { ProjectType, TAppConnections } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  getMissingGatewayMessage,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -23,15 +30,10 @@ import { chefConnectionService } from "@app/ee/services/app-connections/chef/che
 import { ValidateOCIConnectionCredentialsSchema } from "@app/ee/services/app-connections/oci";
 import { ociConnectionService } from "@app/ee/services/app-connections/oci/oci-connection-service";
 import { ValidateOracleDBConnectionCredentialsSchema } from "@app/ee/services/app-connections/oracledb";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { DiscriminativePick } from "@app/lib/types";
 import {
   addAppConnectionFederatedCredential,
@@ -52,7 +54,6 @@ import { TExternalCertificateAuthorityDALFactory } from "@app/services/certifica
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { ValidateOnePassConnectionCredentialsSchema } from "./1password";
@@ -254,13 +255,16 @@ export type TAppConnectionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
   >;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById" | "getGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
   projectDAL: Pick<TProjectDALFactory, "findProjectById">;
   appConnectionCredentialRotationService: TAppConnectionCredentialRotationServiceFactory;
   identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
@@ -392,10 +396,10 @@ export const appConnectionServiceFactory = ({
   kmsDataKeyService,
   instanceConfigService,
   licenseService,
-  gatewayV2Service,
-  gatewayPoolService,
-  gatewayV2DAL,
-  orgDAL,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   projectDAL,
   appConnectionCredentialRotationService,
   identityUaDAL,
@@ -621,16 +625,16 @@ export const appConnectionServiceFactory = ({
         subject: OrgPermissionSubjects.Gateway
       });
 
-      const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.org.id });
+      const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
       if (!gatewayV2) {
         throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
 
-      await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
+      await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
     }
 
     if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -663,7 +667,8 @@ export const appConnectionServiceFactory = ({
           gatewayId: validationGatewayId,
           projectType: project?.type
         } as TAppConnectionConfig,
-        gatewayV2Service,
+        gatewayConnectionService,
+        gatewayReadService,
         {
           identityUaDAL,
           gitHubAppDAL,
@@ -679,7 +684,7 @@ export const appConnectionServiceFactory = ({
     let validationGatewayId: string | null | undefined = gatewayId;
     let validatedCredentials: Awaited<ReturnType<typeof runValidation>>;
     if (gatewayPoolId) {
-      const outcome = await gatewayPoolService.runWithPoolFailover(
+      const outcome = await gatewayRoutingService.runWithPoolFailover(
         { poolId: gatewayPoolId, ...getAppConnectionGatewayPoolFilter(app, method) },
         runValidation
       );
@@ -778,7 +783,7 @@ export const appConnectionServiceFactory = ({
             gatewayId: validationGatewayId
           } as TAppConnectionConfig,
           (platformCredentials) => createConnection(platformCredentials),
-          gatewayV2Service
+          gatewayConnectionService
         );
       } else {
         connection = await createConnection(validatedCredentials);
@@ -883,12 +888,12 @@ export const appConnectionServiceFactory = ({
           });
         }
 
-        const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.org.id });
+        const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
         if (!gatewayV2) {
           throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
         }
 
-        await assertIndividualGatewayAllowed({ orgDAL, orgId: actor.org.id, gatewayId });
+        await gatewayAttachService.assertIndividualGatewayAllowed({ orgId: actor.org.id, gatewayId });
       }
     }
 
@@ -914,7 +919,7 @@ export const appConnectionServiceFactory = ({
       const isNewPoolAttachment =
         gatewayPoolId !== undefined && gatewayPoolId !== appConnection.gatewayPoolId && gatewayPoolId !== null;
       if (isNewPoolAttachment) {
-        await gatewayPoolService.resolveAttachableGatewayFromPool({
+        await gatewayAttachService.resolveAttachableGatewayFromPool({
           poolId: effectiveGatewayPoolIdForUpdate,
           orgId: actor.org.id,
           actor
@@ -990,7 +995,8 @@ export const appConnectionServiceFactory = ({
             gatewayId: validationGatewayId,
             projectType: updateProject?.type
           } as TAppConnectionConfig,
-          gatewayV2Service,
+          gatewayConnectionService,
+          gatewayReadService,
           {
             identityUaDAL,
             gitHubAppDAL,
@@ -1004,7 +1010,7 @@ export const appConnectionServiceFactory = ({
 
       // Validation only dials the target and reads back, so retrying it on another member is safe.
       if (effectiveGatewayPoolIdForUpdate) {
-        const outcome = await gatewayPoolService.runWithPoolFailover(
+        const outcome = await gatewayRoutingService.runWithPoolFailover(
           { poolId: effectiveGatewayPoolIdForUpdate, ...getAppConnectionGatewayPoolFilter(app, method) },
           runUpdateValidation
         );
@@ -1128,7 +1134,7 @@ export const appConnectionServiceFactory = ({
               gatewayId: validationGatewayIdForUpdate
             } as TAppConnectionConfig,
             (platformCredentials) => updateConnection(platformCredentials, tx),
-            gatewayV2Service
+            gatewayConnectionService
           );
         } else {
           connection = await updateConnection(updatedCredentials, tx);
@@ -1535,7 +1541,7 @@ export const appConnectionServiceFactory = ({
     listAvailableAppConnectionsForUser,
     findAppConnectionUsageById,
     triggerCredentialRotation,
-    github: githubConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService, {
+    github: githubConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService, {
       gitHubAppDAL,
       kmsDataKeyService,
       instanceConfigService
@@ -1551,12 +1557,16 @@ export const appConnectionServiceFactory = ({
       connectAppConnectionById,
       appConnectionDAL,
       kmsDataKeyService,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     ),
     aws: awsConnectionService(connectAppConnectionById, instanceConfigService),
-    kempLoadMaster: kempLoadMasterConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
-    imperva: impervaConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    kempLoadMaster: kempLoadMasterConnectionService(
+      connectAppConnectionById,
+      gatewayConnectionService,
+      gatewayRoutingService
+    ),
+    imperva: impervaConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
     humanitec: humanitecConnectionService(connectAppConnectionById),
     terraformCloud: terraformCloudConnectionService(connectAppConnectionById),
     camunda: camundaConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
@@ -1579,7 +1589,7 @@ export const appConnectionServiceFactory = ({
     ),
     auth0: auth0ConnectionService(connectAppConnectionById, appConnectionDAL, kmsDataKeyService),
     salesforce: salesforceConnectionService(connectAppConnectionById),
-    hcvault: hcVaultConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    hcvault: hcVaultConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
     windmill: windmillConnectionService(connectAppConnectionById),
     teamcity: teamcityConnectionService(connectAppConnectionById),
     oci: ociConnectionService(connectAppConnectionById, licenseService),
@@ -1605,8 +1615,13 @@ export const appConnectionServiceFactory = ({
     convex: convexConnectionService(connectAppConnectionById),
     venafi: venafiConnectionService(connectAppConnectionById),
     azureAdcs: azureAdcsConnectionService(connectAppConnectionById),
-    adcs: adcsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
-    ldap: ldapConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService, keyStore),
+    adcs: adcsConnectionService(
+      connectAppConnectionById,
+      gatewayConnectionService,
+      gatewayReadService,
+      gatewayRoutingService
+    ),
+    ldap: ldapConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService, keyStore),
     dnsMadeEasy: dnsMadeEasyConnectionService(connectAppConnectionById),
     ultraDNS: ultraDNSConnectionService(connectAppConnectionById),
     azureDns: azureDnsConnectionService(connectAppConnectionById, oidcIssuerService),
@@ -1617,9 +1632,9 @@ export const appConnectionServiceFactory = ({
     checkly: checklyConnectionService(connectAppConnectionById),
     supabase: supabaseConnectionService(connectAppConnectionById),
     rundeck: rundeckConnectionService(connectAppConnectionById),
-    portainer: portainerConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
-    jenkins: jenkinsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
-    coolify: coolifyConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    portainer: portainerConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
+    jenkins: jenkinsConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
+    coolify: coolifyConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
     buildkite: buildkiteConnectionService(connectAppConnectionById),
     digitalOcean: digitalOceanAppPlatformConnectionService(connectAppConnectionById),
     netlify: netlifyConnectionService(connectAppConnectionById),
@@ -1631,7 +1646,12 @@ export const appConnectionServiceFactory = ({
     openai: openaiConnectionService(connectAppConnectionById),
     openRouter: openRouterConnectionService(connectAppConnectionById),
     laravelForge: laravelForgeConnectionService(connectAppConnectionById),
-    chef: chefConnectionService(connectAppConnectionById, licenseService, gatewayV2Service, gatewayPoolService),
+    chef: chefConnectionService(
+      connectAppConnectionById,
+      licenseService,
+      gatewayConnectionService,
+      gatewayRoutingService
+    ),
     octopusDeploy: octopusDeployConnectionService(connectAppConnectionById),
     dbt: dbtConnectionService(connectAppConnectionById),
     circleci: circleciConnectionService(connectAppConnectionById),
@@ -1649,11 +1669,15 @@ export const appConnectionServiceFactory = ({
     fireworks: fireworksConnectionService(connectAppConnectionById),
     nutanixPrismCentral: nutanixPrismCentralConnectionService(
       connectAppConnectionById,
-      gatewayV2Service,
-      gatewayPoolService
+      gatewayConnectionService,
+      gatewayRoutingService
     ),
-    powerDns: powerDnsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
-    paloAltoNetworks: paloAltoNetworksConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    powerDns: powerDnsConnectionService(connectAppConnectionById, gatewayConnectionService, gatewayRoutingService),
+    paloAltoNetworks: paloAltoNetworksConnectionService(
+      connectAppConnectionById,
+      gatewayConnectionService,
+      gatewayRoutingService
+    ),
     spacelift: spaceliftConnectionService(connectAppConnectionById)
   };
 };

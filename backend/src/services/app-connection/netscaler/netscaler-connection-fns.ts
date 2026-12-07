@@ -2,12 +2,13 @@ import { AxiosRequestConfig } from "axios";
 import https from "https";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -30,7 +31,7 @@ export const getNetScalerConnectionListItem = () => {
 
 const requestWithNetScalerGateway = async <T>(
   config: TNetScalerConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   requestConfig: AxiosRequestConfig
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -40,7 +41,7 @@ const requestWithNetScalerGateway = async <T>(
   if (gatewayId) {
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -50,7 +51,7 @@ const requestWithNetScalerGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),
@@ -91,7 +92,7 @@ const requestWithNetScalerGateway = async <T>(
 
 export const validateNetScalerConnectionCredentials = async (
   config: TNetScalerConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { hostname, port, username, password } = config.credentials;
 
@@ -100,7 +101,7 @@ export const validateNetScalerConnectionCredentials = async (
   let sessionId: string | undefined;
 
   try {
-    const loginData = await requestWithNetScalerGateway<{ sessionid?: string }>(config, gatewayV2Service, {
+    const loginData = await requestWithNetScalerGateway<{ sessionid?: string }>(config, gatewayConnectionService, {
       method: "POST",
       url: `${baseUrl}/login`,
       data: { login: { username, password } },
@@ -124,7 +125,7 @@ export const validateNetScalerConnectionCredentials = async (
   } finally {
     if (sessionId) {
       try {
-        await requestWithNetScalerGateway(config, gatewayV2Service, {
+        await requestWithNetScalerGateway(config, gatewayConnectionService, {
           method: "POST",
           url: `${baseUrl}/logout`,
           data: { logout: {} },
@@ -147,7 +148,9 @@ export const executeNetScalerOperationWithGateway = async <T>(
     gatewayId?: string | null;
     credentials: TNetScalerConnectionConfig["credentials"];
   },
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   operation: (makeRequest: <R>(requestCfg: AxiosRequestConfig) => Promise<R>) => Promise<T>
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -157,13 +160,13 @@ export const executeNetScalerOperationWithGateway = async <T>(
   if (gatewayId) {
     // the service is optional on this overload, but a pinned gateway must never fall through to
     // the direct-dial branch below, so a missing one is an error rather than a silent bypass
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new BadRequestError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
     await blockLocalAndPrivateIpAddresses(`https://${hostname}`, true);
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -173,7 +176,7 @@ export const executeNetScalerOperationWithGateway = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const httpsAgent = new https.Agent({
           ...getTlsServerNameOptions(hostname),

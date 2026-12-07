@@ -1,16 +1,20 @@
 import z from "zod";
 
 import { KmipServersSchema } from "@app/db/schemas";
+import { AuthenticationRefusedError } from "@app/domains/lib/errors";
+import {
+  AuthMethodViewSchema,
+  resourceAuthMethodAuditMetadata,
+  ResourceAuthMethodType,
+  validateAccountIds,
+  validatePrincipalArns
+} from "@app/domains/platform/resource-auth/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
-import { validateAccountIds, validatePrincipalArns } from "@app/ee/services/resource-auth-method/aws-auth-validators";
-import { resourceAuthMethodAuditMetadata } from "@app/ee/services/resource-auth-method/resource-auth-method-audit-fns";
-import { ResourceAuthMethodType } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
-import { AuthMethodViewSchema } from "@app/ee/services/resource-auth-method/resource-auth-method-schemas";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -110,13 +114,13 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
       const authMethodArg =
         authMethodInput.method === ResourceAuthMethodType.Aws
           ? {
-              method: "aws" as const,
+              method: ResourceAuthMethodType.Aws as const,
               config: {
                 allowedPrincipalArns: authMethodInput.allowedPrincipalArns,
                 allowedAccountIds: authMethodInput.allowedAccountIds
               }
             }
-          : { method: "token" as const };
+          : { method: ResourceAuthMethodType.Token as const };
 
       const kmipServer = await server.services.kmipServer.createKmipServer({
         name,
@@ -127,8 +131,10 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         actor: req.actor
       });
 
-      const view = await server.services.resourceAuthMethod.loadView({ type: "kmip", id: kmipServer.id });
-      if (!view) throw new UnauthorizedError({ message: "Auth method missing after create" });
+      const view = await server.services.kmipServerAuth.getViewAfterCreate({
+        kmipServerId: kmipServer.id,
+        orgId: req.actor.orgId
+      });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -153,7 +159,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         }
       });
 
-      const canRevoke = await server.services.resourceAuthMethod.canRevoke(kmipServer, "kmip");
+      const canRevoke = await server.services.kmipServerAuth.canRevoke(kmipServer);
 
       return { ...kmipServer, canRevoke, authMethod: view };
     }
@@ -179,12 +185,12 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         orgId: req.actor.orgId
       });
 
-      const view = await server.services.resourceAuthMethod.getByKmipServerId({
-        resource: { type: "kmip", id: req.params.kmipServerId },
+      const view = await server.services.kmipServerAuth.getAuthMethodView({
+        kmipServerId: req.params.kmipServerId,
         actor: req.actor
       });
 
-      const canRevoke = await server.services.resourceAuthMethod.canRevoke(kmipServer, "kmip");
+      const canRevoke = await server.services.kmipServerAuth.canRevoke(kmipServer);
 
       return { ...kmipServer, canRevoke, authMethod: view };
     }
@@ -267,14 +273,14 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         const authMethodArg =
           authMethodInput.method === ResourceAuthMethodType.Aws
             ? {
-                method: "aws" as const,
+                method: ResourceAuthMethodType.Aws as const,
                 allowedPrincipalArns: authMethodInput.allowedPrincipalArns,
                 allowedAccountIds: authMethodInput.allowedAccountIds
               }
-            : { method: "token" as const };
+            : { method: ResourceAuthMethodType.Token as const };
 
-        const view = await server.services.resourceAuthMethod.setMethod({
-          resource: { type: "kmip", id: req.params.kmipServerId },
+        const view = await server.services.kmipServerAuth.setAuthMethod({
+          kmipServerId: req.params.kmipServerId,
           authMethod: authMethodArg,
           actor: req.actor
         });
@@ -293,15 +299,15 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
           }
         });
 
-        const canRevoke = await server.services.resourceAuthMethod.canRevoke(kmipServer, "kmip");
+        const canRevoke = await server.services.kmipServerAuth.canRevoke(kmipServer);
         return { ...kmipServer, canRevoke, authMethod: view };
       }
 
-      const view = await server.services.resourceAuthMethod.getByKmipServerId({
-        resource: { type: "kmip", id: req.params.kmipServerId },
+      const view = await server.services.kmipServerAuth.getAuthMethodView({
+        kmipServerId: req.params.kmipServerId,
         actor: req.actor
       });
-      const canRevoke = await server.services.resourceAuthMethod.canRevoke(kmipServer, "kmip");
+      const canRevoke = await server.services.kmipServerAuth.canRevoke(kmipServer);
       return { ...kmipServer, canRevoke, authMethod: view };
     }
   });
@@ -321,8 +327,8 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const result = await server.services.resourceAuthMethod.mintToken({
-        resource: { type: "kmip", id: req.params.kmipServerId },
+      const result = await server.services.kmipServerAuth.mintEnrollmentToken({
+        kmipServerId: req.params.kmipServerId,
         actor: req.actor
       });
 
@@ -354,8 +360,8 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const result = await server.services.resourceAuthMethod.revokeAccess({
-        resource: { type: "kmip", id: req.params.kmipServerId },
+      const result = await server.services.kmipServerAuth.revokeAccess({
+        kmipServerId: req.params.kmipServerId,
         actor: req.actor
       });
 
@@ -442,8 +448,8 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       if (req.body.method === ResourceAuthMethodType.Aws) {
         try {
-          const result = await server.services.resourceAuthMethod.loginWithAws({
-            resource: { type: "kmip", id: req.body.kmipServerId },
+          const result = await server.services.kmipServerAuth.loginWithAws({
+            kmipServerId: req.body.kmipServerId,
             iamHttpRequestMethod: req.body.iamHttpRequestMethod,
             iamRequestBody: req.body.iamRequestBody,
             iamRequestHeaders: req.body.iamRequestHeaders
@@ -458,8 +464,9 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
                 metadata: {
                   resourceType: "kmip",
                   resourceId: result.resourceId,
+                  resourceName: result.resourceName,
                   method: "aws",
-                  methodConfigId: result.config.id,
+                  methodConfigId: result.configId,
                   principalArn: result.principalArn,
                   accountId: result.accountId
                 }
@@ -476,21 +483,26 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
             tokenType: "Bearer" as const
           };
         } catch (error) {
-          if (error instanceof UnauthorizedError && error.detail?.resourceId) {
+          const detail =
+            error instanceof AuthenticationRefusedError
+              ? (error.details as Record<string, unknown> | undefined)
+              : undefined;
+          if (error instanceof AuthenticationRefusedError && detail?.resourceId) {
             await server.services.auditLog
               .createAuditLog({
-                orgId: error.detail.orgId as string,
-                actor: { type: ActorType.KMIP_SERVER, metadata: { kmipServerId: error.detail.resourceId as string } },
+                orgId: detail.orgId as string,
+                actor: { type: ActorType.KMIP_SERVER, metadata: { kmipServerId: detail.resourceId as string } },
                 event: {
                   type: EventType.RESOURCE_AUTH_METHOD_LOGIN_FAILED,
                   metadata: {
                     resourceType: "kmip",
-                    resourceId: error.detail.resourceId as string,
+                    resourceId: detail.resourceId as string,
+                    resourceName: detail.resourceName as string | undefined,
                     method: "aws",
-                    reasonCode: error.detail.reasonCode as string,
+                    reasonCode: detail.reasonCode as string,
                     message: error.message,
-                    principalArn: error.detail.principalArn as string | undefined,
-                    accountId: error.detail.accountId as string | undefined
+                    principalArn: detail.principalArn as string | undefined,
+                    accountId: detail.accountId as string | undefined
                   }
                 },
                 ipAddress: req.ip,
@@ -503,10 +515,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         }
       }
 
-      const result = await server.services.resourceAuthMethod.loginWithToken({
-        token: req.body.token,
-        expectedResourceType: "kmip"
-      });
+      const result = await server.services.kmipServerAuth.loginWithToken({ token: req.body.token });
 
       await server.services.auditLog
         .createAuditLog({
@@ -517,6 +526,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
             metadata: {
               resourceType: "kmip",
               resourceId: result.resourceId,
+              resourceName: result.resourceName,
               method: "token",
               methodConfigId: result.resourceId,
               enrollmentTokenId: result.enrollmentTokenId

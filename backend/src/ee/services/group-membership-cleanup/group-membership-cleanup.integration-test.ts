@@ -517,11 +517,18 @@ describe("Group exit cleanup delivery delay on Postgres", () => {
     async () => {
       // Setup
       const handlers = new Map<string, (job: { data: unknown }) => Promise<unknown>>();
+      const inFlight = new Set<Promise<unknown>>();
       const queueService = {
         start: (name: string, handler: (job: { data: unknown }) => Promise<unknown>) => handlers.set(name, handler),
         queue: async (name: string, _job: string, data: unknown) => {
           setImmediate(() => {
-            void handlers.get(name)?.({ data });
+            const run = handlers.get(name)?.({ data });
+            if (!run) return;
+            inFlight.add(run);
+            run.then(
+              () => inFlight.delete(run),
+              () => inFlight.delete(run)
+            );
           });
         },
         upsertJobScheduler: async () => {}
@@ -566,6 +573,12 @@ describe("Group exit cleanup delivery delay on Postgres", () => {
         expect(rightAfterTick).toBeLessThan(MAX_EXPECTED_DELAY_MS);
       } finally {
         await built.events.stop();
+        // stop() waits only for the relay tick. The flushes it queued start on setImmediate and must finish before
+        // teardown closes the pool, or the one still waiting for a connection rejects with "aborted".
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+        await Promise.allSettled([...inFlight]);
       }
     },
     RELAY_DELAY_TEST_TIMEOUT_MS

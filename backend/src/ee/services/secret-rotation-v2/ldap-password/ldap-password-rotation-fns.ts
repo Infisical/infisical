@@ -115,8 +115,8 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   secretRotation,
   appConnectionDAL,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   _keyStore,
   _instanceConfigService,
   passwordValidationContext
@@ -128,7 +128,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
   let resolvedConnection: typeof connection | undefined;
   const getResolvedConnection = async () => {
     if (!resolvedConnection) {
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: connection.gatewayId,
         gatewayPoolId: connection.gatewayPoolId
       });
@@ -144,7 +144,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
       const conn = await getResolvedConnection();
       await executeWithPotentialGateway(
         { ...conn, credentials: { ...conn.credentials, ...verifyOpts } },
-        gatewayV2Service,
+        gatewayConnectionService,
         async () => {}
       );
     } catch (error) {
@@ -230,7 +230,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
         "LDAP password rotation — attempting modify operation"
       );
 
-      // The gateway proxy (withGatewayV2Proxy) wraps all errors into a generic
+      // The gateway proxy (gatewayConnectionService.withProxy) wraps all errors into a generic
       // BadRequestError, destroying the ldapjs error metadata (name, code, dn,
       // referrals) that the referral chase loop needs. We capture the raw
       // referral error here so we can re-throw it after the proxy's catch block.
@@ -240,7 +240,7 @@ export const ldapPasswordRotationFactory: TRotationFactory<
       try {
         await executeWithPotentialGateway(
           { ...conn, credentials: targetCredentials },
-          gatewayV2Service,
+          gatewayConnectionService,
           async (client) => {
             let userDn: string;
             try {

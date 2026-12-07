@@ -1,10 +1,10 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TUserService, User } from "@app/domains/platform/user-accounts/ce/module";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
@@ -14,7 +14,7 @@ type TDeleteUsersInTransactionDep = {
   userService: Pick<TUserService, "within">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
 };
 
@@ -25,7 +25,7 @@ export const deleteUsersInTransaction = async (
     userService,
     alertChannelRecipientDAL,
     pamSessionDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   }: TDeleteUsersInTransactionDep,
   { userIds, orgIds, tx }: { userIds: string[]; orgIds: string[]; tx: Knex }
@@ -34,7 +34,7 @@ export const deleteUsersInTransaction = async (
     orgIds,
     userIds,
     pamSessionDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService,
     tx
   });

@@ -2,7 +2,8 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
-import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
+import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
+import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -14,10 +15,6 @@ import type { AcmeChallengeType, AcmeIdentifierType } from "@app/ee/services/pki
 import type { CertificateSource, PkiKeystorePasswordChange } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import type { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
 import type { ScepEnrollmentStatus } from "@app/ee/services/pki-scep/pki-scep-types";
-import type {
-  ResourceAuthMethodType,
-  TSettableAuthMethod
-} from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import type { ApprovalStatus } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import type {
   SecretRotation,
@@ -101,8 +98,8 @@ describe("audit log catalog", () => {
     expectTypeOf<`${PkiKeystorePasswordChange}`>().toEqualTypeOf<Catalog.TAuditLogPkiKeystorePasswordChange>();
     expectTypeOf<`${ScepChallengeType}`>().toEqualTypeOf<Catalog.TAuditLogScepChallengeType>();
     expectTypeOf<`${ScepEnrollmentStatus}`>().toEqualTypeOf<Catalog.TAuditLogScepEnrollmentStatus>();
-    expectTypeOf<ResourceAuthMethodType>().toEqualTypeOf<Catalog.TAuditLogResourceAuthMethodType>();
-    expectTypeOf<TSettableAuthMethod>().toEqualTypeOf<Catalog.TAuditLogSettableAuthMethod>();
+    expectTypeOf<`${ResourceAuthMethodType}`>().toEqualTypeOf<Catalog.TAuditLogResourceAuthMethodType>();
+    expectTypeOf<`${TSettableAuthMethod}`>().toEqualTypeOf<Catalog.TAuditLogSettableAuthMethod>();
     expectTypeOf<`${SecretRotation}`>().toEqualTypeOf<Catalog.TAuditLogSecretRotation>();
     expectTypeOf<`${SecretRotationStatus}`>().toEqualTypeOf<Catalog.TAuditLogSecretRotationStatus>();
     expectTypeOf<`${SecretScanningDataSource}`>().toEqualTypeOf<Catalog.TAuditLogSecretScanningDataSource>();

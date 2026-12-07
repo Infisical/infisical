@@ -3,13 +3,14 @@ import https from "https";
 import net from "net";
 import tls from "tls";
 
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { safeRequest } from "@app/lib/validator";
 import { TRedfishConnectionConfig } from "@app/services/app-connection/redfish";
 import { REDFISH_DEFAULT_PORT, toUrlHost } from "@app/services/app-connection/redfish/redfish-connection-fns";
@@ -39,7 +40,7 @@ type TRedfishErrorResponse = {
 
 export const hpIloRedfishClientFactory = (
   config: Pick<TRedfishConnectionConfig, "credentials" | "gatewayId">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ): THpIloClient => {
   const { credentials } = config;
   const { hostname: host } = credentials;
@@ -56,7 +57,7 @@ export const hpIloRedfishClientFactory = (
   };
 
   const fetchConnectionDetails = async (gatewayId: string) => {
-    const details = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const details = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: host,
       targetPort: port
@@ -102,9 +103,9 @@ export const hpIloRedfishClientFactory = (
     if (config.gatewayId) {
       const platformConnectionDetails = await getConnectionDetails(config.gatewayId);
 
-      // withGatewayV2Proxy rethrows callback errors as its own types, which drops the HTTP status callers branch on,
+      // withProxy rethrows callback errors as its own types, which drops the HTTP status callers branch on,
       // so an error carrying an iLO response is passed out as a value and rethrown after the proxy closes
-      const outcome = await withGatewayV2Proxy(
+      const outcome = await gatewayConnectionService.withProxy(
         async (proxyPort): Promise<{ response: AxiosResponse<T> } | { responseError: AxiosError }> => {
           try {
             const response = await request.request<T>({
