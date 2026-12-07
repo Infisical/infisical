@@ -55,7 +55,8 @@ export const discoverOidcIssuer = async (discoveryURL: string) => {
     const { host } = new URL(discoveryDocumentUrl);
     logger.warn(err, `OIDC discovery failed [host=${host}]`);
     throw new BadRequestError({
-      message: `Infisical could not reach your organization's OIDC provider at ${host}. The provider may be offline, or its discovery URL may be wrong. Try again later, or ask your organization admin to check the OIDC configuration.`
+      message:
+        "Infisical could not reach your organization's OIDC provider. It may be offline. Try again later, or ask your organization admin to check the OIDC configuration."
     });
   }
 };

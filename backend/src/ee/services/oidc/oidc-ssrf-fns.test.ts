@@ -204,7 +204,7 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     expect(targets.hits).toEqual({ public: 1, internal: 0 });
   });
 
-  it("names the provider host in a 400 when the discovery URL is unreachable", async () => {
+  it("refuses with a 400 that does not name the provider host when the discovery URL is unreachable", async () => {
     connectTimeAnswer.address = PUBLIC_IP;
     const closed = http.createServer();
     await new Promise<void>((resolve) => {
@@ -218,9 +218,9 @@ describe("OIDC SSO requests under DNS rebinding", () => {
     const err = await discoverOidcIssuer(`http://${REBIND_HOST}:${port}`).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(BadRequestError);
-    expect((err as Error).message).toContain(
-      `could not reach your organization's OIDC provider at ${REBIND_HOST}:${port}`
-    );
+    expect((err as Error).message).toContain("could not reach your organization's OIDC provider");
+    expect((err as Error).message).not.toContain(REBIND_HOST);
+    expect((err as Error).message).not.toContain(String(port));
   });
 
   it("keeps the refusal message when discovery is refused for an internal address", async () => {
