@@ -704,7 +704,7 @@ export const projectRoleFormSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .refine((val) => val !== "custom", { message: "Cannot use custom as its a keyword" }),
+    .refine((val) => val !== "custom", { message: "Cannot use custom as it is a keyword" }),
   permissions: z
     .object({
       [ProjectPermissionSub.Secrets]: SecretPolicyActionWithConditionsSchema.array().default([]),
