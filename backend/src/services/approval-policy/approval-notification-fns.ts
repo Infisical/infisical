@@ -50,6 +50,10 @@ export const isDecision = (
 ): event is ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected =>
   event === ApprovalNotificationEvent.Approved || event === ApprovalNotificationEvent.Rejected;
 
+// A requester who decided their own request already knows the outcome.
+const findDecisionRecipient = (request: TApprovalRequests, actorId: string | undefined) =>
+  request.requesterId && request.requesterId !== actorId ? request.requesterId : null;
+
 const findDeciderName = async (actorId: string, { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">) => {
   const [user] = await userDAL.find({ id: actorId });
   if (!user) return undefined;
@@ -64,8 +68,8 @@ const resolveRecipients = async (
   { userGroupMembershipDAL }: Pick<TApprovalNotificationDeps, "userGroupMembershipDAL">
 ) => {
   if (isDecision(event)) {
-    // A requester who decided their own request already knows the outcome.
-    return request.requesterId && request.requesterId !== actorId ? new Set([request.requesterId]) : new Set<string>();
+    const requesterId = findDecisionRecipient(request, actorId);
+    return requesterId ? new Set([requesterId]) : new Set<string>();
   }
 
   if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
@@ -175,9 +179,10 @@ export const dispatchApprovalNotification = async (
       ? await resource.filterActiveApprovers(request, approvers)
       : approvers;
 
-    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
     const decidedBy =
-      isDecision(event) && actorId && recipientIds.size > 0 ? await findDeciderName(actorId, deps) : undefined;
+      isDecision(event) && actorId && findDecisionRecipient(request, actorId)
+        ? await findDeciderName(actorId, deps)
+        : undefined;
     const content = await resource.buildNotification({
       event,
       request,
@@ -188,6 +193,7 @@ export const dispatchApprovalNotification = async (
     });
     if (!content) return;
 
+    const recipientIds = await resolveRecipients(event, request, eligibleApprovers, actorId, deps);
     if (event === ApprovalNotificationEvent.Requested && content.slackDirectMessage) {
       // Not awaited: Slack calls run one approver at a time and must not hold up the request that triggered them.
       void sendApprovalSlackDirectMessages(

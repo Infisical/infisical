@@ -57,6 +57,8 @@ export const asSentence = (text: string) => {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 };
 
-// Shows user-written text literally inside a Markdown notification body. "<" is escaped too, or "<https://...>"
-// would render as a link.
-export const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]()#+\-!<>|~]/g, "\\$&");
+// Shows user-written text literally inside one line of a Markdown notification body. "<" is escaped too, or
+// "<https://...>" would render as a link, and "&" or "&amp;" would be decoded. Line breaks become spaces, since a line
+// can start a heading or a list.
+export const escapeMarkdown = (text: string) =>
+  text.replace(/\s*[\r\n]+\s*/g, " ").replace(/[\\`*_[\]()#+\-!<>|~&]/g, "\\$&");

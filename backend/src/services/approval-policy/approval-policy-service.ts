@@ -1890,9 +1890,9 @@ export const approvalPolicyServiceFactory = ({
     const newRequest = { ...finalRequest, steps: finalSteps };
 
     // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
-    // The in-app approval notice is written before the routine runs, so a requester told the action failed sees the
-    // approval first when that notice was delivered. Its email goes in the background so the routine never waits on
-    // the mail server.
+    // The in-app approval notice is queued before the routine runs, so a requester told the action failed usually sees
+    // the approval first; the two are separate queue jobs, so that order isn't guaranteed. Its email goes in the
+    // background so the routine never waits on the mail server.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
       await $notify({
         event: ApprovalNotificationEvent.Approved,

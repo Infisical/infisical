@@ -90,4 +90,8 @@ describe("escapeMarkdown", () => {
       "\\*bold\\* \\[link\\]\\(https://evil.example\\)"
     );
   });
+
+  test("keeps a multi-line comment on one line, so it can't start a heading or a list", () => {
+    expect(escapeMarkdown("Title\n===\n1. step &amp;")).toBe("Title === 1. step \\&amp;");
+  });
 });
