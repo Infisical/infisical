@@ -7,6 +7,7 @@ import {
   type ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import {
   DigiCertCaPurpose,
@@ -29,6 +30,7 @@ import {
   CertificateRequestStatus,
   CertKeyAlgorithm,
   CertKeyUsage,
+  CertificateChangeVia,
   CertSource,
   CertStatus
 } from "@app/hooks/api/certificates/enums";
@@ -66,6 +68,14 @@ const projectId = "internal-pki";
 const applicationName = (applicationId?: string | null) =>
   demoApplications.get().find((entry) => entry.id === applicationId)?.name;
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString();
+
+// The demo's signed-in user, who makes every change done through the demo UI.
+const demoChangeByMe = {
+  actorType: ActorType.USER,
+  actorId: "u-sarah",
+  actorName: "Sarah Lin",
+  via: CertificateChangeVia.Ui
+};
 
 const authority = (
   id: string,
@@ -315,7 +325,12 @@ const store = createFixtureStore<TCertificate[]>([
     {
       applicationName: "platform-core",
       status: CertStatus.RENEWED,
-      renewedByCertificateId: "a3d97f02-5e6b-4c18-9a4f-1b8e2c7d6053"
+      renewedByCertificateId: "a3d97f02-5e6b-4c18-9a4f-1b8e2c7d6053",
+      renewedAt: day(-5),
+      renewedByActorType: ActorType.IDENTITY,
+      renewedByActorId: "4e1c9a72-0b3d-4f85-9a26-7d5e8c1b3f40",
+      renewedByActorName: "platform-terraform",
+      renewedVia: CertificateChangeVia.Terraform
     }
   ),
   certificate(
@@ -348,7 +363,15 @@ const store = createFixtureStore<TCertificate[]>([
     102,
     tlsServer,
     CertKeyAlgorithm.RSA_2048,
-    { status: CertStatus.REVOKED }
+    {
+      status: CertStatus.REVOKED,
+      revokedAt: day(-12),
+      revocationReason: 4,
+      revokedByActorType: ActorType.USER,
+      revokedByActorId: "u-marcus",
+      revokedByActorName: "Marcus Okonkwo",
+      revokedVia: CertificateChangeVia.Ui
+    }
   ),
   certificate(
     "e0a6c3b9-8f14-4d72-b6e5-2c9a7d0f4b83",
@@ -1027,7 +1050,13 @@ export const certificatesDemo: CertificatesAdapter = {
     return result({ installations: found, totalCount: found.length });
   },
   useDeleteCertificate: fixtureMutation(({ id }) => ({
-    certificate: change(id, { deletedAt: new Date().toISOString() })
+    certificate: change(id, {
+      deletedAt: new Date().toISOString(),
+      deletedByActorType: demoChangeByMe.actorType,
+      deletedByActorId: demoChangeByMe.actorId,
+      deletedByActorName: demoChangeByMe.actorName,
+      deletedVia: demoChangeByMe.via
+    })
   })),
   useRevokeCertificate: fixtureMutation(({ id, revocationReason }): TRevokeCertResponse => {
     const current = store.get().find((cert) => cert.id === id);
@@ -1040,12 +1069,20 @@ export const certificatesDemo: CertificatesAdapter = {
         serialNumber: current.serialNumber,
         approvalRequestId
       };
-    const cert = change(id, { status: CertStatus.REVOKED });
+    const revokedAt = new Date().toISOString();
+    const cert = change(id, {
+      status: CertStatus.REVOKED,
+      revokedAt,
+      revokedByActorType: demoChangeByMe.actorType,
+      revokedByActorId: demoChangeByMe.actorId,
+      revokedByActorName: demoChangeByMe.actorName,
+      revokedVia: demoChangeByMe.via
+    });
     return {
       message: "Successfully revoked certificate",
       status: CertificateRevocationStatus.Revoked,
       serialNumber: cert.serialNumber,
-      revokedAt: new Date().toISOString()
+      revokedAt
     };
   }),
   useRenewalPreview: () =>
@@ -1065,9 +1102,21 @@ export const certificatesDemo: CertificatesAdapter = {
       notBefore: day(0),
       notAfter: day(ttlDays(attributes?.ttl)),
       renewedFromCertificateId: current.id,
-      renewedByCertificateId: undefined
+      renewedByCertificateId: undefined,
+      renewedAt: undefined,
+      renewedByActorType: undefined,
+      renewedByActorId: undefined,
+      renewedByActorName: undefined,
+      renewedVia: undefined
     });
-    change(certificateId, { renewedByCertificateId: renewed.id });
+    change(certificateId, {
+      renewedByCertificateId: renewed.id,
+      renewedAt: new Date().toISOString(),
+      renewedByActorType: demoChangeByMe.actorType,
+      renewedByActorId: demoChangeByMe.actorId,
+      renewedByActorName: demoChangeByMe.actorName,
+      renewedVia: demoChangeByMe.via
+    });
     return {
       status: CertificateRequestStatus.ISSUED,
       ...issuedResponse(renewed),
