@@ -224,6 +224,8 @@ export const DataExplorerGrid = ({
   const [totalCount, setTotalCount] = useState<number | null>(0);
   const [pageRowCount, setPageRowCount] = useState(0);
   const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
+  // The account's row cap, kept once seen: the last page fits under it and carries no notice
+  const [rowCap, setRowCap] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [filters, setFilters] = useState<FilterCondition[]>([]);
@@ -304,9 +306,11 @@ export const DataExplorerGrid = ({
         const count = Number(countResult.rows[0]?.count ?? 0);
         setTotalCount(Number.isFinite(count) && countResult.rows[0]?.count !== null ? count : null);
         setPageRowCount(dataResult.rows.length);
-        setRowLimitNotice(
-          dataResult.messages?.find((message) => message.includes("(Max Rows Returned)")) ?? null
-        );
+        const notice =
+          dataResult.messages?.find((message) => message.includes("(Max Rows Returned)")) ?? null;
+        setRowLimitNotice(notice);
+        const cap = Number(notice?.match(/returned (\d+) /)?.[1]);
+        if (cap > 0) setRowCap(cap);
         setNewRowTempIds(new Set());
         setSelectedRowCount(0);
         selectedRowsRef.current = [];
@@ -779,6 +783,7 @@ export const DataExplorerGrid = ({
         totalCount={totalCount}
         pageRowCount={pageRowCount}
         rowLimitNotice={rowLimitNotice}
+        rowCap={rowCap}
         offset={offset}
         pageSize={pageSize}
         onOffsetChange={handleOffsetChange}

@@ -40,6 +40,7 @@ type DataExplorerToolbarProps = {
   offset: number;
   pageSize: number;
   rowLimitNotice: string | null;
+  rowCap: number | null;
   onOffsetChange: (offset: number) => void;
   onPageSizeChange: (size: number) => void;
   executionTimeMs: number | null;
@@ -69,6 +70,7 @@ export const DataExplorerToolbar = ({
   totalCount,
   pageRowCount,
   rowLimitNotice,
+  rowCap,
   offset,
   pageSize,
   onOffsetChange,
@@ -83,18 +85,13 @@ export const DataExplorerToolbar = ({
   hasData,
   dialect
 }: DataExplorerToolbarProps) => {
-  // Max Rows Returned can cut a page short, so page by the rows that actually came back.
-  const isRowLimited = rowLimitNotice !== null && pageRowCount > 0;
-  const pageStep = isRowLimited ? pageRowCount : pageSize;
+  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
+  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const rangeEnd =
-    totalCount === null || isRowLimited
-      ? offset + pageRowCount
-      : Math.min(offset + pageSize, totalCount);
+    totalCount === null ? offset + pageRowCount : Math.min(offset + pageStep, totalCount);
   const rangeStart = rangeEnd <= offset ? 0 : offset + 1;
-  let isLastPage: boolean;
-  if (isRowLimited) isLastPage = totalCount !== null && rangeEnd >= totalCount;
-  else if (totalCount === null) isLastPage = pageRowCount < pageSize;
-  else isLastPage = offset + pageSize >= totalCount;
+  const isLastPage =
+    totalCount === null ? pageRowCount < pageStep : offset + pageStep >= totalCount;
 
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus belongs to the toolbar's controls

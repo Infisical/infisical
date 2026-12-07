@@ -132,6 +132,8 @@ export const BrowseGrid = ({
   const [totalCount, setTotalCount] = useState<number | null>(0);
   const [pageRowCount, setPageRowCount] = useState(0);
   const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
+  // The account's row cap, kept once seen: the last page fits under it and carries no notice
+  const [rowCap, setRowCap] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = usePageSize("pamDataExplorerTable", 50);
   const [filters, setFilters] = useState<FilterCondition[]>([]);
@@ -153,9 +155,6 @@ export const BrowseGrid = ({
     [tableColumns]
   );
   // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
-  const rowCap = rowLimitNotice
-    ? Number(ROW_LIMIT_NOTICE.exec(rowLimitNotice)?.[1] ?? 0) || null
-    : null;
   const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const currentPage = Math.floor(offset / pageStep) + 1;
   const unknownPageCount = currentPage + (pageRowCount >= pageStep ? 1 : 0);
@@ -218,7 +217,10 @@ export const BrowseGrid = ({
         const total = Number(count.rows[0]?.count ?? 0);
         setTotalCount(count.rows[0]?.count !== null && Number.isFinite(total) ? total : null);
         setPageRowCount(rows.length);
-        setRowLimitNotice(data.messages?.find((message) => ROW_LIMIT_NOTICE.test(message)) ?? null);
+        const notice = data.messages?.find((message) => ROW_LIMIT_NOTICE.test(message)) ?? null;
+        setRowLimitNotice(notice);
+        const cap = notice ? Number(ROW_LIMIT_NOTICE.exec(notice)?.[1]) : NaN;
+        if (cap > 0) setRowCap(cap);
         setSelectedKeys([]);
         setHasLoaded(true);
         return rows.length;
