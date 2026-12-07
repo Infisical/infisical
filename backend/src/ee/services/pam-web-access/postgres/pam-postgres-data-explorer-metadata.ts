@@ -1,8 +1,9 @@
 import pg, { QueryResultRow } from "pg";
 
-// These queries select plain catalog columns and build everything else in TypeScript. A computed value
-// (CASE, json_build_object, a scalar subquery, unnest) has no source column, so an account that shows only
-// listed columns gets it back masked from the gateway.
+// These queries name pg_catalog explicitly, since a temporary table or view the user creates would otherwise
+// shadow a catalog of the same name. They select plain catalog columns and build everything else in TypeScript.
+// A computed value (CASE, json_build_object, a scalar subquery, unnest) has no source column, so an account that
+// shows only listed columns gets it back masked from the gateway.
 
 // The gateway's exact row limit wording. A prefix alone isn't enough, since the user's SQL can RAISE any text.
 export const GATEWAY_ROW_LIMIT_NOTICE =
@@ -44,7 +45,7 @@ export const queryAllRows = async <T extends QueryResultRow>(
 export const getSchemasQuery = () => ({
   text: `
     SELECT nspname AS name
-    FROM pg_namespace
+    FROM pg_catalog.pg_namespace
     WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
       AND nspname NOT LIKE 'pg_temp_%'
       AND nspname NOT LIKE 'pg_toast_temp_%'
@@ -56,8 +57,8 @@ export const getSchemasQuery = () => ({
 export const getTablesQuery = (schema: string) => ({
   text: `
     SELECT c.relname AS name, c.relkind
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = $1
       AND c.relkind IN ('r', 'v', 'm', 'f', 'p')
     ORDER BY c.relname
@@ -80,11 +81,11 @@ export const getTableColumnsQuery = (schema: string, table: string) => ({
   text: `
     SELECT a.attrelid, a.attnum, a.attname, a.attndims, a.attnotnull, a.attidentity,
       t.typname, t.typlen, bt.typname AS elemtypname
-    FROM pg_attribute a
-    JOIN pg_class c ON c.oid = a.attrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    JOIN pg_type t ON t.oid = a.atttypid
-    LEFT JOIN pg_type bt ON bt.oid = t.typelem
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+    LEFT JOIN pg_catalog.pg_type bt ON bt.oid = t.typelem
     WHERE n.nspname = $1 AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped
     ORDER BY a.attnum
   `,
@@ -94,11 +95,11 @@ export const getTableColumnsQuery = (schema: string, table: string) => ({
 export const getTableConstraintsQuery = (schema: string, table: string) => ({
   text: `
     SELECT con.conname, con.contype, con.conkey, con.confkey, con.confrelid, tn.nspname, tc.relname
-    FROM pg_constraint con
-    JOIN pg_class c ON c.oid = con.conrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    LEFT JOIN pg_class tc ON tc.oid = con.confrelid
-    LEFT JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+    FROM pg_catalog.pg_constraint con
+    JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    LEFT JOIN pg_catalog.pg_class tc ON tc.oid = con.confrelid
+    LEFT JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
     WHERE n.nspname = $1 AND c.relname = $2 AND con.contype IN ('p', 'f')
     ORDER BY con.conname
   `,
@@ -108,7 +109,7 @@ export const getTableConstraintsQuery = (schema: string, table: string) => ({
 export const getColumnNamesQuery = (relationIds: string[]) => ({
   text: `
     SELECT a.attrelid, a.attnum, a.attname
-    FROM pg_attribute a
+    FROM pg_catalog.pg_attribute a
     WHERE a.attrelid = ANY($1::oid[]) AND a.attnum > 0 AND NOT a.attisdropped
     ORDER BY a.attrelid, a.attnum
   `,
