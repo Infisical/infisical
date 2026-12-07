@@ -194,22 +194,72 @@ describe("loginGenServerPublicKey", () => {
 });
 
 describe("verifyMfaToken", () => {
-  test("refuses with a 401 when the account was deleted after the first login step", async () => {
+  beforeAll(async () => {
+    vi.stubEnv("FIPS_ENABLED", "false");
+    await crypto.initialize(async () => null);
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const verifyRecoveryCode = (service: ReturnType<typeof authLoginServiceFactory>) =>
+    service.verifyMfaToken({
+      userId: "user-1",
+      mfaToken: "recovery-code",
+      mfaMethod: MfaMethod.EMAIL,
+      allowedMfaMethods: [MfaMethod.EMAIL],
+      mfaJwtToken: crypto.jwt().sign({ authMethod: AuthMethod.EMAIL }, "test-secret-for-auth-login-unit-tests"),
+      ip: "127.0.0.1",
+      userAgent: "test",
+      isRecoveryCode: true
+    });
+
+  const serviceWith = (findById: ReturnType<typeof vi.fn>) => {
+    const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
     const service = authLoginServiceFactory({
-      userDAL: { findById: vi.fn().mockResolvedValue(undefined) },
+      userDAL: { findById },
+      smtpService,
+      tokenService: {
+        getUserTokenSession: vi.fn().mockResolvedValue({ id: "session-1", accessVersion: 1, refreshVersion: 1 })
+      },
+      mfaRecoveryCodeService: { verifyAndConsumeRecoveryCode: vi.fn().mockResolvedValue(undefined) },
+      mfaLockoutService: {
+        handleFailedMfaAttempt: vi.fn(),
+        resetMfaLockStatus: vi.fn(),
+        recordRecentMfaAuth: vi.fn(),
+        clearRecentMfaAuth: vi.fn()
+      },
       instanceConfigService: new FakeInstanceConfigService()
     } as unknown as TDeps);
+    return { service, smtpService };
+  };
 
-    await expect(
-      service.verifyMfaToken({
-        userId: "user-1",
-        mfaToken: "123456",
-        mfaMethod: MfaMethod.EMAIL,
-        allowedMfaMethods: [MfaMethod.EMAIL],
-        mfaJwtToken: "jwt",
-        ip: "127.0.0.1",
-        userAgent: "test"
-      })
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+  test("refuses with a 401 when the account was deleted after the first login step", async () => {
+    const { service } = serviceWith(vi.fn().mockResolvedValue(undefined));
+
+    await expect(verifyRecoveryCode(service)).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  test("refuses with a 401 when the account is deleted while the code is verified", async () => {
+    const { service } = serviceWith(
+      vi.fn().mockResolvedValueOnce({ id: "user-1", email: "old@corp.com" }).mockResolvedValueOnce(undefined)
+    );
+
+    await expect(verifyRecoveryCode(service)).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  test("sends the recovery code alert to the email the account has after the code is verified", async () => {
+    const { service, smtpService } = serviceWith(
+      vi
+        .fn()
+        .mockResolvedValueOnce({ id: "user-1", email: "old@corp.com" })
+        .mockResolvedValueOnce({ id: "user-1", email: "new@corp.com" })
+    );
+
+    const { user } = await verifyRecoveryCode(service);
+
+    expect(smtpService.sendMail).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["new@corp.com"] }));
+    expect(user.email).toBe("new@corp.com");
   });
 });

@@ -721,11 +721,12 @@ export const authLoginServiceFactory = ({
     orgId,
     isRecoveryCode = false
   }: TVerifyMfaTokenDTO) => {
-    const user = await userDAL.findById(userId);
-    if (!user) throw new UnauthorizedError({ message: "This account no longer exists. Sign in again." });
+    const accountDeleted = () => new UnauthorizedError({ message: "This account no longer exists. Sign in again." });
+    const lockState = await userDAL.findById(userId);
+    if (!lockState) throw accountDeleted();
 
     try {
-      enforceUserLockStatus(Boolean(user.isLocked), user.temporaryLockDateEnd);
+      enforceUserLockStatus(Boolean(lockState.isLocked), lockState.temporaryLockDateEnd);
 
       // Recovery codes are account-level and bypass the configured second
       // factor regardless of the required MFA method (email, TOTP or WebAuthn).
@@ -782,6 +783,9 @@ export const authLoginServiceFactory = ({
     const decodedToken = crypto.jwt().verify(mfaJwtToken, getConfig().AUTH_SECRET) as AuthModeMfaJwtTokenPayload;
 
     await mfaLockoutService.resetMfaLockStatus(userId);
+
+    const user = await userDAL.findById(userId);
+    if (!user) throw accountDeleted();
 
     const token = await generateUserTokens({
       userId: user.id,
