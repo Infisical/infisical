@@ -219,9 +219,10 @@ export const OutputMaskingPolicyEditor = ({
           />
         </Field>
         <Alert tone="warn" title="Output masking is best effort">
-          Masking hides values from accidental exposure, such as an AI agent reading query results.
-          A user who wants to see them can get around it, for example by encoding the data first or
-          by filtering on a masked column.
+          Masking hides values from accidental exposure, such as an AI agent reading{" "}
+          {shape ? "query results" : "command output"}. A user who wants to see them can get around
+          it, for example by encoding the data first
+          {shape && ` or by filtering on a masked ${shape.noun}`}.
         </Alert>
       </Stack>
     </FieldSet>
