@@ -611,6 +611,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         }
 
         if (!renewalInProgress) {
+          await canWriteForRenewal?.({ submitsRenewal: true });
           await acmClient.send(new RenewCertificateCommand({ CertificateArn: certificateArn }));
         }
         await onRenewalAccepted?.();

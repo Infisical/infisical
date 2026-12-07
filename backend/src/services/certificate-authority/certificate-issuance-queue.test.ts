@@ -934,6 +934,23 @@ describe("certificate issuance queue, a renewal retried after its original was d
     );
   });
 
+  test("stops before AWS ACM would be asked to renew when the request stopped being pending during the validation writes", async () => {
+    const { runJob, order, run } = setup(CaType.AWS_ACM_PUBLIC_CA);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    const wrote = vi.fn();
+    order.mockImplementation(async ({ canWriteForRenewal }: { canWriteForRenewal: TCanWrite }) => {
+      runJob.certificateRequestDAL.findById.mockResolvedValue({
+        id: CERTIFICATE_REQUEST_ID,
+        status: CertificateRequestStatus.FAILED
+      });
+      if (await canWriteForRenewal({ submitsRenewal: true })) wrote();
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(UnrecoverableError);
+
+    expect(wrote).not.toHaveBeenCalled();
+  });
+
   test("lets a renewal AWS ACM already has keep polling, without writes, after the original was deleted", async () => {
     const { runJob, order } = setup(CaType.AWS_ACM_PUBLIC_CA);
     let mayWrite: boolean | undefined;

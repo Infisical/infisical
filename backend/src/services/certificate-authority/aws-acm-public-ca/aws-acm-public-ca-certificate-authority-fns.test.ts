@@ -167,6 +167,20 @@ describe("AWS ACM public CA renewal", () => {
     expect(sentCommands()).not.toContain("RenewCertificateCommand");
   });
 
+  test("checks again right before asking ACM to renew, after the validation record was written", async () => {
+    respondTo({ DescribeCertificateCommand: () => ({ Certificate: { Serial: SERIAL_NUMBER, ...validation } }) });
+    const check = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("Certificate 'example.com' was deleted"));
+
+    await expect(renew(check)).rejects.toThrow("was deleted");
+
+    expect(route53UpsertRecord).toHaveBeenCalledOnce();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(sentCommands()).not.toContain("RenewCertificateCommand");
+  });
+
   test("marks the renewal accepted as soon as ACM takes it, even when the next read fails", async () => {
     let describes = 0;
     respondTo({
