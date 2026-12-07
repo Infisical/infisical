@@ -358,6 +358,18 @@ export const BrowseGrid = ({
   };
 
   const save = async () => {
+    // A masked cell opens with the placeholder in it, so saving it as is would overwrite the hidden value.
+    const keepsPlaceholder = Object.values(dirty).some((changes) =>
+      Object.values(changes).some((value) => String(value ?? "").includes(MASKED_VALUE))
+    );
+    if (keepsPlaceholder) {
+      toast({
+        tone: "bad",
+        title: "Save failed",
+        description: `A changed cell still contains ${MASKED_VALUE}, which would overwrite the hidden value. Replace the whole value, or discard the change.`
+      });
+      return;
+    }
     try {
       const statements = current.flatMap((row) => {
         if (row.isNew) {

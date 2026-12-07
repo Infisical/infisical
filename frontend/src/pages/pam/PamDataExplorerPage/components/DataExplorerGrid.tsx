@@ -201,6 +201,9 @@ function hasMaskedKey(row: Record<string, unknown>, primaryKeys: string[]): bool
   });
 }
 
+const containsPlaceholder = (values: Record<string, unknown>) =>
+  Object.values(values).some((value) => String(value ?? "").includes(MASKED_VALUE));
+
 export const DataExplorerGrid = ({
   tableDetail,
   tableType,
@@ -516,6 +519,7 @@ export const DataExplorerGrid = ({
     setIsSaving(true);
     try {
       const statements: string[] = [];
+      let keepsPlaceholder = false;
 
       // Inserts (new rows)
       currentData.forEach((row) => {
@@ -532,6 +536,7 @@ export const DataExplorerGrid = ({
             values[col.name] = row[col.name];
           }
         });
+        keepsPlaceholder ||= containsPlaceholder(values);
         statements.push(buildInsertQuery({ schema, table, row: values, columnTypes, dialect }));
       });
 
@@ -549,6 +554,7 @@ export const DataExplorerGrid = ({
           }
         });
         if (Object.keys(changes).length > 0) {
+          keepsPlaceholder ||= containsPlaceholder(changes);
           statements.push(
             buildUpdateQuery({
               schema,
@@ -564,6 +570,17 @@ export const DataExplorerGrid = ({
 
       if (statements.length === 0) {
         createNotification({ text: "No changes to save", type: "info" });
+        setIsSaving(false);
+        return;
+      }
+
+      // A masked cell opens with the placeholder in it, so saving it as is would overwrite the hidden value.
+      if (keepsPlaceholder) {
+        createNotification({
+          title: "Save failed",
+          text: `A changed cell still contains ${MASKED_VALUE}, which would overwrite the hidden value. Replace the whole value, or discard the change.`,
+          type: "error"
+        });
         setIsSaving(false);
         return;
       }
