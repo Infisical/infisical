@@ -48,13 +48,20 @@ export const analytics = {
   },
   captureV4DailySession({ userId, orgId }: { userId: string; orgId: string }) {
     if (!new Telemetry().getInstance().api) return;
-    const marker = `${userId}:${new Date().toISOString().slice(0, 10)}`;
+    const today = new Date().toISOString().slice(0, 10);
     try {
-      if (window.localStorage.getItem(V4_SESSION_DAY_KEY) === marker) return;
-      window.localStorage.setItem(V4_SESSION_DAY_KEY, marker);
+      const stored: unknown = JSON.parse(window.localStorage.getItem(V4_SESSION_DAY_KEY) ?? "{}");
+      const seen = Object.fromEntries(
+        Object.entries(stored && typeof stored === "object" ? stored : {}).filter(
+          ([, day]) => day === today
+        )
+      );
+      if (seen[userId]) return;
+      window.localStorage.setItem(V4_SESSION_DAY_KEY, JSON.stringify({ ...seen, [userId]: today }));
     } catch {
       return;
     }
+    analytics.registerUiVersion("v4");
     analytics.captureForOrganization(AnalyticsEvent.V4DailySession, orgId, {});
   },
   captureForOrganization<Event extends OrganizationAnalyticsEvent>(

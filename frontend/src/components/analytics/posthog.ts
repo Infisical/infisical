@@ -6,23 +6,25 @@ import { envConfig } from "@app/config/env";
 let postHogClient: PostHog | undefined;
 
 // The v4 layout can mount on OAuth callback URLs, so its events must not carry query strings or fragments.
-const withoutUrlQueries = (properties?: Record<string, unknown>) => {
-  if (!properties) return;
-  Object.entries(properties).forEach(([key, value]) => {
-    if (typeof value === "string" && /^https?:\/\//.test(value)) {
-      properties[key] = value.split(/[?#]/)[0];
-    }
-  });
-};
+const withoutUrlQueries = (properties?: Record<string, unknown>) =>
+  properties &&
+  Object.fromEntries(
+    Object.entries(properties).map(([key, value]) => [
+      key,
+      typeof value === "string" && /^https?:\/\//.test(value) ? value.replace(/[?#].*$/, "") : value
+    ])
+  );
 
-const beforeSend: BeforeSendFn = (event) => {
-  if (event?.event.startsWith("V4 ")) {
-    withoutUrlQueries(event.properties);
-    withoutUrlQueries(event.$set);
-    withoutUrlQueries(event.$set_once);
-  }
-  return event;
-};
+const beforeSend: BeforeSendFn = (event) =>
+  event?.event.startsWith("V4 ")
+    ? {
+        ...event,
+        properties: withoutUrlQueries(event.properties) ?? event.properties,
+        $set: withoutUrlQueries(event.$set),
+        $set_once: withoutUrlQueries(event.$set_once)
+      }
+    : event;
+
 let initializationAttempted = false;
 
 export const isPostHogEnabled = () =>
