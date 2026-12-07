@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
-import { AuthMethod } from "@app/lib/auth/actor-types";
+import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 
 import { authLoginServiceFactory } from "./auth-login-service";
 import { ProviderAuthResult } from "./auth-type";
@@ -144,4 +145,71 @@ describe("oauth2Login", () => {
       expect(smtpService.sendMail).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("loginGenServerPublicKey", () => {
+  const srpUser = {
+    userId: "user-1",
+    username: "alice@corp.com",
+    isAccepted: true,
+    salt: "salt",
+    verifier: "verifier",
+    authMethods: [AuthMethod.EMAIL]
+  };
+
+  const serviceFor = (
+    user: Partial<typeof srpUser> | undefined,
+    { enabledLoginMethods = null as string[] | null, isOrgAdmin = false } = {}
+  ) =>
+    authLoginServiceFactory({
+      userDAL: { findUserEncKeyByUsername: vi.fn().mockResolvedValue(user ? [{ ...srpUser, ...user }] : []) },
+      orgDAL: { findAllOrgsByUserId: vi.fn().mockResolvedValue([{ userRole: isOrgAdmin ? "admin" : "member" }]) },
+      instanceConfigService: new FakeInstanceConfigService({ settings: { enabledLoginMethods } })
+    } as unknown as TDeps);
+
+  const login1 = { email: "alice@corp.com", clientPublicKey: "client-public-key" };
+
+  test.each([
+    ["no account has the email", undefined],
+    ["the account has not been accepted", { isAccepted: false }],
+    ["the account has no SRP verifier", { salt: undefined, verifier: undefined }],
+    ["the account cannot sign in with email", { authMethods: [AuthMethod.GOOGLE] }]
+  ])("refuses with the same 400 when %s", async (_case, user) => {
+    const error = await serviceFor(user)
+      .loginGenServerPublicKey(login1)
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect((error as Error).message).toBe("Invalid credentials");
+  });
+
+  test("refuses with the same 400 when email login is disabled and the user is not an org admin", async () => {
+    const error = await serviceFor({}, { enabledLoginMethods: ["google"] })
+      .loginGenServerPublicKey(login1)
+      .catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect((error as Error).message).toBe("Invalid credentials");
+  });
+});
+
+describe("verifyMfaToken", () => {
+  test("refuses with a 401 when the account was deleted after the first login step", async () => {
+    const service = authLoginServiceFactory({
+      userDAL: { findById: vi.fn().mockResolvedValue(undefined) },
+      instanceConfigService: new FakeInstanceConfigService()
+    } as unknown as TDeps);
+
+    await expect(
+      service.verifyMfaToken({
+        userId: "user-1",
+        mfaToken: "123456",
+        mfaMethod: MfaMethod.EMAIL,
+        allowedMfaMethods: [MfaMethod.EMAIL],
+        mfaJwtToken: "jwt",
+        ip: "127.0.0.1",
+        userAgent: "test"
+      })
+    ).rejects.toBeInstanceOf(UnauthorizedError);
+  });
 });

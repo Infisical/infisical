@@ -102,6 +102,11 @@ export const registerSamlRouter = async (server: FastifyZodProvider) => {
             const ssoConfig = await server.services.saml.getSaml(ssoLookupDetails);
             if (!ssoConfig || !ssoConfig.isActive)
               throw new BadRequestError({ message: "Failed to authenticate with SAML SSO" });
+            if (!ssoConfig.cert || !ssoConfig.entryPoint || !ssoConfig.issuer)
+              throw new BadRequestError({
+                message:
+                  "SAML SSO for this organization is missing its identity provider certificate, SSO URL or issuer. Ask an organization admin to complete the SAML configuration under SSO & Provisioning > SSO."
+              });
 
             const samlConfig: TSAMLConfig = {
               callbackUrl: buildSamlAcsUrl(ssoConfig.id),
