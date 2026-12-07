@@ -247,7 +247,7 @@ describe("AlertChannelTestService.testChannel", () => {
     const result = await service.testChannel(slackTest());
 
     // Assert
-    expect(result).toEqual({ success: true, deliveredTo: 1, projectId: null, resourceName: null });
+    expect(result).toEqual({ success: true, deliveredTo: 1, projectId: null, resourceName: null, channelName: null });
     expect(configChecks).toEqual([{ channelType: AlertChannelType.Slack, config: { webhookUrl: SLACK_URL } }]);
     const [post] = slackWebhookClient.posts;
     expect(post.webhookUrl).toBe(SLACK_URL);
@@ -526,7 +526,8 @@ describe("AlertChannelTestService.testChannel", () => {
       rateLimited: { retryAfterSeconds: 60 },
       success: false,
       projectId: null,
-      resourceName: null
+      resourceName: null,
+      channelName: null
     });
     expect(slackWebhookClient.posts).toHaveLength(1);
   });
@@ -541,7 +542,7 @@ describe("AlertChannelTestService.testChannel", () => {
     const result = await service.testChannel(emailTest());
 
     // Assert
-    expect(result).toEqual({ success: true, deliveredTo: 1, projectId: null, resourceName: null });
+    expect(result).toEqual({ success: true, deliveredTo: 1, projectId: null, resourceName: null, channelName: null });
   });
 
   test("should report a delivery failure instead of throwing, cut to 300 characters", async () => {
@@ -557,7 +558,8 @@ describe("AlertChannelTestService.testChannel", () => {
       success: false,
       error: `connect ECONNREFUSED ${"x".repeat(279)}`,
       projectId: null,
-      resourceName: null
+      resourceName: null,
+      channelName: null
     });
   });
 
@@ -573,7 +575,8 @@ describe("AlertChannelTestService.testChannel", () => {
       success: false,
       error: "No email recipients could be resolved in this scope",
       projectId: null,
-      resourceName: null
+      resourceName: null,
+      channelName: null
     });
     expect(cooldown.claimed.size).toBe(0);
   });
@@ -657,6 +660,7 @@ describe("AlertChannelTestService.testChannel", () => {
 
       // Assert
       expect(result.success).toBe(true);
+      expect(result.channelName).toBe(channel.name);
       expect(slackWebhookClient.posts[0].webhookUrl).toBe(STORED_SLACK_URL);
       expect(configChecks).toEqual([
         {

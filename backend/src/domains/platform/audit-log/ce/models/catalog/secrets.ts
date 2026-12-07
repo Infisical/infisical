@@ -335,6 +335,7 @@ export interface DeleteSlackIntegration {
   type: EventType.DELETE_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 
@@ -342,6 +343,7 @@ export interface GetSlackIntegration {
   type: EventType.GET_SLACK_INTEGRATION;
   metadata: {
     id: string;
+    slug: string;
   };
 }
 

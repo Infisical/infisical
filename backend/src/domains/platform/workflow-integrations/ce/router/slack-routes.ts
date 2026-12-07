@@ -179,7 +179,8 @@ export const registerSlackRoutes = async (
         event: {
           type: EventType.DELETE_SLACK_INTEGRATION,
           metadata: {
-            id: deletedSlackIntegration.id
+            id: deletedSlackIntegration.id,
+            slug: deletedSlackIntegration.slug
           }
         }
       });
@@ -219,7 +220,8 @@ export const registerSlackRoutes = async (
         event: {
           type: EventType.GET_SLACK_INTEGRATION,
           metadata: {
-            id: slackIntegration.id
+            id: slackIntegration.id,
+            slug: slackIntegration.slug
           }
         }
       });

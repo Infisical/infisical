@@ -51,6 +51,8 @@ export type TTestAlertChannelResult = {
   // For the audit log.
   projectId: string | null;
   resourceName: string | null;
+  // The saved channel's name when the test was of a saved channel.
+  channelName: string | null;
 };
 
 export type TAlertChannelTestService = {
@@ -58,7 +60,7 @@ export type TAlertChannelTestService = {
   testChannel(input: TTestAlertChannelInput): Promise<TTestAlertChannelResult>;
 };
 
-type TSendOutcome = Omit<TTestAlertChannelResult, "projectId" | "resourceName">;
+type TSendOutcome = Omit<TTestAlertChannelResult, "projectId" | "resourceName" | "channelName">;
 
 // Stands in for the channel id in a test send, which has no saved channel.
 const TEST_CHANNEL_ID = "test";
@@ -114,7 +116,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
       await provider.assertChannelTypesAllowed?.({ orgId, channelTypes: [input.channelType] });
     }
 
-    const config = await this.resolveConfig(input, projectId);
+    const { config, channelName } = await this.resolveConfig(input, projectId);
     const resourceName =
       input.resourceId && provider.getResourceNames
         ? ((await provider.getResourceNames({ orgId, resourceIds: [input.resourceId] })).get(input.resourceId) ?? null)
@@ -122,7 +124,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
     // An empty string is the editor's cleared field, so only an omitted description falls back to the saved one.
     const description = input.description ?? savedDescription;
     const outcome = await this.sendTest({ ...input, description }, projectId, provider, config);
-    return { ...outcome, projectId, resourceName };
+    return { ...outcome, projectId, resourceName, channelName };
   }
 
   // Primary, so a test sent right after saving the alert shows the description that was just saved.
@@ -169,7 +171,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
   private async resolveConfig(
     input: TTestAlertChannelInput,
     projectId: string | null
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ config: Record<string, unknown>; channelName: string | null }> {
     const sender = requireChannelSender(this.senders, input.channelType);
     const incoming = input.config ?? {};
 
@@ -180,7 +182,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
         channelType: input.channelType,
         config
       });
-      return config;
+      return { config, channelName: null };
     }
 
     const channel = await this.alertChannelStore.findById(input.channelId);
@@ -206,7 +208,7 @@ export class AlertChannelTestService implements TAlertChannelTestService {
       config,
       existingConfig: stored
     });
-    return config;
+    return { config, channelName: channel.name };
   }
 
   private async resolveRecipients(

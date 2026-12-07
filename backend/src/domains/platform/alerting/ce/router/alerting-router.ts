@@ -111,10 +111,11 @@ export const registerAlertingRouter = async (
     },
     onRequest: verifyAuth(AUTH_MODES),
     handler: async (req) => {
-      const { projectId, resourceName, rateLimited, ...result } = await alertChannelTestService.testChannel({
-        ...req.body,
-        actor: req.actor
-      });
+      const { projectId, resourceName, channelName, rateLimited, ...result } =
+        await alertChannelTestService.testChannel({
+          ...req.body,
+          actor: req.actor
+        });
       if (rateLimited) {
         throw new RateLimitError({
           message: `You already sent a ${req.body.channelType} test in the last minute. Try again in ${rateLimited.retryAfterSeconds}s.`
@@ -127,6 +128,7 @@ export const registerAlertingRouter = async (
           type: EventType.TEST_ALERT_CHANNEL,
           metadata: {
             channelId: req.body.channelId,
+            channelName,
             channelType: req.body.channelType,
             resourceType: req.body.resourceType,
             resourceId: req.body.resourceId,
