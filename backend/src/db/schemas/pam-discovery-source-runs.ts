@@ -21,7 +21,9 @@ export const PamDiscoverySourceRunsSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   dependencyCount: z.number().nullable().optional(),
-  newDependencyCount: z.number().nullable().optional()
+  newDependencyCount: z.number().nullable().optional(),
+  skippedAccountCount: z.number().nullable().optional(),
+  skippedDependencyCount: z.number().nullable().optional()
 });
 
 export type TPamDiscoverySourceRuns = z.infer<typeof PamDiscoverySourceRunsSchema>;

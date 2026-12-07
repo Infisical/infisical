@@ -51421,6 +51421,9 @@ type ListOrganizationAuditLogsParams struct {
 
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
 }
 
 // ListOrganizationAuditLogsParamsActorType defines parameters for ListOrganizationAuditLogs.
@@ -126096,6 +126099,7 @@ func (c *ClientWithResponses) ListOrganizationAuditLogsWithResponse(ctx context.
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
 		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
 	}
 	res := new(ListOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -131186,20 +131190,22 @@ type ListPamDiscoveryRunsResponse struct {
 	Response
 	JSON200 *struct {
 		Runs []struct {
-			CompletedAt        *time.Time         `json:"completedAt,omitempty"`
-			CreatedAt          time.Time          `json:"createdAt"`
-			DependencyCount    *float32           `json:"dependencyCount,omitempty"`
-			DiscoveredCount    *float32           `json:"discoveredCount,omitempty"`
-			DiscoverySourceId  openapi_types.UUID `json:"discoverySourceId"`
-			ErrorMessage       *string            `json:"errorMessage,omitempty"`
-			Id                 openapi_types.UUID `json:"id"`
-			MachineErrors      interface{}        `json:"machineErrors,omitempty"`
-			NewCount           *float32           `json:"newCount,omitempty"`
-			NewDependencyCount *float32           `json:"newDependencyCount,omitempty"`
-			StartedAt          *time.Time         `json:"startedAt,omitempty"`
-			Status             string             `json:"status"`
-			TriggeredBy        string             `json:"triggeredBy"`
-			UpdatedAt          time.Time          `json:"updatedAt"`
+			CompletedAt            *time.Time         `json:"completedAt,omitempty"`
+			CreatedAt              time.Time          `json:"createdAt"`
+			DependencyCount        *float32           `json:"dependencyCount,omitempty"`
+			DiscoveredCount        *float32           `json:"discoveredCount,omitempty"`
+			DiscoverySourceId      openapi_types.UUID `json:"discoverySourceId"`
+			ErrorMessage           *string            `json:"errorMessage,omitempty"`
+			Id                     openapi_types.UUID `json:"id"`
+			MachineErrors          interface{}        `json:"machineErrors,omitempty"`
+			NewCount               *float32           `json:"newCount,omitempty"`
+			NewDependencyCount     *float32           `json:"newDependencyCount,omitempty"`
+			SkippedAccountCount    *float32           `json:"skippedAccountCount,omitempty"`
+			SkippedDependencyCount *float32           `json:"skippedDependencyCount,omitempty"`
+			StartedAt              *time.Time         `json:"startedAt,omitempty"`
+			Status                 string             `json:"status"`
+			TriggeredBy            string             `json:"triggeredBy"`
+			UpdatedAt              time.Time          `json:"updatedAt"`
 		} `json:"runs"`
 	}
 }

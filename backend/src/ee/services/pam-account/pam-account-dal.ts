@@ -4,6 +4,7 @@ import { TDbClient } from "@app/db";
 import { TableName, TPamAccounts } from "@app/db/schemas";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify } from "@app/lib/knex";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { computeNextHeartbeatAt, heartbeatJitterCapSeconds } from "../pam-account-heartbeat/pam-heartbeat-fns";
 import {
@@ -17,6 +18,7 @@ import {
 import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { PAM_RECORDING_BACKEND_DETAILS } from "../pam-session-recording/pam-recording-backends";
 import { PamAccountType, PamHeartbeatStatus } from "../pam/pam-enums";
+import { pamProjectIdsInOrgTree } from "../pam/pam-resource-limit-fns";
 import { ACCOUNT_TYPE_CONFIGS, accountTypeRequiresCredential } from "./pam-account-schemas";
 
 const ROTATABLE_TYPE_VALUES = ROTATABLE_ACCOUNT_TYPES as readonly string[];
@@ -559,7 +561,31 @@ export const pamAccountDALFactory = (db: TDbClient) => {
       count: number;
     }[];
 
+  // Approval requests are stored per project, but the pending cap is per requester across the org tree.
+  const countPendingAccessRequestsInOrgTree = async (
+    rootOrgId: string,
+    requester: { requesterId?: string; machineIdentityId?: string },
+    tx?: Knex
+  ): Promise<number> => {
+    const conn = tx || db;
+    const result = await conn(TableName.ApprovalRequests)
+      .where(
+        requester.machineIdentityId
+          ? { machineIdentityId: requester.machineIdentityId }
+          : { requesterId: requester.requesterId }
+      )
+      .where({ type: ApprovalPolicyType.PamAccess, status: ApprovalRequestStatus.Pending })
+      .where((qb) => {
+        void qb.whereNull("expiresAt").orWhere("expiresAt", ">", new Date());
+      })
+      .whereIn("projectId", pamProjectIdsInOrgTree(conn, rootOrgId))
+      .count("id as count")
+      .first();
+    return Number((result as { count?: string | number })?.count ?? 0);
+  };
+
   return {
+    countPendingAccessRequestsInOrgTree,
     ...orm,
     findByGatewayId,
     countByGatewayIds,
