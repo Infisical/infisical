@@ -491,6 +491,41 @@ describe("dynamic secret tools", () => {
     );
   });
 
+  // Refused before any lookup, so the error can't tell an existing dynamic secret from a missing one.
+  test.each(
+    [
+      [
+        "create-dynamic-secret",
+        {
+          name: "totp",
+          defaultTTL: "1h",
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+        }
+      ],
+      ["update-dynamic-secret", { name: "postgres-readonly" }],
+      ["delete-dynamic-secret", { name: "postgres-readonly" }],
+      ["create-dynamic-secret-lease", { dynamicSecretName: "postgres-readonly" }],
+      ["list-dynamic-secret-leases", { dynamicSecretName: "postgres-readonly" }],
+      ["renew-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }],
+      ["revoke-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }]
+    ].flatMap(([tool, args]) =>
+      [OauthScope.SecretsDescribe, OauthScope.SecretsRead].map((scope) => [tool, scope, args] as const)
+    )
+  )("%s refuses a %s connection before looking anything up", async (tool, scope, args) => {
+    const lookUpProject = getProject();
+
+    const result = await callMcp<TToolResult>(
+      [scope],
+      "tools/call",
+      { name: tool, arguments: { ...location, ...(args as object) } },
+      { projectManagement: { getProject: lookUpProject } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Reconnect and choose Full Access");
+    expect(lookUpProject).not.toHaveBeenCalled();
+  });
+
   test("the dynamic secret tools refuse a project that isn't a Secrets Management project", async () => {
     const create = vi.fn();
 

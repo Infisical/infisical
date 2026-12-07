@@ -240,6 +240,17 @@ export const registerSecretManagerTools = ({
     }
   };
 
+  // The services look a dynamic secret up before checking the caller's permission, so without this a connection
+  // without Full Access could tell an existing name from a missing one by the error it gets back.
+  const $assertCanManageDynamicSecrets = () => {
+    if (!scopes.includes(OauthScope.SecretsWrite)) {
+      throw new ForbiddenRequestError({
+        message:
+          "This connection wasn't granted access to manage dynamic secrets and their leases. Reconnect and choose Full Access."
+      });
+    }
+  };
+
   // The product analytics event the tool's REST route sends, with MCP as the channel.
   const $sendSecretsEvent = (
     event: TSecretModifiedEvent["event"],
@@ -1171,6 +1182,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
     async ({ projectId, environmentSlug, secretPath, name, provider, defaultTTL, maxTTL }) => {
+      $assertCanManageDynamicSecrets();
       const dynamicSecret = await server.services.dynamicSecret.create({
         ...actor,
         projectSlug: await $getDynamicSecretProjectSlug(projectId),
@@ -1248,6 +1260,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
     async ({ projectId, environmentSlug, secretPath, name, newName, defaultTTL, maxTTL, inputs }) => {
+      $assertCanManageDynamicSecrets();
       const {
         dynamicSecret,
         updatedFields,
@@ -1312,6 +1325,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
     async ({ projectId, environmentSlug, secretPath, name, isForced }) => {
+      $assertCanManageDynamicSecrets();
       const dynamicSecret = await server.services.dynamicSecret.deleteByName({
         ...actor,
         projectSlug: await $getDynamicSecretProjectSlug(projectId),
@@ -1389,6 +1403,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
     async ({ projectId, environmentSlug, secretPath, dynamicSecretName, ttl, config }) => {
+      $assertCanManageDynamicSecrets();
       const {
         lease,
         data,
@@ -1453,6 +1468,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: true }
     },
     async ({ projectId, environmentSlug, secretPath, dynamicSecretName }) => {
+      $assertCanManageDynamicSecrets();
       const {
         leases,
         dynamicSecret,
@@ -1502,6 +1518,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
     async ({ projectId, environmentSlug, secretPath, leaseId, ttl }) => {
+      $assertCanManageDynamicSecrets();
       const {
         lease,
         dynamicSecret,
@@ -1571,6 +1588,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
     async ({ projectId, environmentSlug, secretPath, leaseId, isForced }) => {
+      $assertCanManageDynamicSecrets();
       const {
         lease,
         dynamicSecret,
