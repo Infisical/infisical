@@ -148,11 +148,11 @@ const SubjectCard = ({ rules }: { rules: NonNullable<TCertificatePolicy["subject
           return [
             SUBJECT_LABELS[rule.type as SubjectType] ?? rule.type,
             <ConstraintList
-                key={rule.type}
-                rule={rule}
-                mono={isDomain}
-                format={isDomain ? (value) => domainComponentChain(value, " ") : undefined}
-              />
+              key={rule.type}
+              rule={rule}
+              mono={isDomain}
+              format={isDomain ? (value) => domainComponentChain(value, " ") : undefined}
+            />
           ] as const;
         })}
       />
