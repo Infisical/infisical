@@ -1082,13 +1082,13 @@ These variables make Infisical collect telemetry and expose it for monitoring. S
 <ParamField query="OTEL_DROP_HIGH_CARDINALITY_METERS" type="string" default="false" optional>
   Set to `true` to stop recording the high-cardinality, per-actor `Infisical`, `API`, `SecretSyncs`, `PkiSyncs`, and `Integrations` meters, so Infisical only emits the bounded `InfisicalCore` metrics.
 
-  Set it if you export those meters with `OTEL_EXPORT_TYPE=prometheus` and their label combinations change often, such as with many secret paths, source IP addresses, or clients. Memory then grows with uptime until the process restarts. See [available metrics](/self-hosting/guides/monitoring-telemetry#available-metrics).
+  Set it if you export those meters with `OTEL_EXPORT_TYPE=prometheus` and their label combinations change often, such as with many secret paths, source IP addresses, or clients. Memory then grows with uptime until the process restarts. See [Turn off per-actor meters](/self-hosting/guides/metric-meters#turn-off-per-actor-meters).
 </ParamField>
 
 <ParamField query="OTEL_SEMCONV_STABILITY_OPT_IN" type="string" default="http" optional>
   Which OpenTelemetry semantic conventions the HTTP metrics follow. Leave it unset and Infisical applies `http`, the stable conventions, and logs that it did so at startup.
 
-  Set it to `http/dup` to emit the old metric names alongside the stable ones while you move dashboards across. Both name sets are exported for as long as it's set, so the volume of those metrics roughly doubles. The [system metrics](/self-hosting/guides/monitoring-telemetry#system-metrics) list the old and new names.
+  Set it to `http/dup` to emit the old metric names alongside the stable ones while you move dashboards across. Both name sets are exported for as long as it's set, so the volume of those metrics roughly doubles. The [renamed HTTP metrics](/self-hosting/guides/metrics-reference#renamed-http-metrics) list the old and new names.
 
   Tokens for other namespaces, such as `database`, are left alone.
 </ParamField>
