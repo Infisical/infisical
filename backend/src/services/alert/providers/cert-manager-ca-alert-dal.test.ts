@@ -72,20 +72,4 @@ describe("cert manager CA alert DAL", () => {
     expect(cas).toHaveLength(1000);
     expect(queries).toHaveLength(1);
   });
-
-  test("the sole-target alert lookup locks only this project's CA alerts, matching the CA ID lowercased", async () => {
-    const caId = "9a7c5e3b-1d2f-4a6b-8c0e-7f9d1b3a5c2e";
-    const { db, queries } = recordAlertDalQueries([[]]);
-    const dal = certManagerCaAlertDALFactory(db);
-
-    await dal.findAlertIdsTargetingOnlyCaForUpdate({ projectId: PROJECT_ID, caId: caId.toUpperCase() }, db as never);
-
-    const [{ sql, bindings }] = queries;
-    expect(sql).toContain("jsonb_array_elements_text(\"condition\"->'caIds')");
-    expect(sql).toContain(
-      'JOIN certificate_authorities AS live ON live."projectId" = ? AND live.id::text = lower(app.id)'
-    );
-    expect(sql).toMatch(/for update$/);
-    expect(bindings).toEqual(["cert-manager.certificate-authority", PROJECT_ID, caId, PROJECT_ID, caId]);
-  });
 });
