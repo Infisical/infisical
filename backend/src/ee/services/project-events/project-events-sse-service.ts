@@ -119,7 +119,10 @@ export const projectEventsSSEServiceFactory = ({
         entry.client.close();
       }
     } catch (error) {
-      logger.error(error, "Failed to renew SSE connection slot");
+      logger.error(
+        error,
+        `Failed to renew SSE connection slot [projectId=${entry.opts.projectId}] [connectionId=${connectionId}]`
+      );
     }
   };
 
