@@ -1326,7 +1326,7 @@
                   },
                   {
                     "group": "Linux",
-                    "icon": "terminal",
+                    "icon": "/images/integrations/logos/linux.svg",
                     "pages": [
                       "self-hosting/deployment-options/native/linux-package/installation",
                       "self-hosting/deployment-options/native/linux-package/commands-configuration",
@@ -1344,7 +1344,7 @@
                   },
                   {
                     "group": "GCP",
-                    "icon": "/images/integrations/logos/gcp.png",
+                    "icon": "/images/integrations/logos/google-cloud.svg",
                     "pages": [
                       "self-hosting/deployment-options/gcp-native",
                       "self-hosting/reference-architectures/google-cloud-run"
