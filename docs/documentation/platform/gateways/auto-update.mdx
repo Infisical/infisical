@@ -180,7 +180,7 @@ If the gateway can't reach GitHub, it can download releases from your own server
     - For gateways that use an HSM, the matching `infisical-pkcs11` archive, such as `infisical-pkcs11_0.45.19_linux_amd64.tar.gz`
   </Step>
   <Step>
-    On the gateway host, set `INFISICAL_GATEWAY_RELEASE_URL_BASE` to the base URL, such as `https://mirror.example.com/infisical-cli`.
+    On the gateway host, set `INFISICAL_GATEWAY_RELEASE_URL_BASE` to the base URL, such as `https://mirror.example.com/infisical-cli`. The server has to use HTTPS, and the gateway doesn't follow a redirect to a URL that doesn't.
   </Step>
 </Steps>
 
