@@ -376,7 +376,7 @@ describe("certificate issuance queue, an order with no TTL", () => {
     runJob.certificateDAL.findById.mockResolvedValue({
       id: "issued-1",
       notBefore: new Date(now - 10 * 60 * 1000),
-      notAfter: new Date(now + 20 * DAY_MS),
+      notAfter: new Date(now + 20 * DAY_MS - 5 * 60 * 1000),
       renewBeforeDays: null
     });
 

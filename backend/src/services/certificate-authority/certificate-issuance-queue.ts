@@ -85,7 +85,7 @@ import { AzureAdCsCertificateAuthorityFns } from "./azure-ad-cs/azure-ad-cs-cert
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { keyAlgorithmToAlgCfg } from "./certificate-authority-fns";
-import { assertCaSupportsCustomExtensions } from "./certificate-authority-maps";
+import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
@@ -220,8 +220,6 @@ type TCertificateIssuanceQueueFactoryDep = {
 };
 
 export type TCertificateIssuanceQueueFactory = ReturnType<typeof certificateIssuanceQueueFactory>;
-
-const CA_TYPES_REQUIRING_QUEUED_TTL: CaType[] = [CaType.AWS_PCA, CaType.DIGICERT, CaType.GODADDY, CaType.VENAFI_TPP];
 
 export const certificateIssuanceQueueFactory = ({
   certificateAuthorityDAL,
@@ -514,7 +512,7 @@ export const certificateIssuanceQueueFactory = ({
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
       }
 
-      const requiredTtl = CA_TYPES_REQUIRING_QUEUED_TTL.includes(ca.externalCa?.type as CaType)
+      const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
         ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
         : "";
 
