@@ -50,8 +50,11 @@ export function AgentProxyMovedDialog({
   return (
     <UpgradeDialogLayout
       scopeName="Agent Vault"
-      icon={<Icon name="agent-lock" size={32} />}
+      icon={<Icon name="agent-lock" size={24} />}
       title="Agent Proxy is moving to Agent Vault"
+      hue={productOf(ProjectType.AgentVault).hue}
+      seed="agent-proxy-moved"
+      fit
       onOpenChange={onOpenChange}
       footer={
         <Button variant="primary" className="w-full" onClick={goToAgentVault}>
