@@ -6,6 +6,7 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
@@ -27,10 +28,15 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
   extractExternallyIssuedCertificateFields,
+  findEndOfRenewalChain,
   linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertStatus, CrlReason, TAltNameType } from "@app/services/certificate/certificate-types";
+import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
+import { hasAnyPkiSyncFilter } from "@app/services/pki-sync/pki-sync-filter-fns";
+import { withPkiSyncFilterLock } from "@app/services/pki-sync/pki-sync-filter-reconcile-fns";
+import { TPkiSyncFilters } from "@app/services/pki-sync/pki-sync-types";
 import { addRenewedCertificateToSyncs } from "@app/services/pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import {
@@ -95,7 +101,13 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnect
   >;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "create" | "findById" | "transaction" | "updateById" | "findOneLiveFirst"
+    | "create"
+    | "findById"
+    | "findByIdForUpdate"
+    | "findCertificatesMatchingSyncFilters"
+    | "transaction"
+    | "updateById"
+    | "findOneLiveFirst"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
@@ -103,12 +115,27 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnect
     TCertificateSyncDALFactory,
     "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
   >;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
 };
 
 class DigiCertAttachSkippedError extends Error {}
+
+const withSortedPkiSyncFilterLocks = async <T>(
+  keyStore: Pick<TKeyStoreFactory, "acquireLock">,
+  syncIds: string[],
+  run: () => Promise<T>
+): Promise<T> => {
+  const uniqueSortedIds = [...new Set(syncIds)].sort();
+  const runNested = (index: number): Promise<T> => {
+    if (index >= uniqueSortedIds.length) return run();
+    return withPkiSyncFilterLock(keyStore, uniqueSortedIds[index], () => runNested(index + 1));
+  };
+  return runNested(0);
+};
 
 export type TDigiCertBeforeOrderHook = (order: {
   digicertCa: TDigiCertCertificateAuthority;
@@ -193,7 +220,9 @@ export const DigiCertCertificateAuthorityFns = ({
   certificateBodyDAL,
   certificateSecretDAL,
   certificateSyncDAL,
+  pkiSyncDAL,
   resourceMetadataDAL,
+  keyStore,
   kmsDataKeyService,
   kmsKeyService,
   instanceConfigService,
@@ -1004,7 +1033,6 @@ export const DigiCertCertificateAuthorityFns = ({
     certificateId: string | null;
     certificatePem: string;
     replacedCertificateId: string | null;
-    applicationId: string | null;
   }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.DIGICERT) {
@@ -1035,96 +1063,150 @@ export const DigiCertCertificateAuthorityFns = ({
       plainText: Buffer.from(chain)
     });
 
+    const authorizedApplicationId = applicationId ?? null;
+    let lockedAppSyncIds = new Set<string>();
+    if (isRenewal && originalCertificateId && authorizedApplicationId) {
+      const appSyncs = await pkiSyncDAL.find({ applicationId: authorizedApplicationId }, pkiSyncDAL.primaryNode());
+      lockedAppSyncIds = new Set(appSyncs.map((sync) => sync.id));
+    }
+
     let replacedCertificateId: string | null = null;
-    let resolvedApplicationId: string | null = applicationId ?? null;
     let createdCertificateId: string;
     try {
-      createdCertificateId = await certificateDAL.transaction(async (tx) => {
-        const cert = await certificateDAL.create(
-          {
-            ...parsedFields,
-            caId: ca.id,
-            applicationId: applicationId ?? undefined,
-            profileId: certificateRequest.profileId ?? undefined,
-            status: CertStatus.ACTIVE,
-            projectId: ca.projectId,
-            friendlyName: parsedFields.commonName || "",
-            commonName: parsedFields.commonName || "",
-            keyUsages: parsedFields.keyUsages ?? [],
-            extendedKeyUsages: parsedFields.extendedKeyUsages ?? [],
-            keyAlgorithm: parsedFields.keyAlgorithm ?? certificateRequest.keyAlgorithm ?? undefined,
-            signatureAlgorithm: parsedFields.signatureAlgorithm ?? certificateRequest.signatureAlgorithm ?? undefined,
-            externalMetadata: {
-              type: CaType.DIGICERT,
-              orderId: digicertOrderId,
-              certificateId: digicertCertificateId
-            } satisfies TDigiCertExternalMetadata,
-            renewedFromCertificateId: isRenewal && originalCertificateId ? originalCertificateId : null
-          },
-          tx
-        );
-
-        if (onAttachCertificate && !(await onAttachCertificate(cert.id, tx))) {
-          throw new DigiCertAttachSkippedError();
-        }
-
-        await certificateBodyDAL.create(
-          {
-            certId: cert.id,
-            encryptedCertificate,
-            encryptedCertificateChain
-          },
-          tx
-        );
-
-        if (encryptedPrivateKey) {
-          await certificateSecretDAL.create(
+      createdCertificateId = await withSortedPkiSyncFilterLocks(keyStore, [...lockedAppSyncIds], () =>
+        certificateDAL.transaction(async (tx) => {
+          const cert = await certificateDAL.create(
             {
-              certId: cert.id,
-              encryptedPrivateKey
+              ...parsedFields,
+              caId: ca.id,
+              applicationId: authorizedApplicationId ?? undefined,
+              profileId: certificateRequest.profileId ?? undefined,
+              status: CertStatus.ACTIVE,
+              projectId: ca.projectId,
+              friendlyName: parsedFields.commonName || "",
+              commonName: parsedFields.commonName || "",
+              keyUsages: parsedFields.keyUsages ?? [],
+              extendedKeyUsages: parsedFields.extendedKeyUsages ?? [],
+              keyAlgorithm: parsedFields.keyAlgorithm ?? certificateRequest.keyAlgorithm ?? undefined,
+              signatureAlgorithm: parsedFields.signatureAlgorithm ?? certificateRequest.signatureAlgorithm ?? undefined,
+              externalMetadata: {
+                type: CaType.DIGICERT,
+                orderId: digicertOrderId,
+                certificateId: digicertCertificateId
+              } satisfies TDigiCertExternalMetadata,
+              renewedFromCertificateId: null
             },
             tx
           );
-        }
 
-        let linkedId: string | null = null;
-        if (isRenewal && originalCertificateId) {
-          linkedId = await linkRenewedCertificate(certificateDAL, originalCertificateId, cert.id, tx);
-          if (linkedId) {
-            const replacedCert = await certificateDAL.findById(linkedId, tx);
-            if (!resolvedApplicationId && replacedCert?.applicationId) {
-              resolvedApplicationId = replacedCert.applicationId;
-              await certificateDAL.updateById(cert.id, { applicationId: resolvedApplicationId }, tx);
+          if (onAttachCertificate && !(await onAttachCertificate(cert.id, tx))) {
+            throw new DigiCertAttachSkippedError();
+          }
+
+          await certificateBodyDAL.create(
+            {
+              certId: cert.id,
+              encryptedCertificate,
+              encryptedCertificateChain
+            },
+            tx
+          );
+
+          if (encryptedPrivateKey) {
+            await certificateSecretDAL.create(
+              {
+                certId: cert.id,
+                encryptedPrivateKey
+              },
+              tx
+            );
+          }
+
+          let linkedId: string | null = null;
+          if (isRenewal && originalCertificateId) {
+            const visited = new Set<string>();
+            let candidateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, {
+              tx,
+              excludeId: cert.id
+            });
+            let lockedCandidate = await certificateDAL.findByIdForUpdate(candidateId, tx);
+            while (lockedCandidate?.renewedByCertificateId && !visited.has(candidateId)) {
+              visited.add(candidateId);
+              candidateId = await findEndOfRenewalChain(certificateDAL, candidateId, { tx, excludeId: cert.id });
+              lockedCandidate = await certificateDAL.findByIdForUpdate(candidateId, tx);
             }
-            if (!replacedCert?.deletedAt) {
-              await addRenewedCertificateToSyncs(linkedId, cert.id, { certificateSyncDAL }, tx);
-              replacedCertificateId = linkedId;
+
+            if (lockedCandidate && (lockedCandidate.applicationId ?? null) === authorizedApplicationId) {
+              linkedId = await linkRenewedCertificate(certificateDAL, candidateId, cert.id, tx);
+              if (linkedId) {
+                await inheritMetadataFromReplacedCertificate(resourceMetadataDAL, {
+                  replacedCertificateId: linkedId,
+                  renewedCertificateId: cert.id,
+                  tx
+                });
+
+                if (!lockedCandidate.deletedAt) {
+                  const candidateSyncIds = await certificateSyncDAL.findPkiSyncIdsByCertificateId(linkedId, tx);
+                  if (candidateSyncIds.length > 0) {
+                    const candidateSyncs = await pkiSyncDAL.find({ $in: { id: candidateSyncIds } }, tx);
+                    const eligibleSyncIds = new Set<string>();
+                    for (const pkiSync of candidateSyncs) {
+                      if (!pkiSync.applicationId) {
+                        eligibleSyncIds.add(pkiSync.id);
+                      } else if (
+                        pkiSync.applicationId === authorizedApplicationId &&
+                        lockedAppSyncIds.has(pkiSync.id)
+                      ) {
+                        const filters = pkiSync.filters as TPkiSyncFilters | null;
+                        if (hasAnyPkiSyncFilter(filters)) {
+                          const matched = await certificateDAL.findCertificatesMatchingSyncFilters(
+                            filters,
+                            {
+                              projectId: ca.projectId,
+                              applicationId: pkiSync.applicationId,
+                              certificateId: cert.id
+                            },
+                            { tx }
+                          );
+                          if (matched.length > 0) {
+                            eligibleSyncIds.add(pkiSync.id);
+                          }
+                        }
+                      }
+                    }
+                    if (eligibleSyncIds.size > 0) {
+                      await addRenewedCertificateToSyncs(
+                        linkedId,
+                        cert.id,
+                        { certificateSyncDAL },
+                        tx,
+                        eligibleSyncIds
+                      );
+                    }
+                  }
+                  replacedCertificateId = linkedId;
+                }
+              }
             }
-            await inheritMetadataFromReplacedCertificate(resourceMetadataDAL, {
-              replacedCertificateId: linkedId,
-              renewedCertificateId: cert.id,
+          }
+
+          if (!linkedId) {
+            await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
+              certificateRequestId: certificateRequest.id,
+              certificateId: cert.id,
               tx
             });
           }
-        }
 
-        if (!linkedId) {
-          await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
-            certificateRequestId: certificateRequest.id,
-            certificateId: cert.id,
-            tx
-          });
-        }
-
-        return cert.id;
-      });
+          return cert.id;
+        })
+      );
     } catch (error) {
       if (error instanceof DigiCertAttachSkippedError) {
         return {
           certificateId: null,
           certificatePem: leaf,
-          replacedCertificateId: null,
-          applicationId: null
+          replacedCertificateId: null
         };
       }
       throw error;
@@ -1133,8 +1215,7 @@ export const DigiCertCertificateAuthorityFns = ({
     return {
       certificateId: createdCertificateId,
       certificatePem: leaf,
-      replacedCertificateId,
-      applicationId: resolvedApplicationId
+      replacedCertificateId
     };
   };
 

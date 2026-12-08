@@ -187,7 +187,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   queueService: TQueueServiceFactory;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById" | "updateById">;
-  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -326,7 +326,9 @@ export const certificateIssuanceQueueFactory = ({
     certificateBodyDAL,
     certificateSecretDAL,
     certificateSyncDAL,
+    pkiSyncDAL,
     resourceMetadataDAL,
+    keyStore,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -476,7 +478,6 @@ export const certificateIssuanceQueueFactory = ({
     let certificateExistsAfterThisJob = true;
     let issuedCertificateId: string | undefined;
     let digicertReplacedCertificateId: string | null = null;
-    let digicertResolvedApplicationId: string | null = null;
     let hasCarriedOverSyncs = false;
     // Infisical's own checks run before any CA call, so a failure there mustn't be reported as the CA's.
     let failureStage = CaOperationFailureStage.Infisical;
@@ -1129,7 +1130,6 @@ export const certificateIssuanceQueueFactory = ({
             }
             issuedCertificateId = attachedCertificateId;
             digicertReplacedCertificateId = digicertAttach.replacedCertificateId;
-            digicertResolvedApplicationId = digicertAttach.applicationId;
             hasCarriedOverSyncs = true;
 
             logger.info(
@@ -1312,13 +1312,13 @@ export const certificateIssuanceQueueFactory = ({
         `Successfully processed certificate issuance job with [certificateId=${certificateId}] [caId=${caId}]`
       );
 
-      let scopedApplicationId: string | null = digicertResolvedApplicationId ?? data.applicationId ?? null;
+      let scopedApplicationId: string | null = data.applicationId ?? null;
       try {
-        if (!scopedApplicationId && isRenewal && originalCertificateId) {
+        if (!scopedApplicationId && isRenewal && originalCertificateId && !hasCarriedOverSyncs) {
           const orig = await certificateDAL.findById(originalCertificateId);
           scopedApplicationId = orig?.applicationId ?? null;
         }
-        if (scopedApplicationId && issuedCertificateId && !digicertResolvedApplicationId) {
+        if (scopedApplicationId && issuedCertificateId && !hasCarriedOverSyncs) {
           await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
         }
       } catch (stampErr) {

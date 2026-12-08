@@ -194,10 +194,12 @@ export const addRenewedCertificateToSyncs = async (
       "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
     >;
   },
-  tx?: Knex
+  tx?: Knex,
+  allowedPkiSyncIds?: Set<string>
 ) => {
   try {
-    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(oldCertificateId, tx);
+    const rawPkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(oldCertificateId, tx);
+    const pkiSyncIds = allowedPkiSyncIds ? rawPkiSyncIds.filter((id) => allowedPkiSyncIds.has(id)) : rawPkiSyncIds;
 
     if (pkiSyncIds.length === 0) {
       return;

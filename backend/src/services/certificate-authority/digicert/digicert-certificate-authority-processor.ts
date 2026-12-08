@@ -166,11 +166,7 @@ export const processDigiCertPendingValidationRequest = async (
   const isFinalisable = DIGICERT_FINAL_ISSUED_STATUSES.some((status) => status === orderStatus);
   if (isFinalisable && newCertificateId && !isAwaitingReissue) {
     let attachedRequest: TCertificateRequests | null = null;
-    const {
-      certificateId,
-      replacedCertificateId,
-      applicationId: resolvedApplicationId
-    } = await deps.digicertFns.fetchAndAttachIssuedCertificate({
+    const { certificateId, replacedCertificateId } = await deps.digicertFns.fetchAndAttachIssuedCertificate({
       caId: request.caId,
       certificateRequest: {
         id: request.id,
@@ -211,10 +207,8 @@ export const processDigiCertPendingValidationRequest = async (
       `DigiCert order issued, attached certificate [certificateRequestId=${request.id}] [certificateId=${certificateId}]`
     );
 
-    const effectiveApplicationId = resolvedApplicationId ?? request.applicationId;
-
-    if (effectiveApplicationId) {
-      await queueCertificateFilterReconcile(certificateId, effectiveApplicationId, deps.pkiSyncQueue);
+    if (request.applicationId) {
+      await queueCertificateFilterReconcile(certificateId, request.applicationId, deps.pkiSyncQueue);
     }
 
     if (replacedCertificateId) {
@@ -222,7 +216,7 @@ export const processDigiCertPendingValidationRequest = async (
         {
           renewedCertificateId: certificateId,
           replacedCertificateId,
-          applicationId: effectiveApplicationId
+          applicationId: request.applicationId
         },
         {
           certificateSyncDAL: deps.certificateSyncDAL,
@@ -237,7 +231,7 @@ export const processDigiCertPendingValidationRequest = async (
       projectDAL: deps.projectDAL,
       projectId: request.projectId,
       profileId: request.profileId,
-      applicationId: effectiveApplicationId,
+      applicationId: request.applicationId,
       enrollmentType: EnrollmentType.API,
       operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER
     });
@@ -247,7 +241,7 @@ export const processDigiCertPendingValidationRequest = async (
         certificateId,
         projectId: request.projectId,
         eventType: parsed.digicert.isRenewal ? PkiAlertEventType.RENEWAL : PkiAlertEventType.ISSUANCE,
-        applicationId: effectiveApplicationId
+        applicationId: request.applicationId
       });
     } catch (error) {
       logger.warn(
@@ -260,7 +254,7 @@ export const processDigiCertPendingValidationRequest = async (
       certificateId,
       projectId: request.projectId,
       eventType: getIssuanceAlertEvent(parsed.digicert.isRenewal),
-      applicationId: effectiveApplicationId
+      applicationId: request.applicationId
     });
 
     return { status: CertificateRequestStatus.ISSUED, certificateId, orderStatus };

@@ -56,25 +56,21 @@ const buildDeps = () => {
   const attachCertificateIfUnlinked = vi.fn().mockResolvedValue({ id: "request-1" });
   const fetchAndAttachIssuedCertificate = vi.fn(
     async ({
-      applicationId,
       onAttachCertificate
     }: {
-      applicationId?: string | null;
       onAttachCertificate?: (certificateId: string, tx: unknown) => Promise<boolean>;
     }): Promise<{
       certificateId: string | null;
       certificatePem: string;
       replacedCertificateId: string | null;
-      applicationId: string | null;
     }> => {
       if (onAttachCertificate && !(await onAttachCertificate("new-cert", TX_SENTINEL))) {
-        return { certificateId: null, certificatePem: "", replacedCertificateId: null, applicationId: null };
+        return { certificateId: null, certificatePem: "", replacedCertificateId: null };
       }
       return {
         certificateId: "new-cert",
         certificatePem: "",
-        replacedCertificateId: ORIGINAL_CERTIFICATE_ID,
-        applicationId: applicationId ?? null
+        replacedCertificateId: ORIGINAL_CERTIFICATE_ID
       };
     }
   );
@@ -303,8 +299,7 @@ describe("processDigiCertPendingValidationRequest PKI sync carryover", () => {
     fetchAndAttachIssuedCertificate.mockResolvedValue({
       certificateId: "new-cert",
       certificatePem: "",
-      replacedCertificateId: "chained-cert",
-      applicationId: "app-1"
+      replacedCertificateId: "chained-cert"
     });
     certificateSyncDAL.findPkiSyncIdsByCertificateId.mockResolvedValue(["sync-1"]);
     pkiSyncDAL.find.mockResolvedValue([{ id: "sync-1" }]);
@@ -338,8 +333,7 @@ describe("processDigiCertPendingValidationRequest PKI sync carryover", () => {
       fetchAndAttachIssuedCertificate.mockResolvedValue({
         certificateId: "new-cert",
         certificatePem: "",
-        replacedCertificateId: null,
-        applicationId: "app-1"
+        replacedCertificateId: null
       });
 
       const request = buildRequest(undefined, { applicationId: "app-1", digicertMetadata });

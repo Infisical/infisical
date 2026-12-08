@@ -174,7 +174,15 @@ type TCertificateAuthorityServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "create" | "findById" | "findOne" | "findOneLiveFirst" | "primaryNode" | "transaction" | "updateById"
+    | "create"
+    | "findById"
+    | "findByIdForUpdate"
+    | "findCertificatesMatchingSyncFilters"
+    | "findOne"
+    | "findOneLiveFirst"
+    | "primaryNode"
+    | "transaction"
+    | "updateById"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
@@ -190,7 +198,7 @@ type TCertificateAuthorityServiceFactoryDep = {
     | "updateSyncMetadata"
     | "primaryNode"
   >;
-  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId" | "findById" | "findByIdWithConfigs">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
@@ -350,7 +358,9 @@ export const certificateAuthorityServiceFactory = ({
     certificateBodyDAL,
     certificateSecretDAL,
     certificateSyncDAL,
+    pkiSyncDAL,
     resourceMetadataDAL,
+    keyStore,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
