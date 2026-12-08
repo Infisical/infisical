@@ -29,6 +29,10 @@ const HEARTBEAT_INTERVAL = 60 * 1000; // 60 seconds
 const PING_INTERVAL = 15 * 1000; // 15 seconds
 const MAX_CONNECTIONS_PER_PROJECT = 100;
 const CONNECTION_TTL_SECONDS = KeyStoreTtls.ProjectSSEConnectionTtlSeconds;
+// A client looping on a full project sends its next batch the moment its IP rate limit resets. Remembering the
+// project is full lets this pod refuse that batch at once, instead of queuing every request on the project lock.
+const FULL_PROJECT_CACHE_MS = 5 * 1000;
+const PROJECT_LOCK_RETRY_COUNT = 10;
 
 // Map mutation type to permission action
 const MutationTypeToAction: Record<ProjectEvents, ProjectPermissionSecretEventActions> = {
@@ -98,6 +102,15 @@ export const projectEventsSSEServiceFactory = ({
     }
   >();
 
+  // Map: projectId -> time until which this pod refuses new subscriptions without checking the keystore
+  const fullProjectsUntil = new Map<string, number>();
+
+  const throwConnectionCapReached = (): never => {
+    throw new RateLimitError({
+      message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
+    });
+  };
+
   // Connection management functions for rate limiting
   const $registerConnection = async (projectId: string, connectionId: string): Promise<void> => {
     const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
@@ -145,6 +158,11 @@ export const projectEventsSSEServiceFactory = ({
 
   // Heartbeat interval to keep connections alive
   const heartbeatInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [projectId, fullUntil] of fullProjectsUntil) {
+      if (fullUntil <= now) fullProjectsUntil.delete(projectId);
+    }
+
     for (const [clientId, { client, opts }] of clients) {
       if (!client.stream.closed) {
         void $refreshConnection(opts.projectId, clientId);
@@ -313,26 +331,33 @@ export const projectEventsSSEServiceFactory = ({
       });
     }
 
+    const fullUntil = fullProjectsUntil.get(opts.projectId);
+    if (fullUntil !== undefined && fullUntil > Date.now()) {
+      throwConnectionCapReached();
+    }
+
     const lock = await keyStore
       .acquireLock([KeyStorePrefixes.ProjectSSEConnectionsLockoutKey(opts.projectId)], 5000, {
-        retryCount: -1,
+        retryCount: PROJECT_LOCK_RETRY_COUNT,
         retryDelay: 200,
         retryJitter: 50
       })
-      .catch(() => null);
+      .catch(() => {
+        throw new RateLimitError({
+          message: "Too many event subscriptions are being opened for this project at once. Please try again shortly."
+        });
+      });
     try {
-      // Rate limit check
       const activeCount = await getActiveConnectionsCountFromKeyStore(opts.projectId);
       if (activeCount >= MAX_CONNECTIONS_PER_PROJECT) {
-        throw new RateLimitError({
-          message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
-        });
+        fullProjectsUntil.set(opts.projectId, Date.now() + FULL_PROJECT_CACHE_MS);
+        throwConnectionCapReached();
       }
 
       // Register connection in keystore
       await $registerConnection(opts.projectId, id);
     } finally {
-      await lock?.release();
+      await lock.release();
     }
 
     // Create the readable stream
@@ -418,6 +443,8 @@ export const projectEventsSSEServiceFactory = ({
       if (cleaned) return;
       cleaned = true;
       clients.delete(id);
+      // A slot just freed up, so stop refusing this project from the cache.
+      fullProjectsUntil.delete(opts.projectId);
 
       try {
         unsubscribe();
@@ -468,6 +495,7 @@ export const projectEventsSSEServiceFactory = ({
     await Promise.all(cleanupPromises);
 
     clients.clear();
+    fullProjectsUntil.clear();
   };
 
   /**
