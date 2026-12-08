@@ -1,10 +1,7 @@
 import { AccessScope, IdentityAuthMethod, MembershipsSchema } from "@app/db/schemas";
 import {
   TIdentityMembershipDetail,
-  TIdentityMembershipRoleKey,
-  TIdentityMembershipRow,
-  TIdentityMembershipRowsQuery,
-  TIdentityRoleFilterColumn,
+  TIdentityMembershipScopeQuery,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -14,13 +11,13 @@ import {
 } from "@app/domains/platform/machine-identities/ce/module";
 import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { logger } from "@app/lib/logger";
 import {
   compileMembershipSearch,
   pageOf,
   passingRoles,
   roleSortKey,
   sortByKey,
+  TMembershipRoleColumn,
   TMembershipSearch
 } from "@app/lib/search-resource/membership-search";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
@@ -39,18 +36,17 @@ import {
   TScopedIdentitySearch
 } from "./types";
 
-// The listings load the whole scope and page in memory; identities are billed per seat, so most orgs hold far fewer.
-const LARGE_SCOPE_ROWS = 20_000;
+const SCOPED_SEARCH_ROLE_COLUMNS: TMembershipRoleColumn[] = ["customRoleName", "customRoleSlug", "role"];
+const SLUG_ROLE_COLUMNS: TMembershipRoleColumn[] = ["customRoleSlug", "role"];
 
-const SCOPED_SEARCH_ROLE_COLUMNS: TIdentityRoleFilterColumn[] = ["customRoleName", "customRoleSlug", "role"];
-const SLUG_ROLE_COLUMNS: TIdentityRoleFilterColumn[] = ["customRoleSlug", "role"];
+type TMembershipRole = TIdentityMembershipDetail["roles"][number];
 
 type TCandidate = {
   id: string;
-  membership: TIdentityMembershipRow;
+  membership: TIdentityMembershipDetail;
   identity: TIdentityListingFact;
-  // Only the role rows the search passed, and empty when the read didn't load them.
-  roles: TIdentityMembershipRoleKey[];
+  // The role rows the search passed with, which a role sort reads.
+  roles: TMembershipRole[];
 };
 
 type TScopedCandidate = TScopedIdentityRef & { candidate: TCandidate };
@@ -60,10 +56,10 @@ export type TVisibleScopedRows = <T extends TScopedIdentityRef>(rows: T[]) => T[
 
 type TOwnerLogin = { lastLoginTime: Date; lastLoginAuthMethod: string | null };
 
-const toSearchScope = (scope: AccessScope.Organization | AccessScope.Project): SearchIdentitiesScope =>
+const toSearchScope = (scope: string): SearchIdentitiesScope =>
   scope === AccessScope.Organization ? SearchIdentitiesScope.OrganizationScope : SearchIdentitiesScope.ProjectScope;
 
-const roleView = (role: TIdentityMembershipDetail["roles"][number]) => ({
+const roleView = (role: TMembershipRole) => ({
   id: role.id,
   role: role.role,
   customRoleId: role.customRoleId,
@@ -78,17 +74,6 @@ const roleView = (role: TIdentityMembershipDetail["roles"][number]) => ({
 
 const ownerLoginKey = (identityId: string, orgId: string) => `${identityId}:${orgId}`;
 
-const rowsQuery = (
-  base: Pick<TIdentityMembershipRowsQuery, "orgId" | "includeOrgScope" | "projectIds">,
-  search: TMembershipSearch,
-  sortsByRole: boolean,
-  roleColumns: TIdentityRoleFilterColumn[]
-): TIdentityMembershipRowsQuery => ({
-  ...base,
-  withRoles: sortsByRole || search.referencesRole,
-  roleFilter: search.requiredRole === undefined ? undefined : { condition: search.requiredRole, columns: roleColumns }
-});
-
 const matching = (candidates: TCandidate[], search: TMembershipSearch): TCandidate[] =>
   candidates.flatMap((candidate) => {
     const roles = passingRoles(search, candidate.identity.name, candidate.roles);
@@ -99,18 +84,14 @@ export type TOrgIdentityListingDeps = {
   identityService: Pick<TIdentityService, "listIdentityFacts" | "listIdentityAuthMethods">;
   membershipService: Pick<
     TMembershipService,
-    | "listIdentityMembershipRows"
-    | "listIdentityMembershipDetails"
-    | "listIdentityOrgLogins"
-    | "countIdentityMemberships"
-    | "listAttributes"
+    "listScopeIdentityMemberships" | "listIdentityOrgLogins" | "listAttributes"
   >;
   projectsService: Pick<TProjectsService, "listProjectsByIds">;
 };
 
-// The org's paged identity listings. Access Control lists the scope's identity memberships, Machine Identities adds the
-// identities' names, and the filter, sort, count and page run here; only the page is then loaded in full. No table is
-// joined across domains.
+// The org's paged identity listings. Access Control lists the scope's identity memberships with their roles, Machine
+// Identities adds the identities' names, and the filter, sort, count and page run here; the page then gets its auth
+// methods, metadata and projects. No table is joined across domains.
 export class OrgIdentityListing {
   constructor(private readonly deps: TOrgIdentityListingDeps) {}
 
@@ -129,10 +110,7 @@ export class OrgIdentityListing {
     orderDirection?: OrderByDirection;
     search?: string;
   }): Promise<TOrgIdentityMembership[]> {
-    const candidates = await this.load(
-      { orgId, includeOrgScope: true, identityId, withRoles: false },
-      { nameContains: search }
-    );
+    const candidates = await this.load({ orgId, includeOrgScope: true, identityId }, { nameContains: search });
     const orgOwned = candidates.filter(({ identity }) => identity.projectId === null);
     // Role sorts by name too: no column orders roles here.
     const sorted = sortByKey(orgOwned, ({ identity }) => identity.name, orderDirection);
@@ -141,11 +119,9 @@ export class OrgIdentityListing {
 
   // Counts project-owned identities and memberships without a role too, unlike the listing; the v1 total always has.
   async countOrgIdentityMemberships({ orgId, search }: { orgId: string; search?: string }): Promise<number> {
-    if (!search)
-      return this.deps.membershipService.countIdentityMemberships({ scope: AccessScope.Organization, orgId });
     const candidates = await this.load(
-      { orgId, includeOrgScope: true, withRoles: false, includeRoleless: true },
-      { nameContains: search }
+      { orgId, includeOrgScope: true },
+      { nameContains: search, includeRoleless: true }
     );
     return candidates.length;
   }
@@ -166,7 +142,7 @@ export class OrgIdentityListing {
   }): Promise<{ docs: TOrgIdentityMembership[]; totalCount: number }> {
     const search = compileMembershipSearch(searchFilter, SLUG_ROLE_COLUMNS);
     const byRole = orderBy === OrgIdentityOrderBy.Role;
-    const candidates = await this.load(rowsQuery({ orgId, includeOrgScope: true }, search, byRole, SLUG_ROLE_COLUMNS));
+    const candidates = await this.load({ orgId, includeOrgScope: true });
     const matches = matching(
       candidates.filter(({ identity }) => identity.projectId === null),
       search
@@ -196,7 +172,7 @@ export class OrgIdentityListing {
       orderDirection?: OrderByDirection;
       visible?: TVisibleScopedRows;
     }): Promise<{ docs: TScopedIdentityMembership[]; totalCount: number }> {
-    const matches = await this.scopedMatches(search, orderBy === OrgIdentitySearchOrderBy.Role, visible);
+    const matches = await this.scopedMatches(search, visible);
 
     let ownerLogins: Map<string, TOwnerLogin> | undefined;
     let keyOf: (row: TScopedCandidate) => string | number | null;
@@ -219,10 +195,9 @@ export class OrgIdentityListing {
     const page = pageOf(sortByKey(matches, keyOf, orderDirection), { limit, offset }).map(({ candidate }) => candidate);
 
     const projectIds = [
-      ...new Set(page.flatMap(({ membership }) => (membership.projectId ? [membership.projectId] : [])))
+      ...new Set(page.flatMap(({ membership }) => (membership.scopeProjectId ? [membership.scopeProjectId] : [])))
     ];
-    const [details, authMethods, projects, logins] = await Promise.all([
-      this.details(page),
+    const [authMethods, projects, logins] = await Promise.all([
       this.authMethods(page),
       projectIds.length
         ? this.deps.projectsService.listProjectsByIds({ projectIds, orgIds: [search.orgId] })
@@ -230,33 +205,29 @@ export class OrgIdentityListing {
       ownerLogins ?? this.ownerLogins(search.orgId, page)
     ]);
     const projectById = new Map(projects.map((project) => [project.id, project]));
-    const docs = page.flatMap(({ membership, identity }): TScopedIdentityMembership[] => {
-      const detail = details.get(membership.id);
-      if (!detail) return [];
+    const docs = page.map(({ membership: detail, identity }): TScopedIdentityMembership => {
       const owner = logins.get(ownerLoginKey(identity.id, identity.orgId));
-      const project = membership.projectId ? projectById.get(membership.projectId) : undefined;
-      return [
-        {
-          id: detail.id,
-          identityId: identity.id,
-          scope: toSearchScope(membership.scope),
-          orgId: detail.scopeOrgId,
-          projectId: detail.scopeProjectId ?? null,
-          createdAt: detail.createdAt,
-          updatedAt: detail.updatedAt,
-          lastLoginTime: detail.lastLoginTime ?? owner?.lastLoginTime ?? null,
-          lastLoginAuthMethod: detail.lastLoginAuthMethod ?? owner?.lastLoginAuthMethod ?? null,
-          project: project ? { id: project.id, name: project.name, slug: project.slug, type: project.type } : null,
-          identity: {
-            id: identity.id,
-            name: identity.name,
-            hasDeleteProtection: identity.hasDeleteProtection,
-            orgId: identity.orgId,
-            authMethods: authMethods.get(identity.id) ?? []
-          },
-          roles: detail.roles.map((role) => ({ ...roleView(role), customRoleDescription: role.customRoleDescription }))
-        }
-      ];
+      const project = detail.scopeProjectId ? projectById.get(detail.scopeProjectId) : undefined;
+      return {
+        id: detail.id,
+        identityId: identity.id,
+        scope: toSearchScope(detail.scope),
+        orgId: detail.scopeOrgId,
+        projectId: detail.scopeProjectId ?? null,
+        createdAt: detail.createdAt,
+        updatedAt: detail.updatedAt,
+        lastLoginTime: detail.lastLoginTime ?? owner?.lastLoginTime ?? null,
+        lastLoginAuthMethod: detail.lastLoginAuthMethod ?? owner?.lastLoginAuthMethod ?? null,
+        project: project ? { id: project.id, name: project.name, slug: project.slug, type: project.type } : null,
+        identity: {
+          id: identity.id,
+          name: identity.name,
+          hasDeleteProtection: identity.hasDeleteProtection,
+          orgId: identity.orgId,
+          authMethods: authMethods.get(identity.id) ?? []
+        },
+        roles: detail.roles.map((role) => ({ ...roleView(role), customRoleDescription: role.customRoleDescription }))
+      };
     });
     return { docs, totalCount: matches.length };
   }
@@ -267,7 +238,7 @@ export class OrgIdentityListing {
   }: TScopedIdentitySearch & { visible?: TVisibleScopedRows }): Promise<{ organization?: number; project?: number }> {
     const includeOrg = search.scope.includes(SearchIdentitiesScope.OrganizationScope);
     const includeProject = search.scope.includes(SearchIdentitiesScope.ProjectScope);
-    const matches = await this.scopedMatches(search, false, visible);
+    const matches = await this.scopedMatches(search, visible);
     const countOf = (scope: SearchIdentitiesScope) => matches.filter((match) => match.scope === scope).length;
     return {
       organization: includeOrg ? countOf(SearchIdentitiesScope.OrganizationScope) : undefined,
@@ -291,14 +262,8 @@ export class OrgIdentityListing {
     orderDirection?: OrderByDirection;
     excludeProjectType?: string;
   }): Promise<{ identityMemberships: TIdentityProjectMembership[]; totalCount: number }> {
-    const candidates = await this.load({
-      orgId,
-      includeOrgScope: false,
-      projectIds: "all",
-      identityId,
-      withRoles: false
-    });
-    const projectIds = [...new Set(candidates.map(({ membership }) => membership.projectId as string))];
+    const candidates = await this.load({ orgId, includeOrgScope: false, projectIds: "all", identityId });
+    const projectIds = [...new Set(candidates.map(({ membership }) => membership.scopeProjectId as string))];
     const projects = projectIds.length
       ? await this.deps.projectsService.listProjectsByIds({ projectIds, orgIds: [orgId] })
       : [];
@@ -313,7 +278,7 @@ export class OrgIdentityListing {
         .map((project) => [project.id, project])
     );
     const matches = candidates.flatMap((candidate) => {
-      const project = projectById.get(candidate.membership.projectId as string);
+      const project = projectById.get(candidate.membership.scopeProjectId as string);
       return project ? [{ id: candidate.id, candidate, project }] : [];
     });
     const page = pageOf(
@@ -321,31 +286,22 @@ export class OrgIdentityListing {
       { limit, offset }
     );
 
-    const [details, authMethods] = await Promise.all([
-      this.details(page.map(({ candidate }) => candidate)),
-      this.authMethods(page.map(({ candidate }) => candidate))
-    ]);
-    const identityMemberships = page.flatMap(
-      ({ candidate: { identity }, project, id }): TIdentityProjectMembership[] => {
-        const detail = details.get(id);
-        if (!detail?.roles.length) return [];
-        return [
-          {
-            id,
-            identityId,
-            createdAt: detail.createdAt,
-            updatedAt: detail.updatedAt,
-            identity: {
-              id: identityId,
-              name: identity.name,
-              hasDeleteProtection: identity.hasDeleteProtection,
-              authMethods: authMethods.get(identityId) ?? []
-            },
-            project: { id: project.id, name: project.name, type: project.type },
-            roles: detail.roles.map(roleView)
-          }
-        ];
-      }
+    const authMethods = await this.authMethods(page.map(({ candidate }) => candidate));
+    const identityMemberships = page.map(
+      ({ candidate: { identity, membership: detail }, project, id }): TIdentityProjectMembership => ({
+        id,
+        identityId,
+        createdAt: detail.createdAt,
+        updatedAt: detail.updatedAt,
+        identity: {
+          id: identityId,
+          name: identity.name,
+          hasDeleteProtection: identity.hasDeleteProtection,
+          authMethods: authMethods.get(identityId) ?? []
+        },
+        project: { id: project.id, name: project.name, type: project.type },
+        roles: detail.roles.map(roleView)
+      })
     );
     return { identityMemberships, totalCount: matches.length };
   }
@@ -369,74 +325,58 @@ export class OrgIdentityListing {
       },
       SLUG_ROLE_COLUMNS
     );
-    const candidates = await this.load(rowsQuery({ orgId, includeOrgScope: true }, search, false, SLUG_ROLE_COLUMNS));
+    const candidates = await this.load({ orgId, includeOrgScope: true });
     const matches = matching(candidates, search);
     const page = pageOf(
       sortByKey(matches, ({ identity }) => identity.name.toLowerCase()),
       { limit, offset }
     );
 
-    const [details, authMethods] = await Promise.all([this.details(page), this.authMethods(page)]);
-    const docs = page.flatMap(({ membership, identity }): TIdentityMembershipView[] => {
-      const detail = details.get(membership.id);
-      if (!detail) return [];
-      return [
-        {
-          ...MembershipsSchema.parse(detail),
-          identityId: identity.id,
-          identity: {
-            name: identity.name,
-            id: identity.id,
-            hasDeleteProtection: identity.hasDeleteProtection,
-            orgId: identity.orgId,
-            projectId: identity.projectId,
-            authMethods: authMethods.get(identity.id) ?? []
-          },
-          roles: detail.roles.map((role) => ({
-            id: role.id,
-            role: role.role,
-            customRoleSlug: role.customRoleSlug,
-            customRoleName: role.customRoleName,
-            isTemporary: role.isTemporary,
-            temporaryMode: role.temporaryMode,
-            temporaryRange: role.temporaryRange,
-            temporaryAccessStartTime: role.temporaryAccessStartTime,
-            temporaryAccessEndTime: role.temporaryAccessEndTime,
-            createdAt: role.createdAt,
-            updatedAt: role.updatedAt
-          }))
-        }
-      ];
-    });
+    const authMethods = await this.authMethods(page);
+    const docs = page.map(({ membership: detail, identity }): TIdentityMembershipView => ({
+      ...MembershipsSchema.parse(detail),
+      identityId: identity.id,
+      identity: {
+        name: identity.name,
+        id: identity.id,
+        hasDeleteProtection: identity.hasDeleteProtection,
+        orgId: identity.orgId,
+        projectId: identity.projectId,
+        authMethods: authMethods.get(identity.id) ?? []
+      },
+      roles: detail.roles.map((role) => ({
+        id: role.id,
+        role: role.role,
+        customRoleSlug: role.customRoleSlug,
+        customRoleName: role.customRoleName,
+        isTemporary: role.isTemporary,
+        temporaryMode: role.temporaryMode,
+        temporaryRange: role.temporaryRange,
+        temporaryAccessStartTime: role.temporaryAccessStartTime,
+        temporaryAccessEndTime: role.temporaryAccessEndTime,
+        createdAt: role.createdAt,
+        updatedAt: role.updatedAt
+      }))
+    }));
     return { docs, totalCount: matches.length };
   }
 
-  // An org-wide read loads the org's own identities alongside Access Control's rows, as it needs nearly all of them,
-  // then only those another org owns (a root org's identities in a sub-org) by id.
+  // Memberships without a role are left out unless includeRoleless is set, as only the counts take them.
   private async load(
-    query: TIdentityMembershipRowsQuery,
-    { nameContains }: { nameContains?: string } = {}
+    query: TIdentityMembershipScopeQuery,
+    { nameContains, includeRoleless = false }: { nameContains?: string; includeRoleless?: boolean } = {}
   ): Promise<TCandidate[]> {
-    const [rows, ownIdentities] = await Promise.all([
-      this.deps.membershipService.listIdentityMembershipRows(query),
-      query.includeOrgScope ? this.deps.identityService.listIdentityFacts({ orgId: query.orgId }) : Promise.resolve([])
+    const memberships = await this.deps.membershipService.listScopeIdentityMemberships(query);
+    if (!memberships.length) return [];
+    const identities = await this.deps.identityService.listIdentityFacts([
+      ...new Set(memberships.map((membership) => membership.actorIdentityId as string))
     ]);
-    if (rows.length > LARGE_SCOPE_ROWS) {
-      logger.warn(
-        { orgId: query.orgId, rowCount: rows.length },
-        "Identity listing loaded more identity memberships into memory than it is sized for"
-      );
-    }
-    if (!rows.length) return [];
-    const identityById = new Map(ownIdentities.map((identity) => [identity.id, identity]));
-    const missing = [...new Set(rows.map((row) => row.identityId))].filter((id) => !identityById.has(id));
-    (await this.deps.identityService.listIdentityFacts({ identityIds: missing })).forEach((identity) =>
-      identityById.set(identity.id, identity)
-    );
+    const identityById = new Map(identities.map((identity) => [identity.id, identity]));
     const needle = nameContains?.toLowerCase();
-    return rows.flatMap((membership) => {
-      const identity = identityById.get(membership.identityId);
-      if (!identity || (needle && !identity.name.toLowerCase().includes(needle))) return [];
+    return memberships.flatMap((membership) => {
+      const identity = identityById.get(membership.actorIdentityId as string);
+      if (!identity || (!includeRoleless && !membership.roles.length)) return [];
+      if (needle && !identity.name.toLowerCase().includes(needle)) return [];
       return [{ id: membership.id, membership, identity, roles: membership.roles }];
     });
   }
@@ -444,7 +384,6 @@ export class OrgIdentityListing {
   // Org rows of identities no project owns, and project rows of project-owned identities.
   private async scopedMatches(
     { orgId, scope, accessibleProjectIds, searchFilter }: TScopedIdentitySearch,
-    sortsByRole: boolean,
     visible?: TVisibleScopedRows
   ): Promise<TScopedCandidate[]> {
     const includeOrgScope = scope.includes(SearchIdentitiesScope.OrganizationScope);
@@ -452,14 +391,11 @@ export class OrgIdentityListing {
     if (!includeOrgScope && !includeProject) return [];
 
     const search = compileMembershipSearch(searchFilter, SCOPED_SEARCH_ROLE_COLUMNS);
-    const candidates = await this.load(
-      rowsQuery(
-        { orgId, includeOrgScope, projectIds: includeProject ? accessibleProjectIds : [] },
-        search,
-        sortsByRole,
-        SCOPED_SEARCH_ROLE_COLUMNS
-      )
-    );
+    const candidates = await this.load({
+      orgId,
+      includeOrgScope,
+      projectIds: includeProject ? accessibleProjectIds : []
+    });
     const inScope = candidates.filter(({ membership, identity }) =>
       membership.scope === AccessScope.Organization ? identity.projectId === null : identity.projectId !== null
     );
@@ -467,7 +403,7 @@ export class OrgIdentityListing {
       id: candidate.id,
       identityId: candidate.identity.id,
       scope: toSearchScope(candidate.membership.scope),
-      projectId: candidate.membership.projectId,
+      projectId: candidate.membership.scopeProjectId ?? null,
       candidate
     }));
     return visible ? visible(matches) : matches;
@@ -478,7 +414,7 @@ export class OrgIdentityListing {
   private async ownerLogins(orgId: string, candidates: TCandidate[]): Promise<Map<string, TOwnerLogin>> {
     const missing = candidates.filter(
       ({ membership, identity }) =>
-        (membership.lastLoginTime === null || membership.lastLoginAuthMethod === null) &&
+        (!membership.lastLoginTime || !membership.lastLoginAuthMethod) &&
         !(membership.scope === AccessScope.Organization && identity.orgId === orgId)
     );
     if (!missing.length) return new Map();
@@ -492,14 +428,6 @@ export class OrgIdentityListing {
         { lastLoginTime: login.lastLoginTime, lastLoginAuthMethod: login.lastLoginAuthMethod }
       ])
     );
-  }
-
-  private async details(candidates: TCandidate[]): Promise<Map<string, TIdentityMembershipDetail>> {
-    if (!candidates.length) return new Map();
-    const details = await this.deps.membershipService.listIdentityMembershipDetails(
-      candidates.map(({ membership }) => membership.id)
-    );
-    return new Map(details.map((detail) => [detail.id, detail]));
   }
 
   private async authMethods(candidates: TCandidate[]): Promise<Map<string, IdentityAuthMethod[]>> {
@@ -528,15 +456,10 @@ export class OrgIdentityListing {
     page: TCandidate[],
     { withTlsCert }: { withTlsCert: boolean }
   ): Promise<TOrgIdentityMembership[]> {
-    const [details, authMethods, metadata] = await Promise.all([
-      this.details(page),
-      this.authMethods(page),
-      this.metadata(page)
-    ]);
-    return page.flatMap(({ membership, identity }): TOrgIdentityMembership[] => {
-      const detail = details.get(membership.id);
-      const [role] = detail?.roles ?? [];
-      if (!detail || !role) return [];
+    const [authMethods, metadata] = await Promise.all([this.authMethods(page), this.metadata(page)]);
+    return page.flatMap(({ membership: detail, identity }): TOrgIdentityMembership[] => {
+      const [role] = detail.roles;
+      if (!role) return [];
       const methods = authMethods.get(identity.id) ?? [];
       return [
         {

@@ -159,7 +159,7 @@ keeps a scan to identities the alert's org owns, and the alert provider then dro
 in the org (and project) through `listDirectIdentityIds`.
 
 The paged identity listings live in Org Management and Project Management (see their AGENTS.md), not here. This domain
-only answers them from its own tables: `listIdentityFacts` (an org's identities, or a set by id) and
+only answers them from its own tables: `listIdentityFacts` (identities by id) and
 `listIdentityAuthMethods`. Identity membership reads (`findIdentityMembership`, `listAvailableIdentities`,
 `listLockedAuthMethods`, `withLockedAuthMethods`) are on `identityService` with no permission checks too: Org Management
 and Project Management authorize, then read through them.

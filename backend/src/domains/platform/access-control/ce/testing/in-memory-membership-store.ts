@@ -1,7 +1,6 @@
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { matchesSearchCondition } from "@app/lib/search-resource/match";
 import { OrderByDirection } from "@app/lib/types";
 
 import { MembershipStore } from "../data-access/membership-store";
@@ -17,9 +16,7 @@ import {
   TGroupMembershipScope,
   TGroupMembershipView,
   TIdentityMembershipDetail,
-  TIdentityMembershipRoleKey,
-  TIdentityMembershipRow,
-  TIdentityMembershipRowsQuery,
+  TIdentityMembershipScopeQuery,
   TIdentityOrgLogin,
   TMembershipStore,
   TOrgActors,
@@ -328,18 +325,14 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return identityIds.size;
   }
 
-  async listIdentityMembershipRows({
+  async listScopeIdentityMemberships({
     orgId,
     includeOrgScope,
     projectIds = [],
-    identityId,
-    withRoles,
-    includeRoleless,
-    roleFilter
-  }: TIdentityMembershipRowsQuery): Promise<TIdentityMembershipRow[]> {
+    identityId
+  }: TIdentityMembershipScopeQuery): Promise<TIdentityMembershipDetail[]> {
     const projects = projectIds === "all" ? null : new Set(projectIds);
-    const { membershipRoles, roles } = this.grantStore.rows;
-    return this.rows()
+    const ids = this.rows()
       .filter(
         (row) =>
           row.scopeOrgId === orgId &&
@@ -350,41 +343,11 @@ export class InMemoryMembershipStore implements TMembershipStore {
               row.scopeProjectId &&
               (!projects || projects.has(row.scopeProjectId))))
       )
-      .flatMap((row): TIdentityMembershipRow[] => {
-        const keys = [...membershipRoles.values()]
-          .filter((assignment) => assignment.membershipId === row.id)
-          .map((assignment): TIdentityMembershipRoleKey => {
-            const customRole = assignment.customRoleId ? roles.get(assignment.customRoleId) : undefined;
-            return {
-              role: assignment.role,
-              customRoleSlug: customRole?.slug ?? null,
-              customRoleName: customRole?.name ?? null
-            };
-          });
-        const kept = roleFilter
-          ? keys.filter((key) =>
-              matchesSearchCondition(
-                roleFilter.columns.map((column) => key[column]),
-                roleFilter.condition
-              )
-            )
-          : keys;
-        if (withRoles ? !kept.length : !includeRoleless && !keys.length) return [];
-        return [
-          {
-            id: row.id,
-            identityId: row.actorIdentityId as string,
-            scope: row.scope as AccessScope.Organization | AccessScope.Project,
-            projectId: row.scopeProjectId ?? null,
-            lastLoginTime: row.lastLoginTime ?? null,
-            lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
-            roles: withRoles ? kept : []
-          }
-        ];
-      });
+      .map((row) => row.id);
+    return this.identityMembershipDetails(ids);
   }
 
-  async listIdentityMembershipDetails(membershipIds: string[]): Promise<TIdentityMembershipDetail[]> {
+  private identityMembershipDetails(membershipIds: string[]): TIdentityMembershipDetail[] {
     const { memberships, membershipRoles, roles } = this.grantStore.rows;
     return membershipIds.flatMap((id): TIdentityMembershipDetail[] => {
       const row = memberships.get(id);
@@ -440,10 +403,6 @@ export class InMemoryMembershipStore implements TMembershipStore {
           ]
         : []
     );
-  }
-
-  async countIdentityMemberships(scope: TMembershipScope): Promise<number> {
-    return this.rows().filter((row) => inScope(row, scope) && row.actorIdentityId).length;
   }
 
   async findUsersWithActiveOrgMembership({

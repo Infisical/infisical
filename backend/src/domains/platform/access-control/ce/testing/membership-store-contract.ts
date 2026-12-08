@@ -621,23 +621,19 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       });
     });
 
-    describe("listIdentityMembershipRows", () => {
-      test("should read the org's identity rows and the listed projects', each with its role rows", async () => {
+    describe("listScopeIdentityMemberships", () => {
+      test("should read the org's identity memberships and the listed projects', without a role too", async () => {
         // Setup
         const { seed, membershipStore, orgId, projectId, newOrg, newProject, newIdentity, newUser } = await arrange();
         const otherProjectId = await newProject(orgId);
-        const [orgOnly, inProject, twoRoles, roleless, otherOrgIdentity] = await Promise.all(
-          Array.from({ length: 5 }, () => newIdentity(orgId))
+        const [orgOnly, inProject, roleless, otherOrgIdentity] = await Promise.all(
+          Array.from({ length: 4 }, () => newIdentity(orgId))
         );
         const otherOrgId = await newOrg();
-        const custom = await seed.role({ owner: { orgId }, slug: "deployer" });
-        const loggedIn = new Date("2026-01-02T03:04:05.000Z");
         const orgRow = await seed.membership({
           scope: AccessScope.Organization,
           orgId,
-          actor: { identityId: orgOnly },
-          lastLoginTime: loggedIn,
-          lastLoginAuthMethod: "universal-auth"
+          actor: { identityId: orgOnly }
         });
         const projectRow = await seed.membership({
           scope: AccessScope.Project,
@@ -645,19 +641,13 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           projectId,
           actor: { identityId: inProject }
         });
-        const multiRoleRow = await seed.membership({
-          scope: AccessScope.Organization,
-          orgId,
-          actor: { identityId: twoRoles },
-          roles: [{ role: "admin" }, { role: "custom", customRoleId: custom.id }]
-        });
         const rolelessRow = await seed.membership({
           scope: AccessScope.Organization,
           orgId,
           actor: { identityId: roleless },
           roles: []
         });
-        await seed.membership({
+        const otherProjectRow = await seed.membership({
           scope: AccessScope.Project,
           orgId,
           projectId: otherProjectId,
@@ -671,118 +661,49 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: await newUser() } });
         const group = await seed.group({ orgId });
         await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
-        const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((row) => [row.id, row]));
+        const ids = (rows: { id: string }[]) => rows.map((row) => row.id).sort();
 
         // Action
-        const rows = byId(
-          await membershipStore.listIdentityMembershipRows({
-            orgId,
-            includeOrgScope: true,
-            projectIds: [projectId],
-            withRoles: true
-          })
-        );
-        const slim = await membershipStore.listIdentityMembershipRows({
+        const orgAndProject = await membershipStore.listScopeIdentityMemberships({
           orgId,
           includeOrgScope: true,
-          withRoles: false
+          projectIds: [projectId]
         });
-        const withRoleless = await membershipStore.listIdentityMembershipRows({
-          orgId,
-          includeOrgScope: true,
-          withRoles: false,
-          includeRoleless: true
-        });
-        const everyProject = await membershipStore.listIdentityMembershipRows({
+        const everyProject = await membershipStore.listScopeIdentityMemberships({
           orgId,
           includeOrgScope: false,
-          projectIds: "all",
-          withRoles: false
+          projectIds: "all"
         });
-
-        // Assert
-        expect([...rows.keys()].sort()).toEqual([orgRow.id, projectRow.id, multiRoleRow.id].sort());
-        expect(rows.get(orgRow.id)).toEqual({
-          id: orgRow.id,
-          identityId: orgOnly,
-          scope: AccessScope.Organization,
-          projectId: null,
-          lastLoginTime: loggedIn,
-          lastLoginAuthMethod: "universal-auth",
-          roles: [{ role: "member", customRoleSlug: null, customRoleName: null }]
-        });
-        expect(rows.get(projectRow.id)).toMatchObject({ scope: AccessScope.Project, projectId, identityId: inProject });
-        expect(
-          rows
-            .get(multiRoleRow.id)
-            ?.roles.map((role) => role.customRoleSlug ?? role.role)
-            .sort()
-        ).toEqual(["admin", "deployer"]);
-        expect(slim.map((row) => row.id).sort()).toEqual([orgRow.id, multiRoleRow.id].sort());
-        expect(slim.every((row) => row.roles.length === 0)).toBe(true);
-        expect(withRoleless.map((row) => row.id).sort()).toEqual([orgRow.id, multiRoleRow.id, rolelessRow.id].sort());
-        expect(everyProject.map((row) => row.projectId).sort()).toEqual([projectId, otherProjectId].sort());
-      });
-
-      test("should keep only the role rows a role filter matches, and narrow to one identity", async () => {
-        // Setup
-        const { seed, membershipStore, orgId, newIdentity } = await arrange();
-        const [admin, mixed, member] = await Promise.all(Array.from({ length: 3 }, () => newIdentity(orgId)));
-        const custom = await seed.role({ owner: { orgId }, slug: "deployer" });
-        const orgMember = (identityId: string, roles: { role: string; customRoleId?: string }[]) =>
-          seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId }, roles });
-        const adminRow = await orgMember(admin, [{ role: "admin" }]);
-        const mixedRow = await orgMember(mixed, [{ role: "member" }, { role: "custom", customRoleId: custom.id }]);
-        await orgMember(member, [{ role: "member" }]);
-        const read = (roleFilter: Parameters<TMembershipStore["listIdentityMembershipRows"]>[0]["roleFilter"]) =>
-          membershipStore.listIdentityMembershipRows({ orgId, includeOrgScope: true, withRoles: true, roleFilter });
-
-        // Action
-        const bySlug = await read({ condition: { $in: ["admin", "deployer"] }, columns: ["customRoleSlug", "role"] });
-        const notMember = await read({ condition: { $neq: "member" }, columns: ["role"] });
-        const oneIdentity = await membershipStore.listIdentityMembershipRows({
+        const oneIdentity = await membershipStore.listScopeIdentityMemberships({
           orgId,
           includeOrgScope: true,
-          withRoles: true,
-          identityId: mixed
+          projectIds: "all",
+          identityId: orgOnly
         });
 
         // Assert
+        expect(ids(orgAndProject)).toEqual([orgRow.id, projectRow.id, rolelessRow.id].sort());
+        expect(ids(everyProject)).toEqual([projectRow.id, otherProjectRow.id].sort());
+        expect(ids(oneIdentity)).toEqual([orgRow.id, otherProjectRow.id].sort());
         expect(
-          new Map(bySlug.map((row) => [row.id, row.roles.map((role) => role.customRoleSlug ?? role.role)]))
-        ).toEqual(
-          new Map([
-            [adminRow.id, ["admin"]],
-            [mixedRow.id, ["deployer"]]
-          ])
-        );
-        expect(notMember.map((row) => row.id).sort()).toEqual([adminRow.id, mixedRow.id].sort());
-        expect(oneIdentity.map((row) => row.id)).toEqual([mixedRow.id]);
-        expect(
-          await membershipStore.listIdentityMembershipRows({
-            orgId,
-            includeOrgScope: true,
-            withRoles: false,
-            identityId: "not-a-uuid"
-          })
+          await membershipStore.listScopeIdentityMemberships({ orgId, includeOrgScope: true, identityId: "not-a-uuid" })
         ).toEqual([]);
-        expect(
-          await membershipStore.listIdentityMembershipRows({ orgId, includeOrgScope: false, withRoles: false })
-        ).toEqual([]);
+        expect(await membershipStore.listScopeIdentityMemberships({ orgId, includeOrgScope: false })).toEqual([]);
       });
-    });
 
-    describe("listIdentityMembershipDetails", () => {
-      test("should return every column and role of identity memberships, and skip other ids", async () => {
+      test("should return every column and role, in the order the roles were assigned", async () => {
         // Setup
-        const { seed, membershipStore, orgId, newIdentity, newUser } = await arrange();
+        const { seed, membershipStore, orgId, newIdentity } = await arrange();
         const identityId = await newIdentity(orgId);
         const custom = await seed.role({ owner: { orgId }, slug: "deployer", permissions: [{ action: "read" }] });
-        const identityRow = await seed.membership({
+        const loggedIn = new Date("2026-01-02T03:04:05.000Z");
+        const row = await seed.membership({
           scope: AccessScope.Organization,
           orgId,
           actor: { identityId },
-          roles: [{ role: "custom", customRoleId: custom.id }]
+          lastLoginTime: loggedIn,
+          lastLoginAuthMethod: "universal-auth",
+          roles: [{ role: "admin" }, { role: "custom", customRoleId: custom.id }, { role: "member" }]
         });
         const rolelessRow = await seed.membership({
           scope: AccessScope.Organization,
@@ -790,41 +711,38 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           actor: { identityId: await newIdentity(orgId) },
           roles: []
         });
-        const userRow = await seed.membership({
-          scope: AccessScope.Organization,
-          orgId,
-          actor: { userId: await newUser() }
-        });
+        const assignmentOrder = [...row.roles]
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : Number(a.id > b.id)))
+          .map((role) => role.id);
 
         // Action
-        const details = await membershipStore.listIdentityMembershipDetails([
-          identityRow.id,
-          rolelessRow.id,
-          userRow.id,
-          randomUUID()
-        ]);
+        const memberships = await membershipStore.listScopeIdentityMemberships({ orgId, includeOrgScope: true });
 
         // Assert
-        const byId = new Map(details.map((detail) => [detail.id, detail]));
-        expect([...byId.keys()].sort()).toEqual([identityRow.id, rolelessRow.id].sort());
-        expect(byId.get(identityRow.id)).toMatchObject({
-          id: identityRow.id,
+        const byId = new Map(memberships.map((membership) => [membership.id, membership]));
+        const detail = byId.get(row.id);
+        expect(detail).toMatchObject({
+          id: row.id,
           scope: AccessScope.Organization,
           scopeOrgId: orgId,
           actorIdentityId: identityId,
-          roles: [
-            {
-              id: identityRow.roles[0].id,
-              role: "custom",
-              customRoleId: custom.id,
-              customRoleSlug: "deployer",
-              customRolePermissions: [{ action: "read" }],
-              isTemporary: false
-            }
-          ]
+          lastLoginTime: loggedIn,
+          lastLoginAuthMethod: "universal-auth"
+        });
+        expect(detail?.roles.map((role) => role.id)).toEqual(assignmentOrder);
+        expect(detail?.roles.find((role) => role.customRoleId === custom.id)).toMatchObject({
+          role: "custom",
+          customRoleSlug: "deployer",
+          customRoleName: "deployer",
+          customRolePermissions: [{ action: "read" }],
+          isTemporary: false
+        });
+        expect(detail?.roles.find((role) => role.role === "admin")).toMatchObject({
+          customRoleId: null,
+          customRoleSlug: null,
+          customRolePermissions: null
         });
         expect(byId.get(rolelessRow.id)?.roles).toEqual([]);
-        expect(await membershipStore.listIdentityMembershipDetails([])).toEqual([]);
       });
     });
 
@@ -869,27 +787,6 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           { identityId: stamped, orgId, lastLoginTime: loggedIn, lastLoginAuthMethod: "token-auth" }
         ]);
         expect(await membershipStore.listIdentityOrgLogins({ orgIds: [orgId], identityIds: [] })).toEqual([]);
-      });
-    });
-
-    describe("countIdentityMemberships", () => {
-      test("should count the scope's identity rows whatever their roles", async () => {
-        // Setup
-        const { seed, membershipStore, orgId, projectId, orgScope, projectScope, newIdentity, newUser } =
-          await arrange();
-        const [first, roleless, inProject] = await Promise.all(Array.from({ length: 3 }, () => newIdentity(orgId)));
-        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: first } });
-        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { identityId: roleless }, roles: [] });
-        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: await newUser() } });
-        await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { identityId: inProject } });
-
-        // Action
-        const orgCount = await membershipStore.countIdentityMemberships(orgScope);
-        const projectCount = await membershipStore.countIdentityMemberships(projectScope);
-
-        // Assert
-        expect(orgCount).toBe(2);
-        expect(projectCount).toBe(1);
       });
     });
   });

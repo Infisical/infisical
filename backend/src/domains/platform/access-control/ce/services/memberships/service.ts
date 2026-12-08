@@ -4,6 +4,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { logger } from "@app/lib/logger";
 
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
@@ -15,8 +16,7 @@ import {
   TGrantStore,
   TIdentityAttributeStore,
   TIdentityMembershipDetail,
-  TIdentityMembershipRow,
-  TIdentityMembershipRowsQuery,
+  TIdentityMembershipScopeQuery,
   TIdentityOrgLogin,
   TMembershipStore,
   TReachableProjectsPage,
@@ -41,6 +41,9 @@ import {
   TRemoveMembersResult
 } from "./membership-writes";
 import { MembershipsTransaction, TMembershipsTransaction } from "./memberships-transaction";
+
+// Memberships, not identities: an org holds at most about 1.2k identities, each in a few projects.
+const LARGE_IDENTITY_SCOPE = 50_000;
 
 // Passed in by the scope owner: Access Control never reads the plan.
 export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: boolean };
@@ -165,20 +168,16 @@ export type TMembershipService = {
   ): Promise<Set<string>>;
   // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
   countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
-  // The rows an identity listing pages in memory: a whole org's identity rows, slim. Read-only, not models.
-  listIdentityMembershipRows(
-    query: TIdentityMembershipRowsQuery,
+  // Every identity membership in the scope with every role, in assignment order, for a listing to page in memory.
+  listScopeIdentityMemberships(
+    query: TIdentityMembershipScopeQuery,
     options?: TReadOptions
-  ): Promise<TIdentityMembershipRow[]>;
-  // Every column and role of these identity memberships, for the page a listing returns.
-  listIdentityMembershipDetails(membershipIds: string[], options?: TReadOptions): Promise<TIdentityMembershipDetail[]>;
+  ): Promise<TIdentityMembershipDetail[]>;
   // The org rows of these identities in these orgs that have a login stamped.
   listIdentityOrgLogins(
     input: { orgIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<TIdentityOrgLogin[]>;
-  // Identity rows in the scope, whatever their roles.
-  countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number>;
   // The attributes (identity_metadata) of these users or identities; without orgId, every org's rows.
   listAttributes(
     input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
@@ -369,15 +368,18 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.countIdentitiesInProjects(projectIds, options);
   }
 
-  listIdentityMembershipRows(
-    query: TIdentityMembershipRowsQuery,
+  async listScopeIdentityMemberships(
+    query: TIdentityMembershipScopeQuery,
     options?: TReadOptions
-  ): Promise<TIdentityMembershipRow[]> {
-    return this.membershipStore.listIdentityMembershipRows(query, options);
-  }
-
-  listIdentityMembershipDetails(membershipIds: string[], options?: TReadOptions): Promise<TIdentityMembershipDetail[]> {
-    return this.membershipStore.listIdentityMembershipDetails(membershipIds, options);
+  ): Promise<TIdentityMembershipDetail[]> {
+    const memberships = await this.membershipStore.listScopeIdentityMemberships(query, options);
+    if (memberships.length > LARGE_IDENTITY_SCOPE) {
+      logger.warn(
+        { orgId: query.orgId, membershipCount: memberships.length },
+        "Loaded more identity memberships into memory for a listing than it is sized for"
+      );
+    }
+    return memberships;
   }
 
   listIdentityOrgLogins(
@@ -385,10 +387,6 @@ export class MembershipService implements TMembershipService {
     options?: TReadOptions
   ): Promise<TIdentityOrgLogin[]> {
     return this.membershipStore.listIdentityOrgLogins(input, options);
-  }
-
-  countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number> {
-    return this.membershipStore.countIdentityMemberships(scope, options);
   }
 
   listAttributes(

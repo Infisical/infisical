@@ -58,13 +58,12 @@ describe("compileMembershipSearch and passingRoles", () => {
     expect(passingRoles(compileMembershipSearch(undefined, [...ALL_COLUMNS]), "any", [])).toEqual([]);
   });
 
-  test("should expose a top-level role term for Access Control to filter by", () => {
+  test("should report that a search with a role term reads roles", () => {
     // Action
     const search = compileMembershipSearch({ role: "admin", $or: [{ name: "x" }] } as never, [...ALL_COLUMNS]);
 
     // Assert
     expect(search.referencesRole).toBe(true);
-    expect(search.requiredRole).toBe("admin");
   });
 
   test("should refuse an attribute it can't search", () => {

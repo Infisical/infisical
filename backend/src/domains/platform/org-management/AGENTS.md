@@ -59,11 +59,13 @@ to Org Core.
 - **Identity listings (`identityListingService`, ce, `ce/services/identity-listings/`):** the v1 `/api/v1/identities`
   list, search, get and project memberships, the v2 `/api/v2/identities/search` and `/search/count`, and v2
   `/api/v2/organizations/:orgId/identity-memberships` (`ce/router/identity-listing-router.ts`). `OrgIdentityListing`,
-  and Project Management's `ProjectIdentityListing`, load the whole scope into memory: Access Control's slim rows
-  (`listIdentityMembershipRows`) and Machine Identities' `listIdentityFacts`, then filter, sort, count and page in Node
-  (`lib/search-resource/membership-search.ts`), and load only the page in full. No one domain owns both the name and
-  the membership, so don't push a sort or a page back into SQL by joining their tables. That is sized for identities
-  being a billed seat, so an org rarely holds more than 10k; a scope over 20k rows logs a warning. Keep the filter
+  and Project Management's `ProjectIdentityListing`, load the whole scope into memory: Access Control's memberships
+  with their roles (`listScopeIdentityMemberships`) and Machine Identities' `listIdentityFacts`, then filter, sort,
+  count and page in Node (`lib/search-resource/membership-search.ts`); only the page's auth methods, metadata and
+  projects are read after. No one domain owns both the name and the membership, so don't push a sort or a page back
+  into SQL by joining their tables. That is sized for the largest org holding about 1.2k identities; Access Control
+  logs a warning for a read over 50k memberships. Leave out memberships without a role before paging, except in the
+  counts and the project member list, as the SQL they replaced did. Keep the filter
   matching the SQL it replaced: a role term is checked per role row, together with the name and `$or` terms on that
   same row (`compileMembershipSearch`), and strings sort by code point, which is what Postgres does on the default
   Alpine image. The v2 search checks a conditional project Read(Identity) rule per row through the `visible` callback

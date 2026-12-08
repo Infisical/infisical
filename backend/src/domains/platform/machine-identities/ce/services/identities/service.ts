@@ -573,8 +573,8 @@ export class IdentityService implements TIdentityService {
     return this.deps.listingStore.listOrgLevelIdentitiesByIds([...candidates].filter((id) => !alreadyIn.has(id)));
   }
 
-  async listIdentityFacts(filter: { identityIds: string[] } | { orgId: string }): Promise<TIdentityListingFact[]> {
-    return this.deps.listingStore.listIdentityFacts(filter);
+  async listIdentityFacts(identityIds: string[]): Promise<TIdentityListingFact[]> {
+    return this.deps.listingStore.listIdentityFacts(identityIds);
   }
 
   async listIdentityAuthMethods(identityIds: string[]): Promise<Map<string, IdentityAuthMethod[]>> {

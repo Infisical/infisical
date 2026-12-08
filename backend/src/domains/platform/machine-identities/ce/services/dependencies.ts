@@ -629,11 +629,8 @@ export type TIdentityListingStore = {
   ): Promise<{ docs: TIdentityRecord[]; count: number }>;
   // Of these identities, those no project owns.
   listOrgLevelIdentitiesByIds(identityIds: string[], options?: TReadOptions): Promise<TAvailableIdentity[]>;
-  // What the identity listings filter and sort by: these identities, or every identity the org owns.
-  listIdentityFacts(
-    filter: { identityIds: string[] } | { orgId: string },
-    options?: TReadOptions
-  ): Promise<TIdentityListingFact[]>;
+  // What the identity listings filter and sort by, for these identities.
+  listIdentityFacts(identityIds: string[], options?: TReadOptions): Promise<TIdentityListingFact[]>;
   // By identity id, in the order the API lists them. Ids that don't exist are left out.
   listAuthMethods(identityIds: string[], options?: TReadOptions): Promise<Map<string, IdentityAuthMethod[]>>;
 };

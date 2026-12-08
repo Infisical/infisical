@@ -12,7 +12,6 @@ import { Actor, TActorKind, TPrincipalActor } from "@app/domains/lib/actor-conte
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
-import { buildKnexFilterForSearchResource } from "@app/lib/search-resource/db";
 import { OrderByDirection } from "@app/lib/types";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
@@ -29,10 +28,8 @@ import {
   TGroupMembershipScope,
   TGroupMembershipView,
   TIdentityMembershipDetail,
-  TIdentityMembershipRow,
-  TIdentityMembershipRowsQuery,
+  TIdentityMembershipScopeQuery,
   TIdentityOrgLogin,
-  TIdentityRoleFilterColumn,
   TMembershipStore,
   TOrgActors,
   TOwnOrgMembershipState,
@@ -173,28 +170,21 @@ const scopeFilter = (knex: Knex, scope: TMembershipScope) => {
   return query;
 };
 
-const IDENTITY_ROLE_FILTER_COLUMNS: Record<TIdentityRoleFilterColumn, string> = {
-  role: `${TableName.MembershipRole}.role`,
-  customRoleSlug: `${TableName.Role}.slug`,
-  customRoleName: `${TableName.Role}.name`
+type TIdentityMembershipAssignmentRow = {
+  id: string;
+  membershipId: string;
+  role: string;
+  customRoleId: string | null;
+  isTemporary: boolean;
+  temporaryMode: string | null;
+  temporaryRange: string | null;
+  temporaryAccessStartTime: Date | null;
+  temporaryAccessEndTime: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
-type TIdentityMembershipDetailRow = TMemberships & {
-  membershipRoleId: string | null;
-  membershipRole: string;
-  customRoleId: string | null;
-  customRoleSlug: string | null;
-  customRoleName: string | null;
-  customRoleDescription: string | null;
-  customRolePermissions: unknown;
-  roleIsTemporary: boolean;
-  roleTemporaryMode: string | null;
-  roleTemporaryRange: string | null;
-  roleTemporaryAccessStartTime: Date | null;
-  roleTemporaryAccessEndTime: Date | null;
-  roleCreatedAt: Date;
-  roleUpdatedAt: Date;
-};
+type TCustomRoleRow = { id: string; slug: string; name: string; description: string | null; permissions: unknown };
 
 const toRoleRow = (membershipId: string, role: TRoleAssignmentRecord) => ({
   id: role.id,
@@ -567,23 +557,15 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async listIdentityMembershipRows(
-    {
-      orgId,
-      includeOrgScope,
-      projectIds = [],
-      identityId,
-      withRoles,
-      includeRoleless,
-      roleFilter
-    }: TIdentityMembershipRowsQuery,
+  async listScopeIdentityMemberships(
+    { orgId, includeOrgScope, projectIds = [], identityId }: TIdentityMembershipScopeQuery,
     options?: TReadOptions
-  ): Promise<TIdentityMembershipRow[]> {
+  ): Promise<TIdentityMembershipDetail[]> {
     if (!includeOrgScope && projectIds !== "all" && !projectIds.length) return [];
     if (identityId !== undefined && !isUuidV4(identityId)) return [];
     try {
       const knex = this.connection.reader(options);
-      const query = knex(TableName.Membership)
+      const base = knex(TableName.Membership)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)
         .whereNotNull(`${TableName.Membership}.actorIdentityId`)
         .where((qb) => {
@@ -598,140 +580,11 @@ export class MembershipStore implements TMembershipStore {
                   .where(inList(knex, `${TableName.Membership}.scopeProjectId`, projectIds, "text"))
             );
           }
-        })
-        .select(
-          knex.ref("id").withSchema(TableName.Membership),
-          knex.ref("actorIdentityId").withSchema(TableName.Membership).as("identityId"),
-          knex.ref("scope").withSchema(TableName.Membership),
-          knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
-          knex.ref("lastLoginTime").withSchema(TableName.Membership),
-          knex.ref("lastLoginAuthMethod").withSchema(TableName.Membership)
-        );
-      if (identityId) void query.where(`${TableName.Membership}.actorIdentityId`, identityId);
-      if (withRoles) {
-        void query
-          .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
-          .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
-          .select(
-            knex.ref("role").withSchema(TableName.MembershipRole),
-            knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
-            knex.ref("name").withSchema(TableName.Role).as("customRoleName")
-          );
-        if (roleFilter) {
-          buildKnexFilterForSearchResource(query, { role: roleFilter.condition }, () =>
-            roleFilter.columns.map((column) => IDENTITY_ROLE_FILTER_COLUMNS[column])
-          );
-        }
-      } else if (!includeRoleless) {
-        void query.whereExists(
-          (sub) =>
-            void sub
-              .select(knex.raw("1"))
-              .from(TableName.MembershipRole)
-              .whereRaw("?? = ??", [`${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`])
-        );
-      }
-
-      const rows = (await query) as (Omit<TIdentityMembershipRow, "roles"> & {
-        role?: string;
-        customRoleSlug?: string | null;
-        customRoleName?: string | null;
-      })[];
-      const byId = new Map<string, TIdentityMembershipRow>();
-      rows.forEach(({ role, customRoleSlug, customRoleName, ...membership }) => {
-        let row = byId.get(membership.id);
-        if (!row) {
-          row = { ...membership, roles: [] };
-          byId.set(membership.id, row);
-        }
-        if (role !== undefined) {
-          row.roles.push({ role, customRoleSlug: customRoleSlug ?? null, customRoleName: customRoleName ?? null });
-        }
-      });
-      return [...byId.values()];
+        });
+      if (identityId) void base.where(`${TableName.Membership}.actorIdentityId`, identityId);
+      return await MembershipStore.identityMembershipDetails(knex, base);
     } catch (error) {
-      throw new DatabaseError({ error, name: "List identity membership rows" });
-    }
-  }
-
-  async listIdentityMembershipDetails(
-    membershipIds: string[],
-    options?: TReadOptions
-  ): Promise<TIdentityMembershipDetail[]> {
-    if (!membershipIds.length) return [];
-    try {
-      const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.Membership)
-        .where(inList(knex, `${TableName.Membership}.id`, membershipIds, "uuid"))
-        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
-        .leftJoin(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
-        .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
-        .select(
-          `${TableName.Membership}.*`,
-          knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
-          knex.ref("role").withSchema(TableName.MembershipRole).as("membershipRole"),
-          knex.ref("customRoleId").withSchema(TableName.MembershipRole),
-          knex.ref("slug").withSchema(TableName.Role).as("customRoleSlug"),
-          knex.ref("name").withSchema(TableName.Role).as("customRoleName"),
-          knex.ref("description").withSchema(TableName.Role).as("customRoleDescription"),
-          knex.ref("permissions").withSchema(TableName.Role).as("customRolePermissions"),
-          knex.ref("isTemporary").withSchema(TableName.MembershipRole).as("roleIsTemporary"),
-          knex.ref("temporaryMode").withSchema(TableName.MembershipRole).as("roleTemporaryMode"),
-          knex.ref("temporaryRange").withSchema(TableName.MembershipRole).as("roleTemporaryRange"),
-          knex.ref("temporaryAccessStartTime").withSchema(TableName.MembershipRole).as("roleTemporaryAccessStartTime"),
-          knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole).as("roleTemporaryAccessEndTime"),
-          knex.ref("createdAt").withSchema(TableName.MembershipRole).as("roleCreatedAt"),
-          knex.ref("updatedAt").withSchema(TableName.MembershipRole).as("roleUpdatedAt")
-        )
-        .orderBy(`${TableName.MembershipRole}.createdAt`, "asc")
-        .orderBy(`${TableName.MembershipRole}.id`, "asc")) as TIdentityMembershipDetailRow[];
-
-      const byId = new Map<string, TIdentityMembershipDetail>();
-      rows.forEach(
-        ({
-          membershipRoleId,
-          membershipRole,
-          customRoleId,
-          customRoleSlug,
-          customRoleName,
-          customRoleDescription,
-          customRolePermissions,
-          roleIsTemporary,
-          roleTemporaryMode,
-          roleTemporaryRange,
-          roleTemporaryAccessStartTime,
-          roleTemporaryAccessEndTime,
-          roleCreatedAt,
-          roleUpdatedAt,
-          ...membership
-        }) => {
-          let detail = byId.get(membership.id);
-          if (!detail) {
-            detail = { ...membership, roles: [] };
-            byId.set(membership.id, detail);
-          }
-          if (!membershipRoleId) return;
-          detail.roles.push({
-            id: membershipRoleId,
-            role: membershipRole,
-            customRoleId: customRoleId ?? null,
-            customRoleSlug: customRoleSlug ?? null,
-            customRoleName: customRoleName ?? null,
-            customRoleDescription: customRoleDescription ?? null,
-            customRolePermissions: customRolePermissions ?? null,
-            isTemporary: Boolean(roleIsTemporary),
-            temporaryMode: roleTemporaryMode ?? null,
-            temporaryRange: roleTemporaryRange ?? null,
-            temporaryAccessStartTime: roleTemporaryAccessStartTime ?? null,
-            temporaryAccessEndTime: roleTemporaryAccessEndTime ?? null,
-            createdAt: roleCreatedAt,
-            updatedAt: roleUpdatedAt
-          });
-        }
-      );
-      return [...byId.values()];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List identity membership details" });
+      throw new DatabaseError({ error, name: "List scope identity memberships" });
     }
   }
 
@@ -755,18 +608,6 @@ export class MembershipStore implements TMembershipStore {
         )) as TIdentityOrgLogin[];
     } catch (error) {
       throw new DatabaseError({ error, name: "List identity org logins" });
-    }
-  }
-
-  async countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number> {
-    try {
-      const knex = this.connection.reader(options);
-      const [row] = (await scopeFilter(knex, scope)
-        .whereNotNull(`${TableName.Membership}.actorIdentityId`)
-        .count("* as count")) as { count?: string | number }[];
-      return toCount(row?.count);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count identity memberships" });
     }
   }
 
@@ -1604,6 +1445,68 @@ export class MembershipStore implements TMembershipStore {
         isActive: true
       })
       .whereNotNull("actorUserId");
+  }
+
+  // Every role of each membership, in the order they were assigned. Memberships, their role assignments and the custom
+  // roles are read apart: a role's permissions are large, and the same few roles repeat across a whole org.
+  private static async identityMembershipDetails(
+    knex: Knex,
+    base: Knex.QueryBuilder
+  ): Promise<TIdentityMembershipDetail[]> {
+    const [memberships, assignments] = await Promise.all([
+      base.clone().select(`${TableName.Membership}.*`) as Promise<TMemberships[]>,
+      knex(TableName.MembershipRole)
+        .whereIn(`${TableName.MembershipRole}.membershipId`, base.clone().select(`${TableName.Membership}.id`))
+        .select(
+          "id",
+          "membershipId",
+          "role",
+          "customRoleId",
+          "isTemporary",
+          "temporaryMode",
+          "temporaryRange",
+          "temporaryAccessStartTime",
+          "temporaryAccessEndTime",
+          "createdAt",
+          "updatedAt"
+        )
+        .orderBy("createdAt", "asc")
+        .orderBy("id", "asc") as Promise<TIdentityMembershipAssignmentRow[]>
+    ]);
+    const customRoleIds = [...new Set(assignments.flatMap(({ customRoleId }) => (customRoleId ? [customRoleId] : [])))];
+    const customRoles = new Map(
+      (customRoleIds.length
+        ? ((await knex(TableName.Role)
+            .where(inList(knex, `${TableName.Role}.id`, customRoleIds, "uuid"))
+            .select("id", "slug", "name", "description", "permissions")) as TCustomRoleRow[])
+        : []
+      ).map((role) => [role.id, role])
+    );
+
+    const rolesByMembership = new Map<string, TIdentityMembershipDetail["roles"]>();
+    assignments.forEach((assignment) => {
+      const customRole = assignment.customRoleId ? customRoles.get(assignment.customRoleId) : undefined;
+      const role = {
+        id: assignment.id,
+        role: assignment.role,
+        customRoleId: assignment.customRoleId ?? null,
+        customRoleSlug: customRole?.slug ?? null,
+        customRoleName: customRole?.name ?? null,
+        customRoleDescription: customRole?.description ?? null,
+        customRolePermissions: customRole?.permissions ?? null,
+        isTemporary: Boolean(assignment.isTemporary),
+        temporaryMode: assignment.temporaryMode ?? null,
+        temporaryRange: assignment.temporaryRange ?? null,
+        temporaryAccessStartTime: assignment.temporaryAccessStartTime ?? null,
+        temporaryAccessEndTime: assignment.temporaryAccessEndTime ?? null,
+        createdAt: assignment.createdAt,
+        updatedAt: assignment.updatedAt
+      };
+      const roles = rolesByMembership.get(assignment.membershipId);
+      if (roles) roles.push(role);
+      else rolesByMembership.set(assignment.membershipId, [role]);
+    });
+    return memberships.map((membership) => ({ ...membership, roles: rolesByMembership.get(membership.id) ?? [] }));
   }
 
   private static async withRoles(knex: Knex, rows: TMemberships[]): Promise<Membership[]> {

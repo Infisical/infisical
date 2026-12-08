@@ -4,7 +4,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
 import {
-  TIdentityMembershipRowsQuery,
+  TIdentityMembershipScopeQuery,
   TPrincipalScope,
   TReachableProjectsPage,
   TUserAccountState,
@@ -113,16 +113,11 @@ export class FakeMembershipService implements TMembershipService {
   countIdentitiesInProjects = (projectIds: string[]) =>
     this.access.membershipService.countIdentitiesInProjects(projectIds);
 
-  listIdentityMembershipRows = (query: TIdentityMembershipRowsQuery) =>
-    this.access.membershipService.listIdentityMembershipRows(query);
-
-  listIdentityMembershipDetails = (membershipIds: string[]) =>
-    this.access.membershipService.listIdentityMembershipDetails(membershipIds);
+  listScopeIdentityMemberships = (query: TIdentityMembershipScopeQuery) =>
+    this.access.membershipService.listScopeIdentityMemberships(query);
 
   listIdentityOrgLogins = (input: { orgIds: string[]; identityIds: string[] }) =>
     this.access.membershipService.listIdentityOrgLogins(input);
-
-  countIdentityMemberships = (scope: TMembershipScope) => this.access.membershipService.countIdentityMemberships(scope);
 
   listAttributes = (input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string }) =>
     this.access.membershipService.listAttributes(input);

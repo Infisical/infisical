@@ -52,8 +52,8 @@ export type TIdentityMembershipReads = {
     identityId: string;
   }): Promise<TIdentityMembershipDetails | null>;
   listAvailableIdentities(input: { scope: TIdentityMembershipScope; rootOrgId: string }): Promise<TAvailableIdentity[]>;
-  // What the identity listings filter and sort by: these identities, or every identity the org owns.
-  listIdentityFacts(filter: { identityIds: string[] } | { orgId: string }): Promise<TIdentityListingFact[]>;
+  // What the identity listings filter and sort by, for these identities.
+  listIdentityFacts(identityIds: string[]): Promise<TIdentityListingFact[]>;
   // By identity id, in the order the API lists them. Ids that don't exist are left out.
   listIdentityAuthMethods(identityIds: string[]): Promise<Map<string, IdentityAuthMethod[]>>;
   // Adds the auth methods each row's identity is locked out of right now (Universal Auth, LDAP).

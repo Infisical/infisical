@@ -17,8 +17,8 @@ permission from what Access Control returns.
 - **Other domains read memberships and attributes in bulk through `membershipService`**, never by joining the
   tables: `listAttributes` (metadata of many users or identities; give `orgId` to narrow user rows to an org),
   `listDirectIdentityIds` (identities with a row of their own in a scope), `listIdentitiesWithActiveOrgAccess`,
-  `countIdentitiesInProjects`, and the identity listing reads (`listIdentityMembershipRows`, which loads a whole
-  scope's slim rows, then `listIdentityMembershipDetails`, `listIdentityOrgLogins` and `countIdentityMemberships`).
+  `countIdentitiesInProjects`, and the identity listing reads (`listScopeIdentityMemberships`, a whole scope's
+  identity memberships with every role, and `listIdentityOrgLogins`).
   Add a read here when a domain needs another shape.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`

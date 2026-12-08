@@ -19,8 +19,6 @@ type TSearchTerms = { name?: TSearchResourceOperator; role?: TSearchResourceOper
 
 export type TMembershipSearch = {
   referencesRole: boolean;
-  // The top-level role condition. Every role row that passes the search passes it, so Access Control can filter by it.
-  requiredRole?: TSearchResourceOperator;
   matches(name: string, role: TMembershipRoleKey | null): boolean;
 };
 
@@ -52,7 +50,6 @@ export const compileMembershipSearch = (
         )));
   return {
     referencesRole: required.role !== undefined || anyOf.some((terms) => terms.role !== undefined),
-    requiredRole: required.role,
     matches: (name, role) =>
       holds(required, name, role) && (anyOf.length === 0 || anyOf.some((terms) => holds(terms, name, role)))
   };
@@ -60,11 +57,11 @@ export const compileMembershipSearch = (
 
 // The role rows a membership passes the search with, or null when it fails. A search without role terms passes or
 // fails the membership whole and keeps its rows.
-export const passingRoles = (
+export const passingRoles = <TRole extends TMembershipRoleKey>(
   search: TMembershipSearch,
   name: string,
-  roles: TMembershipRoleKey[]
-): TMembershipRoleKey[] | null => {
+  roles: TRole[]
+): TRole[] | null => {
   if (!search.referencesRole) return search.matches(name, null) ? roles : null;
   const passing = roles.filter((role) => search.matches(name, role));
   return passing.length ? passing : null;

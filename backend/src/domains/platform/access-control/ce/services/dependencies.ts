@@ -8,7 +8,6 @@ import {
 } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
-import { TSearchResourceOperator } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
@@ -185,20 +184,16 @@ export type TMembershipStore = {
   ): Promise<Set<string>>;
   // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
   countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
-  // The identity rows of an org's identity listings, slim enough to load a whole org. See TIdentityMembershipRowsQuery.
-  listIdentityMembershipRows(
-    query: TIdentityMembershipRowsQuery,
+  // Every identity membership in the scope with every role, in assignment order; memberships without a role included.
+  listScopeIdentityMemberships(
+    query: TIdentityMembershipScopeQuery,
     options?: TReadOptions
-  ): Promise<TIdentityMembershipRow[]>;
-  // The identity memberships with these ids, with every role. Ids that aren't an identity membership are skipped.
-  listIdentityMembershipDetails(membershipIds: string[], options?: TReadOptions): Promise<TIdentityMembershipDetail[]>;
+  ): Promise<TIdentityMembershipDetail[]>;
   // The org rows of these identities in these orgs that have a login stamped.
   listIdentityOrgLogins(
     input: { orgIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<TIdentityOrgLogin[]>;
-  // Identity rows in the scope, whatever their roles.
-  countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number>;
   // Of these users, those whose org row with status accepted or unset is active: their own such row decides, and
   // without one any active such group row does. Pass a page of ids, not an unbounded list.
   findUsersWithActiveOrgMembership(
@@ -470,36 +465,13 @@ export type TGroupMembershipRoleView = {
   updatedAt: Date;
 };
 
-export type TIdentityRoleFilterColumn = "role" | "customRoleSlug" | "customRoleName";
-
-// Which identity rows of orgId to read: its org rows, and the rows of these projects ("all": every project of orgId).
-// Read-only listing rows, not models.
-export type TIdentityMembershipRowsQuery = {
+// Which identity memberships of orgId to read: its org rows, and the rows of these projects ("all": every project of
+// orgId). The identity listings load a whole scope, which stays small: identities are billed per seat.
+export type TIdentityMembershipScopeQuery = {
   orgId: string;
   includeOrgScope: boolean;
   projectIds?: string[] | "all";
   identityId?: string;
-  // Off: roles is empty, and only memberships holding a role are read unless includeRoleless is set.
-  withRoles: boolean;
-  includeRoleless?: boolean;
-  // Keeps only the role rows matching the condition in any of the columns, so roles holds only those. Needs withRoles.
-  roleFilter?: { condition: TSearchResourceOperator; columns: TIdentityRoleFilterColumn[] };
-};
-
-export type TIdentityMembershipRoleKey = {
-  role: string;
-  customRoleSlug: string | null;
-  customRoleName: string | null;
-};
-
-export type TIdentityMembershipRow = {
-  id: string;
-  identityId: string;
-  scope: AccessScope.Organization | AccessScope.Project;
-  projectId: string | null;
-  lastLoginTime: Date | null;
-  lastLoginAuthMethod: string | null;
-  roles: TIdentityMembershipRoleKey[];
 };
 
 export type TIdentityMembershipRoleDetail = TGroupMembershipRoleView & {

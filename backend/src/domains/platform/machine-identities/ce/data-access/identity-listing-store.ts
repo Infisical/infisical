@@ -124,18 +124,13 @@ export class IdentityListingStore implements TIdentityListingStore {
     }
   }
 
-  async listIdentityFacts(
-    filter: { identityIds: string[] } | { orgId: string },
-    options?: TReadOptions
-  ): Promise<TIdentityListingFact[]> {
-    if ("identityIds" in filter && !filter.identityIds.length) return [];
+  async listIdentityFacts(identityIds: string[], options?: TReadOptions): Promise<TIdentityListingFact[]> {
+    if (!identityIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const query = knex(TableName.Identity).select("id", "name", "orgId", "projectId", "hasDeleteProtection");
-      if ("identityIds" in filter)
-        void query.where(inList(knex, `${TableName.Identity}.id`, filter.identityIds, "uuid"));
-      else void query.where(`${TableName.Identity}.orgId`, filter.orgId);
-      return (await query) as TIdentityListingFact[];
+      return (await knex(TableName.Identity)
+        .where(inList(knex, `${TableName.Identity}.id`, identityIds, "uuid"))
+        .select("id", "name", "orgId", "projectId", "hasDeleteProtection")) as TIdentityListingFact[];
     } catch (error) {
       throw new DatabaseError({ error, name: "ListIdentityFacts" });
     }
