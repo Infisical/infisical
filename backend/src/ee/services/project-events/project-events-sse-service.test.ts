@@ -46,7 +46,7 @@ const buildService = ({
   const service = projectEventsSSEServiceFactory({
     projectEventsService: { subscribe: vi.fn(() => vi.fn()) },
     secretsPermissionService,
-    actorContextService: {},
+    actorContextService: { forSession: vi.fn(async () => actor) },
     licenseService: { getPlan: vi.fn(async () => ({ has: () => planAllowsSubscriptions })) },
     keyStore,
     projectEnvDAL: { find: vi.fn(async () => []) }
@@ -99,6 +99,7 @@ describe("projectEventsSSEService.subscribe connection cap", () => {
   afterEach(async () => {
     await close?.();
     close = undefined;
+    vi.useRealTimers();
   });
 
   // Other pods' subscribers hold all but `free` of the 100 slots.
@@ -152,5 +153,42 @@ describe("projectEventsSSEService.subscribe connection cap", () => {
       expect(await keyStore.sortedSetMembersPrimary(slotsKey)).not.toContain(client.id);
     });
     await expect(subscribe(service)).resolves.toMatchObject({ projectId: PROJECT_ID });
+  });
+
+  test("should take back a lost connection slot on the next heartbeat", async () => {
+    // Setup
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const keyStore = inMemoryKeyStore();
+    await fillSlots(keyStore, 1);
+    const { service } = buildService({ rules: subscribeToCreation, planAllowsSubscriptions: true, keyStore });
+    close = service.close;
+    const client = await subscribe(service);
+    await keyStore.releaseSortedSetSlot(slotsKey, client.id);
+
+    // Action
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+
+    // Assert
+    expect(await keyStore.sortedSetMembersPrimary(slotsKey)).toContain(client.id);
+    expect(client.stream.closed).toBe(false);
+  });
+
+  test("should close a stream whose lost slot was taken before the next heartbeat", async () => {
+    // Setup
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const keyStore = inMemoryKeyStore();
+    await fillSlots(keyStore, 1);
+    const { service } = buildService({ rules: subscribeToCreation, planAllowsSubscriptions: true, keyStore });
+    close = service.close;
+    const client = await subscribe(service);
+    await keyStore.releaseSortedSetSlot(slotsKey, client.id);
+    await keyStore.claimSortedSetSlot(slotsKey, "newcomer", 100, 180);
+
+    // Action
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+
+    // Assert
+    await vi.waitFor(() => expect(client.stream.closed).toBe(true));
+    expect(await keyStore.sortedSetMembersPrimary(slotsKey)).not.toContain(client.id);
   });
 });

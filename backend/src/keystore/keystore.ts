@@ -481,10 +481,9 @@ export type TKeyStoreFactory = {
   deleteIndexedItems: (arg: { indexKey: string; members: string[]; itemKeys: string[] }) => Promise<void>;
   sortedSetRangeByScore: (key: string, min: string | number, max: string | number) => Promise<string[]>;
   sortedSetMembersPrimary: (key: string) => Promise<string[]>;
-  // Slots are scored by expiry, so one frees itself once its holder stops refreshing. Claim prunes expired slots and
-  // only adds while under `limit`, atomically.
+  // Slots are scored by expiry, so one frees itself once its holder stops claiming it again. Claim prunes expired
+  // slots, then renews the member's slot or adds one while under `limit`, atomically.
   claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
-  refreshSortedSetSlot: (key: string, member: string, expiryInSeconds: number) => Promise<void>;
   releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
   // pg
   pgIncrementBy: (key: string, dto: { incr?: number; expiry?: string; tx?: Knex }) => Promise<number>;
@@ -925,19 +924,11 @@ export const keyStoreFactory = (
 
   const CLAIM_SORTED_SET_SLOT = `
     redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
-    if redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
+    if not redis.call("ZSCORE", KEYS[1], ARGV[4]) and redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
       return 0
     end
     redis.call("ZADD", KEYS[1], ARGV[3], ARGV[4])
     redis.call("EXPIRE", KEYS[1], ARGV[5])
-    return 1
-  `;
-
-  // XX so a late refresh can't bring back a slot that was released or pruned.
-  const REFRESH_SORTED_SET_SLOT = `
-    if redis.call("ZADD", KEYS[1], "XX", "CH", ARGV[1], ARGV[2]) == 1 then
-      redis.call("EXPIRE", KEYS[1], ARGV[3])
-    end
     return 1
   `;
 
@@ -954,17 +945,6 @@ export const keyStoreFactory = (
       String(expiryInSeconds)
     );
     return Number(result) === 1;
-  };
-
-  const refreshSortedSetSlot = async (key: string, member: string, expiryInSeconds: number) => {
-    await primaryRedis.eval(
-      REFRESH_SORTED_SET_SLOT,
-      1,
-      key,
-      String(Date.now() + expiryInSeconds * 1000),
-      member,
-      String(expiryInSeconds)
-    );
   };
 
   const releaseSortedSetSlot = async (key: string, member: string) => {
@@ -1109,7 +1089,6 @@ export const keyStoreFactory = (
     sortedSetRangeByScore,
     sortedSetMembersPrimary,
     claimSortedSetSlot,
-    refreshSortedSetSlot,
     releaseSortedSetSlot,
     streamAdd,
     streamLength,

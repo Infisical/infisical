@@ -50,7 +50,7 @@ describe("sorted-set slots", () => {
     expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(true);
   });
 
-  test("frees a slot whose holder stopped refreshing it", async () => {
+  test("frees a slot whose holder stopped renewing it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const keyStore = inMemoryKeyStore();
     await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
@@ -58,21 +58,21 @@ describe("sorted-set slots", () => {
     expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(true);
   });
 
-  test("keeps a refreshed slot past its first expiry", async () => {
+  test("renews a held slot without taking another", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const keyStore = inMemoryKeyStore();
     await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
     vi.setSystemTime(Date.now() + 50 * 1000);
-    await keyStore.refreshSortedSetSlot("slots", "a", 60);
+    expect(await keyStore.claimSortedSetSlot("slots", "a", 1, 60)).toBe(true);
     vi.setSystemTime(Date.now() + 50 * 1000);
     expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(false);
   });
 
-  test("does not bring back a released slot on refresh", async () => {
+  test("does not take back a lost slot once the others are taken", async () => {
     const keyStore = inMemoryKeyStore();
     await keyStore.claimSortedSetSlot("slots", "a", 1, 60);
     await keyStore.releaseSortedSetSlot("slots", "a");
-    await keyStore.refreshSortedSetSlot("slots", "a", 60);
-    expect(await keyStore.claimSortedSetSlot("slots", "b", 1, 60)).toBe(true);
+    await keyStore.claimSortedSetSlot("slots", "b", 1, 60);
+    expect(await keyStore.claimSortedSetSlot("slots", "a", 1, 60)).toBe(false);
   });
 });
