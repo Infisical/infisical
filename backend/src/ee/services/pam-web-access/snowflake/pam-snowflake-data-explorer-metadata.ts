@@ -69,11 +69,15 @@ const readSequence = (row: TShowKeyRow): number => {
   return Number(value ?? 0);
 };
 
-export const toPrimaryKeys = (rows: TShowKeyRow[]): string[] =>
-  [...rows]
+// SHOW can't be paged, so a key with as many columns as Max Rows Returned may be missing some, and editing a row
+// by part of its key would change others too. Such a table is treated as having no key, which makes it read-only.
+export const toPrimaryKeys = (rows: TShowKeyRow[], maxRowsReturned?: number | null): string[] => {
+  if (maxRowsReturned && rows.length >= maxRowsReturned) return [];
+  return [...rows]
     .sort((a, b) => readSequence(a) - readSequence(b))
     .map((row) => readCell(row, "column_name"))
     .filter(Boolean);
+};
 
 export type TForeignKey = {
   constraintName: string;

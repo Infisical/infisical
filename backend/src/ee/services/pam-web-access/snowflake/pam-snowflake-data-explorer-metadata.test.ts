@@ -26,6 +26,15 @@ describe("toPrimaryKeys", () => {
   test("no primary key", () => {
     expect(toPrimaryKeys([])).toEqual([]);
   });
+
+  test("drops a key that Max Rows Returned may have cut short", () => {
+    const rows = [
+      { column_name: "a", key_sequence: 1 },
+      { column_name: "b", key_sequence: 2 }
+    ];
+    expect(toPrimaryKeys(rows.slice(0, 1), 1)).toEqual([]);
+    expect(toPrimaryKeys(rows, 3)).toEqual(["a", "b"]);
+  });
 });
 
 describe("toForeignKeys", () => {

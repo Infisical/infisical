@@ -143,7 +143,7 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
 
     return {
       columns: toColumns(columns),
-      primaryKeys: toPrimaryKeys(primaryKeyRows),
+      primaryKeys: toPrimaryKeys(primaryKeyRows, params.maxRowsReturned),
       foreignKeys: toForeignKeys(importedKeyRows)
     };
   };
