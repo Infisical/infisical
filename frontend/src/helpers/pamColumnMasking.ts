@@ -15,6 +15,8 @@ const SQL_MASK_LISTED_HELP =
   "Renamed columns are still masked, but computed values like upper(ssn) aren't, and views, partitioned tables and their partitions each need their own entries. Use Show only listed columns to cover those.";
 const SQL_SHOW_ONLY_HELP =
   "Computed values are masked too, so some client tools show [MASKED] in their schema views.";
+const MONGODB_ARRAY_HELP =
+  "Leave out array positions: payments.number covers the field in every element.";
 
 export const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape>> = {
   [PamAccountType.Postgres]: {
@@ -45,9 +47,8 @@ export const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape
     exact: false,
     placeholder: "crm.customers.address.street",
     wildcardExample: "crm.orders.*",
-    maskListedHelp:
-      "Fields an aggregation renames aren't masked. Use Show only listed fields to cover those.",
-    showOnlyHelp: "Fields an aggregation creates or renames are masked too."
+    maskListedHelp: `Fields an aggregation renames aren't masked. Use Show only listed fields to cover those. ${MONGODB_ARRAY_HELP}`,
+    showOnlyHelp: `Fields an aggregation creates or renames are masked too. ${MONGODB_ARRAY_HELP}`
   }
 };
 
