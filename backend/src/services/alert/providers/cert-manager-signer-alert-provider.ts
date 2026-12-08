@@ -9,7 +9,7 @@ import { CERT_MANAGER_SIGNER_RESOURCE_TYPE, SignerAlertEvent } from "@app/servic
 import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertPayload } from "../alert-channel-types";
-import { durationToDays, expirySeverity, formatUtcDate, humanizeDays } from "../alert-format-fns";
+import { durationToDays, expirySeverity, formatUtcDate } from "../alert-format-fns";
 import {
   ALERT_SCAN_LEAD_INTERVAL,
   AlertTriggerType,
@@ -24,6 +24,7 @@ import {
   assertCertManagerAdminAlertPermission,
   assertCertManagerAlertChannelTypesAllowed,
   assertNoAlertResource,
+  buildScopeWideExpiryPayload,
   buildPkiAlertTelemetryEvent,
   certificateDisplayName,
   expiryDedupWindowHours,
@@ -85,27 +86,14 @@ export const certManagerSignerAlertProviderFactory = ({
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
     `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/code-signing`;
 
-  const buildPayload = (alert: TAlertContext, targets: TSignerAlertCertificate[], viewUrl: string): TAlertPayload => {
-    const { alertBefore } = alert.condition as { alertBefore: string };
-
-    return {
-      alert: {
-        id: alert.id,
-        name: alert.name,
-        orgId: alert.orgId,
-        ...(alert.projectId ? { projectId: alert.projectId } : {}),
-        resourceType: alert.resourceType,
-        condition: alertBefore,
-        viewUrl
-      },
+  const buildPayload = (alert: TAlertContext, targets: TSignerAlertCertificate[], viewUrl: string): TAlertPayload =>
+    buildScopeWideExpiryPayload({
+      alert,
+      viewUrl,
       eventKey: SignerAlertEvent.CertificateExpiry,
-      eventLabel: "Expiration",
-      webhookType: `com.infisical.${SignerAlertEvent.CertificateExpiry}`,
-      webhookSource: getScopeWideAlertWebhookSource({ alertId: alert.id }),
       resourceKind: "Signer Certificate",
-      resourceOwnerKind: "Certificate Manager",
-      severity: expirySeverity(targets.map((target) => target.notAfter)),
-      summary: `${targets.length} signer certificate${targets.length === 1 ? "" : "s"} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
+      noun: { one: "signer certificate", many: "signer certificates" },
+      notAfters: targets.map((target) => target.notAfter),
       items: targets.map((certificate) => {
         const altNames = splitAltNames(certificate.altNames);
         return {
@@ -135,8 +123,7 @@ export const certManagerSignerAlertProviderFactory = ({
           }
         };
       })
-    };
-  };
+    });
 
   const assertPermission = async ({ action, projectId, resourceId, actor }: TAlertPermissionInput): Promise<void> => {
     if (!projectId) {

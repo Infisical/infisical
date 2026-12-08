@@ -333,3 +333,44 @@ export const buildCertificateAlertPayload = ({
     })
   };
 };
+
+// The payload shell shared by organization-wide expiry alerts (signers, CAs); each provider supplies its own items.
+export const buildScopeWideExpiryPayload = ({
+  alert,
+  viewUrl,
+  eventKey,
+  resourceKind,
+  noun,
+  notAfters,
+  items
+}: {
+  alert: TAlertContext;
+  viewUrl: string;
+  eventKey: string;
+  resourceKind: string;
+  noun: { one: string; many: string };
+  notAfters: Date[];
+  items: TAlertPayload["items"];
+}): TAlertPayload => {
+  const { alertBefore } = alert.condition as { alertBefore: string };
+  return {
+    alert: {
+      id: alert.id,
+      name: alert.name,
+      orgId: alert.orgId,
+      ...(alert.projectId ? { projectId: alert.projectId } : {}),
+      resourceType: alert.resourceType,
+      condition: alertBefore,
+      viewUrl
+    },
+    eventKey,
+    eventLabel: "Expiration",
+    webhookType: `com.infisical.${eventKey}`,
+    webhookSource: getScopeWideAlertWebhookSource({ alertId: alert.id }),
+    resourceKind,
+    resourceOwnerKind: "Certificate Manager",
+    severity: expirySeverity(notAfters),
+    summary: `${notAfters.length} ${notAfters.length === 1 ? noun.one : noun.many} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
+    items
+  };
+};

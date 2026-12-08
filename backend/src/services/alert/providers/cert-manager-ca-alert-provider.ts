@@ -9,7 +9,7 @@ import { CaAlertEvent, CERT_MANAGER_CA_RESOURCE_TYPE } from "@app/services/certi
 import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
 
 import { TAlertPayload } from "../alert-channel-types";
-import { durationToDays, expirySeverity, formatUtcDate, humanizeDays } from "../alert-format-fns";
+import { durationToDays, expirySeverity, formatUtcDate } from "../alert-format-fns";
 import {
   ALERT_SCAN_LEAD_INTERVAL,
   AlertTriggerType,
@@ -24,6 +24,7 @@ import {
   assertCertManagerAdminAlertPermission,
   assertCertManagerAlertChannelTypesAllowed,
   assertNoAlertResource,
+  buildScopeWideExpiryPayload,
   buildPkiAlertTelemetryEvent,
   expiryDedupWindowHours,
   ExpiryFieldsSchema,
@@ -80,27 +81,14 @@ export const certManagerCaAlertProviderFactory = ({
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
     `${getConfig().SITE_URL}/organizations/${alert.orgId}/cert-manager/certificate-authorities`;
 
-  const buildPayload = (alert: TAlertContext, targets: TCaAlertCertificate[], viewUrl: string): TAlertPayload => {
-    const { alertBefore } = alert.condition as { alertBefore: string };
-
-    return {
-      alert: {
-        id: alert.id,
-        name: alert.name,
-        orgId: alert.orgId,
-        ...(alert.projectId ? { projectId: alert.projectId } : {}),
-        resourceType: alert.resourceType,
-        condition: alertBefore,
-        viewUrl
-      },
+  const buildPayload = (alert: TAlertContext, targets: TCaAlertCertificate[], viewUrl: string): TAlertPayload =>
+    buildScopeWideExpiryPayload({
+      alert,
+      viewUrl,
       eventKey: CaAlertEvent.CertificateExpiry,
-      eventLabel: "Expiration",
-      webhookType: `com.infisical.${CaAlertEvent.CertificateExpiry}`,
-      webhookSource: getScopeWideAlertWebhookSource({ alertId: alert.id }),
       resourceKind: "CA Certificate",
-      resourceOwnerKind: "Certificate Manager",
-      severity: expirySeverity(targets.map((target) => target.notAfter)),
-      summary: `${targets.length} CA certificate${targets.length === 1 ? "" : "s"} expiring within ${humanizeDays(durationToDays(alertBefore))}`,
+      noun: { one: "CA certificate", many: "CA certificates" },
+      notAfters: targets.map((target) => target.notAfter),
       items: targets.map((ca) => ({
         id: ca.certificateId,
         title: ca.name,
@@ -124,8 +112,7 @@ export const certManagerCaAlertProviderFactory = ({
           notAfter: ca.notAfter.toISOString()
         }
       }))
-    };
-  };
+    });
 
   const assertPermission = async ({ action, projectId, resourceId, actor }: TAlertPermissionInput): Promise<void> => {
     if (!projectId) {
