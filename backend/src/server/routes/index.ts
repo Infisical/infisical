@@ -1014,6 +1014,7 @@ export const registerRoutes = async (
   const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
   const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
+  const certManagerCaAlertDAL = certManagerCaAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
     projectDAL
@@ -1092,7 +1093,7 @@ export const registerRoutes = async (
   alertProviderRegistry.register(
     certManagerCaAlertProviderFactory({
       projectPermissionService,
-      certManagerCaAlertDAL: certManagerCaAlertDALFactory(db),
+      certManagerCaAlertDAL,
       licenseService,
       certManagerProjectResolver
     })
@@ -4007,6 +4008,8 @@ export const registerRoutes = async (
   });
 
   const internalCertificateAuthorityService = internalCertificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -4142,6 +4145,8 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityService = certificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     oidcIssuerService,
     instanceConfigService,

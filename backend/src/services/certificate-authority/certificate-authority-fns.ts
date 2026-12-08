@@ -22,6 +22,8 @@ import {
 import { pick, unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
+import { TAlertServiceFactory } from "@app/services/alert/alert-service";
+import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 
 import { CERT_CLOCK_SKEW_MS } from "../certificate-common/certificate-constants";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
@@ -1090,23 +1092,40 @@ export const getCaKeySourceAuditMetadata = (configuration: unknown) =>
 export const deleteCaAndReleaseExternalKey = async ({
   caId,
   caName,
+  projectId,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
-  caKeySourceService
+  caKeySourceService,
+  certManagerCaAlertDAL,
+  alertService
 }: {
   caId: string;
   caName: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode">;
+  projectId: string;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode" | "transaction">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
+  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
   const releaseKeys = await caKeySourceService.prepareKeyReleases(caSecret ? [caSecret] : []);
 
-  const [deletedCa] = await certificateAuthorityDAL
-    .delete({ id: caId, hasDeleteProtection: false })
-    .catch(rethrowCaDeleteError);
+  // CA alerts name their CAs in condition.caIds, which nothing cascades from, so an alert whose last live CA this was
+  // goes with it rather than staying enabled with nothing to watch.
+  const deletedCa = await certificateAuthorityDAL.transaction(async (tx) => {
+    const [deleted] = await certificateAuthorityDAL
+      .delete({ id: caId, hasDeleteProtection: false }, tx)
+      .catch(rethrowCaDeleteError);
+    if (deleted) {
+      await alertService.deleteAlertsByIds(
+        await certManagerCaAlertDAL.findAlertIdsTargetingOnlyCaForUpdate({ projectId, caId }, tx),
+        tx
+      );
+    }
+    return deleted;
+  });
   if (!deletedCa) {
     const remainingCa = await certificateAuthorityDAL.findById(caId, certificateAuthorityDAL.primaryNode());
     if (!remainingCa) throw caNotFoundError(caId);

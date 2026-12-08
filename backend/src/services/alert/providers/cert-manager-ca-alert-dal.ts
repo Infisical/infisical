@@ -3,7 +3,9 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
+import { CERT_MANAGER_CA_RESOURCE_TYPE } from "@app/services/certificate-authority/ca-alert-events";
 
+import { findAlertIdsTargetingOnlyForUpdate } from "./cert-manager-alert-dal-fns";
 import {
   scanExpiringCertificates,
   TExpiringCertificatesScan,
@@ -99,5 +101,22 @@ export const certManagerCaAlertDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findExpiringCas, findProjectInternalCaIds, findCaNamesByIds };
+  const findAlertIdsTargetingOnlyCaForUpdate = async (
+    { projectId, caId }: { projectId: string; caId: string },
+    tx: Knex
+  ): Promise<string[]> => {
+    try {
+      return await findAlertIdsTargetingOnlyForUpdate(tx, {
+        resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
+        projectId,
+        field: "caIds",
+        liveTable: TableName.CertificateAuthority,
+        id: caId
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindAlertIdsTargetingOnlyCaForUpdate" });
+    }
+  };
+
+  return { findExpiringCas, findProjectInternalCaIds, findCaNamesByIds, findAlertIdsTargetingOnlyCaForUpdate };
 };
