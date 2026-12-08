@@ -63,7 +63,7 @@ jobs:
       - name: 🔠 Check for paths that collide on case-insensitive filesystems
         shell: bash
         run: |
-          collisions=$(git ls-files | sed -E 's/\.(d\.ts|[cm]?[jt]sx?|json)$//' | sort -u | awk '{ k = tolower($0); n[k]++; v[k] = v[k] "  " $0 "\n" } END { for (k in n) if (n[k] > 1) printf "%s", v[k] }')
+          collisions=$(git ls-files frontend | sed -E 's/\.(d\.ts|[cm]?[jt]sx?|json)$//' | sort -u | awk '{ k = tolower($0); n[k]++; v[k] = v[k] "  " $0 "\n" } END { for (k in n) if (n[k] > 1) printf "%s", v[k] }')
           if [ -n "$collisions" ]; then
             echo "These paths resolve to the same import on macOS and Windows. Rename one of each group:"
             printf "%b\n" "$collisions"
