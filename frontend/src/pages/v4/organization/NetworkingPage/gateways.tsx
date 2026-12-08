@@ -31,7 +31,12 @@ import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
-import { GatewayHealth, isGatewayRegistered, useGatewayHealthCheck } from "../../networking/health";
+import { GatewayConnectedCell } from "../../networking/connected-resources";
+import {
+  GatewayHealthCell,
+  isGatewayRegistered,
+  useGatewayHealthCheck
+} from "../../networking/health";
 import { NameDialog } from "../../networking/name-dialog";
 import type { NetworkingDialog } from "./NetworkingPage";
 import { PoolSheet, PoolsTable } from "./pools";
@@ -46,8 +51,6 @@ const compare = (a: TGatewayV2, b: TGatewayV2, columnId: string) => {
     return a.connectedResourcesCount - b.connectedResourcesCount || a.name.localeCompare(b.name);
   return a.name.localeCompare(b.name);
 };
-
-const resourcesLabel = (count: number) => `${count} resource${count === 1 ? "" : "s"}`;
 
 const Enforcement = ({ onUpgrade }: { onUpgrade: () => void }) => {
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
@@ -207,14 +210,20 @@ export const GatewaysPanel = ({
       width: 140,
       dropFirst: true,
       render: (gateway) =>
-        gateway.connectedResourcesCount > 0 ? resourcesLabel(gateway.connectedResourcesCount) : null
+        gateway.connectedResourcesCount > 0 ? (
+          <GatewayConnectedCell gatewayId={gateway.id} count={gateway.connectedResourcesCount} />
+        ) : null
     },
     {
       id: "health",
       header: "Health check",
       width: 160,
       render: (gateway) => (
-        <GatewayHealth gateway={gateway} checking={healthCheck.isChecking(gateway.id)} />
+        <GatewayHealthCell
+          gateway={gateway}
+          checking={healthCheck.isChecking(gateway.id)}
+          onCheck={() => healthCheck.run(gateway)}
+        />
       )
     }
   ];
