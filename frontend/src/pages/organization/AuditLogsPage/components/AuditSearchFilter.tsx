@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { InfoIcon, Loader2Icon, Plus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Loader2Icon, Plus, Search, Sparkles, TriangleAlert, X } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { Button, Kbd, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
@@ -200,7 +200,7 @@ const toChips = ({ filter, actorName }: TGeneratedAuditLogFilter): AppliedFilter
   );
 };
 
-type AiPreview = { chips: AppliedFilter[]; timeRange: AiTimeRange | null; notes: string[] };
+type AiPreview = { chips: AppliedFilter[]; timeRange: AiTimeRange | null };
 
 type Props = {
   filters: AppliedFilter[];
@@ -376,8 +376,7 @@ export const AuditSearchFilter = ({
                         : []),
                       ...toChips(result)
                     ],
-                    timeRange: toAiTimeRange(result),
-                    notes: result.notes
+                    timeRange: toAiTimeRange(result)
                   }
                 }
               : current
@@ -824,45 +823,32 @@ export const AuditSearchFilter = ({
               {aiRequest.question}
             </div>
             {aiPreview ? (
-              <>
-                <div className="space-y-1.5">
-                  <div className="text-xs text-muted">Generated query</div>
-                  <div className="flex flex-wrap gap-2">
-                    {aiPreview.chips.map((chip, index) =>
-                      renderPreviewChip(
-                        getDisplayLabel(chip.property),
-                        chip.label || chip.value,
-                        () =>
-                          updateAiPreview({
-                            chips: aiPreview.chips.filter((_, chipIndex) => chipIndex !== index)
-                          })
-                      )
+              <div className="space-y-1.5">
+                <div className="text-xs text-muted">Generated query</div>
+                <div className="flex flex-wrap gap-2">
+                  {aiPreview.chips.map((chip, index) =>
+                    renderPreviewChip(
+                      getDisplayLabel(chip.property),
+                      chip.label || chip.value,
+                      () =>
+                        updateAiPreview({
+                          chips: aiPreview.chips.filter((_, chipIndex) => chipIndex !== index)
+                        })
+                    )
+                  )}
+                  {aiPreview.timeRange &&
+                    renderPreviewChip(
+                      "time",
+                      formatAiTimeRange(aiPreview.timeRange, ai?.timezone ?? "UTC"),
+                      () => updateAiPreview({ timeRange: null })
                     )}
-                    {aiPreview.timeRange &&
-                      renderPreviewChip(
-                        "time",
-                        formatAiTimeRange(aiPreview.timeRange, ai?.timezone ?? "UTC"),
-                        () => updateAiPreview({ timeRange: null })
-                      )}
-                    {!aiPreview.chips.length && !aiPreview.timeRange && (
-                      <span className="text-xs text-muted">
-                        No filters. The search matches every event in the time range.
-                      </span>
-                    )}
-                  </div>
+                  {!aiPreview.chips.length && !aiPreview.timeRange && (
+                    <span className="text-xs text-muted">
+                      No filters. The search matches every event in the time range.
+                    </span>
+                  )}
                 </div>
-                {aiPreview.notes.map((note) => (
-                  <p key={note} className="flex items-start gap-1.5 text-xs text-muted">
-                    <InfoIcon
-                      className={twMerge(
-                        "mt-0.5 size-3 shrink-0",
-                        projectId ? "text-project" : "text-org"
-                      )}
-                    />
-                    {note}
-                  </p>
-                ))}
-              </>
+              </div>
             ) : (
               <div className="flex items-center gap-2 text-xs text-muted">
                 <Loader2Icon className="size-3 animate-spin" />

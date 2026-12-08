@@ -3,7 +3,8 @@ import { type DateRange } from "react-day-picker";
 import {
   FilterBar,
   type FilterBarField,
-  type FilterBarFilter
+  type FilterBarFilter,
+  type FilterBarOption
 } from "@infisical/cipher/patterns/filter-bar";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
@@ -45,7 +46,12 @@ import {
   userAgentTypeToNameMap
 } from "@app/hooks/api/auditLogs/constants";
 import { ActorType, EventType, UserAgentType } from "@app/hooks/api/auditLogs/enums";
-import type { Actor, AuditLog, TGetAuditLogsFilter } from "@app/hooks/api/auditLogs/types";
+import type {
+  Actor,
+  AuditLog,
+  TGeneratedAuditLogFilter,
+  TGetAuditLogsFilter
+} from "@app/hooks/api/auditLogs/types";
 import {
   AUDIT_LOG_EVENT_CLASSES,
   auditLogEventClassToNameMap
@@ -62,6 +68,7 @@ import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { aiFilters, aiRange, AskAiInput } from "./ask-ai";
 import { AUDIT_LOG_RANGE_PRESETS, DEFAULT_AUDIT_LOG_RANGE } from "./date-range-presets";
 import { EventClassesCard } from "./event-classes";
 import { AuditLogStreamsTab } from "./streams/streams";
@@ -416,6 +423,14 @@ const LogsTable = ({
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const [timezone, setTimezone] = useState(Timezone.Local);
+  // The search an AI answer replaced, which Revert puts back
+  const [beforeAi, setBeforeAi] = useState<{
+    filters: FilterBarFilter[];
+    range: string;
+    custom?: DateRange;
+  } | null>(null);
+  const [aiActor, setAiActor] = useState<FilterBarOption>();
+  const canAskAi = !actorId && (!project || project.type === ProjectType.SecretManager);
   const utc = timezone === Timezone.UTC;
   const columns = useMemo(
     () => makeColumns(setOpened, !project, !actorId, timezone),
@@ -488,6 +503,11 @@ const LogsTable = ({
       label: identity.name
     }))
   ];
+  // The AI can name an actor these lists don't hold, so its option keeps the chip readable
+  const withAiActor = (options: FilterBarOption[]) =>
+    aiActor && !options.some((option) => option.value === aiActor.value)
+      ? [...options, aiActor]
+      : options;
   const actorOptions = [
     ...(actorType && actorType !== ActorType.USER ? [] : (users.data ?? [])).map((member) => ({
       value: `${ActorType.USER}:${member.user.id}`,
@@ -563,7 +583,7 @@ const LogsTable = ({
             label: "Actor",
             type: "select" as const,
             searchable: true,
-            options: actorOptions
+            options: withAiActor(actorOptions)
           }
         ]
       : []),
@@ -574,7 +594,7 @@ const LogsTable = ({
             label: "Actor",
             type: "select" as const,
             searchable: true,
-            options: orgActorOptions,
+            options: withAiActor(orgActorOptions),
             onSearch: setActorSearch,
             loading: actorSearch.trim() !== actorQuery || orgIdentities.isPending
           }
@@ -630,8 +650,45 @@ const LogsTable = ({
   const reset = () => setAnchor(Date.now());
   const applyFilters = (next: FilterBarFilter[]) => {
     setFilters(next);
+    setBeforeAi(null);
     reset();
   };
+  const applyAiAnswer = (answer: TGeneratedAuditLogFilter) => {
+    setBeforeAi({ filters, range, custom });
+    setFilters(aiFilters(answer, filters));
+    if (answer.filter.actor && answer.actorName) {
+      setAiActor({
+        value: `${answer.filter.actorType}:${answer.filter.actor}`,
+        label: answer.actorName
+      });
+    }
+    const time = aiRange(answer);
+    if (time) {
+      setRange(time.range);
+      if (time.custom) setCustom(time.custom);
+    }
+    reset();
+  };
+  const revertAiAnswer = () => {
+    if (!beforeAi) return;
+    setFilters(beforeAi.filters);
+    setRange(beforeAi.range);
+    setCustom(beforeAi.custom);
+    setBeforeAi(null);
+    reset();
+  };
+  // Names mean more to the AI than the IDs these fields hold
+  const namedFields = new Set(["actor_id", "project"]);
+  const aiCurrentFilters = filters
+    .flatMap(({ field, values }) => {
+      const entry = fields.find(({ key }) => key === field);
+      const options = entry && "options" in entry && namedFields.has(field) ? entry.options : [];
+      return values.map((raw) => ({
+        property: field,
+        value: (options.find((option) => option.value === raw)?.label ?? raw).slice(0, 500)
+      }));
+    })
+    .slice(0, 25);
   const warnings: Record<string, string> = {
     ...(projectId
       ? {}
@@ -718,6 +775,20 @@ const LogsTable = ({
       value={filters}
       onChange={applyFilters}
       warnings={warnings}
+      baseline={beforeAi?.filters}
+      onRevert={beforeAi ? revertAiAnswer : undefined}
+      width={canAskAi ? "fill" : undefined}
+      search={
+        canAskAi ? (
+          <AskAiInput
+            projectId={project?.id}
+            refining={Boolean(beforeAi)}
+            currentFilters={aiCurrentFilters}
+            timezone={utc ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone}
+            onAnswer={applyAiAnswer}
+          />
+        ) : undefined
+      }
       actions={
         <DateRangeControls
           range={range}

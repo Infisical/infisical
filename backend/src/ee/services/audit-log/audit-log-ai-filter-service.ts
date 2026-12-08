@@ -51,19 +51,19 @@ export const auditLogAiFilterServiceFactory = ({
   membershipUserDAL,
   membershipIdentityService
 }: TAuditLogAiFilterServiceFactoryDep) => {
-  // The users or machine identities a name or ID could mean, or null when the requester can't list them
+  // The users or machine identities, among those the requester can view, that a name or ID could mean
   const $findActorCandidates = async (
     actorType: ActorType.USER | ActorType.IDENTITY,
     search: string,
     scopeData: AccessScopeData,
     actor: TActorContext
-  ): Promise<{ id: string; name: string; keys: (string | null | undefined)[] }[] | null> => {
+  ): Promise<{ id: string; name: string; keys: (string | null | undefined)[] }[]> => {
     const isId = z.string().uuid().safeParse(search).success;
 
     if (actorType === ActorType.USER) {
       const permission = await orgPermissionService.getOrgPermission({ actor });
       if (!permission.can({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member })) {
-        return null;
+        return [];
       }
       // Matched in the whole organization, since project access can come through a group
       const { data } = await membershipUserDAL.findUsers({
@@ -100,40 +100,23 @@ export const auditLogAiFilterServiceFactory = ({
         keys: [identity.id, identity.name]
       }));
     } catch (error) {
-      if (error instanceof NotFoundError) return [];
-      if (error instanceof PermissionDeniedError) return null;
+      if (error instanceof NotFoundError || error instanceof PermissionDeniedError) return [];
       throw error;
     }
   };
 
-  // Audit logs store the actor's ID, so the name the question uses is matched against members
+  // Audit logs store the actor's ID, so the name the question uses is matched against members. A name that
+  // matches no one, or more than one, sets no actor.
   const $resolveActor = async (
     actorType: ActorType.USER | ActorType.IDENTITY,
     search: string,
     scopeData: AccessScopeData,
     actor: TActorContext
   ) => {
-    const kind = actorType === ActorType.USER ? "user" : "machine identity";
-    const where =
-      actorType === ActorType.IDENTITY && scopeData.scope === AccessScope.Project ? "project" : "organization";
     const candidates = await $findActorCandidates(actorType, search, scopeData, actor);
-    if (!candidates) {
-      return {
-        actor: null,
-        note: `You can't view this ${where}'s ${kind === "user" ? "members" : "machine identities"}, so the search isn't limited to one ${kind}.`
-      };
-    }
-
     const exact = candidates.filter(({ keys }) => keys.some((key) => key?.toLowerCase() === search.toLowerCase()));
     const [match, ...others] = exact.length ? exact : candidates;
-    if (match && !others.length) return { actor: match, note: null };
-
-    return {
-      actor: null,
-      note: candidates.length
-        ? `More than one ${kind} matches "${search}". Ask again with their ${actorType === ActorType.USER ? "email" : "full name"}.`
-        : `No ${kind} in this ${where} matches "${search}", so the search isn't limited to one ${kind}.`
-    };
+    return match && !others.length ? match : null;
   };
 
   const generateFilter = async (
@@ -176,7 +159,6 @@ export const auditLogAiFilterServiceFactory = ({
       prompt: buildAuditLogAiFilterPrompt({ question: prompt, now, timezone, scope, currentFilters }),
       tool: AUDIT_LOG_AI_FILTER_TOOL
     });
-    const notes = [...(answer.notes ?? [])];
 
     let actorType = answer.actorType ?? null;
     let matchedActor: { id: string; name: string } | null = null;
@@ -186,51 +168,32 @@ export const auditLogAiFilterServiceFactory = ({
         actorType === ActorType.USER || actorType === ActorType.IDENTITY
           ? [actorType]
           : [ActorType.USER, ActorType.IDENTITY];
-      const actorNotes: string[] = [];
       for await (const candidateType of candidateTypes) {
-        const resolved = await $resolveActor(candidateType, answer.actor, scopeData, actor);
-        if (resolved.actor) {
-          matchedActor = resolved.actor;
+        matchedActor = await $resolveActor(candidateType, answer.actor, scopeData, actor);
+        if (matchedActor) {
           actorType = candidateType;
           break;
         }
-        actorNotes.push(resolved.note);
       }
-      if (!matchedActor) notes.push(...actorNotes);
     }
 
-    let environment = answer.environment ?? null;
-    let secretPath = answer.secretPath ? canonicalizeSecretPath(answer.secretPath) : null;
-    let secretKey = answer.secretKey ?? null;
-    if (environment || secretPath || secretKey) {
-      const coversSecretEvents =
-        !answer.eventType.length || answer.eventType.some((eventType) => filterableSecretEvents.includes(eventType));
-      if (!projectId || !coversSecretEvents) {
-        environment = null;
-        secretPath = null;
-        secretKey = null;
-        notes.push(
-          projectId
-            ? "Environment, folder and secret filters only apply to reading and changing secrets, so they aren't used."
-            : "Open a project's audit logs to search by environment, folder or secret."
-        );
-      } else if (environment) {
-        const search = environment.toLowerCase();
-        const match = environments.find(
-          ({ slug, name }) => slug.toLowerCase() === search || name.toLowerCase() === search
-        );
-        if (!match) {
-          notes.push(`"${environment}" isn't an environment in this project, so the search covers every environment.`);
-        }
-        environment = match?.slug ?? null;
-      }
-    }
+    // Environment, folder and secret filters only exist in a project, and only events that read or change secrets
+    // record them
+    const secretFiltersApply =
+      Boolean(projectId) &&
+      (!answer.eventType.length || answer.eventType.some((eventType) => filterableSecretEvents.includes(eventType)));
+    const environmentSearch = answer.environment?.toLowerCase();
+    const environment =
+      (secretFiltersApply &&
+        environmentSearch &&
+        environments.find(
+          ({ slug, name }) => slug.toLowerCase() === environmentSearch || name.toLowerCase() === environmentSearch
+        )?.slug) ||
+      null;
+    const secretPath = secretFiltersApply && answer.secretPath ? canonicalizeSecretPath(answer.secretPath) : null;
+    const secretKey = (secretFiltersApply && answer.secretKey) || null;
 
     const timeRange = resolveAuditLogAiTimeRange(answer.timeRange, now);
-    if (timeRange?.note) notes.push(timeRange.note);
-    if (answer.timeRange?.start && !timeRange) {
-      notes.push("The question's period isn't in the past, so the time range doesn't change.");
-    }
 
     return {
       filter: {
@@ -246,8 +209,7 @@ export const auditLogAiFilterServiceFactory = ({
       },
       actorName: matchedActor?.name ?? null,
       relativeTimeRange: timeRange?.relativeTimeRange ?? null,
-      refinesCurrentSearch: answer.refinesCurrentSearch,
-      notes
+      refinesCurrentSearch: answer.refinesCurrentSearch
     };
   };
 

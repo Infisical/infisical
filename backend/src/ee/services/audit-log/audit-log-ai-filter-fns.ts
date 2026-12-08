@@ -42,12 +42,7 @@ export const AUDIT_LOG_AI_FILTER_TOOL = {
     refinesCurrentSearch: z
       .boolean()
       .default(false)
-      .describe("True when the question refines the current search instead of starting a new one."),
-    notes: z
-      .array(z.string().trim().min(1).max(300))
-      .max(5)
-      .optional()
-      .describe("Parts of the question the filter can't express or only approximates.")
+      .describe("True when the question refines the current search instead of starting a new one.")
   })
 };
 
@@ -62,9 +57,8 @@ Fields:
 - actorType: "user" for people, "identity" for machine identities.
 - actor: one specific user or machine identity, as the question names them. Give an email or username when the question has one, otherwise the person's name or the machine identity's name as the question gives it. Set actorType with it.
 - userAgentType: the client the request came from. "web" is the Infisical web app and "cli" is the Infisical CLI.
-- environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${filterableSecretEvents.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names. When a filter you set drops events the question asked about, add a note that names them.
+- environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${filterableSecretEvents.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names.
 - timeRange: the period the question asks about. Use "last" for a window that ends now: a number and a unit, m (minutes), h (hours), d (days), w (weeks) or M (months), up to ${MAX_RANGE_MONTHS}M. Use "start" and "end" for a fixed period such as yesterday or last Sunday, as ISO 8601 times with the user's UTC offset. Leave timeRange out when the question doesn't name a period.
-- notes: one short sentence for each part of the question these fields can't express or only approximate, written to the user. Leave notes out when the filter answers the question exactly.
 
 Event guide. Event names don't always say what they cover, so use these sets:
 - Reading or accessing secrets: get-secrets and get-secret (the API, CLI, SDKs and integrations fetching values), dashboard-list-secrets (the web app listing secrets without their values), dashboard-get-secret-value (revealing a value in the web app) and dashboard-get-secret-version-value (revealing an earlier version's value). Leave out dashboard-list-secrets only when the question is about secret values.
@@ -138,9 +132,7 @@ const RELATIVE_UNIT_MS: Record<string, number> = {
 export const resolveAuditLogAiTimeRange = (
   timeRange: TAuditLogAiFilterAnswer["timeRange"],
   now: Date
-): { relativeTimeRange: string | null; startDate: Date; endDate: Date; note: string | null } | null => {
-  const tooLongNote = `Audit logs can be searched ${MAX_RANGE_MONTHS} months at a time, so the search covers the last ${MAX_RANGE_MONTHS} months of the period.`;
-
+): { relativeTimeRange: string | null; startDate: Date; endDate: Date } | null => {
   const relative = timeRange?.last?.match(RELATIVE_TIME_RANGE_REGEX);
   if (relative) {
     const amount = Number(relative[1]);
@@ -148,26 +140,20 @@ export const resolveAuditLogAiTimeRange = (
     const startDate =
       unit === "M" ? addMonths(now, -amount) : new Date(now.getTime() - amount * RELATIVE_UNIT_MS[unit]);
     if (addMonths(startDate, MAX_RANGE_MONTHS) < now) {
-      return {
-        relativeTimeRange: `${MAX_RANGE_MONTHS}M`,
-        startDate: addMonths(now, -MAX_RANGE_MONTHS),
-        endDate: now,
-        note: tooLongNote
-      };
+      return { relativeTimeRange: `${MAX_RANGE_MONTHS}M`, startDate: addMonths(now, -MAX_RANGE_MONTHS), endDate: now };
     }
-    return { relativeTimeRange: `${amount}${unit}`, startDate, endDate: now, note: null };
+    return { relativeTimeRange: `${amount}${unit}`, startDate, endDate: now };
   }
 
   if (!timeRange?.start) return null;
 
   const endDate = timeRange.end && new Date(timeRange.end) < now ? new Date(timeRange.end) : now;
-  let startDate = new Date(timeRange.start);
+  const startDate = new Date(timeRange.start);
   if (startDate >= endDate) return null;
 
-  let note: string | null = null;
-  if (addMonths(startDate, MAX_RANGE_MONTHS) < endDate) {
-    startDate = addMonths(endDate, -MAX_RANGE_MONTHS);
-    note = tooLongNote;
-  }
-  return { relativeTimeRange: null, startDate, endDate, note };
+  return {
+    relativeTimeRange: null,
+    startDate: addMonths(startDate, MAX_RANGE_MONTHS) < endDate ? addMonths(endDate, -MAX_RANGE_MONTHS) : startDate,
+    endDate
+  };
 };

@@ -457,8 +457,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
             .describe(AUDIT_LOGS.GENERATE_FILTER.filter),
           actorName: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.actorName),
           relativeTimeRange: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.relativeTimeRange),
-          refinesCurrentSearch: z.boolean().describe(AUDIT_LOGS.GENERATE_FILTER.refinesCurrentSearch),
-          notes: z.string().array().describe(AUDIT_LOGS.GENERATE_FILTER.notes)
+          refinesCurrentSearch: z.boolean().describe(AUDIT_LOGS.GENERATE_FILTER.refinesCurrentSearch)
         })
       }
     },

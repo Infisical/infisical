@@ -11,14 +11,16 @@ describe("resolveAuditLogAiTimeRange", () => {
     expect(resolveAuditLogAiTimeRange({ last: "30d" }, now)).toEqual({
       relativeTimeRange: "30d",
       startDate: new Date("2026-11-03T21:00:00.000Z"),
-      endDate: now,
-      note: null
+      endDate: now
     });
   });
 
   test("limits a window longer than 3 months", () => {
-    expect(resolveAuditLogAiTimeRange({ last: "6M" }, now)).toMatchObject({ relativeTimeRange: "3M", endDate: now });
-    expect(resolveAuditLogAiTimeRange({ last: "6M" }, now)?.note).toContain("3 months");
+    expect(resolveAuditLogAiTimeRange({ last: "6M" }, now)).toEqual({
+      relativeTimeRange: "3M",
+      startDate: new Date("2026-09-03T21:00:00.000Z"),
+      endDate: now
+    });
   });
 
   test("keeps a fixed period, ending it no later than now", () => {
@@ -27,8 +29,7 @@ describe("resolveAuditLogAiTimeRange", () => {
     ).toEqual({
       relativeTimeRange: null,
       startDate: new Date("2026-12-01T23:00:00.000Z"),
-      endDate: new Date("2026-12-02T23:00:00.000Z"),
-      note: null
+      endDate: new Date("2026-12-02T23:00:00.000Z")
     });
     expect(
       resolveAuditLogAiTimeRange({ start: "2026-12-01T00:00:00Z", end: "2026-12-31T00:00:00Z" }, now)?.endDate
@@ -43,7 +44,6 @@ describe("resolveAuditLogAiTimeRange", () => {
   test("limits a fixed period longer than 3 months to its last 3 months", () => {
     const range = resolveAuditLogAiTimeRange({ start: "2026-01-01T00:00:00Z", end: "2026-12-01T00:00:00Z" }, now);
     expect(range?.startDate).toEqual(new Date("2026-09-01T00:00:00.000Z"));
-    expect(range?.note).toContain("3 months");
   });
 });
 

@@ -73,12 +73,12 @@ const ask = (harness: ReturnType<typeof createHarness>, projectId?: string) =>
   harness.generateFilter({ prompt: "question", projectId, timezone: "UTC", currentFilters: [] }, actor);
 
 describe("auditLogAiFilterService", () => {
-  test("matches a machine identity when the question names no actor type, with no note about users", async () => {
+  test("matches a machine identity when the question names no actor type", async () => {
     const listIdentities = vi.fn(async () => ({ data: [{ identity: { id: IDENTITY_ID, name: "ci-bot" } }] }));
     const result = await ask(createHarness({ answer: { actor: "ci-bot" }, listIdentities }));
 
     expect(result.filter).toMatchObject({ actorType: ActorType.IDENTITY, actor: IDENTITY_ID });
-    expect(result.notes).toEqual([]);
+    expect(result.actorName).toBe("ci-bot");
   });
 
   test("doesn't name machine identities the requester can't read", async () => {
@@ -92,12 +92,9 @@ describe("auditLogAiFilterService", () => {
 
     expect(result.filter.actor).toBeNull();
     expect(result.actorName).toBeNull();
-    expect(result.notes).toEqual([
-      "You can't view this project's machine identities, so the search isn't limited to one machine identity."
-    ]);
   });
 
-  test("finds a user by full name, and asks for an email when a first name matches more than one", async () => {
+  test("finds a user by full name, and picks no one when a first name matches more than one", async () => {
     const users = [sarah("sjones", "Jones"), sarah("slee", "Lee")];
 
     const byFullName = await ask(createHarness({ answer: { actorType: ActorType.USER, actor: "sarah lee" }, users }));
@@ -105,7 +102,6 @@ describe("auditLogAiFilterService", () => {
 
     const byFirstName = await ask(createHarness({ answer: { actorType: ActorType.USER, actor: "Sarah" }, users }));
     expect(byFirstName.filter.actor).toBeNull();
-    expect(byFirstName.notes[0]).toContain("Ask again with their email");
   });
 
   test("doesn't search for users without permission to read members", async () => {
@@ -114,7 +110,6 @@ describe("auditLogAiFilterService", () => {
     );
 
     expect(result.filter.actor).toBeNull();
-    expect(result.notes[0]).toContain("can't view this organization's members");
   });
 
   test("maps an environment name to its slug in a Secrets Management project", async () => {
