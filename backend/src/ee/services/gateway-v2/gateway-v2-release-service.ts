@@ -9,6 +9,8 @@ import { logger } from "@app/lib/logger";
 import { pickGatewayCliRelease } from "./gateway-v2-auto-update-fns";
 
 const GITHUB_CLI_RELEASES_URL = "https://api.github.com/repos/Infisical/cli/releases";
+const GITHUB_RELEASES_PER_PAGE = 100;
+const GITHUB_RELEASES_MAX_PAGES = 5;
 
 // How long a CLI release has to be public before gateways that follow the latest release move to it, so a bad
 // release can be pulled from GitHub before it reaches them.
@@ -28,23 +30,37 @@ export const gatewayV2ReleaseServiceFactory = ({ cronJob, keyStore }: TGatewayV2
 
   const refreshLatestVersion = async () => {
     try {
-      // One page: GitHub lists releases newest first, and the one we want is the newest that has soaked, which is
-      // never 100 releases back.
-      const { data } = await request.get<unknown>(GITHUB_CLI_RELEASES_URL, {
-        params: { per_page: 100 },
-        headers: { Accept: "application/vnd.github+json" },
-        timeout: 10_000
-      });
+      const now = new Date();
+      let latestVersion: string | null = null;
+      let hasNextPage = true;
+      let page = 1;
 
-      const releases = z.array(z.unknown()).safeParse(data);
-      if (!releases.success) {
-        logger.warn("gateway-auto-update: GitHub returned an unexpected body for the Infisical CLI releases");
-        return;
+      // GitHub lists releases newest first, so the first page with a release that has soaked holds the one we want.
+      while (!latestVersion && hasNextPage && page <= GITHUB_RELEASES_MAX_PAGES) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, headers } = await request.get<unknown>(GITHUB_CLI_RELEASES_URL, {
+          params: { per_page: GITHUB_RELEASES_PER_PAGE, page },
+          headers: { Accept: "application/vnd.github+json" },
+          timeout: 10_000
+        });
+
+        const releases = z.array(z.unknown()).safeParse(data);
+        if (!releases.success) {
+          logger.warn("gateway-auto-update: GitHub returned an unexpected body for the Infisical CLI releases");
+          return;
+        }
+
+        latestVersion = pickGatewayCliRelease(releases.data, now, GATEWAY_CLI_RELEASE_SOAK_MS);
+        hasNextPage = String(headers.link ?? "").includes('rel="next"');
+        page += 1;
       }
 
-      const latestVersion = pickGatewayCliRelease(releases.data, new Date(), GATEWAY_CLI_RELEASE_SOAK_MS);
       if (!latestVersion) {
-        logger.warn("gateway-auto-update: no Infisical CLI release has been public long enough to roll out");
+        logger.warn(
+          hasNextPage
+            ? `gateway-auto-update: none of the newest ${GITHUB_RELEASES_MAX_PAGES * GITHUB_RELEASES_PER_PAGE} Infisical CLI releases has been public long enough to roll out`
+            : "gateway-auto-update: no Infisical CLI release has been public long enough to roll out"
+        );
         return;
       }
 
