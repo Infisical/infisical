@@ -35,6 +35,7 @@ import { copyText } from "../../clipboard";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
 import { resolveV4Href } from "../../resolveV4Href";
+import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
 const nameSchema = z.string().trim().min(1, "Enter your name.");
 
@@ -452,10 +453,29 @@ const DeleteAccount = () => {
   );
 };
 
-export const GeneralTab = () => (
-  <Stack gap={24}>
-    <Profile />
-    <Sessions />
-    <DeleteAccount />
-  </Stack>
-);
+const ClassicUi = () => {
+  const switchToClassic = useSwitchToClassic();
+  return (
+    <SettingsCard
+      title="Classic UI"
+      description="Applies to this browser. Switch back anytime from Personal settings."
+      action={
+        <Button variant="outline" size="xs" onClick={() => switchToClassic("/personal-settings")}>
+          Switch to classic UI
+        </Button>
+      }
+    />
+  );
+};
+
+export const GeneralTab = () => {
+  const { v4Mode } = useRouteContext({ from: "/v4/personal-settings" });
+  return (
+    <Stack gap={24}>
+      <Profile />
+      <Sessions />
+      {v4Mode === "live" && <ClassicUi />}
+      <DeleteAccount />
+    </Stack>
+  );
+};
