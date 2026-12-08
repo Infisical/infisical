@@ -25,6 +25,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
@@ -33,7 +34,6 @@ import { readableFailure, saved } from "../../access/toast";
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { allResourcesSearch } from "../resource-view";
 import { ServiceIcon } from "../resources/shared";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";

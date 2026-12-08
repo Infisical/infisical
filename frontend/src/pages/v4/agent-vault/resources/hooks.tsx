@@ -40,6 +40,7 @@ import {
 } from "@app/components/agent-vault/hooks/hookSchema";
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -47,7 +48,6 @@ import { slugSchema } from "@app/lib/schemas";
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { allResourcesSearch } from "../resource-view";
 import { ServiceGlyph, ServiceIconStack } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");

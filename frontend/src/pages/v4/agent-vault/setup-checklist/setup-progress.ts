@@ -1,13 +1,13 @@
 import { useMatchRoute, useNavigate } from "@tanstack/react-router";
 
 import { canSetUpAgentVault } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { useLocalStorageState } from "@app/hooks";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { allResourcesSearch } from "../resource-view";
 
 const DISMISSED_STORAGE_KEY = "agentVaultSetupChecklistDismissed";
 

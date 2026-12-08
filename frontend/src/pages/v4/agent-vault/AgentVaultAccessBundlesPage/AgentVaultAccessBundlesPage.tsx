@@ -28,6 +28,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import type { TAgentVaultAccessBundleListItem } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -42,7 +43,6 @@ import {
   CreateSessionSheet,
   type TSessionAccessBundle
 } from "../AgentVaultSessionsPage/create-session-sheet";
-import { allResourcesSearch, isAllResourcesView } from "../resource-view";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AgentVaultDocs, nameList, plural } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";

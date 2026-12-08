@@ -1,9 +1,9 @@
 import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 
+import { agentVaultResourceViewSearchParams } from "@app/helpers/agentVaultResourceView";
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 
-import { agentVaultResourceViewSearchParams } from "../resource-view";
 import { AgentVaultAccessBundlesPage } from "./AgentVaultAccessBundlesPage";
 
 export const Route = createFileRoute(

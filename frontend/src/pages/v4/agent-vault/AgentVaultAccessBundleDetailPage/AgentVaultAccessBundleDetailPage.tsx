@@ -47,6 +47,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
@@ -60,7 +61,6 @@ import {
   CreateSessionButton,
   CreateSessionSheet
 } from "../AgentVaultSessionsPage/create-session-sheet";
-import { allResourcesSearch, isAllResourcesView } from "../resource-view";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AddBundleServicesDialog, AddBundleSkillsDialog } from "../resources/add-to-bundle-dialogs";
 import { targetOf, AgentVaultDocs } from "../resources/agent-vault-utils";

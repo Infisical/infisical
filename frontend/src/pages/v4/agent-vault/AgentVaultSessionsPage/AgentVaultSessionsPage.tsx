@@ -37,6 +37,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -63,7 +64,6 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultIntro } from "../intro";
-import { allResourcesSearch } from "../resource-view";
 import { ServiceIcon } from "../resources/shared";
 import {
   CreateSessionButton,

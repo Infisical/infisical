@@ -28,6 +28,7 @@ import {
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
@@ -38,7 +39,6 @@ import type { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/ag
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { allResourcesSearch } from "../resource-view";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import { DateCell, ServiceIcon } from "./shared";

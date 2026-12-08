@@ -41,6 +41,7 @@ import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { MAX_PERSONAL_VARIABLES, MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
 import { copyToClipboard } from "@app/helpers/clipboard";
 import {
@@ -61,7 +62,6 @@ import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { allResourcesSearch } from "../resource-view";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";

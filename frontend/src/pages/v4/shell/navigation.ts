@@ -1,9 +1,8 @@
 import type { IconName } from "@infisical/cipher/ui/icon";
 
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
-
-import { allResourcesSearch } from "../agent-vault/resource-view";
 
 export type ShellLevel =
   | "org"
