@@ -64,10 +64,12 @@ const scrubValue = (value: unknown, dropSensitiveKeys = false): unknown => {
 };
 
 const PAGE_URL_PROPERTY = /^\$.*(url|pathname|referrer)$/;
+const CAMPAIGN_PARAM =
+  /^(utm_.+|gclid|gad_source|gclsrc|dclid|gbraid|wbraid|fbclid|msclkid|twclid|li_fat_id|mc_cid|igshid|ttclid|rdt_cid|epik|qclid|sccid|irclid|_kx)$/i;
 const STORED_PAGE_URL_PROPERTY = /^(u|r|\$referrer)$/;
 
 // Page URLs carry resource names, folder paths and hostnames, so analytics only ever sees the
-// matched route (`/organizations/$orgId/...`) plus the query params that survive the scrub.
+// matched route (`/organizations/$orgId/...`) plus campaign params, never other query values.
 const toRoutePattern = (value: unknown) => {
   if (typeof value !== "string" || !/^(https?:\/\/|\/)/.test(value)) return value;
   let url: URL;
@@ -78,7 +80,10 @@ const toRoutePattern = (value: unknown) => {
   }
   if (url.origin !== window.location.origin) return `${url.origin}/`;
   const routeId = resolveRouteId?.(url.pathname);
-  const path = `${routeId ? routePattern(routeId) : "/:unmatched"}${scrubUrl(url.search)}`;
+  const campaign = new URLSearchParams(
+    [...url.searchParams].filter(([key]) => CAMPAIGN_PARAM.test(key))
+  ).toString();
+  const path = `${routeId ? routePattern(routeId) : "/:unmatched"}${campaign ? `?${campaign}` : ""}`;
   return value.startsWith("/") ? path : `${url.origin}${path}`;
 };
 
