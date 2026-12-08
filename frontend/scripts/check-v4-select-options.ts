@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
 
@@ -10,6 +10,7 @@ type Node = { type: string; start: number; end: number; [key: string]: unknown }
 type Count = { count: number } | { dynamic: string };
 
 const root = path.resolve(import.meta.dirname, "..");
+const sourceRoot = realpathSync(path.join(root, "src"));
 const programs = new Map<string, Node | null>();
 
 const parse = (file: string, text?: string): Node | null => {
@@ -46,7 +47,12 @@ const resolveImport = (from: string, source: string) => {
   if (!base) return undefined;
   return ["", ".ts", ".tsx", "/index.ts", "/index.tsx"]
     .map((suffix) => `${base}${suffix}`)
-    .find((candidate) => existsSync(candidate) && /\.tsx?$/.test(candidate));
+    .find(
+      (candidate) =>
+        existsSync(candidate) &&
+        /\.tsx?$/.test(candidate) &&
+        realpathSync(candidate).startsWith(`${sourceRoot}${path.sep}`)
+    );
 };
 
 const boundNames = (pattern: Node | null | undefined): string[] => {
