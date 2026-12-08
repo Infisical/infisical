@@ -74,7 +74,7 @@ const toRoutePattern = (value: unknown) => {
   if (typeof value !== "string" || !/^(https?:\/\/|\/)/.test(value)) return value;
   let url: URL;
   try {
-    url = new URL(value, window.location.origin);
+    url = new URL(value.startsWith("/") ? `${window.location.origin}${value}` : value);
   } catch {
     return undefined;
   }
