@@ -52,10 +52,14 @@ const askToday = () => {
   const today = new Date().toISOString().slice(0, 10);
   const days = state.days.includes(today) ? state.days : [...state.days, today];
   const due = days.length >= FEEDBACK_ASK_AFTER_DAYS;
-  localStorage.setItem(
-    ASK_STORAGE_KEY,
-    JSON.stringify({ days: days.slice(-FEEDBACK_ASK_AFTER_DAYS), done: due })
-  );
+  try {
+    localStorage.setItem(
+      ASK_STORAGE_KEY,
+      JSON.stringify({ days: days.slice(-FEEDBACK_ASK_AFTER_DAYS), done: due })
+    );
+  } catch {
+    return false;
+  }
   return due;
 };
 
@@ -113,11 +117,7 @@ export function FeedbackCard({
 
   const close = () => {
     clearTimeout(dismissTimeout.current);
-    if (sent) {
-      setFeedback("");
-      setSentiment(undefined);
-      setSent(false);
-    }
+    setSent(false);
     setError(undefined);
     onClose();
   };
@@ -137,6 +137,8 @@ export function FeedbackCard({
         submitterName: user.name,
         submitterEmail: user.email
       });
+    setFeedback("");
+    setSentiment(undefined);
     setSent(true);
     dismissTimeout.current = setTimeout(close, SENT_AUTO_DISMISS_MS);
   };
