@@ -1,6 +1,6 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
-import { AxiosError } from "axios";
+import { isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
@@ -558,7 +558,7 @@ const submitCertificateRequest = async (
       }
 
       if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
-      if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {
+      if (isAxiosError(error) && (!error.response || error.response.status >= 500)) {
         throw new CaOrderOutcomeUnknownError(
           `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate from template '${certificateRequest.template}' may have been issued: check the CA's issued and pending requests before requesting it again.`
         );

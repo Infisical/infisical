@@ -79,6 +79,11 @@ describe("Azure AD CS certificate submission", () => {
     expect((error as Error).message).toContain("check the CA's issued and pending requests");
   });
 
+  it("a lost response from the NTLM client's own axios copy is outcome unknown", async () => {
+    post.mockRejectedValue(Object.assign(new Error("socket hang up"), { isAxiosError: true, code: "ECONNRESET" }));
+    await expect(orderCertificate()).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+  });
+
   it("a server error on the submission is outcome unknown", async () => {
     post.mockRejectedValue(axiosError("ERR_BAD_RESPONSE", 503));
     await expect(orderCertificate()).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
