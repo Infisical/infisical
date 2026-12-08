@@ -147,7 +147,6 @@ export class GatewayEeModule {
     );
     this.gatewayRoutingService = new GatewayRoutingService(
       gatewayPoolStore,
-      this.gatewayConnectionService,
       this.loadCache,
       attemptContext
     );

@@ -3,11 +3,9 @@ import { GatewayTransportError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
-  TGatewayConnectionService,
   TGatewayPoolMemberFilter,
   TGatewayRecord,
   TGatewayRoutingService,
-  TGatewayV2ConnectionDetails,
   TRunWithPoolFailoverInput,
   TSelectGatewayFromPoolInput
 } from "../../../ce/services/dependencies";
@@ -24,7 +22,6 @@ const NO_HEALTHY_GATEWAYS_MESSAGE = "Gateway pool has no healthy gateways.";
 export class GatewayRoutingService implements TGatewayRoutingService {
   constructor(
     private readonly gatewayPoolStore: TGatewayPoolStore,
-    private readonly gatewayConnectionService: TGatewayConnectionService,
     private readonly loadCache: TGatewayLoadCache,
     private readonly attemptContext: TGatewayAttemptContext
   ) {}
@@ -189,23 +186,5 @@ export class GatewayRoutingService implements TGatewayRoutingService {
       return picked.id;
     }
     return null;
-  }
-
-  async getPlatformConnectionDetailsByPoolId({
-    poolId,
-    targetHost,
-    targetPort
-  }: {
-    poolId: string;
-    targetHost: string;
-    targetPort: number;
-  }): Promise<TGatewayV2ConnectionDetails | undefined> {
-    const selectedGateway = await this.selectGatewayFromPool({ poolId });
-
-    return this.gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-      gatewayId: selectedGateway.id,
-      targetHost,
-      targetPort
-    });
   }
 }

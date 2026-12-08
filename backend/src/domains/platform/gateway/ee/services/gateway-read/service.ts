@@ -24,15 +24,6 @@ export class GatewayReadService implements TGatewayReadService {
     return gateway ? gateway.toJSON() : null;
   }
 
-  findGatewayWithOrgName(gatewayId: string): Promise<TGatewayWithOrgName | null> {
-    return this.gatewayStore.findWithOrgName(gatewayId);
-  }
-
-  async findGatewayByName({ orgId, name }: { orgId: string; name: string }): Promise<TGatewayRecord | null> {
-    const gateway = await this.gatewayStore.findByName({ orgId, name });
-    return gateway ? gateway.toJSON() : null;
-  }
-
   async listGatewaysByIds({ orgId, gatewayIds }: { orgId: string; gatewayIds: string[] }): Promise<TGatewayRecord[]> {
     if (gatewayIds.length === 0) return [];
     const gateways = await this.gatewayStore.listByIds({ orgId, ids: gatewayIds });

@@ -1,8 +1,6 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTransportError } from "@app/lib/errors";
 
-import { TGatewayV2ConnectionDetails, TGetPlatformConnectionDetailsInput } from "../../../ce/services/dependencies";
-import { FakeGatewayConnectionService } from "../../../ce/testing/fake-gateway-connection-service";
 import { GatewayAttemptContext } from "../../clients/gateway-tunnel/attempt-context";
 import { Gateway } from "../../models/gateway";
 import { GatewayPool } from "../../models/gateway-pool";
@@ -35,16 +33,9 @@ const setup = ({ members = ["gw-a", "gw-b", "gw-c"] }: { members?: string[] } = 
   const gatewayStore = new InMemoryGatewayStore();
   const gatewayPoolStore = new InMemoryGatewayPoolStore(gatewayStore);
   const tracker = fakeTracker();
-  const connectionCalls: TGetPlatformConnectionDetailsInput[] = [];
-  const connectionService = new FakeGatewayConnectionService();
-  connectionService.getPlatformConnectionDetailsByGatewayId = async (input: TGetPlatformConnectionDetailsInput) => {
-    connectionCalls.push(input);
-    return { gatewayId: input.gatewayId } as unknown as TGatewayV2ConnectionDetails;
-  };
   const attemptContext = new GatewayAttemptContext();
   const routingService = new GatewayRoutingService(
     gatewayPoolStore,
-    connectionService,
     tracker as unknown as TGatewayLoadCache,
     attemptContext
   );
@@ -87,7 +78,6 @@ const setup = ({ members = ["gw-a", "gw-b", "gw-c"] }: { members?: string[] } = 
     addMember,
     nameOf,
     idOf,
-    connectionCalls,
     gatewayPoolStore,
     attemptContext
   };
@@ -455,24 +445,6 @@ describe("GatewayRoutingService.resolveEffectiveGatewayId", () => {
     expect(direct).toBe("pinned");
     expect(fromPool).toBe(h.idOf("gw-a"));
     expect(none).toBeNull();
-  });
-});
-
-describe("GatewayRoutingService.getPlatformConnectionDetailsByPoolId", () => {
-  test("should ask for connection details through the selected member", async () => {
-    // Setup
-    const h = setup({ members: ["gw-a"] });
-    await h.ready;
-
-    // Action
-    await h.routingService.getPlatformConnectionDetailsByPoolId({
-      poolId: h.pool.id,
-      targetHost: "db.internal",
-      targetPort: 5432
-    });
-
-    // Assert
-    expect(h.connectionCalls).toEqual([{ gatewayId: h.idOf("gw-a"), targetHost: "db.internal", targetPort: 5432 }]);
   });
 });
 

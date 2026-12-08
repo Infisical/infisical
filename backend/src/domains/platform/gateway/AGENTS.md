@@ -29,6 +29,9 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
   no request actor: their audits go on `actorContextService.system({ orgId })` with an explicit gateway or relay
   actor, and never fail the login. The auth-method view schema, validators and audit metadata come from Resource
   Auth's `ce/module`, which the KMIP router shares.
+- **Declared cross-domain reads** in `GatewayStore`, until their owners expose them: `findWithOrgName` inner-joins
+  `organizations` for the org name (connection details and `getGatewayById`), and `listByOrg` left-joins `identities`
+  for the name of a legacy identity-bound gateway. Add no others; read another domain through its service.
 - **Declared readers** outside the domain, until their owners migrate: `services/telemetry/telemetry-dal.ts` counts
   reachable gateways with `buildGatewayReachableSql`, and `ee/services/pam-session/pam-session-dal.ts` joins
   `gateways_v2` for the gateway name on session lists. Add no others; new code reads through `TGatewayReadService`.

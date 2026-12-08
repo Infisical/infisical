@@ -143,7 +143,9 @@ export class OrgGatewayCaService implements TOrgGatewayCaService {
   async getOrgCas(orgId: string): Promise<TOrgGatewayCas> {
     const cipher = await this.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
 
-    const existing = await this.orgGatewayCaStore.findByOrg(orgId);
+    // Primary, as legacy: a lagging replica would send concurrent first connects of a new org off to generate keys
+    // the lock then throws away.
+    const existing = await this.orgGatewayCaStore.findByOrg(orgId, { readFrom: ReadFrom.Primary });
     if (existing) return decryptCas(existing, cipher);
 
     const material = await generateCaMaterial(orgId, cipher);

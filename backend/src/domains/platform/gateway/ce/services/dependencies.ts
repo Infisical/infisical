@@ -21,9 +21,6 @@ export type TGatewayPoolMemberFilter = (gateway: TGatewayRecord) => boolean;
 export type TGatewayReadService = {
   // Null when missing, or when orgId is given and the gateway belongs to another org.
   findGatewayById(input: { gatewayId: string; orgId?: string }): Promise<TGatewayRecord | null>;
-  // With the org's name, for token checks and PKI sync messages. Null when missing.
-  findGatewayWithOrgName(gatewayId: string): Promise<TGatewayWithOrgName | null>;
-  findGatewayByName(input: { orgId: string; name: string }): Promise<TGatewayRecord | null>;
   // Only the org's gateways among ids; unknown ids are dropped.
   listGatewaysByIds(input: { orgId: string; gatewayIds: string[] }): Promise<TGatewayRecord[]>;
   // Legacy getGatewayById: throws EntityNotFoundError `Gateway ${gatewayId} not found`. No org scope.
@@ -165,11 +162,6 @@ export type TGatewayRoutingService = {
     filter?: TGatewayPoolMemberFilter;
     unavailableMessage?: string;
   }): Promise<string | null>;
-  getPlatformConnectionDetailsByPoolId(input: {
-    poolId: string;
-    targetHost: string;
-    targetPort: number;
-  }): Promise<TGatewayV2ConnectionDetails | undefined>;
 };
 
 // Attach-time checks for consumers that store a gatewayId or gatewayPoolId.

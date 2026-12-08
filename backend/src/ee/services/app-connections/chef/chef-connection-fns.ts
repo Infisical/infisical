@@ -61,7 +61,7 @@ const formatPrivateKey = (key: string): string => {
   formattedKey = formattedKey.replace(/(-----BEGIN[^-]+-----)\s*/g, "$1\n").replace(/\s*(-----END[^-]+-----)/g, "\n$1");
 
   // Remove any duplicate newlines
-  formattedKey = formattedKey.replace(/\n{3}/g, "\n\n");
+  formattedKey = formattedKey.replace(/\n{3,}/g, "\n\n");
 
   return formattedKey;
 };
