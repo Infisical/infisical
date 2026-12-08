@@ -130,6 +130,15 @@ const columnMaskingSchema = (accountType?: PamAccountType) =>
     .superRefine((value, ctx) => {
       const shape = (accountType && COLUMN_RULE_SHAPES[accountType]) || { segments: 3, exact: false };
       value.rules.forEach((rule, index) => {
+        // The gateway compares names as written, so a SQL-quoted name never matches the column it means.
+        if (ruleSegments(rule).some((segment) => segment.startsWith('"') || segment.endsWith('"'))) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["rules", index],
+            message: `Column rule '${rule}' must be written without quotes, as '${rule.replace(/"/g, "")}'`
+          });
+          return;
+        }
         const count = ruleSegments(rule).length;
         const fits = shape.exact ? count === shape.segments : count >= shape.segments;
         if (!fits) {

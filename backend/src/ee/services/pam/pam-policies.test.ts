@@ -387,6 +387,13 @@ describe("column masking validation", () => {
   test("rejects column rules on SSH", () => {
     expect(masking(PamAccountType.SSH, { mode: "deny", rules: ["a.b.c"] }).ok).toBe(false);
   });
+
+  test("rejects quoted names, which would never match, and shows the rule without quotes", () => {
+    const result = masking(PamAccountType.Postgres, { mode: "deny", rules: ['public.customers."Tax ID"'] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toContain("'public.customers.Tax ID'");
+    expect(masking(PamAccountType.Postgres, { mode: "deny", rules: ["public.customers.Tax ID"] }).ok).toBe(true);
+  });
 });
 
 describe("resolveOutputMasking columns", () => {

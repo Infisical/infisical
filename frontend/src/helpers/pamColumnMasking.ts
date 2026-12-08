@@ -95,6 +95,10 @@ export const columnRuleError = (
     return `Use at most ${MAX_COLUMN_RULE_LENGTH} characters per rule`;
   }
   const segments = rule.split(".");
+  // The gateway compares names as written, so a SQL-quoted name never matches the column it means.
+  if (segments.some((segment) => segment.startsWith('"') || segment.endsWith('"'))) {
+    return `Write it without quotes, as ${rule.replace(/"/g, "")}`;
+  }
   const fits = shape.exact ? segments.length === shape.segments : segments.length >= shape.segments;
   if (!fits || segments.some((segment) => !segment || segment.trim() !== segment)) {
     return `Use the form ${shape.format}`;
