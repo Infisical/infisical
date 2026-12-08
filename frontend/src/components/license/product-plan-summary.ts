@@ -12,6 +12,7 @@ const PLAN_LABELS = new Map([
   ["pro", "Pro"],
   ["advanced", "Advanced"],
   ["enterprise", "Enterprise"],
+  ["homelab", "Homelab"],
   ["legacy_pro_annual", "Pro"],
   ["legacy_team", "Team"],
   ["legacy_team_annual", "Team"],
