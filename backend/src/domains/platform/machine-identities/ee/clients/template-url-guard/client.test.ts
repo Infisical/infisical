@@ -7,6 +7,16 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
   getConfig: () => ({ isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false })
 }));
 
+vi.mock("@app/lib/logger", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}));
+
+// The check for hosts Infisical itself uses reads the database and Redis settings, which this test has none of.
+vi.mock("@app/lib/validator/validate-host", () => ({
+  verifyHostInputValidity: vi.fn(() => Promise.resolve())
+}));
+
 // Literal IPs skip resolution, so every lookup here is a host that does not resolve.
 vi.mock("node:dns/promises", () => ({
   default: {

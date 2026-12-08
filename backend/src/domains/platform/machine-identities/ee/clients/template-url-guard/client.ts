@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { sanitizeUrlForLog } from "@app/lib/logger";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { validateAndPinUrl } from "@app/lib/validator";
 
 import { TTemplateUrlGuard } from "../../services/dependencies";
 
@@ -11,13 +11,13 @@ const isValidatorRefusal = (error: unknown) => error instanceof Error && error.n
 export class TemplateUrlGuard implements TTemplateUrlGuard {
   // eslint-disable-next-line class-methods-use-this
   async assertAllowed(url: string): Promise<void> {
-    await blockLocalAndPrivateIpAddresses(url);
+    await validateAndPinUrl(url);
   }
 
   // eslint-disable-next-line class-methods-use-this
   async assertResolvable(url: string, fieldLabel: string): Promise<void> {
     try {
-      await blockLocalAndPrivateIpAddresses(url);
+      await validateAndPinUrl(url);
     } catch (error) {
       if (isValidatorRefusal(error)) throw error;
       throw new RuleViolationError({
