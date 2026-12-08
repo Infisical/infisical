@@ -5,13 +5,13 @@ import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-chan
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { FileInput } from "@infisical/cipher/ui/file-input";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -31,7 +31,6 @@ import { ExternalMigrationProviders } from "@app/hooks/api/migration/types";
 
 import { useOrgPermission } from "../../access/permissions";
 import { failed, toast } from "../../access/toast";
-import { Gate } from "../../access/ui";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -263,22 +262,22 @@ export const VaultImportSheet = ({ onClose }: { onClose: () => void }) => {
             name="gatewayId"
             render={({ field }) => (
               <Field label="Gateway" optional>
-                <Gate
-                  allowed={canAttachGateway}
-                  reason="You don't have permission to attach gateways to resources"
-                >
-                  <Select
-                    aria-label="Gateway"
-                    value={field.value}
-                    disabled={!canAttachGateway || gatewaysPending}
-                    onValueChange={field.onChange}
-                    placeholder={gatewaysPending ? "Loading gateways" : undefined}
-                    options={[
-                      { value: INTERNET_GATEWAY, label: "Internet gateway" },
-                      ...gateways.map((gateway) => ({ value: gateway.id, label: gateway.name }))
-                    ]}
-                  />
-                </Gate>
+                <Combobox
+                  label="Gateway"
+                  value={field.value}
+                  disabledReason={
+                    canAttachGateway
+                      ? undefined
+                      : "You don't have permission to attach gateways to resources"
+                  }
+                  loading={gatewaysPending}
+                  onValueChange={field.onChange}
+                  placeholder={gatewaysPending ? "Loading gateways" : undefined}
+                  options={[
+                    { value: INTERNET_GATEWAY, label: "Internet gateway" },
+                    ...gateways.map((gateway) => ({ value: gateway.id, label: gateway.name }))
+                  ]}
+                />
               </Field>
             )}
           />

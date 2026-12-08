@@ -2,11 +2,12 @@ import { createContext, type ReactNode, use, useCallback, useMemo, useState } fr
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Select, type SelectOption } from "@infisical/cipher/ui/select";
+import { type SelectOption } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import type { TPkiSyncForm } from "@app/components/pki-syncs/forms/schemas/pki-sync-schema";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import {
   type PkiSyncErrors,
@@ -172,10 +173,10 @@ export function SelectField({
       optional={optional}
       error={field.error}
     >
-      <Select
-        aria-label={typeof label === "string" ? label : undefined}
+      <OptionSelect
+        label={typeof label === "string" ? label : name}
         value={field.value ?? ""}
-        onValueChange={(value) => {
+        onChange={(value) => {
           field.onChange(value);
           onValueChange?.(value);
         }}

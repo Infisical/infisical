@@ -39,7 +39,6 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -83,6 +82,7 @@ import {
   credentialsPayload,
   storedFormCredentials
 } from "@app/pages/v4/components/app-connection-form";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
 import { errorMessage, failed, saved } from "../access/toast";
@@ -871,11 +871,11 @@ const CredentialField = ({
         );
       else if (spec.kind === "select")
         input = (
-          <Select
+          <OptionSelect
             label={spec.label}
             options={spec.options ?? []}
             value={text}
-            onValueChange={field.onChange}
+            onChange={field.onChange}
             invalid={Boolean(error)}
             disabledReason={
               spec.createOnly ? "Can't be changed after the connection is created." : undefined

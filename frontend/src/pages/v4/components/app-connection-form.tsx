@@ -9,13 +9,16 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
-import { Select, type SelectOption } from "@infisical/cipher/ui/select";
+import { type SelectOption } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import type { ZodType } from "zod";
+
+import { OptionSelect } from "./option-select";
 
 export type AppConnectionFieldPreset = {
   /** Dotted path into the form values, for example credentials.accessKeyId. */
@@ -304,11 +307,11 @@ export function AppConnectionForm({
           );
         else if (spec.kind === "select")
           input = (
-            <Select
+            <OptionSelect
               label={spec.label}
               options={spec.options ?? []}
               value={text}
-              onValueChange={field.onChange}
+              onChange={field.onChange}
               invalid={Boolean(error)}
             />
           );
@@ -357,7 +360,7 @@ export function AppConnectionForm({
             name="method"
             render={({ field }) => (
               <Field label={preset.methodLabel ?? "Method"} description={method.description}>
-                <Select
+                <Combobox
                   label={preset.methodLabel ?? "Method"}
                   options={methods.map((entry) => ({
                     value: entry.value,
