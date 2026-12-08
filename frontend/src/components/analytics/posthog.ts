@@ -5,19 +5,31 @@ import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
 
-const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth/i;
-const SENSITIVE_PATH = /\/(mfa-session|shared\/secret|secret-request\/secret)\/[^/?#]+/g;
+const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth|^redirect_uri$/i;
+const SENSITIVE_PATH = /\/(mfa-session|shared\/secret|secret-request\/secret)\/[^/?#]+/gi;
 
-const scrubUrl = (value: string) => {
+const safeDecodeURI = (value: string) => {
+  try {
+    return decodeURI(value);
+  } catch {
+    return value;
+  }
+};
+
+const scrubUrl = (value: string): string => {
   if (!/^(https?:\/\/|\/|\?)/.test(value)) return value;
-  const redacted = value.replace(SENSITIVE_PATH, "/$1/:id");
+  const decoded = safeDecodeURI(value);
+  const redacted =
+    decoded.search(SENSITIVE_PATH) === -1 ? value : decoded.replace(SENSITIVE_PATH, "/$1/:id");
   if (!/[?#]/.test(redacted)) return redacted;
   try {
     const url = new URL(redacted, window.location.origin);
     const sensitive = [...url.searchParams.keys()].filter((key) => SENSITIVE_PARAM.test(key));
     sensitive.forEach((key) => url.searchParams.delete(key));
+    const nested = [...url.searchParams].filter(([, param]) => scrubUrl(param) !== param);
+    nested.forEach(([key, param]) => url.searchParams.set(key, scrubUrl(param)));
     url.hash = "";
-    if (!sensitive.length && !redacted.includes("#")) return redacted;
+    if (!sensitive.length && !nested.length && !redacted.includes("#")) return redacted;
     if (redacted.startsWith("?")) return url.search;
     return redacted.startsWith("/") ? `${url.pathname}${url.search}` : url.toString();
   } catch {
