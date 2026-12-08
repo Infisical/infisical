@@ -5,7 +5,8 @@ import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
 
-const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth|^redirect_uri$/i;
+const SENSITIVE_PARAM =
+  /token|secret|password|key|code|state|session|auth|^(redirect_uri|search)$/i;
 const SENSITIVE_PATH = /\/(mfa-session|shared\/secret|secret-request\/secret)\/[^/?#]+/gi;
 
 const safeDecodeURI = (value: string) => {
