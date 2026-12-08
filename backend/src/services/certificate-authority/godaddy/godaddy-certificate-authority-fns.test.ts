@@ -1,3 +1,7 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { Name } from "@peculiar/asn1-x509";
+import * as x509 from "@peculiar/x509";
+
 import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CrlReason } from "@app/services/certificate/certificate-types";
@@ -7,7 +11,7 @@ import { GoDaddyCertificateStatus, GoDaddyProductType } from "./godaddy-certific
 import { GoDaddyCertificateAuthorityFns } from "./godaddy-certificate-authority-fns";
 
 const { client } = vi.hoisted(() => ({
-  client: { revokeCertificate: vi.fn(), getCertificate: vi.fn() }
+  client: { revokeCertificate: vi.fn(), getCertificate: vi.fn(), createCertificate: vi.fn() }
 }));
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -113,5 +117,18 @@ describe("GoDaddy revokeCertificate", () => {
 
     await expect(revoke()).resolves.toBeUndefined();
     expect(client.getCertificate).not.toHaveBeenCalled();
+  });
+});
+
+describe("GoDaddy orderCertificate", () => {
+  test("signs a common name that starts with # as the literal string, not as hex-encoded DER", async () => {
+    client.createCertificate.mockReset().mockResolvedValue({ certificateId: GODADDY_CERTIFICATE_ID });
+    const commonName = "#0c0d2a2e6578616d706c652e636f6d";
+
+    await buildFns().orderCertificate({ caId: CA_ID, commonName, ttl: "1y" });
+
+    const { csr } = client.createCertificate.mock.calls[0][0] as { csr: string };
+    const subject = AsnConvert.parse(new x509.Pkcs10CertificateRequest(csr).subjectName.toArrayBuffer(), Name);
+    expect(subject.flatMap((rdn) => rdn.map((attribute) => attribute.value.toString()))).toEqual([commonName]);
   });
 });
