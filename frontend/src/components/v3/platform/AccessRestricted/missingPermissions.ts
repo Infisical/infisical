@@ -5,6 +5,7 @@ export type TAccessRestrictedRequirement = {
   action: string;
   subject: string;
   scope?: "org" | "project";
+  labelled?: boolean;
 };
 
 // CASL allows non-string subjects (class refs, tagged objects), and permission gates are typed
@@ -34,6 +35,7 @@ const configFor = ({ scope, subject }: TAccessRestrictedRequirement) => {
 };
 
 export const missingPermissionLabel = (requirement: TAccessRestrictedRequirement) => {
+  if (requirement.labelled) return { action: requirement.action, subject: requirement.subject };
   const config = configFor(requirement);
   return {
     action:

@@ -26,7 +26,7 @@ export const PolicyTab = () => {
   if (!isAdmin) {
     return (
       <AccessRestrictedDialog
-        missing={[{ action: "Admin role", subject: "Certificate Management" }]}
+        missing={[{ action: "Admin role", subject: "Certificate Management", labelled: true }]}
       />
     );
   }

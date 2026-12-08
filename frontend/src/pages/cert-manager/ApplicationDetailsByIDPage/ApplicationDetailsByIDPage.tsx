@@ -183,7 +183,9 @@ export const ApplicationDetailsByIDPage = () => {
       <>
         <PageTitle title="Application" />
         <AccessRestrictedDialog
-          missing={[{ action: "Access", subject: applicationName ?? "Application" }]}
+          missing={[
+            { action: "Access", subject: applicationName ?? "Application", labelled: true }
+          ]}
         />
       </>
     );
