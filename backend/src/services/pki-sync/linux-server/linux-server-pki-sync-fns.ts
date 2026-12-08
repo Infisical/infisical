@@ -268,7 +268,7 @@ const removeStaleTempFiles = (sftp: SFTPWrapper, dir: string): Promise<void> =>
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
 // so a renewal that reuses a file name does not delete its own freshly delivered file.
-const reconcileLinuxServerRemovals = async (args: {
+export const reconcileLinuxServerRemovals = async (args: {
   sftp: SFTPWrapper;
   pkiSync: TPkiSyncWithCredentials;
   certificateMap: TCertificateMap;
@@ -291,7 +291,9 @@ const reconcileLinuxServerRemovals = async (args: {
     .map((record) => record.certificateId)
     .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
   const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds)).map((cert) => cert.id)
+    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds))
+      .map((cert) => cert.id)
+      .filter((id) => !pkiSync.unretainedSkippedCertificateIds?.has(id))
   );
 
   for (const record of existingSyncRecords) {

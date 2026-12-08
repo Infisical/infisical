@@ -484,6 +484,253 @@ describe("composite key algorithm guards", () => {
       await expect(result).rejects.toThrow("'CN=classical-root' in it uses EC_prime256v1");
       expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
     });
+
+    test("does not bind parentCaId when an external composite issuer shares a serial number with a managed RSA CA", async ({
+      skip
+    }) => {
+      if (!isOpensslAvailable) skip();
+      const compositeAlg = { name: COMPOSITE_CA_ALGORITHM };
+      const generateCompositeKeys = async () =>
+        (await getPqcCrypto().subtle.generateKey(compositeAlg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const exportSpki = async (keys: CryptoKeyPair) => getPqcCrypto().subtle.exportKey("spki", keys.publicKey);
+      const externalParentKeys = await generateCompositeKeys();
+      const childKeys = await generateCompositeKeys();
+
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+      const managedRsaKeys = (await webcrypto.subtle.generateKey(
+        { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+        true,
+        ["sign", "verify"]
+      )) as CryptoKeyPair;
+      const managedRsaCert = await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: "deadbeef",
+        name: subject("managed-rsa-root"),
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        keys: managedRsaKeys,
+        signingAlgorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        extensions: caExtensions
+      });
+
+      x509.cryptoProvider.set(getPqcCrypto());
+      const externalParentCert = await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: "deadbeef",
+        name: subject("external-composite-root"),
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        keys: externalParentKeys,
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+      const childCert = await x509.X509CertificateGenerator.create({
+        serialNumber: "05",
+        subject: subject("composite-intermediate"),
+        issuer: externalParentCert.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: externalParentKeys.privateKey,
+        publicKey: await exportSpki(childKeys),
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+
+      const childPkcs8 = Buffer.from(await getPqcCrypto().subtle.exportKey("pkcs8", childKeys.privateKey));
+
+      const managedRsaCa = {
+        id: "rsa-parent-ca",
+        name: "managed-rsa-root",
+        projectId: PROJECT_ID,
+        status: CaStatus.ACTIVE,
+        internalCa: {
+          id: "internal-rsa-1",
+          type: InternalCaType.ROOT,
+          keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+          activeCaCertId: "rsa-cert-1",
+          serialNumber: managedRsaCert.serialNumber
+        }
+      };
+
+      const { service, internalCertificateAuthorityDAL } = buildService({
+        internalCa: {
+          type: InternalCaType.INTERMEDIATE,
+          keyAlgorithm: COMPOSITE_CA_ALGORITHM,
+          commonName: "composite-intermediate",
+          organization: "",
+          ou: "",
+          country: "",
+          province: "",
+          locality: "",
+          maxPathLength: null,
+          parentCaId: null,
+          activeCaCertId: null
+        },
+        extraDeps: {
+          certificateAuthorityDAL: {
+            findByIdWithAssociatedCa: vi.fn(async () => ({
+              id: CA_ID,
+              name: "composite-intermediate",
+              projectId: PROJECT_ID,
+              status: CaStatus.PENDING_CERTIFICATE,
+              enableDirectIssuance: true,
+              internalCa: {
+                id: "internal-1",
+                type: InternalCaType.INTERMEDIATE,
+                keyAlgorithm: COMPOSITE_CA_ALGORITHM,
+                commonName: "composite-intermediate",
+                organization: "",
+                ou: "",
+                country: "",
+                province: "",
+                locality: "",
+                maxPathLength: null,
+                parentCaId: null,
+                activeCaCertId: null,
+                crlValidityDays: STORED_CRL_VALIDITY_DAYS,
+                crlDistributionPointUrls: []
+              }
+            })),
+            findWithAssociatedCa: vi.fn(async () => [managedRsaCa]),
+            updateById: vi.fn(async () => ({}))
+          },
+          certificateAuthorityCertDAL: {
+            findById: vi.fn(async (id: string) =>
+              id === "rsa-cert-1" ? { id, encryptedCertificate: Buffer.from(managedRsaCert.rawData) } : undefined
+            ),
+            transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
+            create: vi.fn(async () => ({ id: "new-ca-cert-1" }))
+          },
+          certificateAuthoritySecretDAL: {
+            findOne: vi.fn(async () => ({ id: "ca-secret-1", encryptedPrivateKey: childPkcs8 }))
+          },
+          kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+          kmsKeyService: {
+            encryptWithKmsKey: vi.fn(async () => async ({ plainText }: { plainText: Buffer }) => ({
+              cipherTextBlob: plainText
+            })),
+            decryptWithKmsKey: vi.fn(
+              async () =>
+                async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) =>
+                  cipherTextBlob
+            )
+          }
+        }
+      });
+
+      await service.importCertToCa({
+        isInternal: true,
+        caId: CA_ID,
+        certificate: childCert.toString("pem"),
+        certificateChain: externalParentCert.toString("pem")
+      } as never);
+
+      expect(internalCertificateAuthorityDAL.update).toHaveBeenCalledWith(
+        { caId: CA_ID },
+        expect.objectContaining({ parentCaId: undefined }),
+        expect.anything()
+      );
+    });
+
+    test("refuses to renew a composite intermediate CA whose recorded parent is not composite", async ({ skip }) => {
+      if (!isOpensslAvailable) skip();
+      const compositeAlg = { name: COMPOSITE_CA_ALGORITHM };
+      const childKeys = (await getPqcCrypto().subtle.generateKey(compositeAlg, true, [
+        "sign",
+        "verify"
+      ])) as CryptoKeyPair;
+
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+      const parentEc = await issueEcCaCertificate("classical-parent");
+      const childNotAfter = new Date(nextYear.getTime() - 48 * 60 * 60 * 1000);
+      const childCert = await x509.X509CertificateGenerator.create({
+        serialNumber: "06",
+        subject: subject("composite-intermediate"),
+        issuer: parentEc.cert.subject,
+        notBefore: startOfYesterday,
+        notAfter: childNotAfter,
+        signingKey: parentEc.key,
+        publicKey: await getPqcCrypto().subtle.exportKey("spki", childKeys.publicKey),
+        signingAlgorithm: signing,
+        extensions: caExtensions
+      });
+
+      const childPkcs8 = Buffer.from(await getPqcCrypto().subtle.exportKey("pkcs8", childKeys.privateKey));
+      const parentPkcs8 = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", parentEc.key));
+      const intermediateRow = {
+        id: CA_ID,
+        name: "composite-intermediate",
+        projectId: PROJECT_ID,
+        status: CaStatus.ACTIVE,
+        internalCa: {
+          id: "internal-1",
+          type: InternalCaType.INTERMEDIATE,
+          keyAlgorithm: COMPOSITE_CA_ALGORITHM,
+          dn: subject("composite-intermediate"),
+          parentCaId: "classical-parent-id",
+          activeCaCertId: "child-cert-1"
+        }
+      };
+      const parentRow = {
+        id: "classical-parent-id",
+        name: "classical-parent",
+        projectId: PROJECT_ID,
+        status: CaStatus.ACTIVE,
+        internalCa: {
+          id: "internal-parent-1",
+          type: InternalCaType.ROOT,
+          keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+          dn: subject("classical-parent"),
+          activeCaCertId: "parent-cert-1"
+        }
+      };
+
+      const { service, internalCertificateAuthorityDAL } = buildService({
+        pkiPqc: true,
+        extraDeps: {
+          certificateAuthorityDAL: {
+            findByIdWithAssociatedCa: vi.fn(async (id: string) => (id === CA_ID ? intermediateRow : parentRow))
+          },
+          certificateAuthorityCertDAL: {
+            findById: vi.fn(async (id: string) =>
+              id === "child-cert-1"
+                ? { id, version: 1, encryptedCertificate: Buffer.from(childCert.rawData) }
+                : {
+                    id,
+                    version: 1,
+                    encryptedCertificate: Buffer.from(parentEc.cert.rawData),
+                    encryptedCertificateChain: Buffer.alloc(0)
+                  }
+            ),
+            create: vi.fn(async () => ({ id: "renewed-cert-2" }))
+          },
+          certificateAuthoritySecretDAL: {
+            findOne: vi.fn(async ({ caId: targetCaId }: { caId: string }) => ({
+              id: `ca-secret-${targetCaId}`,
+              encryptedPrivateKey: targetCaId === CA_ID ? childPkcs8 : parentPkcs8
+            }))
+          },
+          kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+          kmsKeyService: {
+            encryptWithKmsKey: vi.fn(async () => async ({ plainText }: { plainText: Buffer }) => ({
+              cipherTextBlob: plainText
+            })),
+            decryptWithKmsKey: vi.fn(
+              async () =>
+                async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) =>
+                  cipherTextBlob
+            )
+          }
+        }
+      });
+
+      await expect(
+        service.renewCaCert({
+          isInternal: true,
+          caId: CA_ID,
+          notAfter: new Date(nextYear.getTime() - 24 * 60 * 60 * 1000).toISOString()
+        })
+      ).rejects.toThrow("Only a composite certificate authority can issue");
+      expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("signing a CSR", () => {

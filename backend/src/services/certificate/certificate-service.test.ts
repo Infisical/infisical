@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -3234,6 +3236,30 @@ describe("certificateService composite ML-DSA certificates", () => {
 
       expect(result.cert.id).toBe("cert-2");
       expect(certificateDAL.create).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a chainless composite leaf certificate whose algorithm identifiers carry parameters", async ({
+      skip
+    }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const pem = await buildCompositeCertificate(certificateKey.rawPublicKey);
+      const asn = AsnConvert.parse(new x509.X509Certificate(pem).rawData, Certificate);
+      asn.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({
+        algorithm: combination.oid,
+        parameters: new Uint8Array([0x05, 0x00]).buffer
+      });
+      const pemWithNullParams = new x509.X509Certificate(AsnConvert.serialize(asn)).toString("pem");
+
+      await expect(
+        service.importCert({
+          ...actor,
+          projectId: "project-1",
+          certificatePem: pemWithNullParams
+        })
+      ).rejects.toThrow(BadRequestError);
+      expect(certificateDAL.create).not.toHaveBeenCalled();
     });
   });
 

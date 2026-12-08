@@ -2627,6 +2627,7 @@ export const certificateServiceFactory = ({
     }
 
     const leafCert = new x509.X509Certificate(certificatePem);
+    assertSignatureAlgorithmsMatch([leafCert]);
     const leafIdentity = {
       serialNumber: leafCert.serialNumber,
       fingerprintSha256: formatFingerprint(
@@ -2668,7 +2669,7 @@ export const certificateServiceFactory = ({
         });
       }
 
-      assertSignatureAlgorithmsMatch([leafCert, ...chainCerts]);
+      assertSignatureAlgorithmsMatch(chainCerts);
 
       // Verify leaf certificate is signed by the first certificate in the chain
       const isLeafVerified = await leafCert.verify({ publicKey: chainCerts[0].publicKey }).catch(() => false);

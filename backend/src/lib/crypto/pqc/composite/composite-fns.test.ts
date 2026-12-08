@@ -2,6 +2,9 @@ import { constants, createPublicKey, generateKeyPairSync, sign } from "node:cryp
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { PrivateKeyInfo } from "@peculiar/asn1-pkcs8";
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
 import { beforeAll, describe, expect, test } from "vitest";
 
 import { verifyPqcOpenSSLAvailability } from "../pqc-openssl";
@@ -202,5 +205,19 @@ describe("composite ML-DSA signatures", () => {
       splitCompositePublicKeySpki(combination, encodeSpki(combination.oid, rawPublicKey.subarray(0, -5)))
     ).toThrow(/uncompressed point/);
     expect(() => splitCompositePublicKeySpki(combination, encodeSpki(combination.oid, rawPublicKey))).not.toThrow();
+  });
+
+  test("refuses a composite PKCS#8 private key whose algorithm identifier carries parameters", () => {
+    const { combination, sk } = vectors.find(({ tcId }) => tcId === "id-MLDSA65-ECDSA-P256-SHA512")!;
+    const pkcs8 = encodePkcs8(combination.oid, Buffer.from(sk, "base64"));
+    const parsed = AsnConvert.parse(pkcs8, PrivateKeyInfo);
+    parsed.privateKeyAlgorithm = new AlgorithmIdentifier({
+      algorithm: combination.oid,
+      parameters: new Uint8Array([0x05, 0x00]).buffer
+    });
+
+    expect(() => importCompositePrivateKey(combination, Buffer.from(AsnConvert.serialize(parsed)))).toThrow(
+      /parameters/
+    );
   });
 });

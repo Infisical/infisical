@@ -83,10 +83,38 @@ export const isCsrKeyOfCertificate = (csr: x509.Pkcs10CertificateRequest, certif
   }
 };
 
+export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest) => {
+  const csrKeyAlgorithm = csr.publicKey.algorithm.name;
+  assertCompositeAlgorithmAvailable(csrKeyAlgorithm);
+  if (isCompositeAlgorithm(csrKeyAlgorithm)) {
+    const { certificationRequestInfo, signatureAlgorithm } = AsnConvert.parse(csr.rawData, CertificationRequest);
+    if (
+      [certificationRequestInfo.subjectPKInfo.algorithm, signatureAlgorithm].some(
+        ({ parameters }) => parameters !== undefined
+      )
+    ) {
+      throw new BadRequestError({
+        message: `The certificate signing request's ${csrKeyAlgorithm} key or signature algorithm has parameters, which composite algorithms don't allow. Generate the CSR with a tool that supports RFC 10073 composite keys.`
+      });
+    }
+  }
+  if (isCompositeAlgorithm(csrKeyAlgorithm) && csr.signatureAlgorithm.name !== csrKeyAlgorithm) {
+    throw new BadRequestError({
+      message: `The certificate signing request has a ${csrKeyAlgorithm} public key but is signed with ${csr.signatureAlgorithm.name}. A composite key must sign its own request with the same algorithm. Supply the CSR exactly as it was generated.`
+    });
+  }
+  if (isCompositeAlgorithm(csrKeyAlgorithm) && !(await csr.verify().catch(() => false))) {
+    throw new BadRequestError({
+      message: `The certificate signing request's ${csrKeyAlgorithm} signature is invalid, so it can't be shown to come from the private key of its public key. Supply the CSR exactly as it was generated.`
+    });
+  }
+};
+
 // Renewal resubmits a stored CSR as "reuse the existing key pair", so it must be signed by, and carry
 // the public key of, the certificate it is stored against.
 export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x509.X509Certificate) => {
   const csr = parseCsr(csrPem);
+  await assertCompositeCsrSignature(csr);
 
   const isSignatureValid = await csr.verify().catch(() => false);
   if (!isSignatureValid) {
@@ -111,33 +139,6 @@ export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x
   if (unknownNames.length > 0) {
     throw new BadRequestError({
       message: `The certificate signing request includes ${unknownNames.map((name) => `'${name}'`).join(", ")}, which the certificate doesn't. Supply the CSR the certificate was issued from.`
-    });
-  }
-};
-
-export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest) => {
-  const csrKeyAlgorithm = csr.publicKey.algorithm.name;
-  assertCompositeAlgorithmAvailable(csrKeyAlgorithm);
-  if (isCompositeAlgorithm(csrKeyAlgorithm)) {
-    const { certificationRequestInfo, signatureAlgorithm } = AsnConvert.parse(csr.rawData, CertificationRequest);
-    if (
-      [certificationRequestInfo.subjectPKInfo.algorithm, signatureAlgorithm].some(
-        ({ parameters }) => parameters !== undefined
-      )
-    ) {
-      throw new BadRequestError({
-        message: `The certificate signing request's ${csrKeyAlgorithm} key or signature algorithm has parameters, which composite algorithms don't allow. Generate the CSR with a tool that supports RFC 10073 composite keys.`
-      });
-    }
-  }
-  if (isCompositeAlgorithm(csrKeyAlgorithm) && csr.signatureAlgorithm.name !== csrKeyAlgorithm) {
-    throw new BadRequestError({
-      message: `The certificate signing request has a ${csrKeyAlgorithm} public key but is signed with ${csr.signatureAlgorithm.name}. A composite key must sign its own request with the same algorithm. Supply the CSR exactly as it was generated.`
-    });
-  }
-  if (isCompositeAlgorithm(csrKeyAlgorithm) && !(await csr.verify().catch(() => false))) {
-    throw new BadRequestError({
-      message: `The certificate signing request's ${csrKeyAlgorithm} signature is invalid, so it can't be shown to come from the private key of its public key. Supply the CSR exactly as it was generated.`
     });
   }
 };

@@ -212,7 +212,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
           hostname,
           labels: buildLabels(userLabels)
         });
-        return;
+        return desiredResourceNames;
       }
 
       // hostname and matcher are immutable on a certificate map entry, so a change to either
@@ -229,10 +229,10 @@ export const gcpCertificateManagerPkiSyncFactory = ({
           hostname,
           labels: buildLabels(userLabels)
         });
-        return;
+        return desiredResourceNames;
       }
 
-      if (sameCertificateSet(existingEntry.certificates, desiredResourceNames)) return;
+      if (sameCertificateSet(existingEntry.certificates, desiredResourceNames)) return desiredResourceNames;
 
       await client.updateCertificateMapEntryCertificates({
         certificateMap,
@@ -240,6 +240,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
         certificateResourceNames: desiredResourceNames,
         labels: buildLabels(userLabels)
       });
+      return desiredResourceNames;
     } catch (error) {
       if (error instanceof PkiSyncError) throw error;
       throw mapGcpError(error, {
@@ -332,19 +333,37 @@ export const gcpCertificateManagerPkiSyncFactory = ({
     client,
     pkiSync,
     certificates,
-    currentCertificateMap
+    currentCertificateMap,
+    boundResourceNames
   }: {
     client: ReturnType<typeof createGcpCertificateManagerClient>;
     pkiSync: TPkiSyncWithCredentials;
     certificates: Map<string, TGcpCertificate>;
     currentCertificateMap?: string;
+    boundResourceNames: Set<string>;
   }) => {
     const entryId = toGcpCertificateMapEntryId(pkiSync.id);
+    const protectedEntries = new Set<string>();
+    if (currentCertificateMap && pkiSync.retainedDestinationIdentifiers?.size) {
+      certificates.forEach((certificate, certificateResourceName) => {
+        if (
+          !pkiSync.retainedDestinationIdentifiers?.has(certificateResourceName) ||
+          boundResourceNames.has(certificateResourceName)
+        ) {
+          return;
+        }
+        (certificate.usedBy ?? []).forEach(({ name }) => {
+          protectedEntries.add(name);
+        });
+      });
+    }
+
     const orphans = new Map<string, string>();
 
     certificates.forEach((certificate) => {
       if (!isInfisicalManaged(certificate.labels)) return;
       (certificate.usedBy ?? []).forEach(({ name }) => {
+        if (protectedEntries.has(name)) return;
         const match = ENTRY_RESOURCE_NAME_REGEX.exec(name);
         if (!match) return;
         const [, certificateMap, usedEntryId] = match;
@@ -718,9 +737,10 @@ export const gcpCertificateManagerPkiSyncFactory = ({
     }));
 
     let failedMapEntry: string | undefined;
+    let boundResourceNames = new Set<string>();
     if (certificateMapBinding && successfulUploads.length) {
       try {
-        await $reconcileCertificateMapEntry({
+        const reconciledResourceNames = await $reconcileCertificateMapEntry({
           client,
           pkiSync,
           gcpProjectId,
@@ -728,10 +748,12 @@ export const gcpCertificateManagerPkiSyncFactory = ({
           certificateResourceNames: successfulUploads.map(({ value }) => value.resourceName),
           retainResourceNames: [
             ...retainResourceNames,
+            ...(pkiSync.retainedDestinationIdentifiers ?? []),
             ...failedUploadTargets.flatMap(({ target }) => $servingResourceName(target) ?? [])
           ],
           userLabels
         });
+        boundResourceNames = new Set(reconciledResourceNames);
       } catch (error) {
         failedMapEntry = error instanceof Error ? error.message : "Unknown error";
         logger.error(
@@ -756,7 +778,8 @@ export const gcpCertificateManagerPkiSyncFactory = ({
         client,
         pkiSync,
         certificates: existingCertificates,
-        currentCertificateMap: certificateMapBinding?.certificateMap
+        currentCertificateMap: certificateMapBinding?.certificateMap,
+        boundResourceNames
       });
     }
 

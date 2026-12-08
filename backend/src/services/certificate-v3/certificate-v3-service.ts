@@ -20,6 +20,7 @@ import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-lo
 import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, PROTOCOL_ENROLLMENT_ACTORS } from "@app/lib/auth/actor-types";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -700,9 +701,16 @@ export const certificateV3ServiceFactory = ({
       keyUsages: certificateRequestWithDefaults.keyUsages
     });
     if (!profile.caId) {
+      if (
+        !certificateRequestWithDefaults.signatureAlgorithm &&
+        isCompositeAlgorithm(certificateRequestWithDefaults.keyAlgorithm)
+      ) {
+        certificateRequestWithDefaults.signatureAlgorithm =
+          certificateRequestWithDefaults.keyAlgorithm as unknown as CertSignatureAlgorithm;
+      }
       assertSelfSignedSignatureMatchesKey(
         certificateRequestWithDefaults.signatureAlgorithm,
-        certificateRequestWithDefaults.keyAlgorithm
+        certificateRequestWithDefaults.keyAlgorithm ?? CertKeyAlgorithm.RSA_2048
       );
     }
 

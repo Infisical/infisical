@@ -316,7 +316,8 @@ export const kempLoadMasterPkiSyncFactory = ({
     activeIdentifiers: Set<string>,
     managedIdentifiers: Set<string>,
     canRemoveCertificates: boolean,
-    storedCertNames: Set<string>
+    storedCertNames: Set<string>,
+    retainedIdentifiers?: Set<string>
   ): Promise<void> => {
     const current = await getVirtualServiceCertFiles(makeRequest, baseUrl, headers, virtualServiceId);
 
@@ -324,7 +325,9 @@ export const kempLoadMasterPkiSyncFactory = ({
     // placeholder that is not a stored certificate. Sending that placeholder back would make the
     // LoadMaster reject the whole update, so we keep only certificates that exist in the store.
     const preserved = current.filter(
-      (entry) => storedCertNames.has(entry) && (!canRemoveCertificates || !managedIdentifiers.has(entry))
+      (entry) =>
+        storedCertNames.has(entry) &&
+        (!canRemoveCertificates || !managedIdentifiers.has(entry) || Boolean(retainedIdentifiers?.has(entry)))
     );
 
     const desired: string[] = [];
@@ -678,7 +681,8 @@ export const kempLoadMasterPkiSyncFactory = ({
           activeIdentifiers,
           managedIdentifiers,
           canRemoveCertificates,
-          existingCertNames
+          existingCertNames,
+          pkiSync.retainedDestinationIdentifiers
         );
       } catch (error: unknown) {
         virtualServiceBindingError = kempError(error, "Failed to bind certificates to the Virtual Service");

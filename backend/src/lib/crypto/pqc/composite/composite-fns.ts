@@ -268,6 +268,9 @@ export const findCompositeCombinationForSpki = (publicKeySpki: Buffer) => {
 export const importCompositePrivateKey = (combination: TCompositeCombination, privateKeyPkcs8: Buffer) => {
   const { privateKeyAlgorithm, privateKey } = AsnConvert.parse(privateKeyPkcs8, PrivateKeyInfo);
   if (privateKeyAlgorithm.algorithm !== combination.oid) return null;
+  if (privateKeyAlgorithm.parameters !== undefined) {
+    throw new Error(`Composite private key for ${combination.algorithm} must not include algorithm parameters`);
+  }
   const rawPrivateKey = Buffer.from(privateKey.buffer);
   if (rawPrivateKey.length <= ML_DSA_SEED_LENGTH) {
     throw new Error(`The composite private key is too short for ${combination.algorithm}`);

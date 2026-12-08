@@ -115,6 +115,7 @@ export type TPkiSyncWithCredentials = TPkiSync & {
   };
   syncCredentials?: { exportPassword?: string };
   retainedDestinationIdentifiers?: Set<string>;
+  unretainedSkippedCertificateIds?: Set<string>;
 };
 
 export type TPkiSyncListItem = TPkiSync & {

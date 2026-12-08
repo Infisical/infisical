@@ -399,8 +399,13 @@ export const PkiSyncFns = {
         );
       }
       const retainedDestinationIdentifiers = new Set<string>();
+      const unretainedSkippedCertificateIds = new Set<string>();
       skippedRecords.forEach((record, index) => {
-        if (record.externalIdentifier && !isReplacedCertificateGone[index]) {
+        if (isReplacedCertificateGone[index]) {
+          if (record.certificateId) unretainedSkippedCertificateIds.add(record.certificateId);
+          return;
+        }
+        if (record.externalIdentifier) {
           retainedDestinationIdentifiers.add(record.externalIdentifier);
         }
         (record.syncMetadata as { files?: string[] } | null)?.files?.forEach((file) =>
@@ -408,7 +413,13 @@ export const PkiSyncFns = {
         );
       });
       const result = await PkiSyncFns.syncCertificates(
-        retainedDestinationIdentifiers.size ? { ...pkiSync, retainedDestinationIdentifiers } : pkiSync,
+        retainedDestinationIdentifiers.size || unretainedSkippedCertificateIds.size
+          ? {
+              ...pkiSync,
+              ...(retainedDestinationIdentifiers.size ? { retainedDestinationIdentifiers } : {}),
+              ...(unretainedSkippedCertificateIds.size ? { unretainedSkippedCertificateIds } : {})
+            }
+          : pkiSync,
         syncableCertificateMap,
         dependencies
       );

@@ -166,7 +166,7 @@ const buildWinRMTarget = async (
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
 // so a renewal that reuses a file name does not delete its own freshly delivered file.
-const reconcileWindowsServerRemovals = async (args: {
+export const reconcileWindowsServerRemovals = async (args: {
   pkiSync: TPkiSyncWithCredentials;
   certificateMap: TCertificateMap;
   deliveredPaths: Set<string>;
@@ -190,7 +190,9 @@ const reconcileWindowsServerRemovals = async (args: {
     .map((record) => record.certificateId)
     .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
   const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds)).map((cert) => cert.id)
+    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds))
+      .map((cert) => cert.id)
+      .filter((id) => !pkiSync.unretainedSkippedCertificateIds?.has(id))
   );
 
   const orphans = existingSyncRecords.filter(

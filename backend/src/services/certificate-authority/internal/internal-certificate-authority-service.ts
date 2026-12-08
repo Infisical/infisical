@@ -205,6 +205,21 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
 
 export type TInternalCertificateAuthorityServiceFactory = ReturnType<typeof internalCertificateAuthorityServiceFactory>;
 
+const assertCompositeChainHasNoClassicalAncestors = (
+  keyAlgorithm: string,
+  ancestorCertObjs: x509.X509Certificate[]
+) => {
+  if (!isCompositeAlgorithm(keyAlgorithm)) return;
+  const classicalAncestorCertObj = ancestorCertObjs.find(
+    (ancestorCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(ancestorCertObj).keyAlgorithm)
+  );
+  if (classicalAncestorCertObj) {
+    throw new BadRequestError({
+      message: `A composite certificate authority can't use this chain, because '${classicalAncestorCertObj.subject}' in it uses ${extractCertificateAlgorithms(classicalAncestorCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
+    });
+  }
+};
+
 export const internalCertificateAuthorityServiceFactory = ({
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
@@ -1082,22 +1097,18 @@ export const internalCertificateAuthorityServiceFactory = ({
         }
 
         const parentCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.internalCa.parentCaId);
-        const { signer: parentSigner } = await getCaSigner({
-          caId: parentCa.id,
-          certificateAuthorityDAL,
-          certificateAuthoritySecretDAL,
-          kmsDataKeyService,
-          kmsKeyService,
-          caKeySourceService
-        });
-
         if (!parentCa.internalCa) {
           throw new BadRequestError({ message: "Parent CA not found" });
         }
 
-        // get latest parent CA certificate
         if (!parentCa.internalCa.activeCaCertId)
           throw new BadRequestError({ message: "Parent CA does not have a certificate installed" });
+
+        assertCaCanIssueKeyAlgorithm({
+          caName: parentCa.name,
+          caKeyAlgorithm: parentCa.internalCa.keyAlgorithm,
+          keyAlgorithm: ca.internalCa.keyAlgorithm
+        });
 
         const parentCaCert = await certificateAuthorityCertDAL.findById(parentCa.internalCa.activeCaCertId);
 
@@ -1106,6 +1117,22 @@ export const internalCertificateAuthorityServiceFactory = ({
         });
 
         const parentCaCertObj = new x509.X509Certificate(decryptedParentCaCert);
+
+        const { caCert: parentCaCertificate, caCertChain: parentCaCertChain } = await getCaCertChain({
+          caCertId: parentCa.internalCa.activeCaCertId,
+          certificateAuthorityDAL,
+          certificateAuthorityCertDAL,
+          kmsDataKeyService,
+          kmsKeyService
+        });
+
+        const parentChainCertObjs = (extractX509CertFromChain(parentCaCertChain) ?? []).map(
+          (certPem) => new x509.X509Certificate(certPem)
+        );
+        assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, [
+          parentCaCertObj,
+          ...parentChainCertObjs
+        ]);
 
         if (new Date(notAfter) <= new Date(caCertObj.notAfter)) {
           throw new BadRequestError({
@@ -1120,6 +1147,15 @@ export const internalCertificateAuthorityServiceFactory = ({
               "New Intermediate CA certificate must have notAfter date that is equal to or smaller than the notAfter date of the parent CA certificate current certificate notAfter date"
           });
         }
+
+        const { signer: parentSigner } = await getCaSigner({
+          caId: parentCa.id,
+          certificateAuthorityDAL,
+          certificateAuthoritySecretDAL,
+          kmsDataKeyService,
+          kmsKeyService,
+          caKeySourceService
+        });
 
         const csrObj = await signer.createCsr({
           name: ca.internalCa.dn,
@@ -1144,14 +1180,6 @@ export const internalCertificateAuthorityServiceFactory = ({
 
         const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
           plainText: Buffer.from(new Uint8Array(intermediateCert.rawData))
-        });
-
-        const { caCert: parentCaCertificate, caCertChain: parentCaCertChain } = await getCaCertChain({
-          caCertId: parentCa.internalCa.activeCaCertId,
-          certificateAuthorityDAL,
-          certificateAuthorityCertDAL,
-          kmsDataKeyService,
-          kmsKeyService
         });
 
         certificateChain = `${parentCaCertificate}\n${parentCaCertChain}`.trim();
@@ -1731,26 +1759,38 @@ export const internalCertificateAuthorityServiceFactory = ({
       caKeyAlgorithm: extractCertificateAlgorithms(parentCertObj).keyAlgorithm,
       keyAlgorithm: ca.internalCa.keyAlgorithm
     });
-    const classicalAncestorCertObj = isCompositeAlgorithm(ca.internalCa.keyAlgorithm)
-      ? chainItems
-          .slice(2)
-          .find((ancestorCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(ancestorCertObj).keyAlgorithm))
-      : undefined;
-    if (classicalAncestorCertObj) {
-      throw new BadRequestError({
-        message: `A composite certificate authority can't use this chain, because '${classicalAncestorCertObj.subject}' in it uses ${extractCertificateAlgorithms(classicalAncestorCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
-      });
-    }
-
-    const [parentCa] = await certificateAuthorityDAL.findWithAssociatedCa({
-      [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,
-      [`${TableName.InternalCertificateAuthority}.serialNumber` as "serialNumber"]: parentSerialNumber
-    });
-
-    const resolvedParentCaId = parentCaId ?? parentCa?.id;
-    const isParentChanging = Boolean(resolvedParentCaId) && resolvedParentCaId !== ca.internalCa.parentCaId;
+    assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, chainItems.slice(2));
 
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
+    let matchedParentCaId: string | undefined;
+    if (!parentCaId) {
+      const candidateParentCas = await certificateAuthorityDAL.findWithAssociatedCa({
+        [`${TableName.CertificateAuthority}.projectId` as "projectId"]: ca.projectId,
+        [`${TableName.InternalCertificateAuthority}.serialNumber` as "serialNumber"]: parentSerialNumber
+      });
+      if (candidateParentCas.length > 0) {
+        const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+        for (const candidate of candidateParentCas) {
+          if (candidate.internalCa?.activeCaCertId) {
+            // eslint-disable-next-line no-await-in-loop
+            const candidateCert = await certificateAuthorityCertDAL.findById(candidate.internalCa.activeCaCertId);
+            if (candidateCert) {
+              // eslint-disable-next-line no-await-in-loop
+              const decryptedCandidateCert = await kmsDecryptor({
+                cipherTextBlob: candidateCert.encryptedCertificate
+              });
+              if (new x509.X509Certificate(decryptedCandidateCert).equal(parentCertObj)) {
+                matchedParentCaId = candidate.id;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const resolvedParentCaId = parentCaId ?? matchedParentCaId;
+    const isParentChanging = Boolean(resolvedParentCaId) && resolvedParentCaId !== ca.internalCa.parentCaId;
     if (caCert) {
       const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
       const currentCaCertObj = new x509.X509Certificate(

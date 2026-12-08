@@ -2,6 +2,7 @@ import { webcrypto } from "node:crypto";
 
 import { CertificationRequest } from "@peculiar/asn1-csr";
 import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -221,6 +222,39 @@ describe("assertCsrMatchesCertificate", () => {
     const certificate = await buildCertificate(await generateKeys());
 
     await expect(assertCsrMatchesCertificate("not a csr", certificate)).rejects.toThrow(/could not be parsed/);
+  });
+
+  it("refuses a composite CSR whose signature algorithm carries parameters", async ({ skip }) => {
+    if (!(await verifyPqcOpenSSLAvailability())) skip();
+    await initializePqcSupport();
+    x509.cryptoProvider.set(getPqcCrypto());
+    try {
+      const alg = { name: CertKeyAlgorithm.MLDSA44_ECDSA_P256_SHA256 };
+      const keys = (await getPqcCrypto().subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+        name: "CN=composite.example.com",
+        keys,
+        signingAlgorithm: alg
+      });
+      const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: "01",
+        name: "CN=composite.example.com",
+        notBefore: new Date("2026-01-01"),
+        notAfter: new Date("2027-01-01"),
+        keys,
+        signingAlgorithm: alg
+      });
+      const asn = AsnConvert.parse(csr.rawData, CertificationRequest);
+      asn.signatureAlgorithm = new AlgorithmIdentifier({
+        algorithm: COMPOSITE_COMBINATIONS["MLDSA44-ECDSA-P256-SHA256"].oid,
+        parameters: new Uint8Array([0x05, 0x00]).buffer
+      });
+      const pemWithNullParams = new x509.Pkcs10CertificateRequest(AsnConvert.serialize(asn)).toString("pem");
+
+      await expect(assertCsrMatchesCertificate(pemWithNullParams, certificate)).rejects.toThrow(/parameters/);
+    } finally {
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+    }
   });
 });
 
