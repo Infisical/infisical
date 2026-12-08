@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeftRight,
   Book,
   Check,
   ChevronLeft,
@@ -17,7 +18,6 @@ import {
   Moon,
   Plus,
   Settings,
-  Sparkles,
   Sun,
   User,
   UserPlus,
@@ -66,7 +66,7 @@ import {
 } from "@app/components/v3";
 import { SidebarTrigger } from "@app/components/v3/generic/Sidebar";
 import { type Theme, useTheme } from "@app/components/v3/platform/ThemeProvider";
-import { useSwitchToNewUi, useV4Rollout } from "@app/components/v4-rollout";
+import { useSwitchToNewUi } from "@app/components/v4-rollout";
 import { envConfig } from "@app/config/env";
 import {
   OrgPermissionMemberActions,
@@ -150,7 +150,6 @@ export const Navbar = () => {
   const { currentOrg, isSubOrganization } = useOrganization();
   const { permission } = useOrgPermission();
   const { config: serverConfig } = useServerConfig();
-  const { isInRollout: isInV4Rollout } = useV4Rollout();
   const switchToNewUi = useSwitchToNewUi("account-menu");
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
@@ -680,12 +679,6 @@ export const Navbar = () => {
                 Personal Settings
               </Link>
             </DropdownMenuItem>
-            {isInV4Rollout && (
-              <DropdownMenuItem onSelect={switchToNewUi}>
-                <Sparkles />
-                Switch to New UI
-              </DropdownMenuItem>
-            )}
             <OrgPermissionCan
               I={OrgPermissionMemberActions.Create}
               a={OrgPermissionSubjects.Member}
@@ -747,6 +740,10 @@ export const Navbar = () => {
               </a>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={switchToNewUi}>
+              <ArrowLeftRight />
+              Switch to New UI
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={handleCopyToken}>
               <Clipboard />
               Copy Token
