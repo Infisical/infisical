@@ -739,7 +739,8 @@ export const TOKEN_AUTH = {
   GET_TOKENS: {
     identityId: "The ID of the machine identity to list token metadata for.",
     offset: "The offset to start from. If you enter 10, it will start from the 10th token.",
-    limit: "The number of tokens to return."
+    limit: "The number of tokens to return.",
+    totalCount: "The number of tokens the machine identity has, across all pages."
   },
   GET_TOKEN: {
     identityId: "The ID of the machine identity to get the token for.",
@@ -1267,7 +1268,9 @@ export const PROJECTS = {
     enforceEncryptedSecretManagerSecretMetadata:
       "Enable or disable enforcement of encrypted secret metadata for the project.",
     auditLogsRetentionDays:
-      "The number of days to retain audit logs for. Can only be set on self-hosted and dedicated instances, and cannot exceed the retention period included in your plan."
+      "The number of days to retain audit logs for. Can only be set on self-hosted and dedicated instances, and cannot exceed the retention period included in your plan.",
+    defaultMembershipRoleSlug:
+      "The slug of the role new users get when they are added to the project without a role. Only Secrets Management projects support this."
   },
   GET_KEY: {
     projectId: "The ID of the project to get the key from."
@@ -1354,7 +1357,7 @@ export const PROJECT_USERS = {
     emails: "A list of organization member emails to invite to the project.",
     usernames: "A list of usernames to invite to the project.",
     roleSlugs:
-      "A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the Member role."
+      "A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the project's default role, which is Member unless changed."
   },
   LIST_AVAILABLE_USERS: {
     projectId:

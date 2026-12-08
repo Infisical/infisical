@@ -39,7 +39,7 @@ import {
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
@@ -209,8 +209,7 @@ export const KmipPage = () => {
                 renderMenu: (client) => (
                   <>
                     <DropdownMenuItem
-                      disabled={!canEdit}
-                      description={canEdit ? undefined : RESTRICTED}
+                      disabledReason={canEdit ? undefined : RESTRICTED}
                       onSelect={() => setOverlay({ kind: "client", client })}
                     >
                       <Icon name="pencil" />
@@ -219,8 +218,7 @@ export const KmipPage = () => {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={!canDelete}
-                      description={canDelete ? undefined : RESTRICTED}
+                      disabledReason={canDelete ? undefined : RESTRICTED}
                       onSelect={() => setOverlay({ kind: "delete", client })}
                     >
                       <Icon name="trash" />
@@ -249,7 +247,11 @@ export const KmipPage = () => {
             />
           </>
         ) : (
-          <AccessRestricted requirement="read KMIP clients" />
+          <AccessRestricted
+            missing={[
+              projectPermission(ProjectPermissionKmipActions.ReadClients, ProjectPermissionSub.Kmip)
+            ]}
+          />
         )}
       </Stack>
       <UpgradeGate

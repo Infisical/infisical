@@ -128,11 +128,10 @@ const UpgradePrivilegeSystemDialog = ({
                 variant="primary"
                 loading={pending}
                 disabledReason={
-                  isAdmin
-                    ? undefined
-                    : "You cannot perform this upgrade because you are not an organization admin."
+                  (!isAdmin && "Only organization admins can run this upgrade") ||
+                  (!allChecked && "Confirm each statement first") ||
+                  undefined
                 }
-                disabled={!allChecked}
                 onClick={submit}
               >
                 Upgrade

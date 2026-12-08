@@ -36,7 +36,11 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { ProjectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectProductPolicy,
+  TProjectManagementService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import {
   Project,
   TProjectsService,
@@ -139,6 +143,7 @@ type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
+  projectRoleService: Pick<TProjectRoleService, "resolveDefaultRole">;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -225,6 +230,7 @@ export const projectServiceFactory = ({
   projectDAL,
   projectsService,
   projectManagementService,
+  projectRoleService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -872,6 +878,17 @@ export const projectServiceFactory = ({
       }
     }
 
+    let defaultMembershipRole: string | undefined;
+    if (update.defaultMembershipRoleSlug !== undefined) {
+      if (!permission.hasBuiltInRole({ slug: ProjectMembershipRole.Admin })) {
+        throw new ForbiddenRequestError({ message: "Only project admins can change the default role" });
+      }
+      defaultMembershipRole = await projectRoleService.resolveDefaultRole({
+        projectId: project.id,
+        slug: update.defaultMembershipRoleSlug
+      });
+    }
+
     try {
       const updatedProject = await projectDAL.updateById(project.id, {
         name: update.name,
@@ -886,7 +903,8 @@ export const projectServiceFactory = ({
         secretDetectionIgnoreValues: update.secretDetectionIgnoreValues,
         pitVersionLimit: update.pitVersionLimit,
         enforceEncryptedSecretManagerSecretMetadata: update.enforceEncryptedSecretManagerSecretMetadata,
-        auditLogsRetentionDays: update.auditLogsRetentionDays
+        auditLogsRetentionDays: update.auditLogsRetentionDays,
+        defaultMembershipRole
       });
 
       return updatedProject;

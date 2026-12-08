@@ -12,7 +12,7 @@ import { type LinkOptions, useNavigate, useParams, useRouterState } from "@tanst
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { AccessRestricted } from "../access/ui";
+import { AccessRestricted, labelledPermission } from "../access/ui";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
@@ -313,7 +313,7 @@ export const V4Shell = ({
     content = (
       <>
         <PageTitle title={adminOnlyPage.label} />
-        <AccessRestricted requirement="Certificate Management admin" />
+        <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
       </>
     );
   else if (gatedProjectId)

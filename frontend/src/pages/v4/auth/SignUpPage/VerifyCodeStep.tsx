@@ -196,7 +196,11 @@ export const VerifyCodeStep = ({
             type="button"
             variant="link"
             onClick={handleResend}
-            disabled={isResending || remainingCooldown > 0}
+            disabledReason={
+              (isResending && "Wait for the code to send") ||
+              (remainingCooldown > 0 && "Wait before requesting another code") ||
+              undefined
+            }
           >
             {resendLabel}
           </Button>

@@ -18,7 +18,6 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { ScrollArea } from "@infisical/cipher/ui/scroll-area";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -67,7 +66,7 @@ import type { TParsedEnv } from "@app/pages/secret-manager/OverviewPage/componen
 
 import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";
-import { environmentLabel, folderExists, Gate, secretsAt } from "../flows/shared";
+import { environmentLabel, folderExists, secretsAt } from "../flows/shared";
 import type { FlowFeedback } from "../flows/types";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
@@ -125,7 +124,7 @@ function MatrixRow({
 }) {
   return (
     <>
-      <Select
+      <Combobox
         label={`Import column for ${label.toLowerCase()}`}
         placeholder="Select an option..."
         value={value}
@@ -319,6 +318,11 @@ function ImportSecretsContent({
     });
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, scope.project, scope.path, selectedEnvs]);
+  let uploadReason = uploadBlock;
+  if (!selectedEnvs.length) uploadReason = "Select at least one environment first";
+  else if (hasNestedErrors) uploadReason = "Fix the keys that can't be imported first";
+  else if (hasInvalidKey) uploadReason = "Enter a key for every file secret first";
+  else if (isOverRequestLimit) uploadReason = "Split these secrets into uploads under 1 MB";
 
   const toastError = useCallback((title: string) => onToast("bad", { title }), [onToast]);
 
@@ -793,7 +797,11 @@ function ImportSecretsContent({
               Cancel
             </Button>
             {importMethod === "paste" && (
-              <Button type="submit" form={PASTE_SECRETS_FORM_ID} disabled={!pasteValue}>
+              <Button
+                type="submit"
+                form={PASTE_SECRETS_FORM_ID}
+                disabledReason={pasteValue ? undefined : "Paste your secrets first"}
+              >
                 Parse secrets
               </Button>
             )}
@@ -1159,20 +1167,9 @@ function ImportSecretsContent({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Gate reason={uploadBlock}>
-            <Button
-              disabled={
-                !selectedEnvs.length ||
-                hasInvalidKey ||
-                isOverRequestLimit ||
-                hasNestedErrors ||
-                Boolean(uploadBlock)
-              }
-              onClick={handleUpload}
-            >
-              {`Upload ${plural(secretCount, "secret")}`}
-            </Button>
-          </Gate>
+          <Button disabledReason={uploadReason} onClick={handleUpload}>
+            {`Upload ${plural(secretCount, "secret")}`}
+          </Button>
         </Inline>
       </SheetFooter>
       <AlertDialog open={conflictsOpen} onOpenChange={setConflictsOpen}>

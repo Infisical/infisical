@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Select } from "@infisical/cipher/ui/select";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 
 import { SigningOperationStatus, type TSigningOperation } from "@app/hooks/api/signers/types";
 
@@ -79,9 +79,8 @@ export const CodeSigningSection = ({ projectId }: { projectId: string }) => {
         { key: "failed", label: "Failed", color: "var(--cipher-bad)", dashed: true }
       ]}
       controls={
-        <Select
-          size="sm"
-          aria-label="Signer"
+        <Combobox
+          label="Signer"
           value={selectedSignerId}
           onValueChange={setSelectedSignerId}
           options={[

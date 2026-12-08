@@ -61,7 +61,7 @@ import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { formatDate, formatDateTime } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, ListToolbar, RESTRICTED, type Sort } from "../ui";
+import { AccessRestricted, ListToolbar, RESTRICTED, type Sort, projectPermission } from "../ui";
 import { RemoveGroupDialog } from "./group-modal";
 import { GroupRoles } from "./group-roles";
 import { personName } from "./member-access";
@@ -371,7 +371,9 @@ export const ProjectGroupDetail = () => {
     return (
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title="Group" />
-        <AccessRestricted requirement="read Groups" />
+        <AccessRestricted
+          missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Groups)]}
+        />
       </Stack>
     );
 
@@ -410,10 +412,7 @@ export const ProjectGroupDetail = () => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={
-                  !permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
-                }
-                description={
+                disabledReason={
                   permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
                     ? undefined
                     : RESTRICTED

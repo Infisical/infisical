@@ -57,7 +57,7 @@ import { ProviderLabel, providerMedia } from "@app/pages/v4/components/provider-
 
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage, failed, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -503,7 +503,14 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
     return (
       <Stack gap={24}>
         <PageHeader title="Data sources" />
-        <AccessRestricted requirement="read Secret Scanning data sources" />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionSecretScanningDataSourceActions.Read,
+              ProjectPermissionSub.SecretScanningDataSources
+            )
+          ]}
+        />
       </Stack>
     );
 

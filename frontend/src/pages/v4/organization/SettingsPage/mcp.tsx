@@ -22,6 +22,10 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { UnplugIcon } from "lucide-react";
 
+import {
+  OrgPermissionActions,
+  OrgPermissionSubjects
+} from "@app/context/OrgPermissionContext/types";
 import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
 import type { TMcpConnection } from "@app/hooks/api/mcpConnections/types";
 import type { Organization } from "@app/hooks/api/organization/types";
@@ -30,7 +34,7 @@ import { timeAgo } from "@app/lib/fn/date";
 import { useDebounced } from "../../access/org/use-debounced";
 import { formatDateTime } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, ListToolbar, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -213,7 +217,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
       <SettingsCard
         flush
         title="MCP connections"
-        badges={total > 0 || searching ? <Count tone="neutral">{total}</Count> : undefined}
+        badges={total > 0 || searching ? <Count tone="hue">{total}</Count> : undefined}
         description={
           organization.mcpEnabled
             ? undefined
@@ -331,7 +335,9 @@ export const McpCard = ({
         <McpConnections organization={organization} />
       ) : (
         <SettingsCard flush title="MCP connections">
-          <AccessRestricted />
+          <AccessRestricted
+            missing={[orgPermission(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings)]}
+          />
         </SettingsCard>
       )}
     </>

@@ -154,7 +154,12 @@ const EditDetailsDialog = ({
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button type="submit" form={formId} loading={pending} disabled={!dirty}>
+          <Button
+            type="submit"
+            form={formId}
+            loading={pending}
+            disabledReason={dirty ? undefined : "No changes to save"}
+          >
             Save
           </Button>
         </DialogFooter>
@@ -439,8 +444,7 @@ export const SessionLogConnectionsSheet = ({
                         Copy connection ID
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        disabled={!canEdit(row.id)}
-                        description={canEdit(row.id) ? undefined : RESTRICTED}
+                        disabledReason={canEdit(row.id) ? undefined : RESTRICTED}
                         onSelect={() => setEditing({ kind: "details", connection: row })}
                       >
                         <Icon name="settings" />
@@ -449,8 +453,7 @@ export const SessionLogConnectionsSheet = ({
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
-                        disabled={Boolean(deleteReason)}
-                        description={deleteReason}
+                        disabledReason={deleteReason}
                         onSelect={() => setEditing({ kind: "delete", connection: row })}
                       >
                         <Icon name="trash" />

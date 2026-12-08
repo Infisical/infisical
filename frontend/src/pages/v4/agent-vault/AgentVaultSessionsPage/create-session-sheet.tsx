@@ -1240,7 +1240,11 @@ const CreateSessionFooter = ({
   <SheetFooter>
     <Inline gap={8} justify="end">
       {!created && (
-        <Button variant="ghost" disabled={isPending} onClick={onBack}>
+        <Button
+          variant="ghost"
+          disabledReason={isPending ? "Wait for the session to be created" : undefined}
+          onClick={onBack}
+        >
           Back
         </Button>
       )}

@@ -58,7 +58,7 @@ import {
 import { useValueLoader } from "../../bridge/values";
 import { type LoadedValues, valueKey } from "../../bridge/view-model";
 import { readableValue, type Resource, type Secret } from "../../secrets-model";
-import { childPath, folderExists, Gate } from "../flows/shared";
+import { childPath, folderExists } from "../flows/shared";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import { CopySecretsProperties } from "./copy-secrets-properties";
@@ -685,11 +685,7 @@ function CopySecretsSession({
           </SheetBody>
           <SheetFooter className={styles.footer}>
             <div className={styles.footerStart}>
-              <CopySecretsProperties
-                attributes={attributes}
-                onChange={setAttributes}
-                isDisabled={false}
-              />
+              <CopySecretsProperties attributes={attributes} onChange={setAttributes} />
               <div className={styles.overwrite}>
                 <Switch
                   id="copy-secrets-overwrite"
@@ -704,20 +700,23 @@ function CopySecretsSession({
                 </Tooltip>
               </div>
             </div>
-            <Button type="button" variant="ghost" disabled={isReadingValues} onClick={onClose}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabledReason={isReadingValues ? "Wait for the copy to finish" : undefined}
+              onClick={onClose}
+            >
               Cancel
             </Button>
-            <Gate reason={disabledReason}>
-              <Button
-                type="button"
-                icon="copy"
-                disabled={Boolean(disabledReason)}
-                loading={isReadingValues}
-                onClick={handleSubmit}
-              >
-                Copy {selectedFolderPaths.length ? `${selectedItemCount} items` : selectionLabel}
-              </Button>
-            </Gate>
+            <Button
+              type="button"
+              icon="copy"
+              disabledReason={disabledReason}
+              loading={isReadingValues}
+              onClick={handleSubmit}
+            >
+              Copy {selectedFolderPaths.length ? `${selectedItemCount} items` : selectionLabel}
+            </Button>
           </SheetFooter>
         </SheetContent>
       </Sheet>

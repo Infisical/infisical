@@ -31,7 +31,7 @@ import { slugSchema } from "@app/lib/schemas";
 
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -143,7 +143,11 @@ const CreateRelayDialog = ({
             type="submit"
             form="networking-relay"
             loading={pending}
-            disabled={!name.trim() || !host.trim()}
+            disabledReason={
+              (!name.trim() && "Enter a name first") ||
+              (!host.trim() && "Enter a host first") ||
+              undefined
+            }
           >
             Create relay
           </Button>
@@ -199,7 +203,11 @@ export const RelaysPanel = ({
   if (!permissionPending && !can(OrgRelayPermissionActions.ListRelays))
     return (
       <>
-        <AccessRestricted requirement="list Relays" />
+        <AccessRestricted
+          missing={[
+            orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)
+          ]}
+        />
         {dialogs}
       </>
     );
@@ -296,8 +304,7 @@ export const RelaysPanel = ({
             return (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(reason)}
-                description={reason}
+                disabledReason={reason}
                 onSelect={() => setDeleting(relay)}
               >
                 <Icon name="trash" />

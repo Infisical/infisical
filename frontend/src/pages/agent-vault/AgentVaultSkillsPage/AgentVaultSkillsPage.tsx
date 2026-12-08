@@ -2,7 +2,11 @@ import { BookOpenTextIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { AccessRestrictedDialog, PageHeader } from "@app/components/v3";
-import { useProjectPermission } from "@app/context";
+import {
+  ProjectPermissionAgentVaultSkillActions,
+  ProjectPermissionSub,
+  useProjectPermission
+} from "@app/context";
 import { canManageAgentVaultSkills } from "@app/helpers/agentVaultPermissions";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -21,7 +25,19 @@ export const AgentVaultSkillsPage = () => {
         title="Skills"
         description="Keep the instructions agents follow and deliver them through access bundles."
       />
-      {canManageAgentVaultSkills(permission) ? <SkillsCard /> : <AccessRestrictedDialog />}
+      {canManageAgentVaultSkills(permission) ? (
+        <SkillsCard />
+      ) : (
+        <AccessRestrictedDialog
+          missing={[
+            {
+              action: ProjectPermissionAgentVaultSkillActions.Edit,
+              subject: ProjectPermissionSub.AgentVaultSkills,
+              scope: "project"
+            }
+          ]}
+        />
+      )}
     </div>
   );
 };

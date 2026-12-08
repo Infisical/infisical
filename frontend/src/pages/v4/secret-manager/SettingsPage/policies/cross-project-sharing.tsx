@@ -28,7 +28,7 @@ import type { TProjectFolderGrant } from "@app/hooks/api/projectFolderGrants/typ
 import type { Project } from "@app/hooks/api/projects/types";
 
 import { failed, saved } from "../../../access/toast";
-import { AccessRestricted } from "../../../access/ui";
+import { AccessRestricted, projectPermission } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { FolderChips } from "./folder-chips";
@@ -252,8 +252,8 @@ export const CrossProjectSharingSection = ({
                 return (
                   <>
                     <DropdownMenuItem
-                      disabled={Boolean(edit)}
-                      description={edit}
+                      disabledReason={edit}
+
                       onSelect={() => {
                         setEditData({
                           targetProjectId: group.targetProjectId,
@@ -268,8 +268,8 @@ export const CrossProjectSharingSection = ({
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={Boolean(revoke)}
-                      description={revoke}
+                      disabledReason={revoke}
+
                       onSelect={() => setRevoking(group)}
                     >
                       <Icon name="trash" />
@@ -288,7 +288,14 @@ export const CrossProjectSharingSection = ({
             }
           />
         ) : (
-          <AccessRestricted />
+          <AccessRestricted
+            missing={[
+              projectPermission(
+                ProjectPermissionProjectFolderGrantActions.ReadGrant,
+                ProjectPermissionSub.ProjectFolderGrant
+              )
+            ]}
+          />
         )}
       </Card>
       <ShareSecretsSheet

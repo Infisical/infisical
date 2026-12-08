@@ -130,7 +130,7 @@ const ApproverCard = ({
       variant="framed"
       flush
       title={title}
-      badges={<Count tone="neutral">{rows.length}</Count>}
+      badges={<Count tone="hue">{rows.length}</Count>}
       action={
         <Combobox
           label={`Add ${label}`}
@@ -195,7 +195,7 @@ const LegacyNotifications = ({
     badges={
       <Inline gap={4}>
         <Badge tone="soft">Legacy</Badge>
-        <Count tone="neutral">{configs.length}</Count>
+        <Count tone="hue">{configs.length}</Count>
       </Inline>
     }
     hint="These keep posting, but can no longer be added or edited."
@@ -371,7 +371,7 @@ const FolderRequests = ({ folderId, canRevoke }: { folderId: string; canRevoke: 
         variant="framed"
         flush
         title="Access requests"
-        badges={<Count tone="neutral">{total}</Count>}
+        badges={<Count tone="hue">{total}</Count>}
         action={
           <Select
             label="Filter by status"

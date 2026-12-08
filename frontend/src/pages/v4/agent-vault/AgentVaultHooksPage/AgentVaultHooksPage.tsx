@@ -30,7 +30,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -276,7 +276,14 @@ export const AgentVaultHooksPage = () => {
       {isPending || canRead ? (
         <Hooks key={projectId} orgId={orgId} projectId={projectId} />
       ) : (
-        <AccessRestricted />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionAgentVaultHookActions.Read,
+              ProjectPermissionSub.AgentVaultHooks
+            )
+          ]}
+        />
       )}
     </TooltipProvider>
   );

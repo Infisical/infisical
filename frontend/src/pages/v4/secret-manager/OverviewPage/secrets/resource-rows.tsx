@@ -230,8 +230,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         menu: (
           <>
             <DropdownMenuItem
-              disabled={Boolean(editBlock)}
-              description={editBlock}
+              disabledReason={editBlock}
+
               onSelect={run("edit")}
             >
               <Icon name="pencil" />
@@ -240,8 +240,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              disabled={Boolean(forceBlock)}
-              description={forceBlock}
+              disabledReason={forceBlock}
+
               onSelect={run("force-delete")}
             >
               <Icon icon={XIcon} />
@@ -249,8 +249,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
-              disabled={Boolean(block)}
-              description={block}
+              disabledReason={block}
+
               onSelect={run("delete")}
             >
               <Icon name="trash" />
@@ -344,24 +344,24 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         menu: (
           <>
             <DropdownMenuItem
-              disabled={Boolean(validateBlock)}
-              description={validateBlock}
+              disabledReason={validateBlock}
+
               onSelect={run("validate")}
             >
               <Icon icon={ActivityIcon} />
               Validate credentials
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(credentialsBlock)}
-              description={credentialsBlock}
+              disabledReason={credentialsBlock}
+
               onSelect={run("credentials")}
             >
               <Icon name="eye" />
               View generated credentials
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(reconcileBlock)}
-              description={reconcileBlock}
+              disabledReason={reconcileBlock}
+
               onSelect={run("reconcile")}
             >
               <Icon icon={HandshakeIcon} />
@@ -369,8 +369,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              disabled={Boolean(editBlock)}
-              description={editBlock}
+              disabledReason={editBlock}
+
               onSelect={run("edit")}
             >
               <Icon name="pencil" />
@@ -379,8 +379,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              disabled={Boolean(block)}
-              description={block}
+              disabledReason={block}
+
               onSelect={run("delete")}
             >
               <Icon name="trash" />
@@ -439,14 +439,14 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
               View details
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={Boolean(block)} description={block} onSelect={run("edit")}>
+            <DropdownMenuItem disabledReason={block} onSelect={run("edit")}>
               <Icon name="pencil" />
               Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              disabled={Boolean(revokeBlock)}
-              description={revokeBlock}
+              disabledReason={revokeBlock}
+
               variant="destructive"
               onSelect={run("revoke")}
             >
@@ -510,8 +510,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         menu: (
           <>
             <DropdownMenuItem
-              disabled={Boolean(editBlock)}
-              description={editBlock}
+              disabledReason={editBlock}
+
               onSelect={run("edit")}
             >
               <Icon name="pencil" />
@@ -520,8 +520,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              disabled={Boolean(deleteBlock)}
-              description={deleteBlock}
+              disabledReason={deleteBlock}
+
               onSelect={run("delete")}
             >
               <Icon name="trash" />
@@ -775,8 +775,8 @@ function FolderRowView({
       <>
         <PendingMenuItems id={first.id} ctx={ctx} />
         <DropdownMenuItem
-          disabled={Boolean(editBlock)}
-          description={editBlock}
+          disabledReason={editBlock}
+
           onSelect={() => ctx.onAction({ kind: "folder", action: "move", entry: first, entries })}
         >
           <Icon icon={FolderInputIcon} />
@@ -784,8 +784,8 @@ function FolderRowView({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          disabled={Boolean(editBlock)}
-          description={editBlock}
+          disabledReason={editBlock}
+
           onSelect={() => onEdit(first)}
         >
           <Icon name="pencil" />
@@ -794,8 +794,8 @@ function FolderRowView({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(deleteBlock)}
-          description={deleteBlock}
+          disabledReason={deleteBlock}
+
           onSelect={() => onDelete(first)}
         >
           <Icon name="trash" />
@@ -1081,16 +1081,16 @@ export function ImportRow({
     menu: ctx.single ? (
       <>
         <DropdownMenuItem
-          disabled={Boolean(reorderBlock)}
-          description={reorderBlock}
+          disabledReason={reorderBlock}
+
           onSelect={() => ctx.onAction({ kind: "import", action: "reorder", entry: first })}
         >
           <Icon icon={ArrowDownUpIcon} />
           Reorder imports
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(resyncBlock(first))}
-          description={resyncBlock(first)}
+          disabledReason={resyncBlock(first)}
+
           onSelect={() => ctx.onAction({ kind: "import", action: "resync", entry: first })}
         >
           <Icon name="sync" />
@@ -1099,8 +1099,8 @@ export function ImportRow({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(deleteBlock(first))}
-          description={deleteBlock(first)}
+          disabledReason={deleteBlock(first)}
+
           onSelect={() => ctx.onAction({ kind: "import", action: "delete", entry: first })}
         >
           <Icon name="trash" />

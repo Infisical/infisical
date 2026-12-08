@@ -300,7 +300,9 @@ const (
 	TriggerAdminCronJobParamsJobNameSignerIssuancePolling                         TriggerAdminCronJobParamsJobName = "signer-issuance-polling"
 	TriggerAdminCronJobParamsJobNameSignerPendingRevocationSync                   TriggerAdminCronJobParamsJobName = "signer-pending-revocation-sync"
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
+	TriggerAdminCronJobParamsJobNameTelemetryGatewayOrgUsage                      TriggerAdminCronJobParamsJobName = "telemetry-gateway-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
+	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
 )
 
@@ -57792,6 +57794,9 @@ type UpdateProjectJSONBody struct {
 	// AutoCapitalization Disable or enable auto-capitalization for the project.
 	AutoCapitalization *bool `json:"autoCapitalization,omitempty"`
 
+	// DefaultMembershipRoleSlug The slug of the role new users get when they are added to the project without a role. Only Secrets Management projects support this.
+	DefaultMembershipRoleSlug *string `json:"defaultMembershipRoleSlug,omitempty"`
+
 	// Description An optional description label for the project.
 	Description *string `json:"description,omitempty"`
 
@@ -58133,7 +58138,7 @@ type InviteProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to invite to the project.
 	Emails *[]openapi_types.Email `json:"emails,omitempty"`
 
-	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the Member role.
+	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the project's default role, which is Member unless changed.
 	RoleSlugs *[]string `json:"roleSlugs,omitempty"`
 
 	// Usernames A list of usernames to invite to the project.
@@ -112150,6 +112155,9 @@ type GetTokenAuthTokensResponse struct {
 			SubOrganizationId        *openapi_types.UUID `json:"subOrganizationId,omitempty"`
 			UpdatedAt                time.Time           `json:"updatedAt"`
 		} `json:"tokens"`
+
+		// TotalCount The number of tokens the machine identity has, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
@@ -125860,6 +125868,7 @@ type ListOrganizationProjectsResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133302,6 +133311,7 @@ type ListProjectsResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133375,6 +133385,7 @@ type CreateProjectResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133463,6 +133474,7 @@ type DeleteProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133507,6 +133519,7 @@ type GetProjectByIdResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                                `json:"deleteAfter"`
@@ -133560,6 +133573,7 @@ type UpdateProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133678,6 +133692,7 @@ type UpdateProjectAuditLogsRetentionResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -134987,6 +135002,7 @@ type RestoreProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`

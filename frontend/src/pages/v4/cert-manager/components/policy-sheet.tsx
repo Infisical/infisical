@@ -29,6 +29,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
@@ -148,10 +149,9 @@ const RuleRow = ({
       <Inline gap={8} align="start" wrap={false}>
         <InlineGrow>
           <Inline gap={8} align="center">
-            <Select
-              aria-label={`${label} type`}
+            <OptionSelect
+              label={`${label} type`}
               width="xs"
-              menuWidth="var(--cipher-size-field-md)"
               options={options}
               value={type}
               onChange={(next) => onChange({ type: next })}
@@ -487,8 +487,8 @@ const BasicsStep = ({
           description="Fills every step with a recommended baseline that you can refine."
           wide
         >
-          <Select
-            aria-label="Preset"
+          <Combobox
+            label="Preset"
             options={[
               { value: "custom", label: "Custom" },
               ...POLICY_PRESETS.map((preset) => ({

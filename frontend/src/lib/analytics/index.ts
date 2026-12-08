@@ -89,7 +89,8 @@ export const analytics = {
 };
 
 export { AnalyticsEvent };
-export { FEEDBACK_MAX_LENGTH, feedbackPage } from "./feedback";
+export { routePattern } from "@app/components/analytics/posthog";
+export { FEEDBACK_MAX_LENGTH } from "./feedback";
 export type { FeedbackSentiment } from "./feedback";
 export type {
   BillingCancellationAction,

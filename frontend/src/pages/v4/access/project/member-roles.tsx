@@ -36,7 +36,7 @@ import { useGo } from "../navigation";
 import { useProjectPlanGates } from "../plan-gate";
 import { grantLabel, grantSlug } from "../roles";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 import { useMemberRoleAccess } from "./member-access";
 import { accessLabel, linksMemberRoles, memberDetailId } from "./product";
 import { AddRoleSheet, RoleGrantRow } from "./role-grant";
@@ -77,7 +77,11 @@ const EditRoleDialog = ({
           onChange={setDraft}
         />
         <DialogFooter>
-          <Button variant="accent" disabled={!dirty || !canEdit} onClick={() => onSave(draft)}>
+          <Button
+            variant="accent"
+            disabledReason={(!canEdit && NO_EDIT) || (dirty ? undefined : "No changes to save")}
+            onClick={() => onSave(draft)}
+          >
             Save role
           </Button>
         </DialogFooter>
@@ -134,16 +138,14 @@ export const MemberRolesSection = ({
   if (isSelf || !canEdit) addReason = NO_EDIT;
   else if (!addable.length) addReason = ALL_ASSIGNED;
   const addButton = (
-    <Gate allowed={!addReason} reason={addReason}>
-      <Button
-        variant="accent"
-        icon="plus"
-        disabled={Boolean(addReason)}
-        onClick={() => setAdding(Date.now())}
-      >
-        Add role
-      </Button>
-    </Gate>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={addReason}
+      onClick={() => setAdding(Date.now())}
+    >
+      Add role
+    </Button>
   );
 
   const columns: DataTableColumn<Grant>[] = [
@@ -182,8 +184,7 @@ export const MemberRolesSection = ({
     renderMenu: (grant) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
+        disabledReason={canEdit ? undefined : RESTRICTED}
         onSelect={() => setRemoving(grant)}
       >
         <Icon name="trash" />

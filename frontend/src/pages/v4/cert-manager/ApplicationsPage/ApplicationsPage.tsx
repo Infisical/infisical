@@ -182,8 +182,7 @@ const Page = () => {
                   Copy application ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!isAdmin}
-                  description={isAdmin ? undefined : RESTRICTED}
+                  disabledReason={isAdmin ? undefined : RESTRICTED}
                   onSelect={() => setConfiguring(application)}
                 >
                   <Icon name="settings" />
