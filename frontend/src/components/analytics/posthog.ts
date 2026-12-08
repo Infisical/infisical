@@ -6,20 +6,12 @@ import { envConfig } from "@app/config/env";
 let postHogClient: PostHog | undefined;
 
 // v4 events need only their own properties; page URLs can hold OAuth codes or resource names.
-const V4_DROPPED_KEYS = new Set([
-  "$current_url",
-  "$pathname",
-  "$referrer",
-  "$referring_domain",
-  "$initial_current_url",
-  "$initial_pathname",
-  "$initial_referrer",
-  "$initial_referring_domain"
-]);
+const isPageUrlKey = (key: string) =>
+  key.startsWith("$") && /(url|pathname|referrer|referring_domain)$/.test(key);
 
 const withoutUrls = (properties?: Record<string, unknown>) =>
   properties &&
-  Object.fromEntries(Object.entries(properties).filter(([key]) => !V4_DROPPED_KEYS.has(key)));
+  Object.fromEntries(Object.entries(properties).filter(([key]) => !isPageUrlKey(key)));
 
 const beforeSend: BeforeSendFn = (event) =>
   event?.event.startsWith("V4 ")
