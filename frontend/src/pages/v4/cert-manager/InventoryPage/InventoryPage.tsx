@@ -124,6 +124,8 @@ const optionalColumns = [
   { id: "source", label: "Source" }
 ];
 
+const defaultHiddenColumns = ["issued", "application", "algorithm", "source"];
+
 const algorithmLabel = (algorithm?: string | null) =>
   (algorithm && certKeyAlgorithmToNameMap[algorithm as CertKeyAlgorithm]) || algorithm || "None";
 
@@ -264,7 +266,10 @@ const ColumnsMenu = ({
   onChange: (next: string[]) => void;
 }) => {
   const shown = total - hidden.length;
-  const summary = hidden.length ? `Columns: ${shown} of ${total} shown` : "Columns";
+  const summary = `Columns: ${shown} of ${total} shown`;
+  const customized =
+    hidden.length !== defaultHiddenColumns.length ||
+    hidden.some((id) => !defaultHiddenColumns.includes(id));
   return (
     <DropdownMenu>
       <Tooltip content={summary} side="bottom">
@@ -274,7 +279,7 @@ const ColumnsMenu = ({
             size="icon"
             icon="columns"
             iconOnly
-            cornerBadge={hidden.length ? <Count>{shown}</Count> : undefined}
+            cornerBadge={customized ? <Count>{shown}</Count> : undefined}
           >
             {summary}
           </Button>
@@ -356,7 +361,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const certificates = useV4Adapter("certificates");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterBarFilter[]>(() => filtersFromSearch(search));
-  const [hidden, setHidden] = useState<string[]>(["issued", "application", "algorithm", "source"]);
+  const [hidden, setHidden] = useState<string[]>(defaultHiddenColumns);
   const hiddenSet = new Set(hidden);
   const columns = inventoryColumns(orgId, go);
   const [sort, setSort] = useState<{
