@@ -25,7 +25,7 @@ import { useOrgId, useOrgPermission } from "../access/permissions";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
 import { useResolveV4Href } from "../resolveV4Href";
-import { productHue } from "./product-icon";
+import { productHue } from "./product-hue";
 import { ProductPlanSummaryList } from "./ProductPlanSummaryList";
 import { PlanFeatureList } from "./ProductUpgradeDialog";
 import { UpgradeDialogLayout } from "./UpgradeDialogLayout";

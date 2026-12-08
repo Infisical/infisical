@@ -6,7 +6,8 @@ import { Infinity as InfinityIcon } from "lucide-react";
 
 import type { BillingCatalogPlan, BillingCatalogProduct } from "@app/hooks/api/billing/types";
 
-import { ProductIcon, productHue } from "./product-icon";
+import { productHue } from "./product-hue";
+import { ProductIcon } from "./product-icon";
 import { UpgradeDialogLayout } from "./UpgradeDialogLayout";
 
 import styles from "./upgrade-dialog.module.css";

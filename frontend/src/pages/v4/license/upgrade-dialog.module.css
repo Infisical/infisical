@@ -48,20 +48,11 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  clip-path: ellipse(45% 32% at 100% 0);
-  opacity: 0.7;
-  transition:
-    clip-path 700ms var(--cipher-ease-fade),
-    opacity 700ms var(--cipher-ease-fade);
+  opacity: 0;
+  transition: opacity calc(var(--cipher-duration-slow) * 2) var(--cipher-ease-fade);
 }
 
-.wash[data-level="1"] {
-  clip-path: ellipse(80% 55% at 100% 0);
-  opacity: 0.85;
-}
-
-.wash[data-level="2"] {
-  clip-path: ellipse(130% 85% at 100% 0);
+.wash[data-active] {
   opacity: 1;
 }
 
@@ -92,8 +83,7 @@
   width: var(--cipher-space-48);
   height: var(--cipher-space-48);
   color: var(--cipher-hue-icon);
-  background: var(--cipher-surface);
-  border: var(--cipher-size-control-border) solid var(--cipher-accent-line);
+  background: var(--cipher-hue-soft);
 }
 
 .scope {
@@ -128,7 +118,7 @@
 .step {
   width: var(--cipher-space-8);
   height: var(--cipher-space-8);
-  border: var(--cipher-size-control-border) solid var(--cipher-hue-icon);
+  background: var(--cipher-line);
   transition: background-color var(--cipher-duration-slow) var(--cipher-ease-fade);
 }
 

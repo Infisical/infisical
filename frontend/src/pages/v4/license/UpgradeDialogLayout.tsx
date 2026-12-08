@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
+import { useScheme } from "@infisical/cipher/scope";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@infisical/cipher/ui/dialog";
 import { Halftone } from "@infisical/cipher/ui/halftone";
 
@@ -29,9 +30,33 @@ export const focusUpgradeDialog = (event: Event) => {
   (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
 };
 
+const WASH_LEVELS = [
+  { reach: 200, depth: 0.4 },
+  { reach: 340, depth: 0.65 },
+  { reach: 520, depth: 0.95 }
+];
+
 const washLevel = (tier?: { index: number; count: number }) => {
   if (!tier || tier.count < 2) return 1;
-  return Math.round((Math.max(0, tier.index) / (tier.count - 1)) * 2);
+  return Math.round((Math.max(0, tier.index) / (tier.count - 1)) * (WASH_LEVELS.length - 1));
+};
+
+// Light reads the hue tint, since the accent is too pale on the light tint for yellow hues.
+const TierWash = ({ seed, level }: { seed: string; level: number }) => {
+  const isDark = useScheme() === "dark";
+  return WASH_LEVELS.map((wash, index) => (
+    <div key={wash.reach} className={styles.wash} data-active={index === level || undefined}>
+      <Halftone
+        anchor="top-right"
+        tone={isDark ? "accent" : "hue"}
+        intensity={isDark ? 1 : 1.4}
+        reach={wash.reach}
+        depth={wash.depth}
+        seed={seed}
+        ambient
+      />
+    </div>
+  ));
 };
 
 export const UpgradeDialogLayout = ({
@@ -63,9 +88,7 @@ export const UpgradeDialogLayout = ({
     >
       <div className={styles.split} {...hueScope(hue, "pop")}>
         <aside className={styles.aside}>
-          <div className={styles.wash} data-level={washLevel(tier)}>
-            <Halftone anchor="top-right" tone="hue" reach={480} depth={0.9} seed={seed} ambient />
-          </div>
+          <TierWash seed={seed} level={washLevel(tier)} />
           <div className={styles.heading}>
             <span aria-hidden="true" className={styles.icon}>
               {icon}
@@ -79,7 +102,11 @@ export const UpgradeDialogLayout = ({
               {tier && tier.count > 1 && (
                 <span className={styles.steps} aria-hidden="true">
                   {Array.from({ length: tier.count }, (_, step) => (
-                    <span key={step} className={styles.step} data-on={step <= tier.index || undefined} />
+                    <span
+                      key={step}
+                      className={styles.step}
+                      data-on={step <= tier.index || undefined}
+                    />
                   ))}
                 </span>
               )}
