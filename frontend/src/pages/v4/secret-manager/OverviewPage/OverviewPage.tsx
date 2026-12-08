@@ -413,12 +413,12 @@ export const OverviewPage = () => {
   useEffect(() => {
     if (!projectQuery.data || restoredEnvironmentsFor.current === projectId) return;
     restoredEnvironmentsFor.current = projectId;
-    if (search.environments.length || !savedEnvironments) return;
+    if (linkedEnvironments || !savedEnvironments) return;
     routerNavigate({
       replace: true,
       search: (previous) => ({ ...previous, environments: savedEnvironments.split(",") })
     });
-  }, [projectId, projectQuery.data, routerNavigate, savedEnvironments, search.environments.length]);
+  }, [linkedEnvironments, projectId, projectQuery.data, routerNavigate, savedEnvironments]);
   const environmentIds =
     linkedEnvironmentIds.length || !restoringEnvironments
       ? linkedEnvironmentIds
