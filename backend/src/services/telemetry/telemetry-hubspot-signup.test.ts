@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
@@ -26,7 +27,9 @@ const requestMock = vi.hoisted(() => ({
 
 vi.mock("@app/lib/config/request", () => ({ request: requestMock }));
 
-vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+const loggerMock = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+
+vi.mock("@app/lib/logger", () => ({ logger: loggerMock }));
 
 // eslint-disable-next-line import/first
 import { telemetryServiceFactory } from "./telemetry-service";
@@ -95,5 +98,21 @@ describe("HubSpot signup attribution", () => {
     await service.sendHubSpotSignupAttribution(survey);
     expect(requestMock.post).toHaveBeenCalledTimes(1);
     expect(service.isHubSpotSignupAttributionEnabled()).toBe(false);
+  });
+
+  test("logs only the status of a HubSpot rejection, never the response body", async () => {
+    requestMock.post.mockRejectedValueOnce(
+      new AxiosError("Bad Request", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 400,
+        data: { echoed: "A friend" }
+      } as never)
+    );
+
+    await createService().sendHubSpotSignupAttribution(survey);
+
+    expect(loggerMock.error).toHaveBeenCalledWith(
+      { status: 400, code: "ERR_BAD_REQUEST" },
+      "Failed to send HubSpot signup attribution [userId=user-1]"
+    );
   });
 });
