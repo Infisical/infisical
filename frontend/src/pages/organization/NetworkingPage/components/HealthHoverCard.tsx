@@ -1,8 +1,13 @@
 import { ReactNode } from "react";
 import { format, formatDistanceToNowStrict } from "date-fns";
-import { BookOpenIcon } from "lucide-react";
 
-import { Badge, HoverCard, HoverCardContent, HoverCardTrigger } from "@app/components/v3";
+import {
+  Badge,
+  DocumentationLinkBadge,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger
+} from "@app/components/v3";
 
 type HealthVariant = "success" | "danger" | "warning";
 
@@ -38,7 +43,10 @@ export const HealthHoverCard = ({
     <HoverCardContent align="start" className="w-72">
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium text-foreground">{label}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-foreground">{label}</span>
+            <DocumentationLinkBadge href={docsHref} />
+          </div>
           <p className="text-xs text-muted">{meaning}</p>
         </div>
         {heartbeats && heartbeats.length > 0 && (
@@ -56,15 +64,6 @@ export const HealthHoverCard = ({
             ))}
           </div>
         )}
-        <a
-          href={docsHref}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex w-fit items-center gap-1 text-xs text-foreground underline underline-offset-2 hover:text-foreground/80"
-        >
-          <BookOpenIcon className="size-3" />
-          Deployment Docs
-        </a>
       </div>
     </HoverCardContent>
   </HoverCard>

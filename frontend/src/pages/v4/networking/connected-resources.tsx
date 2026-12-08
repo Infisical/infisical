@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
+import { Button } from "@infisical/cipher/ui/button";
 import { Icon, type IconName } from "@infisical/cipher/ui/icon";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Link } from "@infisical/cipher/ui/link";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { SmallText } from "@infisical/cipher/ui/text";
@@ -13,6 +15,7 @@ import { ProviderIcon } from "../components/provider-icon";
 import { providerOf } from "../components/provider-label";
 import { useV4Adapter } from "../data/adapters";
 import { orgHref, useGo, v4Path } from "../links";
+import { ResourceKindIcon } from "../secret-manager/resource-kind-icon";
 import { Hint, HintCard } from "./hint-card";
 
 export type ConnectedResource = {
@@ -21,6 +24,7 @@ export type ConnectedResource = {
   type: string;
   image?: string;
   icon: IconName;
+  kind?: "dynamic";
   location: string;
   link: ReturnType<ReturnType<typeof useGo>["link"]>;
 };
@@ -34,7 +38,11 @@ export const resourcesLabel = (count: number) => `${count} resource${count === 1
 export const useGatewayResourceRows = (gatewayId: string) => {
   const orgId = useOrgId();
   const go = useGo();
-  const { data: resources, isPending } = useV4Adapter("networking").useGatewayResources(gatewayId);
+  const {
+    data: resources,
+    isPending,
+    error
+  } = useV4Adapter("networking").useGatewayResources(gatewayId);
   const { data: certManagerInstance } = useV4Adapter("certificates").useInstanceState(orgId);
   const link = (path: string) => go.link(orgHref(orgId, path));
 
@@ -54,6 +62,7 @@ export const useGatewayResourceRows = (gatewayId: string) => {
           name: secret.name,
           type: "Dynamic secret",
           icon: "key" as const,
+          kind: "dynamic" as const,
           location: `${secret.projectName} (${secret.environmentSlug})`,
           link: {
             to: v4Path(
@@ -102,25 +111,37 @@ export const useGatewayResourceRows = (gatewayId: string) => {
       ]
     : [];
 
-  return { rows, isPending };
+  return { rows, isPending, error };
 };
 
 export const ResourceMedia = ({
   resource
 }: {
-  resource: Pick<ConnectedResource, "image" | "icon">;
-}) =>
-  resource.image ? <ProviderIcon icon={resource.image} alt="" /> : <Icon name={resource.icon} />;
+  resource: Pick<ConnectedResource, "image" | "icon" | "kind">;
+}) => {
+  if (resource.image) return <ProviderIcon icon={resource.image} alt="" />;
+  if (resource.kind) return <ResourceKindIcon kind={resource.kind} />;
+  return <Icon name={resource.icon} />;
+};
+
+export const Retryable = ({ children }: { children: (retry: () => void) => ReactNode }) => {
+  const [attempt, setAttempt] = useState(0);
+  return <Fragment key={attempt}>{children(() => setAttempt((current) => current + 1))}</Fragment>;
+};
 
 export const ConnectedResourcesPreview = ({
   count,
   rows,
   loading,
+  error,
+  onRetry,
   more
 }: {
   count: number;
   rows: PreviewRow[];
   loading: boolean;
+  error: unknown;
+  onRetry: () => void;
   more: ReactNode;
 }) => {
   const hidden = Math.max((loading ? count : rows.length) - PREVIEW_LIMIT, 0);
@@ -134,6 +155,16 @@ export const ConnectedResourcesPreview = ({
       loading={loading}
       loadingRows={Math.min(count, PREVIEW_LIMIT)}
       footer={hidden > 0 ? <SmallText muted>{`and ${hidden} more`}</SmallText> : undefined}
+      empty={
+        error ? (
+          <Inline gap={8} align="baseline">
+            <SmallText muted>Couldn&apos;t load connected resources.</SmallText>
+            <Button variant="link" onClick={onRetry}>
+              Try again
+            </Button>
+          </Inline>
+        ) : undefined
+      }
     >
       {rows.slice(0, PREVIEW_LIMIT).map((row) => (
         <ListRow
@@ -150,15 +181,25 @@ export const ConnectedResourcesPreview = ({
   );
 };
 
-const GatewayResourcesPreview = ({ gatewayId, count }: { gatewayId: string; count: number }) => {
+const GatewayResourcesPreview = ({
+  gatewayId,
+  count,
+  onRetry
+}: {
+  gatewayId: string;
+  count: number;
+  onRetry: () => void;
+}) => {
   const orgId = useOrgId();
   const go = useGo();
-  const { rows, isPending } = useGatewayResourceRows(gatewayId);
+  const { rows, isPending, error } = useGatewayResourceRows(gatewayId);
   return (
     <ConnectedResourcesPreview
       count={count}
       rows={rows}
-      loading={isPending}
+      loading={isPending && !error}
+      error={error}
+      onRetry={onRetry}
       more={
         <Link link={go.link(orgHref(orgId, `/networking/gateways/${gatewayId}`))}>View all</Link>
       }
@@ -174,6 +215,8 @@ export const GatewayConnectedCell = ({
   count: number;
 }) => (
   <HintCard trigger={<Hint>{resourcesLabel(count)}</Hint>}>
-    <GatewayResourcesPreview gatewayId={gatewayId} count={count} />
+    <Retryable>
+      {(retry) => <GatewayResourcesPreview gatewayId={gatewayId} count={count} onRetry={retry} />}
+    </Retryable>
   </HintCard>
 );

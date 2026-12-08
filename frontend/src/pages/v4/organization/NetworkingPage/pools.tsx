@@ -44,7 +44,11 @@ import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
-import { ConnectedResourcesPreview, resourcesLabel } from "../../networking/connected-resources";
+import {
+  ConnectedResourcesPreview,
+  resourcesLabel,
+  Retryable
+} from "../../networking/connected-resources";
 import { CheckingHealth, PoolHealth, useGatewayHealthCheck } from "../../networking/health";
 import { HintCard } from "../../networking/hint-card";
 import { NameDialog } from "../../networking/name-dialog";
@@ -74,6 +78,7 @@ type ResourceRow = {
   type: string;
   image?: string;
   icon: IconName;
+  kind?: "dynamic";
   location: string;
   href?: string;
 };
@@ -110,6 +115,7 @@ const resourceRows = (orgId: string, resources?: TGatewayPoolConnectedResources)
           name: secret.name,
           type: "Dynamic secret",
           icon: "key" as const,
+          kind: "dynamic" as const,
           location: [secret.type, secret.environmentSlug, secret.projectName]
             .filter(Boolean)
             .join(", ")
@@ -170,14 +176,16 @@ const PoolResourcesSheet = ({
 
 const PoolResourcesPreview = ({
   pool,
-  onViewAll
+  onViewAll,
+  onRetry
 }: {
   pool: TGatewayPool;
   onViewAll: () => void;
+  onRetry: () => void;
 }) => {
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
   const go = useGo();
-  const { data, isPending } = useV4Adapter("networking").usePoolResources(pool.id);
+  const { data, isPending, error } = useV4Adapter("networking").usePoolResources(pool.id);
   return (
     <ConnectedResourcesPreview
       count={pool.connectedResourcesCount}
@@ -185,7 +193,9 @@ const PoolResourcesPreview = ({
         ...row,
         link: href ? go.link(href) : undefined
       }))}
-      loading={isPending}
+      loading={isPending && !error}
+      error={error}
+      onRetry={onRetry}
       more={
         <Button variant="link" underline="hover" onClick={onViewAll}>
           View all
@@ -453,7 +463,15 @@ export const PoolsTable = ({
               </Button>
             }
           >
-            <PoolResourcesPreview pool={pool} onViewAll={() => setResourcesOf(pool)} />
+            <Retryable>
+              {(retry) => (
+                <PoolResourcesPreview
+                  pool={pool}
+                  onViewAll={() => setResourcesOf(pool)}
+                  onRetry={retry}
+                />
+              )}
+            </Retryable>
           </HintCard>
         ) : null
     },
