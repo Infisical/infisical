@@ -549,7 +549,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
-        const signupPageUri = server.services.telemetry.isHubSpotSignupTrackingEnabled()
+        const signupPageUri = server.services.telemetry.isHubSpotSignupAttributionEnabled()
           ? getOAuthStartPage(req)
           : undefined;
         if (signupPageUri) {
@@ -705,7 +705,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
-        const signupPageUri = server.services.telemetry.isHubSpotSignupTrackingEnabled()
+        const signupPageUri = server.services.telemetry.isHubSpotSignupAttributionEnabled()
           ? getOAuthStartPage(req)
           : undefined;
         if (signupPageUri) {
@@ -842,7 +842,7 @@ export const registerSsoRouter = async (server: FastifyZodProvider) => {
         };
         // ensure fresh session state per login attempt
         await req.session.regenerate();
-        const signupPageUri = server.services.telemetry.isHubSpotSignupTrackingEnabled()
+        const signupPageUri = server.services.telemetry.isHubSpotSignupAttributionEnabled()
           ? getOAuthStartPage(req)
           : undefined;
         if (signupPageUri) {

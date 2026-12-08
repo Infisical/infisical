@@ -226,6 +226,10 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     );
   };
 
+  // The attribution added on top of the basic signup submission (first touch, signup page, IP address, survey
+  // answer) follows the telemetry setting, so turning telemetry off stops it.
+  const isHubSpotSignupAttributionEnabled = () => appCfg.TELEMETRY_ENABLED && isHubSpotSignupTrackingEnabled();
+
   const submitHubSpotForm = async (
     formId: string,
     fields: { name: string; value: string }[],
@@ -260,10 +264,11 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     if (isHubSpotSignupTrackingEnabled()) {
       try {
         const siteUrl = appCfg.SITE_URL || "https://app.infisical.com";
+        const withAttribution = isHubSpotSignupAttributionEnabled();
         const fields: { name: string; value: string }[] = [
           { name: "email", value: email },
           { name: "signup_method", value: signupMethod },
-          ...buildHubSpotFirstTouchFields(firstTouch)
+          ...(withAttribution ? buildHubSpotFirstTouchFields(firstTouch) : [])
         ];
 
         const optionalFields: Record<string, string | undefined> = {
@@ -276,7 +281,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         }
 
         const context: Record<string, string> = {
-          pageUri: resolveSignupPageUri(signupPageUri, siteUrl) ?? `${siteUrl}/signup`,
+          pageUri: (withAttribution && resolveSignupPageUri(signupPageUri, siteUrl)) || `${siteUrl}/signup`,
           pageName: "App Signup"
         };
 
@@ -286,7 +291,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           context.hutk = hubspotUtk;
         }
 
-        if (ipAddress) {
+        if (withAttribution && ipAddress) {
           context.ipAddress = ipAddress;
         }
 
@@ -317,7 +322,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     ipAddress?: string;
   }) => {
     const surveyFormId = appCfg.HUBSPOT_SIGNUP_SURVEY_FORM_ID;
-    if (!surveyFormId || !isHubSpotSignupTrackingEnabled() || !isWithinSignupSurveyWindow(userCreatedAt)) return;
+    if (!surveyFormId || !isHubSpotSignupAttributionEnabled() || !isWithinSignupSurveyWindow(userCreatedAt)) return;
 
     const fields = buildHubSpotSignupSurveyFields({ email, attributionSource, attributionType });
     if (!fields) return;
@@ -916,7 +921,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   return {
     sendLoopsEvent,
     sendHubSpotSignupEvent,
-    isHubSpotSignupTrackingEnabled,
+    isHubSpotSignupAttributionEnabled,
     sendHubSpotSignupAttribution,
     sendPostHogEvents,
     identifyUser,
