@@ -23,6 +23,7 @@ import { CaType } from "@app/services/certificate-authority/certificate-authorit
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 
+import { revocationReasonToCrlCode } from "./certificate-fns";
 import { certificateServiceFactory } from "./certificate-service";
 import {
   CertificateDeletionStatus,
@@ -2593,7 +2594,7 @@ describe("certificate revocation behind an approval policy", () => {
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
     });
 
-    it("credits the certificate authority when it had already revoked the certificate", async () => {
+    it("credits the certificate authority, with no reason, when it had already revoked the certificate", async () => {
       const ctx = buildRevocationService();
       ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
       ctx.certificateAuthorityService.revokeCertificate.mockResolvedValue({ alreadyRevoked: true });
@@ -2602,6 +2603,7 @@ describe("certificate revocation behind an approval policy", () => {
 
       expect(ctx.storedCertificate()).toMatchObject({
         status: CertStatus.REVOKED,
+        revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED),
         revokedByActorType: ActorType.PLATFORM,
         revokedByActorId: null,
         revokedByActorName: null,
@@ -2779,6 +2781,21 @@ describe("certificate revocation behind an approval policy", () => {
           }) as unknown
         })
       ]);
+    });
+
+    it("credits the certificate authority, with no reason, when it had already revoked the certificate", async () => {
+      const ctx = buildRevocationService();
+      ctx.certificateAuthorityService.revokeCertificate.mockResolvedValue({ alreadyRevoked: true });
+
+      await ctx.service.revokeApprovedCertificate(approvedRevocation);
+
+      expect(ctx.storedCertificate()).toMatchObject({
+        status: CertStatus.REVOKED,
+        revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED),
+        revokedByActorType: ActorType.PLATFORM,
+        revokedByActorId: null,
+        revokedVia: CertificateChangeVia.CertificateAuthority
+      });
     });
 
     it("names the CA and doesn't claim the certificate is still active when the CA fails unexpectedly", async () => {

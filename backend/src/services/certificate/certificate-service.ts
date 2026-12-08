@@ -1345,11 +1345,18 @@ export const certificateServiceFactory = ({
     return { revokedAtCa: false, alreadyRevokedAtCa: false };
   };
 
-  const $revokerAfterCa = (
-    revokedBy: TRevocationArgs["revokedBy"],
+  // A CA that had already revoked the certificate did so on its own, for a reason it doesn't report back, so the
+  // revocation is credited to it with no reason rather than to the requester with theirs.
+  const $revocationAfterCa = (
+    { revokedBy, revocationReason }: Pick<TRevocationArgs, "revokedBy" | "revocationReason">,
     { alreadyRevokedAtCa }: { alreadyRevokedAtCa: boolean }
-  ): TRevocationArgs["revokedBy"] =>
-    alreadyRevokedAtCa ? attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority) : revokedBy;
+  ): Pick<TRevocationArgs, "revokedBy" | "revocationReason"> =>
+    alreadyRevokedAtCa
+      ? {
+          revokedBy: attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority),
+          revocationReason: CrlReason.UNSPECIFIED
+        }
+      : { revokedBy, revocationReason };
 
   // Returns null when the certificate was already revoked by the time the row was locked: a CA that treats
   // revoking an already revoked certificate as success can't tell a racing revocation apart, and recording
@@ -1518,7 +1525,7 @@ export const certificateServiceFactory = ({
   // active at the issuer (e.g., when the upstream rejects the chosen revocation reason).
   const $performRevocation = async (args: TRevocationArgs) => {
     const atCa = await $revokeAtUpstreamCa(args);
-    return $completeRevocationOrThrow({ ...args, revokedBy: $revokerAfterCa(args.revokedBy, atCa) });
+    return $completeRevocationOrThrow({ ...args, ...$revocationAfterCa(args, atCa) });
   };
 
   type TOwnedCertificateRevocationDTO = {
@@ -1682,9 +1689,8 @@ export const certificateServiceFactory = ({
     const revocation = await $completeRevocation({
       cert,
       ca,
-      revocationReason,
+      ...$revocationAfterCa({ revokedBy: attributeChangeToPlatform(via), revocationReason }, atCa),
       orgId: project.orgId,
-      revokedBy: $revokerAfterCa(attributeChangeToPlatform(via), atCa),
       rebuildCrl: false
     });
     if (!revocation) return { outcome: PlatformRevocationOutcome.AlreadyRevoked } as const;
@@ -2023,9 +2029,11 @@ export const certificateServiceFactory = ({
       const completed = await $completeRevocation({
         cert,
         ca,
-        revocationReason,
+        ...$revocationAfterCa(
+          { revokedBy: attributeChangeToApprovalRequester(approvalRequest), revocationReason },
+          atCa
+        ),
         orgId: approvalRequest.organizationId,
-        revokedBy: $revokerAfterCa(attributeChangeToApprovalRequester(approvalRequest), atCa),
         rebuildCrl: true
       });
       if (!completed) return { kind: ApprovedRevocationOutcomeKind.AlreadyRevoked };

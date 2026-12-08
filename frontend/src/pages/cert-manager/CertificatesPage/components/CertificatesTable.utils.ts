@@ -342,10 +342,10 @@ const CERTIFICATE_CHANGE_SYSTEM_LABELS: Partial<
 };
 
 // A revocation the certificate authority made outside Infisical is dated when Infisical found it unless OCSP gave the
-// real time, so its time may be up to a day late.
+// real time, so its time may be late.
 export const getRevokedAtNote = (revokedVia?: CertificateChangeVia | null) =>
   revokedVia === CertificateChangeVia.CertificateAuthority
-    ? "May be later than the actual revocation. This certificate was revoked at the certificate authority, outside Infisical. Unless the certificate authority reported the exact time, this is when Infisical found the revocation, which can be up to a day later."
+    ? "May be later than the actual revocation. This certificate was revoked at the certificate authority, outside Infisical. Unless the certificate authority reported the exact time, this is when Infisical found the revocation."
     : null;
 
 // Who revoked, renewed or deleted a certificate and how. Null when the change wasn't recorded, which is the case for

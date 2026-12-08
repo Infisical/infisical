@@ -373,10 +373,11 @@ func TestDigiCertCA_Revoke(t *testing.T) {
 		require.Equal(t, "issued", order.Status)
 	})
 
-	t.Run("should credit DigiCert, not the requester, when DigiCert had already revoked the certificate", func(t *testing.T) {
+	t.Run("should credit DigiCert, not the requester or their reason, when DigiCert had already revoked the certificate", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Someone revoked the certificate in CertCentral before the revocation sync noticed, then
-			revoked it in Infisical. DigiCert answers already_revoked, so the revocation is DigiCert's.`)
+			revoked it in Infisical. DigiCert answers already_revoked, so the revocation is DigiCert's, and
+			DigiCert doesn't say why it was revoked.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -395,6 +396,7 @@ func TestDigiCertCA_Revoke(t *testing.T) {
 		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedByActorTypePlatform), got.RevokedByActorType)
 		require.Nil(t, got.RevokedByActorId)
 		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRevokedViaCertificateAuthority), got.RevokedVia)
+		require.Equal(t, new(float32(0)), got.RevocationReason, "the reason picked in Infisical isn't DigiCert's")
 	})
 }
 

@@ -7,7 +7,8 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { OcspCertStatus } from "@app/ee/services/certificate-authority-ocsp/certificate-authority-ocsp-enums";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
-import { CertStatus } from "@app/services/certificate/certificate-types";
+import { revocationReasonToCrlCode } from "@app/services/certificate/certificate-fns";
+import { CertStatus, CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus } from "../certificate-authority-enums";
 import { digicertRevocationSyncQueueFactory } from "./digicert-revocation-sync-queue";
@@ -89,7 +90,7 @@ const runSync = async ({
   revokedSigners = [],
   isSignerLockHeld = false,
   failCertificateAudit = false,
-  pendingRequester = null
+  pendingRevocation = null
 }: {
   active: (ReturnType<typeof activeCertificate> & { externalMetadata?: unknown })[];
   revokedOrderCertificates?: ReturnType<typeof activeCertificate>[];
@@ -98,7 +99,7 @@ const runSync = async ({
   revokedSigners?: TRevokedSigner[];
   isSignerLockHeld?: boolean;
   failCertificateAudit?: boolean;
-  pendingRequester?: unknown;
+  pendingRevocation?: unknown;
 }) => {
   let handler: (() => Promise<void>) | undefined;
   const certificateDAL = {
@@ -119,10 +120,10 @@ const runSync = async ({
     revokeWithCertificate: vi.fn(
       async (
         _certificateId: string,
-        revokeCertificate: (tx: unknown, context: { pendingRequester: unknown }) => Promise<boolean>
+        revokeCertificate: (tx: unknown, context: { pendingRevocation: unknown }) => Promise<boolean>
       ) => {
         if (isSignerLockHeld) return null;
-        const isCertificateRevoked = await revokeCertificate(TX, { pendingRequester });
+        const isCertificateRevoked = await revokeCertificate(TX, { pendingRevocation });
         return { isCertificateRevoked, revokedSigners: isCertificateRevoked ? revokedSigners : [] };
       }
     )
@@ -187,26 +188,38 @@ describe("DigiCert revocation sync, OCSP check of active certificates", () => {
     );
   });
 
-  test("credits who asked when the revocation is a signer's request DigiCert just approved", async () => {
+  test("credits who asked, with their reason, when the revocation is a signer's request DigiCert just approved", async () => {
     getCertificateOcspStatus.mockResolvedValue({ status: OcspCertStatus.Revoked, revokedAt: REVOKED_AT });
-    const pendingRequester = {
-      actorType: ActorType.USER,
-      actorId: "user-1",
-      actorName: "Ada Lovelace",
-      via: CertificateChangeVia.Ui
+    const pendingRevocation = {
+      requester: {
+        actorType: ActorType.USER,
+        actorId: "user-1",
+        actorName: "Ada Lovelace",
+        via: CertificateChangeVia.Ui
+      },
+      revocationReason: CrlReason.KEY_COMPROMISE
     };
 
-    const certificateDAL = await runSync({ active: [activeCertificate("cert-1")], pendingRequester });
+    const { updateById, auditLogService } = await runSync({ active: [activeCertificate("cert-1")], pendingRevocation });
 
-    expect(certificateDAL.updateById).toHaveBeenCalledWith(
+    expect(updateById).toHaveBeenCalledWith(
       "cert-1",
       expect.objectContaining({
+        revocationReason: revocationReasonToCrlCode(CrlReason.KEY_COMPROMISE),
         revokedByActorType: ActorType.USER,
         revokedByActorId: "user-1",
         revokedByActorName: "Ada Lovelace",
         revokedVia: CertificateChangeVia.Ui
       }),
       TX
+    );
+    expect(auditLogService.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          type: EventType.REVOKE_CERT,
+          metadata: expect.objectContaining({ revocationReason: CrlReason.KEY_COMPROMISE }) as unknown
+        }) as unknown
+      })
     );
   });
 

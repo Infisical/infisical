@@ -2218,11 +2218,14 @@ export const signerServiceFactory = ({
       : null;
   };
 
-  // pendingRequester is who asked for a signer revocation still waiting at DigiCert, so a revocation found by the sync
-  // before the signer's own approval check is still credited to them.
+  // pendingRevocation is a signer revocation still waiting at DigiCert that recorded who asked, so a revocation found by
+  // the sync before the signer's own approval check is still credited to them, with the reason they picked.
   const revokeWithCertificate = async (
     certificateId: string,
-    revokeCertificate: (tx: Knex, context: { pendingRequester: TStoredCertificateChange | null }) => Promise<boolean>
+    revokeCertificate: (
+      tx: Knex,
+      context: { pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null }
+    ) => Promise<boolean>
   ) => {
     const signerIds = (await signerDAL.transaction((tx) => signerDAL.find({ certificateId }, { tx })))
       .map((signer) => signer.id)
@@ -2242,12 +2245,15 @@ export const signerServiceFactory = ({
               lockedSigners.push(lockedSigner);
             }
           }
-          let pendingRequester: TStoredCertificateChange | null = null;
+          let pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null = null;
           for (const signer of lockedSigners) {
             const unsettled = await signerRevocationDAL.findUnsettledForSigner(signer.id, tx);
-            if (unsettled?.caRequestId) pendingRequester ??= $requesterOfRevocation(unsettled);
+            const requester = unsettled?.caRequestId ? $requesterOfRevocation(unsettled) : null;
+            if (unsettled && requester) {
+              pendingRevocation ??= { requester, revocationReason: unsettled.revocationReason as CrlReason };
+            }
           }
-          if (!(await revokeCertificate(tx, { pendingRequester }))) {
+          if (!(await revokeCertificate(tx, { pendingRevocation }))) {
             return { isCertificateRevoked: false, revokedSigners: [] };
           }
           const currentSigners = await signerDAL.find({ certificateId }, { tx });

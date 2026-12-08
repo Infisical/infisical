@@ -1267,7 +1267,7 @@ describe("signerService revokeWithCertificate", () => {
       const result = await service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate);
 
       expect(deps.signerDAL.transaction).toHaveBeenCalledTimes(2);
-      expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRequester: null });
+      expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
       expect(deps.signerDAL.updateById).toHaveBeenCalledWith(SIGNER_ID, expect.anything(), tx);
       expect(deps.signerIssuanceService.cancelOpenRequests).toHaveBeenCalledWith(
         SIGNER_ID,
@@ -1329,7 +1329,7 @@ describe("signerService revokeWithCertificate", () => {
 
     await expect(service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate)).resolves.toBeNull();
 
-    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRequester: null });
+    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
     await expect(deps.signerDAL.transaction.mock.results[1].value).rejects.toThrow();
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
   });
@@ -1387,11 +1387,14 @@ describe("signerService revokeWithCertificate", () => {
     await service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate);
 
     expect(revokeCertificate).toHaveBeenCalledWith(tx, {
-      pendingRequester: {
-        actorType: ActorType.USER,
-        actorId: "user-1",
-        actorName: "Ada Lovelace",
-        via: CertificateChangeVia.Ui
+      pendingRevocation: {
+        requester: {
+          actorType: ActorType.USER,
+          actorId: "user-1",
+          actorName: "Ada Lovelace",
+          via: CertificateChangeVia.Ui
+        },
+        revocationReason: CrlReason.KEY_COMPROMISE
       }
     });
   });
@@ -1404,7 +1407,7 @@ describe("signerService revokeWithCertificate", () => {
       revokedSigners: []
     });
 
-    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRequester: null });
+    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
     expect(deps.keyStore.acquireLock).not.toHaveBeenCalled();
   });
 

@@ -87,21 +87,24 @@ export const digicertRevocationSyncQueueFactory = ({
     },
     revokedAt = new Date()
   ) => {
-    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx, { pendingRequester }) => {
+    // A revocation found outside Infisical has no known reason; one a signer asked for keeps the reason picked then.
+    let revocationReason = CrlReason.UNSPECIFIED;
+    const revocation = await signerService.revokeWithCertificate(cert.id, async (tx, { pendingRevocation }) => {
       const lockedCertificate = await certificateDAL.findByIdForUpdate(cert.id, tx);
       if (!lockedCertificate || lockedCertificate.status === CertStatus.REVOKED) return false;
+      revocationReason = pendingRevocation?.revocationReason ?? CrlReason.UNSPECIFIED;
       await certificateDAL.updateById(
         cert.id,
         {
           status: CertStatus.REVOKED,
           revokedAt,
-          revocationReason: revocationReasonToCrlCode(CrlReason.UNSPECIFIED),
-          ...(pendingRequester
+          revocationReason: revocationReasonToCrlCode(revocationReason),
+          ...(pendingRevocation
             ? {
-                revokedByActorType: pendingRequester.actorType,
-                revokedByActorId: pendingRequester.actorId,
-                revokedByActorName: pendingRequester.actorName,
-                revokedVia: pendingRequester.via
+                revokedByActorType: pendingRevocation.requester.actorType,
+                revokedByActorId: pendingRevocation.requester.actorId,
+                revokedByActorName: pendingRevocation.requester.actorName,
+                revokedVia: pendingRevocation.requester.via
               }
             : { revokedByActorType: ActorType.PLATFORM, revokedVia: CertificateChangeVia.CertificateAuthority })
         },
@@ -136,7 +139,7 @@ export const digicertRevocationSyncQueueFactory = ({
             certId: cert.id,
             cn: cert.commonName,
             serialNumber: cert.serialNumber,
-            revocationReason: CrlReason.UNSPECIFIED
+            revocationReason
           }
         }
       });

@@ -18,7 +18,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
@@ -210,8 +210,12 @@ const backCrumbOf = (orgId: string, applicationName?: string, fromHsmConnector?:
 
 const when = (condition: unknown, item: DataListItem): DataListItem[] => (condition ? [item] : []);
 
-const dateTime = (value?: string | null) =>
-  value ? format(new Date(value), "MMM d, yyyy HH:mm") : "None";
+// In UTC, like the certificate's validity dates, so the day shown doesn't depend on the viewer's time zone.
+const dateTime = (value?: string | null) => {
+  if (!value) return "None";
+  const iso = new Date(value).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+};
 
 const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChangeSummary>[0] }) => {
   const summary = getCertificateChangeSummary(change);
