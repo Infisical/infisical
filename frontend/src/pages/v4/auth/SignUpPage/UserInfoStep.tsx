@@ -16,6 +16,7 @@ import {
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { useServerConfig } from "@app/context";
+import { getFirstTouch, getSignupPageUri } from "@app/helpers/firstTouch";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { getHubSpotUtk } from "@app/helpers/utmTracking";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
@@ -106,7 +107,9 @@ export const UserInfoStep = ({
       lastName: formData.lastName ?? "",
       organizationName: formData.organizationName || undefined,
       attributionSource,
-      hubspotUtk: getHubSpotUtk()
+      hubspotUtk: getHubSpotUtk(),
+      firstTouch: getFirstTouch(),
+      signupPageUri: getSignupPageUri()
     }).catch((error: unknown) => {
       const breachedPasswordMessage = getBreachedPasswordMessage(error);
       if (!breachedPasswordMessage) throw error;

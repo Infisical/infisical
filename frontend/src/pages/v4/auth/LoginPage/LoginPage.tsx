@@ -16,6 +16,7 @@ import { z } from "zod";
 import attemptLogin from "@app/components/utilities/attemptLogin";
 import { envConfig } from "@app/config/env";
 import { useServerConfig } from "@app/context";
+import { preserveFirstTouch } from "@app/helpers/firstTouch";
 import { preserveHubSpotUtk } from "@app/helpers/utmTracking";
 import { useFetchServerStatus } from "@app/hooks/api";
 import { LoginMethod } from "@app/hooks/api/admin/types";
@@ -145,6 +146,7 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
 
   const handleSocialLogin = (method: SocialLoginMethod) => {
     preserveHubSpotUtk();
+    preserveFirstTouch();
     const searchParams = new URLSearchParams();
     if (callbackPort) searchParams.append("callback_port", callbackPort);
     if (isAdmin) searchParams.append("is_admin_login", "true");
