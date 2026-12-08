@@ -38,6 +38,7 @@ import type { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/ag
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch } from "../resource-view";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import { DateCell, ServiceIcon } from "./shared";
@@ -156,7 +157,8 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp
+  onSetUp,
+  fromAllView = false
 }: {
   orgId: string;
   projectId: string;
@@ -170,6 +172,7 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -240,6 +243,7 @@ export const ServicesTable = ({
                       <Link
                         to={detailRoute}
                         params={{ orgId, projectId, accessBundleId: bundle.id }}
+                        search={fromAllView ? allResourcesSearch : undefined}
                         onClick={(event) => event.stopPropagation()}
                       >
                         {bundle.name}

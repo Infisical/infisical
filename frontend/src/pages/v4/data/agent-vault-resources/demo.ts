@@ -1144,11 +1144,12 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       totalCount: rows.length
     };
   }),
-  useAccessBundle: query("accessBundle", (state, _projectId: string, accessBundleId: string) => {
+  useAccessBundle: query("accessBundle", (state, projectId: string, accessBundleId: string) => {
     const bundle = state.bundles.find((seed) => seed.id === accessBundleId);
     if (!bundle) return undefined as never;
     return {
       id: bundle.id,
+      projectId,
       name: bundle.name,
       description: bundle.description,
       createdAt: bundle.createdAt,

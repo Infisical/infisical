@@ -241,6 +241,7 @@ const AccessBadge = ({
             "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
           )}
           params={{ orgId, projectId, accessBundleId: item.bundle.id }}
+          search={allResourcesSearch}
         >
           <Icon name="package" className="shrink-0" />
           <span className="truncate">{item.bundle.name}</span>

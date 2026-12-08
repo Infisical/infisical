@@ -50,7 +50,13 @@ const detailRoute = v4Path(
 const TABLE = "agentVaultSkillsTable";
 const BUNDLES_SHOWN = 2;
 
-const Bundles = ({ bundles }: { bundles: TAgentVaultSkill["accessBundles"] }) => {
+const Bundles = ({
+  bundles,
+  fromAllView
+}: {
+  bundles: TAgentVaultSkill["accessBundles"];
+  fromAllView: boolean;
+}) => {
   const { orgId, projectId } = useParams({ from: route });
   if (!bundles.length) return <Meta>Unused</Meta>;
   const hidden = bundles.slice(BUNDLES_SHOWN);
@@ -61,6 +67,7 @@ const Bundles = ({ bundles }: { bundles: TAgentVaultSkill["accessBundles"] }) =>
           <Link
             to={detailRoute}
             params={{ orgId, projectId, accessBundleId: bundle.id }}
+            search={fromAllView ? allResourcesSearch : undefined}
             onClick={(event) => event.stopPropagation()}
           >
             {bundle.name}
@@ -147,7 +154,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       id: "accessBundles",
       header: "Access bundles",
       width: 224,
-      render: (skill) => <Bundles bundles={skill.accessBundles} />
+      render: (skill) => <Bundles bundles={skill.accessBundles} fromAllView={isAll} />
     },
     {
       id: "version",

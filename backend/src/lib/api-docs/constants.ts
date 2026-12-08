@@ -5302,6 +5302,7 @@ export const AGENT_VAULT = {
   projectId: "The ID of the Agent Vault project.",
   ACCESS_BUNDLE: {
     accessBundleId: "The ID of the access bundle.",
+    projectId: "The ID of the Agent Vault project the access bundle belongs to.",
     name: "The name of the access bundle.",
     description: "A description of what this access bundle is for.",
     serviceCount: "How many services the access bundle holds.",

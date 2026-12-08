@@ -373,7 +373,9 @@ const AccessBundleDetail = ({
         <Loader size="page" label="Loading access bundle" />
       </>
     );
-  if (!accessBundle)
+  // The bundle is read by ID alone, and sessions start from its name in the URL's project, so a bundle from another
+  // project would show one bundle's services while starting a session from another.
+  if (!accessBundle || accessBundle.projectId !== projectId)
     return (
       <>
         <PageTitle title="Access Bundle" />

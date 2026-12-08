@@ -33,6 +33,7 @@ import { readableFailure, saved } from "../../access/toast";
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch } from "../resource-view";
 import { ServiceIcon } from "../resources/shared";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
@@ -375,6 +376,7 @@ const SessionStrip = ({
                     "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
                   )}
                   params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
+                  search={allResourcesSearch}
                 >
                   <span className="truncate">{session.accessBundle.name}</span>
                 </Link>

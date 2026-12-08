@@ -371,6 +371,7 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
 };
 
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
+  projectId: string;
   services: TAgentVaultService[];
 };
 

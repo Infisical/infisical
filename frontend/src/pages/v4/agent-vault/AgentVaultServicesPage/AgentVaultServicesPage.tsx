@@ -248,6 +248,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
         <ServicesTable
           orgId={orgId}
           projectId={projectId}
+          fromAllView={isAll}
           services={services}
           canManage={canManageServices}
           loading={isPending || isPermissionPending}

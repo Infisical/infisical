@@ -1008,6 +1008,20 @@ describe("Agent Vault V1 Router", async () => {
   });
 
   describe("access bundles", async () => {
+    test("reading a bundle by ID names its project, which the URL doesn't carry", async () => {
+      const projectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-bundle-project-${Date.now()}` });
+      try {
+        const created = await injectRaw("POST", "/api/v1/agent-vault/access-bundles", { projectId, name: "elsewhere" });
+        expect(created.statusCode, created.payload).toBe(200);
+        const bundleId = created.json().accessBundle.id as string;
+        const read = await injectRaw("GET", `/api/v1/agent-vault/access-bundles/${bundleId}`);
+        expect(read.statusCode, read.payload).toBe(200);
+        expect(read.json().accessBundle.projectId).toBe(projectId);
+      } finally {
+        await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
+      }
+    });
+
     test("the creator is granted the access bundle they just made", async () => {
       const bundle = await createAccessBundle("creator-grant");
 
