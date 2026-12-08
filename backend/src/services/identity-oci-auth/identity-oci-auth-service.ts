@@ -417,8 +417,8 @@ export const identityOciAuthServiceFactory = ({
     const identityOciAuth = await identityOciAuthDAL.findOne({ identityId });
 
     if (
-      (accessTokenMaxTTL || identityOciAuth.accessTokenMaxTTL) > 0 &&
-      (accessTokenTTL || identityOciAuth.accessTokenTTL) > (accessTokenMaxTTL || identityOciAuth.accessTokenMaxTTL)
+      (accessTokenMaxTTL ?? identityOciAuth.accessTokenMaxTTL) > 0 &&
+      (accessTokenTTL ?? identityOciAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityOciAuth.accessTokenMaxTTL)
     ) {
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }

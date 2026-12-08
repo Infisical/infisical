@@ -47,7 +47,9 @@ const buildSchema = (maxAccessTokenTTL: number) =>
     .object({
       accessTokenTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token TTL"),
       accessTokenMaxTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Max TTL"),
-      accessTokenPeriod: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Period").optional(),
+      accessTokenPeriod: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Period", {
+        allowEmpty: true
+      }).optional(),
       accessTokenNumUsesLimit: z.string(),
       clientSecretTrustedIps: trustedIpsSchema,
       accessTokenTrustedIps: trustedIpsSchema,

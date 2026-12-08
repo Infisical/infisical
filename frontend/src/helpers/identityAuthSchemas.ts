@@ -14,10 +14,16 @@ import { isValidIpOrCidr } from "./ip";
 export const MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK = 7_776_000;
 
 // Returns a z.string() of whole seconds with the server-enforced TTL upper-bound refine applied.
-// Chain .optional() after for optional fields (e.g. accessTokenPeriod).
-export const accessTokenTtlSchema = (maxTTL: number, label: string) =>
+// A blank value is refused unless allowEmpty is set: submit turns "" into 0, and a Max TTL of 0
+// means no maximum, so clearing the field must not silently remove the limit.
+export const accessTokenTtlSchema = (
+  maxTTL: number,
+  label: string,
+  { allowEmpty = false }: { allowEmpty?: boolean } = {}
+) =>
   z
     .string()
+    .refine((val) => allowEmpty || val !== "", { message: `${label} is required` })
     .refine((val) => !val || /^\d+$/.test(val), { message: "Enter a whole number" })
     .refine((val) => !val || Number(val) <= maxTTL, {
       message: `${label} cannot exceed ${describeDurationSeconds(maxTTL).label}`

@@ -656,9 +656,9 @@ export const identitySpiffeAuthServiceFactory = ({
     const identitySpiffeAuth = await identitySpiffeAuthDAL.findOne({ identityId });
 
     if (
-      (accessTokenMaxTTL || identitySpiffeAuth.accessTokenMaxTTL) > 0 &&
-      (accessTokenTTL || identitySpiffeAuth.accessTokenTTL) >
-        (accessTokenMaxTTL || identitySpiffeAuth.accessTokenMaxTTL)
+      (accessTokenMaxTTL ?? identitySpiffeAuth.accessTokenMaxTTL) > 0 &&
+      (accessTokenTTL ?? identitySpiffeAuth.accessTokenTTL) >
+        (accessTokenMaxTTL ?? identitySpiffeAuth.accessTokenMaxTTL)
     ) {
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }
