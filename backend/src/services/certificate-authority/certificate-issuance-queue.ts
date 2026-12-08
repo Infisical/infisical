@@ -221,6 +221,8 @@ type TCertificateIssuanceQueueFactoryDep = {
 
 export type TCertificateIssuanceQueueFactory = ReturnType<typeof certificateIssuanceQueueFactory>;
 
+const CA_TYPES_REQUIRING_QUEUED_TTL: CaType[] = [CaType.AWS_PCA, CaType.DIGICERT, CaType.GODADDY, CaType.VENAFI_TPP];
+
 export const certificateIssuanceQueueFactory = ({
   certificateAuthorityDAL,
   appConnectionDAL,
@@ -511,6 +513,10 @@ export const certificateIssuanceQueueFactory = ({
       if (customExtensions?.length) {
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
       }
+
+      const requiredTtl = CA_TYPES_REQUIRING_QUEUED_TTL.includes(ca.externalCa?.type as CaType)
+        ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
+        : "";
 
       failureStage = CaOperationFailureStage.Ca;
       await setPending("Starting certificate issuance");
@@ -855,7 +861,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl: resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" }) },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,
@@ -1005,7 +1011,7 @@ export const certificateIssuanceQueueFactory = ({
                 .reissueCertificate({
                   ...digicertRequest,
                   orderId: renewalOfOrderId,
-                  ttl: resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" }),
+                  ttl: requiredTtl,
                   originalCertificateId,
                   onBeforeOrder: validateDomainsBeforeOrder,
                   onBeforeSubmit: async ({ metadata, privateKey }) => {
@@ -1036,7 +1042,7 @@ export const certificateIssuanceQueueFactory = ({
             : await digicertFns
                 .orderCertificate({
                   ...digicertRequest,
-                  ttl: resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" }),
+                  ttl: requiredTtl,
                   ...(renewalOfOrderId !== undefined && { renewalOfOrderId }),
                   onBeforeOrder: validateDomainsBeforeOrder
                 })
@@ -1166,7 +1172,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: altNames?.map((san) => san.value) || [],
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
-          ttl: resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" }),
+          ttl: requiredTtl,
           ...(csr && { csr }),
           ...(renewalOfCertificateId && { renewalOfCertificateId })
         });
@@ -1222,7 +1228,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl: resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" }) },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,

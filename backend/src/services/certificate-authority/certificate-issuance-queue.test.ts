@@ -334,14 +334,17 @@ describe("certificate issuance queue, an order with no TTL", () => {
 
   const newOrder = { ttl: undefined, isRenewal: false, originalCertificateId: undefined };
 
-  it("fails a DigiCert order instead of sending it without a validity", async () => {
+  it("fails a DigiCert order as an Infisical failure instead of sending it without a validity", async () => {
     const runJob = buildQueue();
 
     await runJob(newOrder).catch(() => undefined);
 
     expect(digicertFns.orderCertificate).not.toHaveBeenCalled();
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
     );
   });
 
