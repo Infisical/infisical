@@ -209,8 +209,7 @@ export const KmipPage = () => {
                 renderMenu: (client) => (
                   <>
                     <DropdownMenuItem
-                      disabled={!canEdit}
-                      description={canEdit ? undefined : RESTRICTED}
+                      disabledReason={canEdit ? undefined : RESTRICTED}
                       onSelect={() => setOverlay({ kind: "client", client })}
                     >
                       <Icon name="pencil" />
@@ -219,8 +218,7 @@ export const KmipPage = () => {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={!canDelete}
-                      description={canDelete ? undefined : RESTRICTED}
+                      disabledReason={canDelete ? undefined : RESTRICTED}
                       onSelect={() => setOverlay({ kind: "delete", client })}
                     >
                       <Icon name="trash" />

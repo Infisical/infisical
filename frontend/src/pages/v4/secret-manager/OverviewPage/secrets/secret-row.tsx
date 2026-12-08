@@ -333,10 +333,20 @@ function InlineEditor({
       </ReferenceEditor>
       {dirty ? (
         <span className={styles.quickActions}>
-          <Button variant="ghost" size="xs" disabled={committing} onClick={cancel}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabledReason={committing ? "Wait for pending changes to save" : undefined}
+            onClick={cancel}
+          >
             {undoLabel}
           </Button>
-          <Button size="xs" loading={saving} disabled={committing} onClick={save}>
+          <Button
+            size="xs"
+            loading={saving}
+            disabledReason={committing ? "Wait for pending changes to save" : undefined}
+            onClick={save}
+          >
             {saveLabel}
           </Button>
         </span>
@@ -498,8 +508,8 @@ export function AnnotateMenu({
             {annotations.comment ? "Edit comment" : "Add comment"}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={Boolean(tagsBlock)}
-            description={tagsBlock}
+            disabledReason={tagsBlock}
+
             onSelect={() => {
               chosen.current = "tags";
             }}
@@ -508,8 +518,8 @@ export function AnnotateMenu({
             {annotations.tags.length ? "Edit tags" : "Add tags"}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={Boolean(reminderBlock)}
-            description={reminderBlock}
+            disabledReason={reminderBlock}
+
             onSelect={() => {
               chosen.current = "reminder";
             }}
@@ -837,12 +847,18 @@ function SecretActionsRow({
     }) &&
     denied(ProjectPermissionSub.Secrets, ProjectPermissionSecretActions.DescribeAndReadValue, {
       secretTags
-    });
+    })
+      ? "You need permission to view this secret"
+      : undefined;
   const editDenied = denied(ProjectPermissionSub.Secrets, ProjectPermissionSecretActions.Edit);
   const canEdit = !ctx.writeBlock && !editDenied;
-  const tagsDenied = denied(ProjectPermissionSub.Tags, ProjectPermissionActions.Read);
+  const tagsDenied = denied(ProjectPermissionSub.Tags, ProjectPermissionActions.Read)
+    ? "You need permission to view tags"
+    : undefined;
   const canCreateTags = !denied(ProjectPermissionSub.Tags, ProjectPermissionActions.Create);
-  const historyDenied = denied(ProjectPermissionSub.Commits, ProjectPermissionActions.Read);
+  const historyDenied = denied(ProjectPermissionSub.Commits, ProjectPermissionActions.Read)
+    ? "You need permission to view version history"
+    : undefined;
   const pendingType = ctx.pending?.[secret.id];
   const pendingSaveBlock =
     pendingType && denied(ProjectPermissionSub.Secrets, pendingSecretActions[pendingType]);
@@ -863,18 +879,18 @@ function SecretActionsRow({
   if (secret.honeyToken) deleteBlock = "Cannot delete honey token secret";
   if (secret.managedBy) deleteBlock = "Cannot delete rotated secret";
   let copyBlock: string | undefined;
-  if (unreadable) copyBlock = "Access denied";
+  if (unreadable) copyBlock = "You need permission to read this value";
   else if (value === "") copyBlock = "No secret value";
   let { copySecretBlock } = handlers;
   if (secret.honeyToken) copySecretBlock = "Cannot copy honey token secret";
   if (secret.managedBy) copySecretBlock = "Cannot copy rotated secret";
   copySecretBlock ??= describeDenied(secret.tags);
   let resolvedBlock: string | undefined;
-  if (unreadable) resolvedBlock = "Access denied";
+  if (unreadable) resolvedBlock = "You need permission to read this value";
   else if (pendingType) resolvedBlock = "Save pending changes to view resolved value";
   else if (value !== undefined && !hasReference(value)) resolvedBlock = "No references to resolve";
   let referencesBlock: string | undefined;
-  if (unreadable) referencesBlock = "Access denied";
+  if (unreadable) referencesBlock = "You need permission to read this value";
   else if (value === "") referencesBlock = "Create secret to view references";
   const popover = open && popovers.includes(open) ? open : undefined;
   const later = (action: () => void) => () => {
@@ -902,8 +918,8 @@ function SecretActionsRow({
       <>
         <PendingMenuItems id={secret.id} ctx={ctx} saveBlock={pendingSaveBlock} />
         <DropdownMenuItem
-          disabled={Boolean(copyBlock)}
-          description={copyBlock}
+          disabledReason={copyBlock}
+
           onSelect={() =>
             withValue((loaded) =>
               copy(
@@ -930,8 +946,8 @@ function SecretActionsRow({
               {secret.comment ? "View comment" : "Add comment"}
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(tagsDenied)}
-              description={tagsDenied}
+              disabledReason={tagsDenied}
+
               onSelect={select("tags")}
             >
               <Icon name="tag" />
@@ -950,8 +966,8 @@ function SecretActionsRow({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Insights</DropdownMenuLabel>
         <DropdownMenuItem
-          disabled={Boolean(resolvedBlock)}
-          description={resolvedBlock}
+          disabledReason={resolvedBlock}
+
           onSelect={later(() =>
             withValue((loaded) =>
               hasReference(loaded)
@@ -964,16 +980,16 @@ function SecretActionsRow({
           View resolved value
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(referencesBlock)}
-          description={referencesBlock}
+          disabledReason={referencesBlock}
+
           onSelect={select("references")}
         >
           <Icon icon={WorkflowIcon} />
           Secret references
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(historyDenied)}
-          description={historyDenied}
+          disabledReason={historyDenied}
+
           onSelect={select("history")}
         >
           <Icon name="history" />
@@ -1001,24 +1017,24 @@ function SecretActionsRow({
           Multi-line encoding
         </DropdownMenuCheckboxItem>
         <DropdownMenuItem
-          disabled={Boolean(overrideBlock)}
-          description={overrideBlock}
+          disabledReason={overrideBlock}
+
           onSelect={later(onAddOverride)}
         >
           <Icon icon={GitBranchIcon} />
           Add override
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={unreadable}
-          description={unreadable ? "Access denied" : undefined}
+          disabledReason={unreadable ? "You need permission to read this value" : undefined}
+
           onSelect={select("share")}
         >
           <Icon icon={ForwardIcon} />
           Share secret
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(copySecretBlock)}
-          description={copySecretBlock}
+          disabledReason={copySecretBlock}
+
           onSelect={() => handlers.onCopySecret(secret)}
         >
           <Icon icon={CopyPlusIcon} />
@@ -1027,8 +1043,8 @@ function SecretActionsRow({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(deleteBlock)}
-          description={deleteBlock}
+          disabledReason={deleteBlock}
+
           onSelect={() => handlers.onDelete(secret)}
         >
           <Icon name="trash" />
@@ -1496,8 +1512,8 @@ function OverrideRow({
     menu: (
       <DropdownMenuItem
         variant="destructive"
-        disabled={Boolean(block)}
-        description={block}
+        disabledReason={block}
+
         onSelect={() => setRemoving(true)}
       >
         <Icon name="trash" />
@@ -1589,7 +1605,7 @@ function SingleSecretRowView({
     { environment: first.environment, secretPath: first.path },
     "read tags"
   )
-    ? "Access denied"
+    ? "You need permission to view tags"
     : undefined;
   const loadValue = async () => {
     const current = readableValue(first);
@@ -1810,8 +1826,8 @@ function SecretRowView({
           Copy secret name
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={Boolean(renameBlock)}
-          description={renameBlock}
+          disabledReason={renameBlock}
+
           onSelect={() => setRenaming(true)}
         >
           <Icon name="pencil" />

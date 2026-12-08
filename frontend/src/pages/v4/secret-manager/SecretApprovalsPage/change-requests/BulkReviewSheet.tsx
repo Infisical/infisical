@@ -146,7 +146,11 @@ const DecideAllMenu = ({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button layout="trigger" variant="outline" disabled={disabled} disabledReason={blocked}>
+        <Button
+          layout="trigger"
+          variant="outline"
+          disabledReason={blocked ?? (disabled ? "Wait for your reviews to submit" : undefined)}
+        >
           Decide all
         </Button>
       </DropdownMenuTrigger>
@@ -583,7 +587,11 @@ const ReviewContent = ({
               <Meta mono={false} role="status" style={{ marginInlineEnd: "auto" }}>
                 {`${decided} of ${requests.length} reviewed`}
               </Meta>
-              <Button variant="ghost" disabled={submitting} onClick={onClose}>
+              <Button
+                variant="ghost"
+                disabledReason={submitting ? "Wait for your reviews to submit" : undefined}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <DecideAllMenu

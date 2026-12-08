@@ -34,7 +34,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
-import { Gate, RESTRICTED, RoleBadges, type Sort } from "../ui";
+import { RESTRICTED, RoleBadges, type Sort } from "../ui";
 import { AddProjectIdentitySheet } from "./identity-add-sheet";
 import { useAuthMethodFlows } from "./identity-auth";
 import {
@@ -200,8 +200,7 @@ export const ProjectIdentitiesTab = () => {
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuItem
-                  disabled={!can(ProjectPermissionIdentityActions.EditAuth, identity.id)}
-                  description={
+                  disabledReason={
                     can(ProjectPermissionIdentityActions.EditAuth, identity.id)
                       ? undefined
                       : RESTRICTED
@@ -218,8 +217,7 @@ export const ProjectIdentitiesTab = () => {
             </DropdownMenuSub>
           )}
           <DropdownMenuItem
-            disabled={!can(ProjectPermissionIdentityActions.AssumePrivileges, identity.id)}
-            description={
+            disabledReason={
               can(ProjectPermissionIdentityActions.AssumePrivileges, identity.id)
                 ? undefined
                 : RESTRICTED
@@ -232,8 +230,7 @@ export const ProjectIdentitiesTab = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={Boolean(removeReason)}
-            description={removeReason}
+            disabledReason={removeReason}
             onSelect={() => setRemoving(row)}
           >
             <Icon name="trash" />
@@ -280,16 +277,14 @@ export const ProjectIdentitiesTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setAdding(true)}
-            >
-              {`Add machine identity to ${accessNoun(scope.projectType)}`}
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setAdding(true)}
+          >
+            {`Add machine identity to ${accessNoun(scope.projectType)}`}
+          </Button>
         }
       />
       <DataTable

@@ -54,7 +54,7 @@ import { useOrgPermission, useProjectPermission } from "../permissions";
 import { AgentVaultIdentityDelegationSection } from "../product/agent-vault/delegation";
 import { formatDateTime } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, Muted } from "../ui";
+import { AccessRestricted, EditDetailsButton, Muted, RESTRICTED } from "../ui";
 import { ProjectAccessExtras } from "./access-extras";
 import { ProjectIdentityAuthSection } from "./identity-auth";
 import {
@@ -240,7 +240,11 @@ const EditIdentityDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabledReason={pending ? "Wait for the update to finish" : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button variant="accent" type="submit" form="edit-project-identity" loading={pending}>
@@ -481,15 +485,19 @@ export const ProjectIdentityDetail = () => {
                   <Icon name="copy" />
                   Copy machine identity ID
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!canAssume} onSelect={() => setAssuming(true)}>
+                <DropdownMenuItem
+                  disabledReason={canAssume ? undefined : RESTRICTED}
+                  onSelect={() => setAssuming(true)}
+                >
                   <Icon name="user" />
                   Assume privileges
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete || deleteBlocked}
-                  description={deleteBlocked ? DELETE_PROTECTED : undefined}
+                  disabledReason={
+                    (!canDelete && RESTRICTED) || (deleteBlocked ? DELETE_PROTECTED : undefined)
+                  }
                   onSelect={() => setRemoving(true)}
                 >
                   {isProjectIdentity ? <Icon name="trash" /> : <Icon icon={UserRoundXIcon} />}

@@ -149,7 +149,7 @@ const ManageAccessContent = ({
     renderMenu: (member) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={revokeMembers.isPending}
+        disabledReason={revokeMembers.isPending ? "Wait for access to be revoked" : undefined}
         onSelect={() => setRevoking(member)}
       >
         <Icon name="x" />
@@ -192,7 +192,11 @@ const ManageAccessContent = ({
         <Button
           variant="outline"
           size="sm"
-          disabled={addMembers.isPending || isAvailableFetching}
+          disabledReason={
+            (addMembers.isPending && "Wait for access to be granted") ||
+            (isAvailableFetching && "Loading members") ||
+            undefined
+          }
           aria-label={`Grant access to ${memberDisplayName(member)}`}
           onClick={() => grant(member)}
         >

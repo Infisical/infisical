@@ -223,15 +223,19 @@ export const GatewayDetailsByIDPage = () => {
                 Copy gateway ID
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canEdit}
-                description={canEdit ? undefined : RESTRICTED}
+                disabledReason={canEdit ? undefined : RESTRICTED}
                 onSelect={() => setDialog("rename")}
               >
                 <Icon name="pencil" />
                 Rename gateway
               </DropdownMenuItem>
               {isGatewayRegistered(gateway) && (
-                <DropdownMenuItem disabled={heartbeat.isPending} onSelect={onHeartbeat}>
+                <DropdownMenuItem
+                  disabledReason={
+                    heartbeat.isPending ? "Wait for the health check to finish" : undefined
+                  }
+                  onSelect={onHeartbeat}
+                >
                   <Icon icon={HeartPulseIcon} />
                   Trigger health check
                 </DropdownMenuItem>
@@ -240,8 +244,7 @@ export const GatewayDetailsByIDPage = () => {
               {gateway.canRevoke && (
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canRevoke}
-                  description={canRevoke ? undefined : RESTRICTED}
+                  disabledReason={canRevoke ? undefined : RESTRICTED}
                   onSelect={() => setDialog("revoke")}
                 >
                   <Icon icon={BanIcon} />
@@ -250,8 +253,7 @@ export const GatewayDetailsByIDPage = () => {
               )}
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete}
-                description={canDelete ? undefined : RESTRICTED}
+                disabledReason={canDelete ? undefined : RESTRICTED}
                 onSelect={() => setDialog("delete")}
               >
                 <Icon name="trash" />

@@ -153,8 +153,7 @@ export const ProjectMemberDetail = () => {
                   </DropdownMenuItem>
                   {assumable && (
                     <DropdownMenuItem
-                      disabled={!canAssume}
-                      description={canAssume ? undefined : RESTRICTED}
+                      disabledReason={canAssume ? undefined : RESTRICTED}
                       onSelect={() => setAssuming({ id: user.id, type: ActorType.USER })}
                     >
                       <Icon name="user" />
@@ -164,8 +163,7 @@ export const ProjectMemberDetail = () => {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!canDelete}
-                    description={canDelete ? undefined : RESTRICTED}
+                    disabledReason={canDelete ? undefined : RESTRICTED}
                     onSelect={() => setRemoving(true)}
                   >
                     <Icon name="trash" />

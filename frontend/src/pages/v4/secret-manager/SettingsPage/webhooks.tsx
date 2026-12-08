@@ -324,7 +324,11 @@ const EditEventsDialog = ({ webhook, onClose }: { webhook: TWebhook; onClose: ()
             </DialogHeader>
             <EventsField value={events} onChange={setEvents} />
             <DialogFooter>
-              <Button variant="outline" disabled={pending} onClick={onClose}>
+              <Button
+                variant="outline"
+                disabledReason={pending ? "Wait for the save to finish" : undefined}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <Button type="submit" variant="accent" loading={pending}>
@@ -483,16 +487,16 @@ export const WebhooksSettings = () => {
     renderMenu: (webhook) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
+
           onSelect={() => test(webhook)}
         >
           <Icon name="send" />
           Send test
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
+
           onSelect={() => toggle(webhook)}
         >
           <Icon name={webhook.isDisabled ? "check-c" : "minus"} />
@@ -501,8 +505,8 @@ export const WebhooksSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
+
           onSelect={() => setDeleting(webhook)}
         >
           <Icon name="trash" />

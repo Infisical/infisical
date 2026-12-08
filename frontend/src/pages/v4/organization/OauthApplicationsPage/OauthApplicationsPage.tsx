@@ -165,8 +165,7 @@ const OauthClientsList = ({
     renderMenu: (client) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => setRotating(client)}
         >
           <Icon icon={RefreshCwIcon} />
@@ -174,8 +173,7 @@ const OauthClientsList = ({
         </DropdownMenuItem>
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setDeleting(client)}
         >
           <Icon name="trash" />

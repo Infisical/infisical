@@ -19,13 +19,19 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import {
+  assertRewrittenSecretsWithinSizeLimits,
+  startDeferredFolderSizeCheck,
+  TRewrittenSecret
+} from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
   fnSecretBulkInsert,
   fnSecretBulkUpdate,
   fnUpdateMovedSecretReferences,
-  fnUpdateSecretLinkedReferences
+  fnUpdateSecretLinkedReferences,
+  queueDeferredReferenceSyncs
 } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
@@ -46,6 +52,7 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
     TSecretV2BridgeDALFactory,
     | "insertMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -334,7 +341,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
     creates,
     updates,
     deletes,
-    tx
+    tx,
+    deferredReferenceSyncs,
+    isReplicated = false
   }: {
     projectId: string;
     folderId: string;
@@ -351,6 +360,10 @@ export const secretApprovalRequestMergeFnsFactory = ({
     updates: TSecretApprovalBridgeCommit[];
     deletes: TSecretApprovalBridgeCommit[];
     tx: Knex;
+    // Syncs for folders whose references the merge rewrote; the caller sends them once the merge commits.
+    deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // A request the replication worker opened: its values skip the size limits, see replicatedValues.
+    isReplicated?: boolean;
   }): Promise<TMergedSecretsV2Bridge> => {
     const { decryptor: secretManagerDecryptor, encryptor: secretManagerEncryptor } = cipher;
 
@@ -376,6 +389,14 @@ export const secretApprovalRequestMergeFnsFactory = ({
     if (secretsToValidate.length) {
       await validateSecrets({ projectId, environment, envId, secretPath, secrets: secretsToValidate }, permission, tx);
     }
+
+    const referenceRewrites = new Map<string, TRewrittenSecret>();
+    const finishFolderSizeCheck = isReplicated
+      ? async () => {}
+      : await startDeferredFolderSizeCheck(() => secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx), {
+          environment,
+          secretPath
+        });
 
     const creationBlindIndexes = await Promise.all(
       creates.map((el) =>
@@ -413,7 +434,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretVersionDAL: secretVersionV2BridgeDAL,
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 
@@ -458,7 +481,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
           decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
           blindIndexer,
-          tx
+          tx,
+          deferredSyncs: deferredReferenceSyncs,
+          collectRewrites: referenceRewrites
         });
       }
     }
@@ -526,7 +551,9 @@ export const secretApprovalRequestMergeFnsFactory = ({
           secretTagDAL,
           secretVersionTagDAL: secretVersionTagV2BridgeDAL,
           resourceMetadataDAL,
-          folderCommitService
+          folderCommitService,
+          deferFolderSizeCheck: true,
+          replicatedValues: isReplicated
         })
       : [];
 
@@ -555,9 +582,17 @@ export const secretApprovalRequestMergeFnsFactory = ({
         encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
-        tx
+        tx,
+        deferredSyncs: deferredReferenceSyncs,
+        collectRewrites: referenceRewrites
       });
     }
+
+    await assertRewrittenSecretsWithinSizeLimits({
+      rewrites: referenceRewrites.values(),
+      deferredFolderIds: [folderId],
+      sumSecretBytesInFolder: (rewrittenFolderId) => secretV2BridgeDAL.sumSecretBytesInFolder(rewrittenFolderId, tx)
+    });
 
     const deleted = deletes.length
       ? await fnSecretBulkDelete({
@@ -576,6 +611,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
         })
       : [];
 
+    await finishFolderSizeCheck();
+
     return { created, updated, deleted };
   };
 
@@ -593,7 +630,8 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actor,
     actorId,
     folder,
-    secrets
+    secrets,
+    referenceSyncs = []
   }: {
     projectId: string;
     actorOrgId: string;
@@ -601,7 +639,10 @@ export const secretApprovalRequestMergeFnsFactory = ({
     actorId: string;
     folder: TMergedFolder;
     secrets: TMergedSecretsV2Bridge;
+    referenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
   }) => {
+    await queueDeferredReferenceSyncs(secretQueueService, referenceSyncs);
+
     const events: TProjectEventPayload[] = [];
     if (secrets.created.length > 0) {
       events.push({

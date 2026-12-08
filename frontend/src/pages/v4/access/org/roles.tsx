@@ -47,13 +47,12 @@ import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 
 import styles from "../access.module.css";
 
-const DEFAULT_REASON =
-  "Cannot delete default organization membership role. Re-assign default to allow deletion.";
+const DEFAULT_REASON = "Set another role as the default first";
 
 const toSlug = (value: string) => slugify(value, { lowercase: true });
 
@@ -280,8 +279,7 @@ export const OrgRolesTab = () => {
       return (
         <>
           <DropdownMenuItem
-            disabled={!canEdit}
-            description={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : RESTRICTED}
             onSelect={() => openRole(role)}
           >
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
@@ -289,8 +287,7 @@ export const OrgRolesTab = () => {
           </DropdownMenuItem>
           {!roleIsDefault && (
             <DropdownMenuItem
-              disabled={!canEditSettings}
-              description={canEditSettings ? undefined : RESTRICTED}
+              disabledReason={canEditSettings ? undefined : RESTRICTED}
               onSelect={() => setDefault(role)}
             >
               <Icon name="id-card" />
@@ -302,8 +299,7 @@ export const OrgRolesTab = () => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete || roleIsDefault}
-                description={
+                disabledReason={
                   (!canDelete && RESTRICTED) || (roleIsDefault ? DEFAULT_REASON : undefined)
                 }
                 onSelect={() => setDeleting(role)}
@@ -337,16 +333,14 @@ export const OrgRolesTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => setDialog({})}
-            >
-              Create
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setDialog({})}
+          >
+            Create
+          </Button>
         }
       />
       <DataTable

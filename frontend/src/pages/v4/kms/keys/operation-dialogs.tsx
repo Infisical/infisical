@@ -101,7 +101,7 @@ const OperationDialog = ({
                     <Button
                       variant="outline"
                       type="button"
-                      disabled={pending}
+                      disabledReason={pending ? "Wait for the operation to finish" : undefined}
                       onClick={requestDiscard}
                     >
                       Cancel

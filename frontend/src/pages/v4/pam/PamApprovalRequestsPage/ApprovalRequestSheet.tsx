@@ -1,10 +1,4 @@
 import { useState } from "react";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger
-} from "@infisical/cipher/ui/accordion";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -34,7 +28,7 @@ import {
   SheetContent,
   SheetFooter
 } from "@infisical/cipher/ui/sheet";
-import { SmallText, StatusText } from "@infisical/cipher/ui/text";
+import { StatusText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import type { TAutoApprovalOutcome } from "@app/hooks/api/approvalPolicies";
@@ -46,6 +40,7 @@ import {
 } from "@app/hooks/api/pam";
 
 import { failed, toast } from "../../access/toast";
+import { AutoApprovalOutcome, LinkedRecord } from "../../components/auto-approval-outcome";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -57,73 +52,12 @@ import {
   requestStatus
 } from "./status";
 
-type Rule = TAutoApprovalOutcome["rules"][number];
-
-const LinkedValue = ({ input }: { input: TAutoApprovalOutcome["inputs"][number] }) =>
-  input.url ? (
-    <Button variant="link" asChild>
-      <a href={input.url} target="_blank" rel="noopener noreferrer">
-        {input.value}
-      </a>
-    </Button>
-  ) : (
-    input.value
-  );
-
-const ruleSummary = (rule: Rule) => {
-  const failures = rule.conditions.filter((condition) => !condition.passed).length;
-  const total = rule.conditions.length;
-  if (!failures) return `All ${total} ${total === 1 ? "check" : "checks"} passed`;
-  return `${failures} of ${total} ${total === 1 ? "check" : "checks"} failed`;
-};
-
-const AutoApprovalResults = ({ outcome }: { outcome: TAutoApprovalOutcome }) => {
-  const approvingRule = outcome.rules.find((rule) => rule.id === outcome.approvedByRuleId);
-  const approved = Boolean(outcome.approvedAt && approvingRule);
-  const rules = approved && approvingRule ? [approvingRule] : outcome.rules;
-  return (
-    <DetailGroup>
-      <DetailGroupHeader>Auto-approval</DetailGroupHeader>
-      <StatusText tone={approved ? "ok" : "neutral"} icon={approved ? "check-c" : "minus"}>
-        {approved ? "Approved by a rule" : "No rule passed"}
-      </StatusText>
-      <Accordion type="multiple">
-        {rules.map((rule) => {
-          const passed = rule.conditions.every((condition) => condition.passed);
-          return (
-            <AccordionItem key={rule.id} value={rule.id}>
-              <AccordionTrigger>
-                <Stack gap={2}>
-                  <StatusText tone={passed ? "ok" : "bad"} icon={passed ? "check" : "x"}>
-                    {rule.name}
-                  </StatusText>
-                  <SmallText muted>{ruleSummary(rule)}</SmallText>
-                </Stack>
-              </AccordionTrigger>
-              <AccordionContent>
-                <Stack gap={8}>
-                  {rule.conditions.map((condition) => (
-                    <Stack key={condition.id} gap={2}>
-                      <StatusText
-                        tone={condition.passed ? "ok" : "bad"}
-                        icon={condition.passed ? "check" : "x"}
-                      >
-                        {condition.description}
-                      </StatusText>
-                      {!condition.passed && condition.reason && (
-                        <SmallText muted>{condition.reason}</SmallText>
-                      )}
-                    </Stack>
-                  ))}
-                </Stack>
-              </AccordionContent>
-            </AccordionItem>
-          );
-        })}
-      </Accordion>
-    </DetailGroup>
-  );
-};
+const AutoApprovalResults = ({ outcome }: { outcome: TAutoApprovalOutcome }) => (
+  <DetailGroup>
+    <DetailGroupHeader>Auto-approval</DetailGroupHeader>
+    <AutoApprovalOutcome outcome={outcome} />
+  </DetailGroup>
+);
 
 const RequestBody = ({
   request,
@@ -250,7 +184,7 @@ const RequestBody = ({
               <Detail key={`${input.label}:${input.value}`}>
                 <DetailLabel>{input.label}</DetailLabel>
                 <DetailValue>
-                  <LinkedValue input={input} />
+                  <LinkedRecord input={input} />
                 </DetailValue>
               </Detail>
             ))}
@@ -281,8 +215,12 @@ const RequestBody = ({
                 variant="accent"
                 icon="check"
                 loading={decision === PamAccessRequestDecision.Approved}
-                disabled={Boolean(decision)}
-                disabledReason={isOwnRequest ? "You cannot approve your own request" : undefined}
+                disabledReason={
+                  (isOwnRequest && "You can't approve your own request") ||
+                  (decision === PamAccessRequestDecision.Rejected &&
+                    "Wait for the denial to finish") ||
+                  undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Approved)}
               >
                 Approve
@@ -291,7 +229,11 @@ const RequestBody = ({
                 variant="outline"
                 icon="x"
                 loading={decision === PamAccessRequestDecision.Rejected}
-                disabled={Boolean(decision)}
+                disabledReason={
+                  decision === PamAccessRequestDecision.Approved
+                    ? "Wait for the approval to finish"
+                    : undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Rejected)}
               >
                 Deny

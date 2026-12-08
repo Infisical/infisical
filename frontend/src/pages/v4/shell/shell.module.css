@@ -42,3 +42,9 @@
 span.nameFallback {
   max-width: calc(6 * var(--cipher-space-16));
 }
+
+.sidebar [data-sidebar-target][data-current] > svg,
+.sidebar[data-collapsed] [data-sidebar-target][data-holds-current] > svg {
+  color: var(--cipher-hue-icon);
+}
+

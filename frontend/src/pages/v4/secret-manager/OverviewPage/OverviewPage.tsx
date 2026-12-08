@@ -144,6 +144,7 @@ import {
 import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
+import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
@@ -385,6 +386,7 @@ export const OverviewPage = () => {
   setEnvironmentOptions(projectEnvironments);
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);
   const activationNudge = useSecretsActivationNudge();
+  const notifyChangeRequest = useChangeRequestToast(orgId, projectId);
   const startRowAction = (next: RowAction) =>
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
@@ -726,11 +728,7 @@ export const OverviewPage = () => {
       ({ written, held }) => {
         if (!feedback) return true;
         if (held.length && !written.length) {
-          toast({
-            tone: "neutral",
-            title: "Change request opened",
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          notifyChangeRequest(held, "Change request opened");
           return true;
         }
         const isHeld = (environment: string, secretPath: string) =>
@@ -820,7 +818,10 @@ export const OverviewPage = () => {
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
   let writeBlock: string | undefined;
-  if (unavailable) writeBlock = "Resources are not available right now";
+  if (loading) writeBlock = "Wait for secrets to load";
+  else if (noEnvironments) writeBlock = "Add an environment first";
+  else if (legacy) writeBlock = "Upgrade this project first";
+  else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
     return () => window.clearTimeout(timer);
@@ -1025,15 +1026,18 @@ export const OverviewPage = () => {
             changes.some((change) => change.type === "create" && change.next?.kind === "secret")
           )
             activationNudge.checkActivation();
-          toast(
-            response.approval
-              ? {
-                  tone: "neutral",
-                  title: "Change request opened",
-                  description: "An approval policy covers this folder, so changes wait for review."
+          if (response.approval)
+            notifyChangeRequest(
+              [
+                {
+                  environment: target.environment,
+                  path: target.path,
+                  requestId: response.approval.id
                 }
-              : { tone: "ok", title }
-          );
+              ],
+              "Change request opened"
+            );
+          else toast({ tone: "ok", title });
         },
         (error: unknown) => {
           if (wasErrorReported(error)) return;
@@ -1161,11 +1165,23 @@ export const OverviewPage = () => {
           return;
         }
         if (result.value.approval) {
-          toast({
-            tone: "neutral",
-            title: `Change request opened for ${label}`,
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          if (group.projectId === projectId)
+            notifyChangeRequest(
+              [
+                {
+                  environment: group.environment,
+                  path: group.secretPath,
+                  requestId: result.value.approval.id
+                }
+              ],
+              `Change request opened for ${label}`
+            );
+          else
+            toast({
+              tone: "neutral",
+              title: `Change request opened for ${label}`,
+              description: "An approval policy covers this folder, so changes wait for review."
+            });
           return;
         }
         toast({ tone: "ok", title: `Saved ${changeCount(inGroup(key).length)} in ${label}` });
@@ -2035,7 +2051,7 @@ export const OverviewPage = () => {
                   <Button
                     variant="outline"
                     icon="upload"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => setImportRequest({ step: "upload" })}
                   >
                     Upload secrets
@@ -2045,7 +2061,7 @@ export const OverviewPage = () => {
                   writeBlock,
                   <Button
                     icon="plus"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => openFlow("secret")}
                   >
                     Add a new secret
@@ -2229,8 +2245,8 @@ export const OverviewPage = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(writeBlock)}
-          description={writeBlock}
+          disabledReason={writeBlock}
+
           onSelect={() => setDeletingEnvironment(environment)}
         >
           <Icon name="trash" />
@@ -2323,7 +2339,7 @@ export const OverviewPage = () => {
                       }}
                       onCreated={() => projectQuery.refetch?.()}
                       report={report}
-                      disabled={unavailable}
+                      disabledReason={writeBlock}
                     />
                   </div>
                   <div className={styles.search}>
@@ -2450,7 +2466,11 @@ export const OverviewPage = () => {
                                 <Button
                                   variant="ghost"
                                   size="xs"
-                                  disabled={!expandableKeysOnPage.length}
+                                  disabledReason={
+                                    expandableKeysOnPage.length
+                                      ? undefined
+                                      : "No secrets on this page to open"
+                                  }
                                   onClick={() =>
                                     setExpandedRows(
                                       allOpen

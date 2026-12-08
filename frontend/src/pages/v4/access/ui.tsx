@@ -24,7 +24,7 @@ import styles from "./access.module.css";
 
 export type Sort = { columnId: string; direction: "asc" | "desc" };
 
-export const RESTRICTED = "Access restricted";
+export const RESTRICTED = "Your role doesn't allow this";
 
 export const Gate = ({
   allowed,

@@ -245,6 +245,11 @@ export const isRuleComplete = (
   !ruleError(rule) &&
   !rule.conditions.some((condition) => conditionError(condition, catalog)) &&
   !rule.aiConditions?.some((condition) => aiConditionError(condition)) &&
+  !rule.builtInConditions?.some(
+    (condition) =>
+      isRequesterSubject(condition.subject) &&
+      (condition.values.length === 0 || condition.values.length > AUTO_APPROVAL_LIMITS.values)
+  ) &&
   missingRequiredChecks(rule, catalog).length === 0;
 
 export const subjectsMissingCheck = (
@@ -299,4 +304,20 @@ export const defaultRuleConditions = (
         values: []
       }));
   });
+};
+
+export const inputRemovalBlocker = (
+  rules: { name: string; conditions: { connectionId: string | null; subject: string }[] }[],
+  connectionId: string,
+  subject: string
+) => {
+  const names = rules
+    .filter((rule) =>
+      rule.conditions.some(
+        (condition) => condition.connectionId === connectionId && condition.subject === subject
+      )
+    )
+    .map((rule) => rule.name.trim() || "an unnamed rule");
+  if (!names.length) return undefined;
+  return `${new Intl.ListFormat("en").format(names)} ${names.length === 1 ? "checks" : "check"} this field. Remove those conditions first.`;
 };

@@ -141,11 +141,7 @@ const ProviderMenu = ({
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
-        onSelect={onEdit}
-      >
+      <DropdownMenuItem disabledReason={canEdit ? undefined : RESTRICTED} onSelect={onEdit}>
         <Icon name="pencil" />
         Edit configuration
       </DropdownMenuItem>

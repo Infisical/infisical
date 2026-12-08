@@ -410,10 +410,7 @@ export const ProjectGroupDetail = () => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={
-                  !permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
-                }
-                description={
+                disabledReason={
                   permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Groups)
                     ? undefined
                     : RESTRICTED

@@ -349,8 +349,8 @@ export const NativeIntegrationsTab = ({
           renderMenu: (integration) => (
             <DropdownMenuItem
               variant="destructive"
-              disabled={!canDelete}
-              description={canDelete ? undefined : RESTRICTED}
+              disabledReason={canDelete ? undefined : RESTRICTED}
+
               onSelect={() => setDeleting(integration)}
             >
               <Icon name="trash" />

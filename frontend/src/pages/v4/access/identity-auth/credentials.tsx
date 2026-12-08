@@ -40,7 +40,7 @@ import type { ClientSecretData, IdentityAccessToken } from "@app/hooks/api/ident
 import { useV4Adapter } from "../../data/adapters";
 import { formatDate } from "../roles";
 import { failed, readableFailure, saved } from "../toast";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 
 const NumberField = ({
   label,
@@ -145,11 +145,15 @@ const RevokeDialog = ({
 );
 
 const CreateButton = ({ allowed, onClick }: { allowed: boolean; onClick: () => void }) => (
-  <Gate allowed={allowed}>
-    <Button variant="outline" size="sm" icon="plus" disabled={!allowed} onClick={onClick}>
-      Create
-    </Button>
-  </Gate>
+  <Button
+    variant="outline"
+    size="sm"
+    icon="plus"
+    disabledReason={allowed ? undefined : RESTRICTED}
+    onClick={onClick}
+  >
+    Create
+  </Button>
 );
 
 const RevokeMenu = ({
@@ -174,8 +178,7 @@ const RevokeMenu = ({
     <DropdownMenuContent align="end">
       {onRename && (
         <DropdownMenuItem
-          disabled={!renameAllowed}
-          description={renameAllowed ? undefined : RESTRICTED}
+          disabledReason={renameAllowed ? undefined : RESTRICTED}
           onSelect={onRename}
         >
           <Icon name="pencil" />
@@ -184,8 +187,7 @@ const RevokeMenu = ({
       )}
       <DropdownMenuItem
         variant="destructive"
-        disabled={!allowed}
-        description={allowed ? undefined : RESTRICTED}
+        disabledReason={allowed ? undefined : RESTRICTED}
         onSelect={onClick}
       >
         <Icon name="trash" />

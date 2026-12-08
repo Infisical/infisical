@@ -181,7 +181,10 @@ const VariableMenu = ({
       </DropdownMenuItem>
     )}
     {canAuthorize && (
-      <DropdownMenuItem disabled={isAuthorizing} onSelect={onAuthorize}>
+      <DropdownMenuItem
+        disabledReason={isAuthorizing ? "Wait for the authorization to finish" : undefined}
+        onSelect={onAuthorize}
+      >
         <Icon name="key" />
         {authorizeLabel}
       </DropdownMenuItem>

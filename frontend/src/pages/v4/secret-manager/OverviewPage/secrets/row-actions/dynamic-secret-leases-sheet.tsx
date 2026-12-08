@@ -17,7 +17,7 @@ import { getDynamicSecretProviderRuntimeMetadata } from "@app/components/dynamic
 import type { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 
 import type { DynamicSecretResource } from "../flows/dynamic-secret-flow";
-import { environmentLabel, Gate } from "../flows/shared";
+import { environmentLabel } from "../flows/shared";
 import { useLastDefined } from "../use-last-defined";
 import {
   DynamicSecretLeaseProvision,
@@ -91,11 +91,9 @@ export function DynamicSecretLeasesSheet({
   let footer;
   if (view === "list" && !loading && leases.length > 0)
     footer = (
-      <Gate reason={leaseBlock}>
-        <Button disabled={Boolean(leaseBlock)} onClick={startGenerating}>
-          Generate lease
-        </Button>
-      </Gate>
+      <Button disabledReason={leaseBlock} onClick={startGenerating}>
+        Generate lease
+      </Button>
     );
   if (view === "generate" && !leaseCapabilities.autoGenerate)
     footer = (

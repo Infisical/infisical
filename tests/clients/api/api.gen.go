@@ -42135,13 +42135,14 @@ type CreateCertificateInventoryViewJSONBody struct {
 	ApplicationId *openapi_types.UUID                              `json:"applicationId,omitempty"`
 	Columns       *[]CreateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters       *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -42187,13 +42188,14 @@ type CreateCertificateInventoryViewJSONBody_Filters_Source struct {
 type UpdateCertificateInventoryViewJSONBody struct {
 	Columns *[]UpdateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -43879,6 +43881,9 @@ type SearchCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]SearchCertificatesJSONBodyEnrollmentTypes `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm List of key algorithms to leave out, for example ['ML-DSA-65']. Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
@@ -51421,6 +51426,9 @@ type ListOrganizationAuditLogsParams struct {
 
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
 }
 
 // ListOrganizationAuditLogsParamsActorType defines parameters for ListOrganizationAuditLogs.
@@ -57894,6 +57902,9 @@ type SearchProjectCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]string `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm Leave out certificates with these key algorithms (e.g. ['ML-DSA-65']). Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
@@ -126096,6 +126107,7 @@ func (c *ClientWithResponses) ListOrganizationAuditLogsWithResponse(ctx context.
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
 		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
 	}
 	res := new(ListOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -131186,20 +131198,22 @@ type ListPamDiscoveryRunsResponse struct {
 	Response
 	JSON200 *struct {
 		Runs []struct {
-			CompletedAt        *time.Time         `json:"completedAt,omitempty"`
-			CreatedAt          time.Time          `json:"createdAt"`
-			DependencyCount    *float32           `json:"dependencyCount,omitempty"`
-			DiscoveredCount    *float32           `json:"discoveredCount,omitempty"`
-			DiscoverySourceId  openapi_types.UUID `json:"discoverySourceId"`
-			ErrorMessage       *string            `json:"errorMessage,omitempty"`
-			Id                 openapi_types.UUID `json:"id"`
-			MachineErrors      interface{}        `json:"machineErrors,omitempty"`
-			NewCount           *float32           `json:"newCount,omitempty"`
-			NewDependencyCount *float32           `json:"newDependencyCount,omitempty"`
-			StartedAt          *time.Time         `json:"startedAt,omitempty"`
-			Status             string             `json:"status"`
-			TriggeredBy        string             `json:"triggeredBy"`
-			UpdatedAt          time.Time          `json:"updatedAt"`
+			CompletedAt            *time.Time         `json:"completedAt,omitempty"`
+			CreatedAt              time.Time          `json:"createdAt"`
+			DependencyCount        *float32           `json:"dependencyCount,omitempty"`
+			DiscoveredCount        *float32           `json:"discoveredCount,omitempty"`
+			DiscoverySourceId      openapi_types.UUID `json:"discoverySourceId"`
+			ErrorMessage           *string            `json:"errorMessage,omitempty"`
+			Id                     openapi_types.UUID `json:"id"`
+			MachineErrors          interface{}        `json:"machineErrors,omitempty"`
+			NewCount               *float32           `json:"newCount,omitempty"`
+			NewDependencyCount     *float32           `json:"newDependencyCount,omitempty"`
+			SkippedAccountCount    *float32           `json:"skippedAccountCount,omitempty"`
+			SkippedDependencyCount *float32           `json:"skippedDependencyCount,omitempty"`
+			StartedAt              *time.Time         `json:"startedAt,omitempty"`
+			Status                 string             `json:"status"`
+			TriggeredBy            string             `json:"triggeredBy"`
+			UpdatedAt              time.Time          `json:"updatedAt"`
 		} `json:"runs"`
 	}
 }

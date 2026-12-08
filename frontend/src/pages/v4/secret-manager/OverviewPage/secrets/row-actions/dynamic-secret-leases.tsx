@@ -44,7 +44,6 @@ import ms from "ms";
 import { z } from "zod";
 
 import type { DynamicSecretResource } from "../flows/dynamic-secret-flow";
-import { Gate } from "../flows/shared";
 import type { RowActionProps } from "../overview-cells";
 
 import styles from "./dynamic-secret-actions.module.css";
@@ -216,11 +215,9 @@ export function DynamicSecretLeaseList({
         icon="clock"
         title="No active leases"
         actions={
-          <Gate reason={leaseBlock}>
-            <Button size="sm" disabled={Boolean(leaseBlock)} onClick={onGenerate}>
-              Generate lease
-            </Button>
-          </Gate>
+          <Button size="sm" disabledReason={leaseBlock} onClick={onGenerate}>
+            Generate lease
+          </Button>
         }
       />
     );
@@ -246,8 +243,8 @@ export function DynamicSecretLeaseList({
                 <>
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={Boolean(leaseBlock)}
-                    description={leaseBlock}
+                    disabledReason={leaseBlock}
+
                     onSelect={() => {
                       setRevoke({ leaseId: id, isForced: false });
                       setRevokeOpen(true);
@@ -259,10 +256,11 @@ export function DynamicSecretLeaseList({
                   {status === "failed-deletion" && (
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={Boolean(leaseBlock)}
+                      disabledReason={leaseBlock}
                       description={
-                        leaseBlock ??
-                        "Removes it from Infisical without revoking it in the provider."
+                        leaseBlock
+                          ? undefined
+                          : "Removes it from Infisical without revoking it in the provider."
                       }
                       onSelect={() => {
                         setRevoke({ leaseId: id, isForced: true });

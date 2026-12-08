@@ -371,7 +371,13 @@ const ProxySettingsDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="ghost"
+            disabledReason={
+              pending ? `Wait for the proxy to ${proxy ? "save" : "be created"}` : undefined
+            }
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button variant="accent" type="submit" form="agent-vault-proxy" loading={pending}>
