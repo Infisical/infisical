@@ -90,7 +90,6 @@ import { KubernetesAuthGatewayUsageProvider } from "./services/gateway-usage-pro
 import { GcpAuthService } from "./services/gcp-auth/service";
 import { IdentityDirectory } from "./services/helpers/identity-directory";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
-import { IdentityMembershipListing } from "./services/helpers/identity-membership-listing";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
@@ -131,9 +130,8 @@ export {
   registerIdentityAccessTokenRouter,
   type TIdentityAccessTokenRouterServices
 } from "./router/identity-access-token-router";
-export { registerIdentityRouter, registerIdentityV2Router } from "./router/identity-router";
+export { registerIdentityRouter } from "./router/identity-router";
 export { registerOrgIdentityRouter } from "./router/org-identity-router";
-export { registerOrgIdentityMembershipsRouter } from "./router/org-identity-memberships-router";
 export { registerProjectIdentityRouter } from "./router/project-identity-router";
 export { registerSpiffeAuthRouter } from "./router/spiffe-auth-router";
 export { registerLdapAuthRouter } from "./router/ldap-auth-router";
@@ -141,12 +139,7 @@ export { registerTlsCertAuthRouter } from "./router/tls-cert-auth-router";
 export { registerTokenAuthRouter } from "./router/token-auth-router";
 export { registerUniversalAuthRouter } from "./router/universal-auth-router";
 export type { TIdentityLoginTelemetry, TMachineIdentitiesRouterDeps } from "./router/types";
-export {
-  AuthTemplateMethod,
-  OrgIdentityOrderBy,
-  OrgIdentitySearchOrderBy,
-  SearchIdentitiesScope
-} from "./services/dependencies";
+export { AuthTemplateMethod } from "./services/dependencies";
 export type {
   TProjectIdentityService,
   TAccessTokenService,
@@ -156,8 +149,7 @@ export type {
   TIdentityMembershipScope,
   TIdentityMembershipView,
   TWithLockedAuthMethods,
-  TProjectIdentityMember,
-  TProjectIdentityMemberFilter,
+  TIdentityListingFact,
   TAccessTokenTransaction,
   TAliCloudAuthService,
   TAuthMethodAction,
@@ -368,17 +360,11 @@ export class MachineIdentitiesModule {
       transactionRunner: this.transactionRunner,
       identityStore: this.stores.identityStore,
       listingStore,
-      membershipListing: new IdentityMembershipListing({
-        listingStore,
-        membershipService: deps.membershipService,
-        projectsService: deps.projectsService
-      }),
       identityDirectory,
       lockoutCache: this.lockoutCache,
       lifecycle,
       membershipService: deps.membershipService,
       orgPermissionService: deps.orgPermissionService,
-      folderGrantPermissions: this.dependents.folderGrantPermissions,
       licenseService: deps.licenseService,
       usageMeteringService: deps.usageMeteringService,
       organizationsService: deps.organizationsService,

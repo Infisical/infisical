@@ -8,8 +8,8 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { conditionsMatcher } from "@app/lib/casl";
 
-import { SearchIdentitiesScope } from "../dependencies";
-import { filterByIdentityPermission } from "./identity-search-access";
+import { filterByIdentityPermission } from "./search-access";
+import { SearchIdentitiesScope } from "./types";
 
 type Rule = RawRuleOf<MongoAbility<ProjectPermissionSet>>;
 

@@ -1,10 +1,8 @@
 import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
 import {
-  registerIdentityV2Router,
-  registerOrgIdentityMembershipsRouter
-} from "@app/domains/platform/machine-identities/ce/module";
-import {
+  registerIdentityListingV2Router,
   registerOrganizationV2Router,
+  registerOrgIdentityMembershipsRouter,
   registerUserOrganizationsRouter
 } from "@app/domains/platform/org-management/ce/module";
 import {
@@ -17,7 +15,6 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
-import { buildMachineIdentitiesRouterDeps } from "@app/server/routes/machine-identities-router-deps";
 
 import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
 import { registerCaRouter } from "./certificate-authority-router";
@@ -36,7 +33,6 @@ import { registerUserRouter } from "./user-router";
 
 export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   const { organizationsService } = domains.organizations;
-  const machineIdentitiesRouterDeps = buildMachineIdentitiesRouterDeps(server, domains);
   await server.register(registerIdentityProjectPrivilegeV2Router, {
     prefix: "/identity-project-additional-privilege",
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
@@ -98,12 +94,17 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
         organizationsService,
         auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
       });
-      await orgRouter.register(registerOrgIdentityMembershipsRouter, machineIdentitiesRouterDeps);
+      await orgRouter.register(registerOrgIdentityMembershipsRouter, {
+        identityListingService: domains.orgManagement.identityListingService
+      });
     },
     { prefix: "/organizations" }
   );
 
-  await server.register(registerIdentityV2Router, { prefix: "/identities", ...machineIdentitiesRouterDeps });
+  await server.register(registerIdentityListingV2Router, {
+    prefix: "/identities",
+    identityListingService: domains.orgManagement.identityListingService
+  });
 
   await server.register(registerSecretFolderRouter, { prefix: "/folders" });
   await server.register(registerSecretImportRouter, { prefix: "/secret-imports" });

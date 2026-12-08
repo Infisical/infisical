@@ -31,14 +31,12 @@ import { Identity, TIdentityRecord } from "../models/identity";
 import { TIdentityListingStore, TProjectMemberPolicy } from "../services/dependencies";
 import { IdentityDirectory } from "../services/helpers/identity-directory";
 import { IdentityLifecycle } from "../services/helpers/identity-lifecycle";
-import { IdentityMembershipListing } from "../services/helpers/identity-membership-listing";
-import { IdentityService, TIdentityServiceDeps } from "../services/identities/service";
+import { IdentityService } from "../services/identities/service";
 import { ProjectIdentityService } from "../services/project-identities/service";
 import { buildAccessTokenService } from "./build-access-token-service";
 import { buildMachineIdentitiesStores } from "./build-machine-identities-stores";
 
 type TRules = MongoAbility["rules"];
-type TMembershipListing = IdentityMembershipListing;
 
 export const ORG_ID = "org-1";
 export const PROJECT_ID = "project-1";
@@ -138,25 +136,6 @@ export const buildIdentityServices = ({
     listIdentityFacts: vi.fn<TIdentityListingStore["listIdentityFacts"]>().mockResolvedValue([]),
     listAuthMethods: vi.fn<TIdentityListingStore["listAuthMethods"]>().mockResolvedValue(new Map())
   } satisfies TIdentityListingStore;
-  const membershipListing = {
-    listOrgIdentityMemberships: vi.fn<TMembershipListing["listOrgIdentityMemberships"]>().mockResolvedValue([]),
-    countOrgIdentityMemberships: vi.fn<TMembershipListing["countOrgIdentityMemberships"]>().mockResolvedValue(0),
-    searchOrgIdentityMemberships: vi
-      .fn<TMembershipListing["searchOrgIdentityMemberships"]>()
-      .mockResolvedValue({ docs: [], totalCount: 0 }),
-    searchScopedIdentityMemberships: vi
-      .fn<TMembershipListing["searchScopedIdentityMemberships"]>()
-      .mockResolvedValue({ docs: [], totalCount: 0 }),
-    countScopedIdentityMemberships: vi.fn<TMembershipListing["countScopedIdentityMemberships"]>().mockResolvedValue({}),
-    listIdentityProjectMemberships: vi
-      .fn<TMembershipListing["listIdentityProjectMemberships"]>()
-      .mockResolvedValue({ identityMemberships: [], totalCount: 0 }),
-    pageIdentityMemberships: vi
-      .fn<TMembershipListing["pageIdentityMemberships"]>()
-      .mockResolvedValue({ docs: [], totalCount: 0 }),
-    listProjectIdentityMembers: vi.fn<TMembershipListing["listProjectIdentityMembers"]>().mockResolvedValue([]),
-    countProjectIdentityMembers: vi.fn<TMembershipListing["countProjectIdentityMembers"]>().mockResolvedValue(0)
-  } satisfies TIdentityServiceDeps["membershipListing"];
 
   const actorPermission = (actor: TActorContext) =>
     ActorPermission.of({
@@ -204,13 +183,11 @@ export const buildIdentityServices = ({
     transactionRunner: stores.transactionRunner,
     identityStore: stores.identityStore,
     listingStore,
-    membershipListing,
     identityDirectory,
     lockoutCache,
     lifecycle,
     membershipService,
     orgPermissionService: orgPermissionService as never,
-    folderGrantPermissions: folderGrantPermissions as never,
     licenseService,
     usageMeteringService,
     organizationsService,
@@ -298,7 +275,6 @@ export const buildIdentityServices = ({
     organizationsService,
     projectsService,
     listingStore,
-    membershipListing,
     accessTokenService,
     bumpRevocationVersion,
     assertAllowsRoleSlugs,

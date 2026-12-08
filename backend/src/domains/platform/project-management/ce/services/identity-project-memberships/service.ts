@@ -9,7 +9,6 @@ import {
   TIdentityMembershipDetails,
   TIdentityMembershipView,
   TIdentityService,
-  TProjectIdentityMember,
   TWithLockedAuthMethods
 } from "@app/domains/platform/machine-identities/ce/module";
 import {
@@ -30,6 +29,7 @@ import { OrderByDirection } from "@app/lib/types";
 import { ProjectMemberKind } from "../../models/project-member-rules";
 import { TFolderAccessRosterCache, TProjectManagementStores } from "../dependencies";
 import { TProjectMembershipService } from "../project-membership/service";
+import { ProjectIdentityListing, TProjectIdentityMember } from "./listing";
 
 export enum ProjectIdentityOrderBy {
   Name = "name"
@@ -81,13 +81,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     private readonly membershipService: Pick<TMembershipService, "findIdentitiesWithActiveOrgAccess" | "getMemberById">,
     private readonly identityService: Pick<
       TIdentityService,
-      | "findById"
-      | "findIdentityMembership"
-      | "pageIdentityMemberships"
-      | "listAvailableIdentities"
-      | "listProjectIdentityMembers"
-      | "countProjectIdentityMembers"
-      | "withLockedAuthMethods"
+      "findById" | "findIdentityMembership" | "listAvailableIdentities" | "withLockedAuthMethods"
     >,
     private readonly projectsService: Pick<TProjectsService, "findProject">,
     private readonly orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">,
@@ -95,7 +89,8 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">,
     private readonly usageMeteringService: Pick<TUsageMeteringService, "emit">,
     private readonly folderAccessRosterCache: TFolderAccessRosterCache,
-    private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>
+    private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>,
+    private readonly listing: Pick<ProjectIdentityListing, "pageMemberships" | "listMembers" | "countMembers">
   ) {}
 
   async createMembership({
@@ -185,8 +180,9 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     const permission = await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
-    const { docs, totalCount } = await this.identityService.pageIdentityMemberships({
-      scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+    const { docs, totalCount } = await this.listing.pageMemberships({
+      orgId: actor.org.id,
+      projectId,
       limit,
       offset,
       name: identityName,
@@ -263,7 +259,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
-    const members = await this.identityService.listProjectIdentityMembers({
+    const members = await this.listing.listMembers({
       orgId: actor.org.id,
       projectId,
       limit,
@@ -272,7 +268,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       orderDirection,
       search
     });
-    const totalCount = await this.identityService.countProjectIdentityMembers({
+    const totalCount = await this.listing.countMembers({
       orgId: actor.org.id,
       projectId,
       search
@@ -299,7 +295,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       fields: { identityId }
     });
 
-    const [member] = await this.identityService.listProjectIdentityMembers({
+    const [member] = await this.listing.listMembers({
       orgId: actor.org.id,
       projectId,
       identityId
@@ -341,7 +337,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       fields: { identityId }
     });
 
-    const [member] = await this.identityService.listProjectIdentityMembers({
+    const [member] = await this.listing.listMembers({
       orgId: actor.org.id,
       projectId,
       identityId

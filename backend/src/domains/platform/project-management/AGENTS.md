@@ -55,7 +55,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `findIdentitiesWithActiveOrgAccess`) before the privilege boundary. After an add it meters `SecretIdentities` and
   `PamIdentities` and bumps Secrets' folder access roster version through `FolderAccessRosterCache`
   (`ce/data-access/folder-access-roster-cache.ts`), whose `KeyStorePrefixes.ProjectFolderAccessRosterVersion` key and
-  TTL are frozen: pods of the previous release read it. `ProjectIdentityOrderBy` lives here.
+  TTL are frozen: pods of the previous release read it. `ProjectIdentityOrderBy` lives here. Its listings page in
+  memory through `ProjectIdentityListing` (`listing.ts`), under the rules in Org Management's identity listings.
 - **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers

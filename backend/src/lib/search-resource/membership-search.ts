@@ -1,18 +1,27 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TIdentityMembershipRoleKey, TIdentityRoleFilterColumn } from "@app/domains/platform/access-control/ce/module";
-import { matchesSearchCondition } from "@app/lib/search-resource/match";
-import { TSearchResourceOperator } from "@app/lib/search-resource/search";
 import { OrderByDirection } from "@app/lib/types";
 
-import { TIdentitySearchFilter, TPage } from "../dependencies";
+import { matchesSearchCondition } from "./match";
+import { TSearchResourceOperator } from "./search";
+
+// A membership's role row, as Access Control lists it.
+export type TMembershipRoleKey = { role: string; customRoleSlug: string | null; customRoleName: string | null };
+
+export type TMembershipRoleColumn = keyof TMembershipRoleKey;
+
+// A search over members by name and role, with $or branches of the same terms.
+export type TMembershipSearchFilter = Partial<{
+  name: Omit<TSearchResourceOperator, "number">;
+  role: Omit<TSearchResourceOperator, "number">;
+}>;
 
 type TSearchTerms = { name?: TSearchResourceOperator; role?: TSearchResourceOperator };
 
-export type TIdentitySearch = {
+export type TMembershipSearch = {
   referencesRole: boolean;
   // The top-level role condition. Every role row that passes the search passes it, so Access Control can filter by it.
   requiredRole?: TSearchResourceOperator;
-  matches(name: string, role: TIdentityMembershipRoleKey | null): boolean;
+  matches(name: string, role: TMembershipRoleKey | null): boolean;
 };
 
 const termsOf = (filter: Record<string, unknown>): TSearchTerms => {
@@ -24,16 +33,16 @@ const termsOf = (filter: Record<string, unknown>): TSearchTerms => {
   return terms;
 };
 
-// Evaluated per role row, as the SQL these listings replaced filtered joined rows: the top-level terms and one $or
+// Evaluated per role row, as SQL over joined membership and role rows would: the top-level terms and one $or
 // branch must hold on the same role row. A branch without terms adds no condition.
-export const compileIdentitySearch = (
-  searchFilter: TIdentitySearchFilter | undefined,
-  roleColumns: TIdentityRoleFilterColumn[]
-): TIdentitySearch => {
+export const compileMembershipSearch = (
+  searchFilter: TMembershipSearchFilter | undefined,
+  roleColumns: TMembershipRoleColumn[]
+): TMembershipSearch => {
   const { $or, ...top } = (searchFilter ?? {}) as Record<string, unknown> & { $or?: Record<string, unknown>[] };
   const required = termsOf(top);
   const anyOf = ($or ?? []).map(termsOf).filter((terms) => Object.keys(terms).length > 0);
-  const holds = (terms: TSearchTerms, name: string, role: TIdentityMembershipRoleKey | null) =>
+  const holds = (terms: TSearchTerms, name: string, role: TMembershipRoleKey | null) =>
     (terms.name === undefined || matchesSearchCondition([name], terms.name)) &&
     (terms.role === undefined ||
       (role !== null &&
@@ -52,10 +61,10 @@ export const compileIdentitySearch = (
 // The role rows a membership passes the search with, or null when it fails. A search without role terms passes or
 // fails the membership whole and keeps its rows.
 export const passingRoles = (
-  search: TIdentitySearch,
+  search: TMembershipSearch,
   name: string,
-  roles: TIdentityMembershipRoleKey[]
-): TIdentityMembershipRoleKey[] | null => {
+  roles: TMembershipRoleKey[]
+): TMembershipRoleKey[] | null => {
   if (!search.referencesRole) return search.matches(name, null) ? roles : null;
   const passing = roles.filter((role) => search.matches(name, role));
   return passing.length ? passing : null;
@@ -68,7 +77,7 @@ export const compareText = (a: string, b: string) => {
   return a > b ? 1 : 0;
 };
 
-export const roleSortKey = (roles: TIdentityMembershipRoleKey[]): string | null =>
+export const roleSortKey = (roles: TMembershipRoleKey[]): string | null =>
   roles.reduce<string | null>((lowest, role) => {
     const key = role.customRoleSlug ?? role.role;
     return lowest === null || key < lowest ? key : lowest;
@@ -95,7 +104,7 @@ export const sortByKey = <T extends { id: string }>(
     .map(({ row }) => row);
 };
 
-export const pageOf = <T>(rows: T[], { limit, offset }: TPage): T[] => {
+export const pageOf = <T>(rows: T[], { limit, offset }: { limit?: number; offset?: number }): T[] => {
   const start = offset ?? 0;
   return rows.slice(start, limit ? start + limit : undefined);
 };

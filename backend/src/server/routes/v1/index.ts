@@ -20,6 +20,7 @@ import {
 } from "@app/domains/platform/machine-identities/ce/module";
 import { registerMcpConnectionRouter, registerOauthRouter } from "@app/domains/platform/oauth-server/ce/module";
 import {
+  registerIdentityListingRouter,
   registerIdentityOrgMembershipRouter,
   registerIncidentContactRouter,
   registerOrganizationRouter,
@@ -435,6 +436,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerWebhookRouter, { prefix: "/webhooks" });
   await server.register(registerIdentityRouter, { prefix: "/identities" });
   await server.register(registerDomainIdentityRouter, { prefix: "/identities", ...machineIdentitiesRouterDeps });
+  await server.register(registerIdentityListingRouter, {
+    prefix: "/identities",
+    identityListingService: domains.orgManagement.identityListingService
+  });
 
   await server.register(
     async (secretSharingRouter) => {

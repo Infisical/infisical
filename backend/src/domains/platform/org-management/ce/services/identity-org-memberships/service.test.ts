@@ -17,6 +17,7 @@ import {
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { TOrgManagementStores } from "../dependencies";
+import { OrgIdentityListing } from "../identity-listings/listing";
 import { IdentityOrgMembershipService } from "./service";
 
 const member = [{ role: OrgMembershipRole.Member, isTemporary: false }];
@@ -55,7 +56,6 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
   const identityService = {
     findById: (identityId: string) => identityStore.findById(identityId),
     findIdentityMembership: vi.fn(),
-    pageIdentityMemberships: vi.fn(),
     listAvailableIdentities: vi.fn(),
     listLockedAuthMethods: vi.fn<(identityId: string) => Promise<string[]>>(async () => []),
     withLockedAuthMethods: async <T extends { identity: { id: string } }>(rows: T[]) =>
@@ -70,6 +70,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
       )
   };
   const accessTokenService = new FakeAccessTokenService();
+  const listing = { pageOrgMemberships: vi.fn<OrgIdentityListing["pageOrgMemberships"]>() };
   const service = new IdentityOrgMembershipService(
     orgPermissionService,
     orgMembershipService!,
@@ -77,7 +78,8 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
     accessTokenService,
     new InMemoryTransactionRunner<TOrgManagementStores>({ snapshot: () => null, restore: () => {} }, (locks) => ({
       locks
-    }))
+    })),
+    listing
   );
   const principal = userPrincipal({ id: actorId });
   const memberOf = (orgId: string, identityId: string) =>
@@ -87,6 +89,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
     service,
     orgMembershipService: orgMembershipService!,
     identityService,
+    listing,
     accessTokenService,
     root,
     subOrg,
@@ -259,9 +262,9 @@ describe("IdentityOrgMembershipService.updateMembership", () => {
 describe("IdentityOrgMembershipService.listMemberships", () => {
   test("should page the org's identity memberships with each identity's locked auth methods", async () => {
     // Setup
-    const { service, identityService, subOrg, inSubOrg } = await arrange();
+    const { service, identityService, listing, subOrg, inSubOrg } = await arrange();
     const doc = { id: "m1", identity: { id: "i1", name: "bot" }, roles: [] };
-    identityService.pageIdentityMemberships.mockResolvedValue({ docs: [doc], totalCount: 7 });
+    listing.pageOrgMemberships.mockResolvedValue({ docs: [doc], totalCount: 7 } as never);
     identityService.listLockedAuthMethods.mockResolvedValue(["universal-auth"]);
 
     // Action
@@ -274,8 +277,8 @@ describe("IdentityOrgMembershipService.listMemberships", () => {
     });
 
     // Assert
-    expect(identityService.pageIdentityMemberships).toHaveBeenCalledWith({
-      scope: { scope: AccessScope.Organization, orgId: subOrg.id },
+    expect(listing.pageOrgMemberships).toHaveBeenCalledWith({
+      orgId: subOrg.id,
       limit: 20,
       offset: 0,
       name: "bot",
@@ -289,14 +292,14 @@ describe("IdentityOrgMembershipService.listMemberships", () => {
 
   test("should refuse a caller who can't read identities", async () => {
     // Setup
-    const { service, identityService, inSubOrg } = await arrange({ actorRole: OrgMembershipRole.NoAccess });
+    const { service, listing, inSubOrg } = await arrange({ actorRole: OrgMembershipRole.NoAccess });
 
     // Action
     const result = service.listMemberships({ actor: inSubOrg() });
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(identityService.pageIdentityMemberships).not.toHaveBeenCalled();
+    expect(listing.pageOrgMemberships).not.toHaveBeenCalled();
   });
 });
 

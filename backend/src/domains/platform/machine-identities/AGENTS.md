@@ -152,23 +152,17 @@ Compose another domain's data in code through its service; never join its tables
 `IdentityDirectory` (`ce/services/helpers/identity-directory.ts`) joins an identity from this domain's tables with
 Access Control's `membershipService.getMember` (org-member checks, identity memberships with roles) and
 `listAttributes` (metadata, not narrowed to an org). `IdentityService` takes live projects from
-`projectsService.listOrgProjects`, an actor's projects from `membershipService.pageReachableProjects`, the root org from
+`projectsService.listOrgProjects`, the root org from
 `organizationsService.findRootOrganization`, and the counts and id sets it needs from `membershipService`
 (`countIdentitiesInProjects`, `listIdentitiesWithActiveOrgAccess`, `listDirectIdentityIds`). `CredentialAlertStore`
 keeps a scan to identities the alert's org owns, and the alert provider then drops identities with no row of their own
 in the org (and project) through `listDirectIdentityIds`.
 
-The paged identity listings (`IdentityMembershipListing`, `ce/services/helpers/identity-membership-listing.ts`) load
-the whole scope into memory: Access Control's slim rows (`listIdentityMembershipRows`) and this domain's identities
-(`listIdentityFacts`), then filter, sort, count and page in Node (`identity-listing-rows.ts`), and load only the page in
-full. That is sized for identities being a billed seat, so an org rarely holds more than 10k; a scope over 20k rows logs
-a warning. Keep the filter matching the SQL it replaced: a role term is checked per role row, together with the name and
-`$or` terms on that same row (`compileIdentitySearch`), and strings sort by code point, which is what Postgres does on
-the default Alpine image. Don't push a sort or a page back into SQL by joining Access Control's tables.
-
-Identity membership reads (`findIdentityMembership`, `pageIdentityMemberships`, `listAvailableIdentities`,
-`listProjectIdentityMembers`, `countProjectIdentityMembers`, `listLockedAuthMethods`) are on `identityService` with no
-permission checks: Org Management and Project Management authorize, then read through them.
+The paged identity listings live in Org Management and Project Management (see their AGENTS.md), not here. This domain
+only answers them from its own tables: `listIdentityFacts` (an org's identities, or a set by id) and
+`listIdentityAuthMethods`. Identity membership reads (`findIdentityMembership`, `listAvailableIdentities`,
+`listLockedAuthMethods`, `withLockedAuthMethods`) are on `identityService` with no permission checks too: Org Management
+and Project Management authorize, then read through them.
 
 ## EE: auth templates
 

@@ -81,7 +81,8 @@ describe("IdentityOrgMembershipService.updateMembership on Postgres and Redis", 
       organizations.orgMembershipService,
       machineIdentities.identityService,
       accessTokenService,
-      new TransactionRunner<TOrgManagementStores>(h.db, (_trx, locks) => ({ locks }))
+      new TransactionRunner<TOrgManagementStores>(h.db, (_trx, locks) => ({ locks })),
+      { pageOrgMemberships: () => Promise.reject(new Error("not used")) }
     );
 
     const { accessToken } = await accessTokenService.issue({

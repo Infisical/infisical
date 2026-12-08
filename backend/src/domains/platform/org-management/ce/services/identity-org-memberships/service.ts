@@ -19,6 +19,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 
 import { TOrgManagementStores } from "../dependencies";
+import { OrgIdentityListing } from "../identity-listings/listing";
 
 export type TIdentityOrgMembershipService = {
   // A root org's identity into the actor's sub-org. Lifts the identity's org revocation markers with the add.
@@ -55,14 +56,11 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly identityService: Pick<
       TIdentityService,
-      | "findById"
-      | "findIdentityMembership"
-      | "pageIdentityMemberships"
-      | "listAvailableIdentities"
-      | "withLockedAuthMethods"
+      "findById" | "findIdentityMembership" | "listAvailableIdentities" | "withLockedAuthMethods"
     >,
     private readonly accessTokenService: Pick<TAccessTokenService, "within" | "bumpRevocationVersion">,
-    private readonly transactionRunner: TTransactionRunner<TOrgManagementStores>
+    private readonly transactionRunner: TTransactionRunner<TOrgManagementStores>,
+    private readonly listing: Pick<OrgIdentityListing, "pageOrgMemberships">
   ) {}
 
   async createMembership({
@@ -156,8 +154,8 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
     roles?: string[];
   }): Promise<{ docs: TWithLockedAuthMethods<TIdentityMembershipView>[]; totalCount: number }> {
     await this.assertCanReadIdentities(actor);
-    const { docs, totalCount } = await this.identityService.pageIdentityMemberships({
-      scope: { scope: AccessScope.Organization, orgId: actor.org.id },
+    const { docs, totalCount } = await this.listing.pageOrgMemberships({
+      orgId: actor.org.id,
       limit,
       offset,
       name: identityName,

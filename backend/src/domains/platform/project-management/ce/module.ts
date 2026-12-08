@@ -15,6 +15,7 @@ import type {
 import { FolderAccessRosterCache } from "./data-access/folder-access-roster-cache";
 import { ProjectProductPolicy } from "./models/project-product-policies";
 import { TProjectManagementStores } from "./services/dependencies";
+import { ProjectIdentityListing } from "./services/identity-project-memberships/listing";
 import {
   IdentityProjectMembershipService,
   TIdentityProjectMembershipService
@@ -56,6 +57,7 @@ export type {
   TUpdateProjectRoleInput
 } from "./services/project-roles/service";
 export type { TProjectAccessNotifier } from "./services/dependencies";
+export type { TProjectIdentityMember } from "./services/identity-project-memberships/listing";
 export { ProjectIdentityOrderBy } from "./services/identity-project-memberships/service";
 export type { TIdentityProjectMembershipService } from "./services/identity-project-memberships/service";
 export { registerProjectIdentityMembershipRouter } from "./router/project-identity-membership-router";
@@ -147,7 +149,8 @@ export class ProjectManagementModule {
       projectPermissionService,
       usageMeteringService,
       new FolderAccessRosterCache(keyStore),
-      transactionRunner
+      transactionRunner,
+      new ProjectIdentityListing({ identityService, membershipService, projectsService })
     );
   }
 }

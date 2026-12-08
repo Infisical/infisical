@@ -8,8 +8,10 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { FakeAccessTokenService } from "@app/domains/platform/machine-identities/ce/testing/fake-access-token-service";
 import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
+import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
 import { FakeEmailDomainOwnership } from "@app/domains/platform/user-accounts/ce/testing/fake-email-domain-ownership";
 import { buildUserAccountsModule } from "@app/domains/platform/user-accounts/ce/testing/user-accounts-module";
+import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
 import { OrgManagementModule } from "../module";
 import { TInvitationConfig } from "../services/invitations/service";
@@ -54,7 +56,9 @@ export const buildOrgManagementModule = (
       ...invitations
     },
     identityService: new FakeIdentityService(),
-    accessTokenService: new FakeAccessTokenService()
+    accessTokenService: new FakeAccessTokenService(),
+    projectsService: buildProjectsModule(db).projectsService,
+    folderGrantPermissions: new FakeSecretsPermissionService()
   });
   return { orgManagement, accounts };
 };

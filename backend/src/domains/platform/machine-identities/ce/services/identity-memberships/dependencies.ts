@@ -1,7 +1,6 @@
 import { AccessScopeData, IdentityAuthMethod, TMemberships } from "@app/db/schemas";
-import { OrderByDirection } from "@app/lib/types";
 
-import type { TIdentityMetadata, TPage } from "../dependencies";
+import type { TIdentityListingFact, TIdentityMetadata } from "../dependencies";
 
 // An identity's own membership at org or project scope, as Org and Project Management's membership routes list it.
 export type TIdentityMembershipScope = AccessScopeData;
@@ -42,39 +41,6 @@ export type TIdentityMembershipDetails = TMemberships & {
 
 export type TAvailableIdentity = { id: string; name: string; hasDeleteProtection: boolean };
 
-// A project's identity membership as the deprecated project identity routes return it.
-export type TProjectIdentityMember = {
-  id: string;
-  identityId: string;
-  createdAt: Date;
-  updatedAt: Date;
-  lastLoginAuthMethod: string | null;
-  lastLoginTime: Date | null;
-  identity: { id: string; name: string; orgId: string; projectId: string | null; authMethods: IdentityAuthMethod[] };
-  project: { id: string; name: string };
-  roles: {
-    id: string;
-    role: string;
-    customRoleId: string | null;
-    customRoleName: string | null;
-    customRoleSlug: string | null;
-    isTemporary: boolean;
-    temporaryMode: string | null;
-    temporaryRange: string | null;
-    temporaryAccessStartTime: Date | null;
-    temporaryAccessEndTime: Date | null;
-  }[];
-};
-
-export type TProjectIdentityMemberFilter = {
-  orgId: string;
-  projectId: string;
-  identityId?: string;
-  search?: string;
-  orderBy?: "name";
-  orderDirection?: OrderByDirection;
-};
-
 export type TWithLockedAuthMethods<T extends { identity: object }> = T & {
   identity: T["identity"] & { activeLockoutAuthMethods: string[] };
 };
@@ -85,12 +51,11 @@ export type TIdentityMembershipReads = {
     scope: TIdentityMembershipScope;
     identityId: string;
   }): Promise<TIdentityMembershipDetails | null>;
-  pageIdentityMemberships(
-    input: TPage & { scope: TIdentityMembershipScope; name?: string; roles?: string[] }
-  ): Promise<{ docs: TIdentityMembershipView[]; totalCount: number }>;
   listAvailableIdentities(input: { scope: TIdentityMembershipScope; rootOrgId: string }): Promise<TAvailableIdentity[]>;
-  listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]>;
-  countProjectIdentityMembers(input: { orgId: string; projectId: string; search?: string }): Promise<number>;
+  // What the identity listings filter and sort by: these identities, or every identity the org owns.
+  listIdentityFacts(filter: { identityIds: string[] } | { orgId: string }): Promise<TIdentityListingFact[]>;
+  // By identity id, in the order the API lists them. Ids that don't exist are left out.
+  listIdentityAuthMethods(identityIds: string[]): Promise<Map<string, IdentityAuthMethod[]>>;
   // Adds the auth methods each row's identity is locked out of right now (Universal Auth, LDAP).
   withLockedAuthMethods<T extends { identity: { id: string } }>(rows: T[]): Promise<TWithLockedAuthMethods<T>[]>;
 };

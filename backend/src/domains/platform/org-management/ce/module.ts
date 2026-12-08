@@ -12,6 +12,7 @@ import {
   TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import {
   TFederatedAccountService,
   TInviteeAccountService,
@@ -24,10 +25,13 @@ import { InviteQuotaCache } from "./data-access/invite-quota-cache";
 import {
   TEmailDomainOwnership,
   TExternalGroupRoleMappings,
+  TFolderGrantPermissions,
   TOidcEmailPolicy,
   TOrgManagementStores,
   TOrgSsoMethods
 } from "./services/dependencies";
+import { OrgIdentityListing } from "./services/identity-listings/listing";
+import { IdentityListingService, TIdentityListingService } from "./services/identity-listings/service";
 import {
   IdentityOrgMembershipService,
   TIdentityOrgMembershipService
@@ -36,11 +40,22 @@ import { IncidentContactsService, TIncidentContactsService } from "./services/in
 import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 
-export type { TEmailDomainOwnership, TOidcEmailPolicy, TOrgSsoMethods } from "./services/dependencies";
+export type {
+  TEmailDomainOwnership,
+  TFolderGrantPermissions,
+  TOidcEmailPolicy,
+  TOrgSsoMethods
+} from "./services/dependencies";
+export type { TIdentityListingService } from "./services/identity-listings/service";
 export type { TIdentityOrgMembershipService } from "./services/identity-org-memberships/service";
 export type { TIncidentContactsService } from "./services/incident-contacts/service";
 export type { TInvitationService, TInviteLink, TResentMembership } from "./services/invitations/service";
 export type { TOrgRoleService } from "./services/org-roles/service";
+export {
+  registerIdentityListingRouter,
+  registerIdentityListingV2Router,
+  registerOrgIdentityMembershipsRouter
+} from "./router/identity-listing-router";
 export { registerIdentityOrgMembershipRouter } from "./router/identity-org-membership-router";
 export { registerIncidentContactRouter } from "./router/incident-contact-router";
 export {
@@ -72,6 +87,8 @@ export type TOrgManagementDeps = {
   invitations: TInvitationConfig;
   identityService: TIdentityService;
   accessTokenService: TAccessTokenService;
+  projectsService: TProjectsService;
+  folderGrantPermissions: TFolderGrantPermissions;
 };
 
 export class OrgManagementModule {
@@ -82,6 +99,8 @@ export class OrgManagementModule {
   readonly invitationService: TInvitationService;
 
   readonly identityOrgMembershipService: TIdentityOrgMembershipService;
+
+  readonly identityListingService: TIdentityListingService;
 
   constructor({
     db,
@@ -104,7 +123,9 @@ export class OrgManagementModule {
     mailer,
     invitations,
     identityService,
-    accessTokenService
+    accessTokenService,
+    projectsService,
+    folderGrantPermissions
   }: TOrgManagementDeps) {
     const connection = poolStoreConnection(db);
     this.incidentContactsService = new IncidentContactsService(
@@ -135,12 +156,22 @@ export class OrgManagementModule {
       mailer,
       invitations
     );
+    const identityListing = new OrgIdentityListing({ identityService, membershipService, projectsService });
     this.identityOrgMembershipService = new IdentityOrgMembershipService(
       orgPermissionService,
       orgMembershipService,
       identityService,
       accessTokenService,
-      new TransactionRunner<TOrgManagementStores>(db, (_trx, locks) => ({ locks }))
+      new TransactionRunner<TOrgManagementStores>(db, (_trx, locks) => ({ locks })),
+      identityListing
     );
+    this.identityListingService = new IdentityListingService({
+      listing: identityListing,
+      identityService,
+      membershipService,
+      orgPermissionService,
+      folderGrantPermissions,
+      projectsService
+    });
   }
 }

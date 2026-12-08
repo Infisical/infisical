@@ -3,16 +3,16 @@ import { describe, expect, test } from "vitest";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { OrderByDirection } from "@app/lib/types";
 
-import { compileIdentitySearch, pageOf, passingRoles, roleSortKey, sortByKey } from "./identity-listing-rows";
+import { compileMembershipSearch, pageOf, passingRoles, roleSortKey, sortByKey } from "./membership-search";
 
 const builtIn = (role: string) => ({ role, customRoleSlug: null, customRoleName: null });
 const custom = (slug: string, name: string) => ({ role: "custom", customRoleSlug: slug, customRoleName: name });
 const ALL_COLUMNS = ["customRoleName", "customRoleSlug", "role"] as const;
 
-describe("compileIdentitySearch and passingRoles", () => {
+describe("compileMembershipSearch and passingRoles", () => {
   test("should pass a membership when any one role row meets every term", () => {
     // Setup
-    const search = compileIdentitySearch(
+    const search = compileMembershipSearch(
       { role: { $neq: "admin" }, $or: [{ role: "viewer" }, { name: { $contains: "zeta" } }] } as never,
       [...ALL_COLUMNS]
     );
@@ -25,7 +25,7 @@ describe("compileIdentitySearch and passingRoles", () => {
 
   test("should match a $neq on a built-in role through its role column, never its null slug", () => {
     // Setup
-    const search = compileIdentitySearch({ role: { $neq: "member" } }, ["customRoleSlug", "role"]);
+    const search = compileMembershipSearch({ role: { $neq: "member" } }, ["customRoleSlug", "role"]);
 
     // Action and Assert
     expect(passingRoles(search, "bot", [builtIn("member")])).toBeNull();
@@ -34,8 +34,11 @@ describe("compileIdentitySearch and passingRoles", () => {
 
   test("should match a role by its name only where the name column is searched", () => {
     // Setup
-    const withName = compileIdentitySearch({ role: { $contains: "release" } as never }, [...ALL_COLUMNS]);
-    const withoutName = compileIdentitySearch({ role: { $contains: "release" } as never }, ["customRoleSlug", "role"]);
+    const withName = compileMembershipSearch({ role: { $contains: "release" } as never }, [...ALL_COLUMNS]);
+    const withoutName = compileMembershipSearch({ role: { $contains: "release" } as never }, [
+      "customRoleSlug",
+      "role"
+    ]);
     const roles = [custom("deployer", "Release Manager")];
 
     // Action and Assert
@@ -45,19 +48,19 @@ describe("compileIdentitySearch and passingRoles", () => {
 
   test("should keep every role row for a search with no role terms, and skip $or branches without terms", () => {
     // Setup
-    const search = compileIdentitySearch({ $or: [{}, { name: { $contains: "gamma" } }] } as never, [...ALL_COLUMNS]);
+    const search = compileMembershipSearch({ $or: [{}, { name: { $contains: "gamma" } }] } as never, [...ALL_COLUMNS]);
     const roles = [builtIn("admin"), builtIn("viewer")];
 
     // Action and Assert
     expect(search.referencesRole).toBe(false);
     expect(passingRoles(search, "gamma-1", roles)).toEqual(roles);
     expect(passingRoles(search, "alpha", roles)).toBeNull();
-    expect(passingRoles(compileIdentitySearch(undefined, [...ALL_COLUMNS]), "any", [])).toEqual([]);
+    expect(passingRoles(compileMembershipSearch(undefined, [...ALL_COLUMNS]), "any", [])).toEqual([]);
   });
 
   test("should expose a top-level role term for Access Control to filter by", () => {
     // Action
-    const search = compileIdentitySearch({ role: "admin", $or: [{ name: "x" }] } as never, [...ALL_COLUMNS]);
+    const search = compileMembershipSearch({ role: "admin", $or: [{ name: "x" }] } as never, [...ALL_COLUMNS]);
 
     // Assert
     expect(search.referencesRole).toBe(true);
@@ -66,8 +69,8 @@ describe("compileIdentitySearch and passingRoles", () => {
 
   test("should refuse an attribute it can't search", () => {
     // Action and Assert
-    expect(() => compileIdentitySearch({ slug: "x" } as never, [...ALL_COLUMNS])).toThrow(RuleViolationError);
-    expect(() => compileIdentitySearch({ $or: [{ slug: "x" }] } as never, [...ALL_COLUMNS])).toThrow(
+    expect(() => compileMembershipSearch({ slug: "x" } as never, [...ALL_COLUMNS])).toThrow(RuleViolationError);
+    expect(() => compileMembershipSearch({ $or: [{ slug: "x" }] } as never, [...ALL_COLUMNS])).toThrow(
       RuleViolationError
     );
   });

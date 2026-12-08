@@ -674,7 +674,9 @@ export const createDomains = async (deps: TDomainDeps) => {
       signupTokenLifetime: deps.envConfig.JWT_SIGNUP_LIFETIME
     },
     identityService: machineIdentities.identityService,
-    accessTokenService: machineIdentities.accessTokenService
+    accessTokenService: machineIdentities.accessTokenService,
+    projectsService,
+    folderGrantPermissions: secrets.secretsPermissionService
   });
   const orgManagementEe = new OrgManagementEeModule({
     orgPermissionService: organizations.orgPermissionService,

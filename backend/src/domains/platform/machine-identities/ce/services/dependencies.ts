@@ -1,14 +1,12 @@
 import type { ConnectionOptions } from "node:tls";
 
-import { IdentityAuthMethod, ProjectType, TemporaryPermissionMode } from "@app/db/schemas";
+import { IdentityAuthMethod, TemporaryPermissionMode } from "@app/db/schemas";
 import { TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { ActorGrants, Permission, TRetainRole } from "@app/domains/platform/access-control/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
-import { TSearchResourceOperator } from "@app/lib/search-resource/search";
-import { OrderByDirection } from "@app/lib/types";
 
 import { AccessToken } from "../models/access-token";
 import {
@@ -594,29 +592,6 @@ export type TIdentityTransaction = {
   }): Promise<TIssuedAccessToken>;
 };
 
-export enum OrgIdentityOrderBy {
-  Name = "name",
-  Role = "role"
-}
-
-// Only the v2 search joins memberships and can sort by last login; the v1 routes keep OrgIdentityOrderBy so they refuse
-// lastLogin at validation.
-export enum OrgIdentitySearchOrderBy {
-  Name = "name",
-  Role = "role",
-  LastLogin = "lastLogin"
-}
-
-export enum SearchIdentitiesScope {
-  OrganizationScope = "organization",
-  ProjectScope = "project"
-}
-
-export type TIdentitySearchFilter = Partial<{
-  name: Omit<TSearchResourceOperator, "number">;
-  role: Omit<TSearchResourceOperator, "number">;
-}>;
-
 export type TIdentityMetadata = { id: string; key: string; value: string };
 
 export type TIdentityWithMetadata = TIdentityRecord & { metadata: TIdentityMetadata[] };
@@ -625,92 +600,7 @@ export type TIdentityWithAuthMethods = TIdentityRecord & { authMethods: Identity
 
 export type TIdentityDetails = TIdentityWithMetadata & { authMethods: IdentityAuthMethod[] };
 
-// An org-scope membership of an identity, as the v1 routes return it. One role per row: the v1 API predates multiple.
-export type TOrgIdentityMembership = {
-  id: string;
-  identityId: string;
-  orgId: string;
-  role: string;
-  roleId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  lastLoginAuthMethod: string | null;
-  lastLoginTime: Date | null;
-  customRole?: { id: string; name: string; slug: string; permissions: unknown; description: string | null };
-  identity: {
-    id: string;
-    name: string;
-    hasDeleteProtection: boolean;
-    orgId: string;
-    authMethods: IdentityAuthMethod[];
-  };
-  metadata: TIdentityMetadata[];
-};
-
-export type TIdentityMembershipRole = {
-  id: string;
-  role: string;
-  customRoleId: string | null;
-  customRoleName: string | null;
-  customRoleSlug: string | null;
-  customRoleDescription?: string | null;
-  isTemporary: boolean;
-  temporaryMode: string | null;
-  temporaryRange: string | null;
-  temporaryAccessStartTime: Date | null;
-  temporaryAccessEndTime: Date | null;
-};
-
-// An org or project membership of an identity, as the v2 search returns it.
-export type TScopedIdentityMembership = {
-  id: string;
-  identityId: string;
-  scope: SearchIdentitiesScope;
-  orgId: string;
-  projectId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  lastLoginTime: Date | null;
-  lastLoginAuthMethod: string | null;
-  project: { id: string; name: string; slug: string; type: string } | null;
-  identity: {
-    id: string;
-    name: string;
-    hasDeleteProtection: boolean;
-    orgId: string;
-    authMethods: IdentityAuthMethod[];
-  };
-  roles: TIdentityMembershipRole[];
-};
-
-export type TScopedIdentityRef = {
-  id: string;
-  identityId: string;
-  scope: SearchIdentitiesScope;
-  projectId: string | null;
-};
-
-export type TIdentityProjectMembership = {
-  id: string;
-  identityId: string;
-  createdAt: Date;
-  updatedAt: Date;
-  identity: { id: string; name: string; hasDeleteProtection: boolean; authMethods: IdentityAuthMethod[] };
-  project: { id: string; name: string; type: string };
-  roles: Omit<TIdentityMembershipRole, "customRoleDescription">[];
-};
-
 export type TIdentityRootOrg = { id: string; name: string; slug: string; role: string };
-
-// Which memberships the v2 search reads: org rows of identities that are not project-owned (a parent org's identity
-// invited in included), and project rows of identities a project owns in one of accessibleProjectIds. An org identity
-// that is only assigned to a project shows under the org.
-export type TScopedIdentitySearch = {
-  orgId: string;
-  scope: SearchIdentitiesScope[];
-  accessibleProjectIds: string[];
-  searchFilter?: TIdentitySearchFilter;
-};
 
 export type TPage = { limit?: number; offset?: number };
 
@@ -783,39 +673,6 @@ export type TOrgIdentityMembershipService = {
   // For an identity the actor's org owns. membershipIdentityService.deleteIdentity removes a parent org's identity
   // from the sub-org instead.
   deleteOwnedOrgIdentity(input: { actor: TActorContext; identityId: string }): Promise<TIdentityRecord>;
-  getOrgIdentityMembership(input: {
-    actor: TActorContext;
-    identityId: string;
-  }): Promise<TOrgIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } }>;
-  listOrgIdentityMemberships(
-    input: TPage & {
-      actor: TActorContext;
-      orgId: string;
-      orderBy?: OrgIdentityOrderBy;
-      orderDirection?: OrderByDirection;
-      search?: string;
-    }
-  ): Promise<{ identityMemberships: TOrgIdentityMembership[]; totalCount: number }>;
-  searchOrgIdentityMemberships(
-    input: TPage & {
-      actor: TActorContext;
-      orderBy?: OrgIdentityOrderBy;
-      orderDirection?: OrderByDirection;
-      searchFilter?: TIdentitySearchFilter;
-    }
-  ): Promise<{
-    identityMemberships: (TOrgIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } })[];
-    totalCount: number;
-  }>;
-  listIdentityProjectMemberships(
-    input: TPage & {
-      actor: TActorContext;
-      identityId: string;
-      search?: string;
-      orderDirection?: OrderByDirection;
-      excludeProjectType?: ProjectType;
-    }
-  ): Promise<{ identityMemberships: TIdentityProjectMembership[]; totalCount: number }>;
   // For the identity's own token: no permission check.
   getIdentityRootOrg(identityId: string): Promise<TIdentityRootOrg | undefined>;
 };
@@ -843,24 +700,6 @@ export type TOrgIdentityService = {
   listOrgIdentities(
     input: TPage & { actor: TActorContext; search?: string }
   ): Promise<{ docs: TIdentityWithMetadata[]; count: number }>;
-  searchIdentities(
-    input: TPage & {
-      actor: TActorContext;
-      scope: SearchIdentitiesScope[];
-      orderBy?: OrgIdentitySearchOrderBy;
-      orderDirection?: OrderByDirection;
-      searchFilter?: TIdentitySearchFilter;
-    }
-  ): Promise<{
-    identityMemberships: (TScopedIdentityMembership & { identity: { activeLockoutAuthMethods: string[] } })[];
-    totalCount: number;
-  }>;
-  // A number for every requested scope, zero for one the actor cannot read.
-  countIdentities(input: {
-    actor: TActorContext;
-    scope: SearchIdentitiesScope[];
-    searchFilter?: TIdentitySearchFilter;
-  }): Promise<{ organization?: number; project?: number }>;
 };
 
 // The cross-domain surface, plus the router-facing CRUD for org-owned identities.

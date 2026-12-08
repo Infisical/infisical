@@ -20,14 +20,6 @@ export class FakeIdentityService implements TIdentityService {
 
   readonly deleteOwnedOrgIdentity = notFaked("deleteOwnedOrgIdentity");
 
-  readonly getOrgIdentityMembership = notFaked("getOrgIdentityMembership");
-
-  readonly listOrgIdentityMemberships = notFaked("listOrgIdentityMemberships");
-
-  readonly searchOrgIdentityMemberships = notFaked("searchOrgIdentityMemberships");
-
-  readonly listIdentityProjectMemberships = notFaked("listIdentityProjectMemberships");
-
   readonly getIdentityRootOrg = notFaked("getIdentityRootOrg");
 
   readonly createOrgIdentity = notFaked("createOrgIdentity");
@@ -40,19 +32,13 @@ export class FakeIdentityService implements TIdentityService {
 
   readonly listOrgIdentities = notFaked("listOrgIdentities");
 
-  readonly searchIdentities = notFaked("searchIdentities");
-
-  readonly countIdentities = notFaked("countIdentities");
-
   readonly findIdentityMembership = notFaked("findIdentityMembership");
-
-  readonly pageIdentityMemberships = notFaked("pageIdentityMemberships");
 
   readonly listAvailableIdentities = notFaked("listAvailableIdentities");
 
-  readonly listProjectIdentityMembers = notFaked("listProjectIdentityMembers");
+  readonly listIdentityFacts = notFaked("listIdentityFacts");
 
-  readonly countProjectIdentityMembers = notFaked("countProjectIdentityMembers");
+  readonly listIdentityAuthMethods = notFaked("listIdentityAuthMethods");
 
   readonly withLockedAuthMethods = notFaked("withLockedAuthMethods");
 

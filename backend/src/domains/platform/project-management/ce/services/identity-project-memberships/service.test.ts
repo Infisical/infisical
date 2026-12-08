@@ -15,6 +15,7 @@ import {
 
 import { buildProjectManagement } from "../../testing/build-project-management";
 import { TFolderAccessRosterCache } from "../dependencies";
+import { ProjectIdentityListing } from "./listing";
 import { IdentityProjectMembershipService, ProjectIdentityOrderBy } from "./service";
 
 const member = [{ role: ProjectMembershipRole.Member, isTemporary: false }];
@@ -62,10 +63,7 @@ const arrange = async ({
   const identityService = {
     findById: (identityId: string) => identityStore.findById(identityId),
     findIdentityMembership: vi.fn(),
-    pageIdentityMemberships: vi.fn(),
     listAvailableIdentities: vi.fn(),
-    listProjectIdentityMembers: vi.fn(),
-    countProjectIdentityMembers: vi.fn(),
     listLockedAuthMethods: vi.fn<(identityId: string) => Promise<string[]>>(async () => []),
     withLockedAuthMethods: async <T extends { identity: { id: string } }>(rows: T[]) =>
       Promise.all(
@@ -80,6 +78,11 @@ const arrange = async ({
   };
   const usageMeteringService = new FakeUsageMeteringService();
   const rosterCache = new RecordingRosterCache();
+  const listing = {
+    pageMemberships: vi.fn<ProjectIdentityListing["pageMemberships"]>(),
+    listMembers: vi.fn<ProjectIdentityListing["listMembers"]>(),
+    countMembers: vi.fn<ProjectIdentityListing["countMembers"]>()
+  };
   const service = new IdentityProjectMembershipService(
     projects.projectMembershipService,
     projects.membershipService,
@@ -90,7 +93,8 @@ const arrange = async ({
     projects.projectPermissionService,
     usageMeteringService,
     rosterCache,
-    projects.projectManagementTransactionRunner
+    projects.projectManagementTransactionRunner,
+    listing
   );
   const rolesOf = async (identityId: string) => {
     const membership = await projects.membershipService.getMember(scope, Actor.identity(identityId));
@@ -100,6 +104,7 @@ const arrange = async ({
     ...projects,
     service,
     identityService,
+    listing,
     usageMeteringService,
     rosterCache,
     org,
@@ -284,7 +289,7 @@ describe("IdentityProjectMembershipService.listMemberships", () => {
     // Setup
     const t = await arrange();
     const doc = { id: "m1", identity: { id: "i1", name: "bot" }, roles: [] };
-    t.identityService.pageIdentityMemberships.mockResolvedValue({ docs: [doc], totalCount: 3 });
+    t.listing.pageMemberships.mockResolvedValue({ docs: [doc], totalCount: 3 } as never);
     t.identityService.listLockedAuthMethods.mockResolvedValue(["ldap-auth"]);
 
     // Action
@@ -298,8 +303,9 @@ describe("IdentityProjectMembershipService.listMemberships", () => {
     });
 
     // Assert
-    expect(t.identityService.pageIdentityMemberships).toHaveBeenCalledWith({
-      scope: t.scope,
+    expect(t.listing.pageMemberships).toHaveBeenCalledWith({
+      orgId: t.org.id,
+      projectId: t.project.id,
       limit: 20,
       offset: 0,
       name: "bot",
@@ -320,7 +326,7 @@ describe("IdentityProjectMembershipService.listMemberships", () => {
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(t.identityService.pageIdentityMemberships).not.toHaveBeenCalled();
+    expect(t.listing.pageMemberships).not.toHaveBeenCalled();
   });
 });
 
@@ -387,8 +393,8 @@ describe("IdentityProjectMembershipService.listProjectIdentities", () => {
     // Setup
     const t = await arrange();
     const members = [{ id: "m1", identity: { id: "i1" } }];
-    t.identityService.listProjectIdentityMembers.mockResolvedValue(members);
-    t.identityService.countProjectIdentityMembers.mockResolvedValue(42);
+    t.listing.listMembers.mockResolvedValue(members as never);
+    t.listing.countMembers.mockResolvedValue(42);
 
     // Action
     const result = await t.service.listProjectIdentities({
@@ -401,7 +407,7 @@ describe("IdentityProjectMembershipService.listProjectIdentities", () => {
     });
 
     // Assert
-    expect(t.identityService.listProjectIdentityMembers).toHaveBeenCalledWith({
+    expect(t.listing.listMembers).toHaveBeenCalledWith({
       orgId: t.org.id,
       projectId: t.project.id,
       limit: 10,
@@ -410,7 +416,7 @@ describe("IdentityProjectMembershipService.listProjectIdentities", () => {
       orderDirection: undefined,
       search: "bot"
     });
-    expect(t.identityService.countProjectIdentityMembers).toHaveBeenCalledWith({
+    expect(t.listing.countMembers).toHaveBeenCalledWith({
       orgId: t.org.id,
       projectId: t.project.id,
       search: "bot"
@@ -423,7 +429,7 @@ describe("IdentityProjectMembershipService.getProjectIdentityByIdentityId", () =
   test("should answer an identity outside the project as not found", async () => {
     // Setup
     const t = await arrange();
-    t.identityService.listProjectIdentityMembers.mockResolvedValue([]);
+    t.listing.listMembers.mockResolvedValue([]);
     const identityId = randomUUID();
 
     // Action
@@ -445,7 +451,7 @@ describe("IdentityProjectMembershipService.getProjectIdentityByMembershipId", ()
     const identity = await t.addIdentity();
     const membership = await t.seed.membership({ ...t.scope, actor: { identityId: identity.id } });
     const found = { id: membership.id, identity: { id: identity.id } };
-    t.identityService.listProjectIdentityMembers.mockResolvedValue([found]);
+    t.listing.listMembers.mockResolvedValue([found] as never);
 
     // Action
     const result = await t.service.getProjectIdentityByMembershipId({
@@ -455,7 +461,7 @@ describe("IdentityProjectMembershipService.getProjectIdentityByMembershipId", ()
 
     // Assert
     expect(result).toBe(found);
-    expect(t.identityService.listProjectIdentityMembers).toHaveBeenCalledWith({
+    expect(t.listing.listMembers).toHaveBeenCalledWith({
       orgId: t.org.id,
       projectId: t.project.id,
       identityId: identity.id

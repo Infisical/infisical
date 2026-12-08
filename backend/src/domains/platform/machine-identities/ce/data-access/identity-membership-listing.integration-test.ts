@@ -1,7 +1,5 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { SearchResourceOperators } from "@app/lib/search-resource/search";
-import { OrderByDirection } from "@app/lib/types";
 
 import { buildIdentityReads } from "../testing/identity-reads-integration";
 
@@ -10,7 +8,6 @@ describe("Identity membership reads", () => {
   const h = setupIntegration();
   // The reads composed with Access Control: a membership with its identity, and the identities that can be added.
   const reads = () => buildIdentityReads(h.db);
-  const listing = () => reads().membershipListing;
 
   const identity = async ({
     orgId,
@@ -132,51 +129,6 @@ describe("Identity membership reads", () => {
     expect(missing).toBeNull();
   });
 
-  test("pages the org's identity memberships, project identities included, counting every match", async () => {
-    const { org, deployer, auditor, projectBot, inherited } = await seed();
-    const scope = { scope: AccessScope.Organization as const, orgId: org.id };
-
-    const all = await listing().pageIdentityMemberships({ scope });
-    const page = await listing().pageIdentityMemberships({ scope, limit: 2, offset: 0 });
-
-    expect(all.docs.map((doc) => doc.identityId).sort()).toEqual([deployer, auditor, projectBot, inherited].sort());
-    expect(all.totalCount).toBe(4);
-    expect(page.docs).toHaveLength(2);
-    expect(page.totalCount).toBe(4);
-  });
-
-  test("filters the memberships by a name it contains and by any of the roles", async () => {
-    const { org, auditor, projectBot, inherited } = await seed();
-    const scope = { scope: AccessScope.Organization as const, orgId: org.id };
-
-    const byName = await listing().pageIdentityMemberships({
-      scope,
-      searchFilter: { name: { [SearchResourceOperators.$contains]: "bot" } }
-    });
-    const byRole = await listing().pageIdentityMemberships({
-      scope,
-      searchFilter: {
-        role: { [SearchResourceOperators.$in]: [OrgMembershipRole.NoAccess, OrgMembershipRole.Member] }
-      }
-    });
-
-    expect(byName.docs.map((doc) => doc.identityId)).toEqual([projectBot]);
-    expect(byName.totalCount).toBe(1);
-    expect(byRole.docs.map((doc) => doc.identityId).sort()).toEqual([auditor, projectBot, inherited].sort());
-    expect(byRole.totalCount).toBe(3);
-  });
-
-  test("pages a project's identity memberships only", async () => {
-    const { org, project, deployer, projectBot } = await seed();
-
-    const result = await listing().pageIdentityMemberships({
-      scope: { scope: AccessScope.Project, orgId: org.id, projectId: project.id }
-    });
-
-    expect(result.docs.map((doc) => doc.identityId).sort()).toEqual([deployer, projectBot].sort());
-    expect(result.docs.every((doc) => doc.scopeProjectId === project.id)).toBe(true);
-  });
-
   test("lists the root org's identities not yet in the sub-org", async () => {
     const { root, org, spare } = await seed();
     await identity({
@@ -212,61 +164,5 @@ describe("Identity membership reads", () => {
     });
 
     expect(available.map((doc) => doc.id).sort()).toEqual([auditor, inherited, viaGroup].sort());
-  });
-
-  test("lists a project's identity members by name with the project, roles sorted by name", async () => {
-    const { org, project, deployer, projectBot } = await seed();
-
-    const members = await listing().listProjectIdentityMembers({
-      orgId: org.id,
-      projectId: project.id,
-      orderBy: "name"
-    });
-
-    expect(members.map((member) => member.identityId)).toEqual([deployer, projectBot]);
-    expect(members[0]).toMatchObject({
-      identity: { id: deployer, name: "deployer", projectId: null, authMethods: [IdentityAuthMethod.TOKEN_AUTH] },
-      project: { id: project.id, name: "payments" }
-    });
-    expect(members[0].roles.map((role) => role.role)).toEqual([
-      ProjectMembershipRole.Admin,
-      ProjectMembershipRole.Viewer
-    ]);
-  });
-
-  test("narrows the project's identity members to one identity, a name search or a page", async () => {
-    const { org, project, deployer, projectBot } = await seed();
-
-    const one = await listing().listProjectIdentityMembers({
-      orgId: org.id,
-      projectId: project.id,
-      identityId: projectBot
-    });
-    const searched = await listing().listProjectIdentityMembers({
-      orgId: org.id,
-      projectId: project.id,
-      search: "DEPLOY"
-    });
-    const paged = await listing().listProjectIdentityMembers({
-      orgId: org.id,
-      projectId: project.id,
-      orderBy: "name",
-      orderDirection: OrderByDirection.DESC,
-      limit: 1,
-      offset: 0
-    });
-
-    expect(one.map((member) => member.identityId)).toEqual([projectBot]);
-    expect(searched.map((member) => member.identityId)).toEqual([deployer]);
-    expect(paged.map((member) => member.identityId)).toEqual([projectBot]);
-  });
-
-  test("counts a project's identity members, narrowed by a name search", async () => {
-    const { org, project } = await seed();
-
-    expect(await listing().countProjectIdentityMembers({ orgId: org.id, projectId: project.id })).toBe(2);
-    expect(await listing().countProjectIdentityMembers({ orgId: org.id, projectId: project.id, search: "bot" })).toBe(
-      1
-    );
   });
 });

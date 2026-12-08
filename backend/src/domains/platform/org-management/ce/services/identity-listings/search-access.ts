@@ -6,7 +6,7 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 
-import { SearchIdentitiesScope } from "../dependencies";
+import { SearchIdentitiesScope } from "./types";
 
 export type TProjectReadAccess = {
   projectPermissions: Map<string, MongoAbility<ProjectPermissionSet>>;
