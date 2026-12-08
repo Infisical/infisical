@@ -15,7 +15,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 
 import { useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { SecretRequestsTable, SharedSecretsTable } from "../lists";
@@ -68,7 +68,16 @@ export const SecretSharingPage = () => {
     );
   }
   if (active === SecretSharingTab.Settings) {
-    body = <AccessRestricted requirement="manage settings on Secret Share" />;
+    body = (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgPermissionSecretShareAction.ManageSettings,
+            OrgPermissionSubjects.SecretShare
+          )
+        ]}
+      />
+    );
     if (canManageSettings)
       body = organization ? (
         <SecretSharingSettings organization={organization} canEdit={canEditSettings} />

@@ -25,7 +25,7 @@ import type { BillingBreakdownScopeKind } from "@app/hooks/api/billing/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { catalogById } from "./billing-format";
@@ -297,7 +297,12 @@ export const BillingPage = () => {
     />
   );
   if (isPermissionPending) body = <Loader size="page" label="Loading usage and billing" />;
-  else if (!canReadBilling) body = <AccessRestricted requirement="read Billing" />;
+  else if (!canReadBilling)
+    body = (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionBillingActions.Read, OrgPermissionSubjects.Billing)]}
+      />
+    );
 
   return (
     <TooltipProvider>

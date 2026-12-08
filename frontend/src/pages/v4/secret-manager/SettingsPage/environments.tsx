@@ -52,7 +52,7 @@ import type {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 
@@ -596,7 +596,13 @@ export const EnvironmentsSettings = () => {
           </Button>
         }
       >
-        {!loading && !canRead && <AccessRestricted />}
+        {!loading && !canRead && (
+          <AccessRestricted
+            missing={[
+              projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Environments)
+            ]}
+          />
+        )}
         {(loading || canRead) &&
           (hasRows ? (
             <DataTable

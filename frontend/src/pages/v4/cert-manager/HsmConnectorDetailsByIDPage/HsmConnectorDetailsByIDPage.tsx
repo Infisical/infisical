@@ -36,7 +36,7 @@ import type {
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved, toast } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -393,7 +393,16 @@ const Page = () => {
   if (
     !permission.can(ProjectPermissionHsmConnectorActions.Read, ProjectPermissionSub.HsmConnectors)
   )
-    return <AccessRestricted requirement="Read HSM connectors" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionHsmConnectorActions.Read,
+            ProjectPermissionSub.HsmConnectors
+          )
+        ]}
+      />
+    );
   if (!connector || !projectId)
     return (
       <EmptyState
