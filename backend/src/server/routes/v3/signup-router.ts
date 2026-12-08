@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SignUpRefusal } from "@app/domains/platform/instance-config-core/ce/module";
+import { SIGNUP } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
@@ -123,15 +124,15 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           password: PasswordPolicySchema,
           organizationName: GenericResourceNameSchema.optional(),
           hubspotUtk: z.string().trim().max(512).optional(),
-          firstTouch: SignupFirstTouchSchema.optional(),
-          signupPageUri: AttributionUrlSchema.optional()
+          firstTouch: SignupFirstTouchSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.firstTouch),
+          signupPageUri: AttributionUrlSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.signupPageUri)
         }),
         z.object({
           type: z.literal(CompleteAccountType.Alias),
           code: z.string().trim(),
           hubspotUtk: z.string().trim().max(512).optional(),
-          firstTouch: SignupFirstTouchSchema.optional(),
-          signupPageUri: AttributionUrlSchema.optional()
+          firstTouch: SignupFirstTouchSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.firstTouch),
+          signupPageUri: AttributionUrlSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.signupPageUri)
         })
       ]),
       response: {
@@ -349,6 +350,7 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
         // The email comes from the signed-in user, never the request, so a caller can only update their own contact.
         if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
           void server.services.telemetry.sendHubSpotSignupAttribution({
+            userId: req.auth.user.id,
             email: req.auth.user.email,
             userCreatedAt: req.auth.user.createdAt,
             attributionSource: req.body.attributionSource,

@@ -5,6 +5,7 @@ import {
   parseFirstTouchCookie,
   resolveSignupPageUri,
   sanitizeAttributionUrl,
+  sanitizeReferrerUrl,
   SignupFirstTouchSchema
 } from "./signup-attribution";
 
@@ -118,7 +119,7 @@ describe("buildHubSpotFirstTouchFields", () => {
       })
     ).toEqual([
       { name: "utm_source", value: "google" },
-      { name: "first_touch_referrer", value: "https://www.google.com/search" },
+      { name: "first_touch_referrer", value: "https://www.google.com/" },
       { name: "first_touch_landing_page", value: "https://infisical.com/pricing?utm_campaign=c" }
     ]);
   });
@@ -161,5 +162,15 @@ describe("buildHubSpotSignupSurveyFields", () => {
     expect(
       buildHubSpotSignupSurveyFields({ email: "a@b.com", attributionSource: " \n ", attributionType: "user_provided" })
     ).toBeUndefined();
+  });
+});
+
+describe("sanitizeReferrerUrl", () => {
+  test("keeps only the referring site's origin", () => {
+    expect(sanitizeReferrerUrl("https://partner.example/private/invite/token123?x=1#y")).toBe(
+      "https://partner.example/"
+    );
+    expect(sanitizeReferrerUrl("ftp://partner.example/x")).toBeUndefined();
+    expect(sanitizeReferrerUrl(undefined)).toBeUndefined();
   });
 });

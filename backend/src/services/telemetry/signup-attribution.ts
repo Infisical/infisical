@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { SIGNUP } from "@app/lib/api-docs";
+
 // Shared with the marketing site, which writes the same cookie on `.infisical.com`.
 export const FIRST_TOUCH_COOKIE_NAME = "infisical_first_touch";
 
@@ -46,16 +48,16 @@ export const AttributionUrlSchema = z
   .refine(isHttpUrl, { message: "Must be an http or https URL" });
 
 export const SignupFirstTouchSchema = z.object({
-  utmSource: attributionValueSchema,
-  utmMedium: attributionValueSchema,
-  utmCampaign: attributionValueSchema,
-  utmContent: attributionValueSchema,
-  utmTerm: attributionValueSchema,
-  gclid: attributionValueSchema,
-  msclkid: attributionValueSchema,
-  liFatId: attributionValueSchema,
-  referrer: AttributionUrlSchema.optional(),
-  landingPage: AttributionUrlSchema.optional()
+  utmSource: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.utmSource),
+  utmMedium: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.utmMedium),
+  utmCampaign: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.utmCampaign),
+  utmContent: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.utmContent),
+  utmTerm: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.utmTerm),
+  gclid: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.gclid),
+  msclkid: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.msclkid),
+  liFatId: attributionValueSchema.describe(SIGNUP.FIRST_TOUCH.liFatId),
+  referrer: AttributionUrlSchema.optional().describe(SIGNUP.FIRST_TOUCH.referrer),
+  landingPage: AttributionUrlSchema.optional().describe(SIGNUP.FIRST_TOUCH.landingPage)
 });
 
 export type TSignupFirstTouch = z.infer<typeof SignupFirstTouchSchema>;
@@ -102,6 +104,12 @@ export const sanitizeAttributionUrl = (
 
   const result = sanitized.toString();
   return result.length > MAX_ATTRIBUTION_URL_LENGTH ? undefined : result;
+};
+
+// A referrer is another site's URL, whose path can hold that site's own tokens, so only its origin is kept.
+export const sanitizeReferrerUrl = (value: string | undefined): string | undefined => {
+  const sanitized = sanitizeAttributionUrl(value, { keepAttributionParams: false });
+  return sanitized ? `${new URL(sanitized).origin}/` : undefined;
 };
 
 /**
@@ -154,7 +162,7 @@ export const buildHubSpotFirstTouchFields = (firstTouch: TSignupFirstTouch | und
     utm_term: firstTouch.utmTerm,
     gclid: firstTouch.gclid,
     msclkid: firstTouch.msclkid,
-    first_touch_referrer: sanitizeAttributionUrl(firstTouch.referrer, { keepAttributionParams: false }),
+    first_touch_referrer: sanitizeReferrerUrl(firstTouch.referrer),
     first_touch_landing_page: sanitizeAttributionUrl(firstTouch.landingPage, { keepAttributionParams: true })
   };
 

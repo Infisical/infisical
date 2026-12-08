@@ -302,12 +302,14 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
    * submission, so it goes to its own survey form, and HubSpot adds it to the same contact by email.
    */
   const sendHubSpotSignupAttribution = async ({
+    userId,
     email,
     userCreatedAt,
     attributionSource,
     attributionType,
     ipAddress
   }: {
+    userId: string;
     email: string;
     userCreatedAt: Date;
     attributionSource: string;
@@ -330,7 +332,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
       await submitHubSpotForm(surveyFormId, fields, context);
     } catch (error) {
-      logger.error(error, "Failed to send HubSpot signup attribution");
+      logger.error(error, `Failed to send HubSpot signup attribution [userId=${userId}]`);
     }
   };
 
