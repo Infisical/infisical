@@ -69,7 +69,7 @@
     "jws": "^4.0.1",
     "qs": "$qs",
     "glob": "^14.0.5",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "validator": "^13.15.22",
     "react-email": {
       "glob": "^11.1.0"
