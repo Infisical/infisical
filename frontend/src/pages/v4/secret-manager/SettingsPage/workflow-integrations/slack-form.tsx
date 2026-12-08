@@ -91,12 +91,16 @@ const SlackEditor = ({
     }
   };
 
+  let saveBlock: string | undefined;
+  if (!hasIntegrations) saveBlock = "Connect a Slack integration to your organization first";
+  else if (sameDraft(draft, initial)) saveBlock = "No changes to save";
+
   return (
     <SheetForm
       title={title}
       lead={lead}
       pending={pending}
-      saveDisabled={sameDraft(draft, initial) || !hasIntegrations}
+      saveDisabledReason={saveBlock}
       onSubmit={submit}
     >
       {hasIntegrations ? (

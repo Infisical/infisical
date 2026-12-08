@@ -209,7 +209,7 @@ function KafkaRows<TName extends "inputs.bootstrapServers" | "inputs.acls">({
               icon="trash"
               iconOnly
               aria-label={`Remove ${itemLabel} ${index + 1}`}
-              disabled={rows.fields.length === 1}
+              disabledReason={rows.fields.length === 1 ? "At least one is required" : undefined}
               onClick={() => rows.remove(index)}
             >
               Remove {itemLabel} {index + 1}

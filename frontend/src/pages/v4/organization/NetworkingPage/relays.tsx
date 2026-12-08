@@ -143,7 +143,11 @@ const CreateRelayDialog = ({
             type="submit"
             form="networking-relay"
             loading={pending}
-            disabled={!name.trim() || !host.trim()}
+            disabledReason={
+              (!name.trim() && "Enter a name first") ||
+              (!host.trim() && "Enter a host first") ||
+              undefined
+            }
           >
             Create relay
           </Button>
@@ -296,8 +300,7 @@ export const RelaysPanel = ({
             return (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(reason)}
-                description={reason}
+                disabledReason={reason}
                 onSelect={() => setDeleting(relay)}
               >
                 <Icon name="trash" />

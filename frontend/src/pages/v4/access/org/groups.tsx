@@ -101,11 +101,7 @@ const GroupRowMenu = ({
       Copy group ID
     </DropdownMenuItem>
     {!linked && (
-      <DropdownMenuItem
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
-        onSelect={onManage}
-      >
+      <DropdownMenuItem disabledReason={canEdit ? undefined : RESTRICTED} onSelect={onManage}>
         <Icon name="user" />
         Manage members
       </DropdownMenuItem>
@@ -113,8 +109,7 @@ const GroupRowMenu = ({
     <DropdownMenuSeparator />
     <DropdownMenuItem
       variant="destructive"
-      disabled={!canDelete}
-      description={canDelete ? undefined : RESTRICTED}
+      disabledReason={canDelete ? undefined : RESTRICTED}
       onSelect={onDelete}
     >
       <Icon name="trash" />
@@ -314,16 +309,14 @@ export const OrgGroupsTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => !groupsGate.blocked() && setDialog({})}
-            >
-              {isSubOrg ? "Add" : "Create"}
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => !groupsGate.blocked() && setDialog({})}
+          >
+            {isSubOrg ? "Add" : "Create"}
+          </Button>
         }
       />
       <DataTable

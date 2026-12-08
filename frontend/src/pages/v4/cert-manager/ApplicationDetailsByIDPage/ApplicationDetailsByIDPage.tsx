@@ -165,8 +165,7 @@ const ApplicationDetail = ({
                   Copy application ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => setEditing(true)}
                 >
                   <Icon name="pencil" />
@@ -175,8 +174,7 @@ const ApplicationDetail = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />

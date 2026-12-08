@@ -24,7 +24,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 
 import type { Resource } from "../../secrets-model";
-import { childPath, Gate } from "../flows/shared";
+import { childPath } from "../flows/shared";
 import type { ApplyFeedback, EnvironmentOption, FlowFeedback } from "../flows/types";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
@@ -707,14 +707,16 @@ function MoveSecretsDialogContent({
               <Button variant="ghost" onClick={close}>
                 Cancel
               </Button>
-              <Gate reason={moveBlock}>
-                <Button
-                  disabled={!destinationSelected || isSelfMove || Boolean(moveBlock)}
-                  onClick={isSingleEnvMode ? submitSingle : submitMulti}
-                >
-                  {title}
-                </Button>
-              </Gate>
+              <Button
+                disabledReason={
+                  moveBlock ??
+                  (destinationSelected ? undefined : "Choose a destination first") ??
+                  (isSelfMove ? SELF_MOVE_REASON : undefined)
+                }
+                onClick={isSingleEnvMode ? submitSingle : submitMulti}
+              >
+                {title}
+              </Button>
             </>
           )}
         </DialogFooter>

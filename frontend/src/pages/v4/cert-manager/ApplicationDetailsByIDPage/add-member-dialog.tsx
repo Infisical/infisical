@@ -177,7 +177,11 @@ export const AddMemberDialog = ({
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the members to be added" : undefined}
+            >
               Cancel
             </Button>
             <Button

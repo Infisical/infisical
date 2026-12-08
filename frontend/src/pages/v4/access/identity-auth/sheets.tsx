@@ -37,7 +37,7 @@ import { availableFirst } from "../../components/available-first";
 import { ProviderLabel, providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { failed, readableFailure, saved } from "../toast";
-import { DetailSkeleton, FormSkeleton, Gate } from "../ui";
+import { DetailSkeleton, FormSkeleton, RESTRICTED } from "../ui";
 import { AccessTokens, ClientSecrets } from "./credentials";
 import { AUTH_METHOD_SPECS } from "./methods";
 import { AUTH_METHOD_ORDER, authMethodName } from "./order";
@@ -374,27 +374,25 @@ const LockoutAlert = ({
       tone="bad"
       title={ACTIVE_LOCKOUTS}
       actions={
-        <Gate allowed={canEdit}>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!canEdit}
-            loading={pending}
-            onClick={async () => {
-              setPending(true);
-              try {
-                const count = await clear.mutateAsync({ identityId });
-                saved(`Cleared ${count} lockout${count === 1 ? "" : "s"}`);
-              } catch (error) {
-                failed("Couldn't reset lockouts", error);
-              } finally {
-                setPending(false);
-              }
-            }}
-          >
-            Reset all lockouts
-          </Button>
-        </Gate>
+        <Button
+          variant="outline"
+          size="xs"
+          disabledReason={canEdit ? undefined : RESTRICTED}
+          loading={pending}
+          onClick={async () => {
+            setPending(true);
+            try {
+              const count = await clear.mutateAsync({ identityId });
+              saved(`Cleared ${count} lockout${count === 1 ? "" : "s"}`);
+            } catch (error) {
+              failed("Couldn't reset lockouts", error);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          Reset all lockouts
+        </Button>
       }
     >
       Clients can&apos;t sign in with this method until the lockout ends or is reset.
@@ -494,16 +492,20 @@ export const AuthMethodViewSheet = ({
             </SheetBody>
             <SheetFooter>
               <Inline gap={8} justify="end">
-                <Gate allowed={gates.canRevokeAuth}>
-                  <Button variant="destructive" disabled={!gates.canRevokeAuth} onClick={onRemove}>
-                    Remove
-                  </Button>
-                </Gate>
-                <Gate allowed={gates.canEditAuth}>
-                  <Button variant="primary" disabled={!gates.canEditAuth} onClick={onEdit}>
-                    Edit
-                  </Button>
-                </Gate>
+                <Button
+                  variant="destructive"
+                  disabledReason={gates.canRevokeAuth ? undefined : RESTRICTED}
+                  onClick={onRemove}
+                >
+                  Remove
+                </Button>
+                <Button
+                  variant="primary"
+                  disabledReason={gates.canEditAuth ? undefined : RESTRICTED}
+                  onClick={onEdit}
+                >
+                  Edit
+                </Button>
               </Inline>
             </SheetFooter>
           </>

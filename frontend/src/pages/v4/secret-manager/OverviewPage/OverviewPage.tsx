@@ -818,7 +818,10 @@ export const OverviewPage = () => {
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
   let writeBlock: string | undefined;
-  if (unavailable) writeBlock = "Resources are not available right now";
+  if (loading) writeBlock = "Wait for secrets to load";
+  else if (noEnvironments) writeBlock = "Add an environment first";
+  else if (legacy) writeBlock = "Upgrade this project first";
+  else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
     return () => window.clearTimeout(timer);
@@ -2048,7 +2051,7 @@ export const OverviewPage = () => {
                   <Button
                     variant="outline"
                     icon="upload"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => setImportRequest({ step: "upload" })}
                   >
                     Upload secrets
@@ -2058,7 +2061,7 @@ export const OverviewPage = () => {
                   writeBlock,
                   <Button
                     icon="plus"
-                    disabled={Boolean(writeBlock)}
+                    disabledReason={writeBlock}
                     onClick={() => openFlow("secret")}
                   >
                     Add a new secret
@@ -2242,8 +2245,8 @@ export const OverviewPage = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(writeBlock)}
-          description={writeBlock}
+          disabledReason={writeBlock}
+
           onSelect={() => setDeletingEnvironment(environment)}
         >
           <Icon name="trash" />
@@ -2336,7 +2339,7 @@ export const OverviewPage = () => {
                       }}
                       onCreated={() => projectQuery.refetch?.()}
                       report={report}
-                      disabled={unavailable}
+                      disabledReason={writeBlock}
                     />
                   </div>
                   <div className={styles.search}>
@@ -2463,7 +2466,11 @@ export const OverviewPage = () => {
                                 <Button
                                   variant="ghost"
                                   size="xs"
-                                  disabled={!expandableKeysOnPage.length}
+                                  disabledReason={
+                                    expandableKeysOnPage.length
+                                      ? undefined
+                                      : "No secrets on this page to open"
+                                  }
                                   onClick={() =>
                                     setExpandedRows(
                                       allOpen

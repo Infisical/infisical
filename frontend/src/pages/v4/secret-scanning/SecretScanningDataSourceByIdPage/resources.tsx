@@ -205,7 +205,11 @@ const AddResourceSheet = ({
                 variant="outline"
                 size="sm"
                 loading={pendingName === name}
-                disabled={Boolean(pendingName) && pendingName !== name}
+                disabledReason={
+                  pendingName && pendingName !== name
+                    ? `Wait for scanning to turn on for ${pendingName}`
+                    : undefined
+                }
                 onClick={() => add(name)}
               >
                 Enable scanning

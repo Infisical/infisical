@@ -187,7 +187,7 @@ const BundleSkills = ({
           <Button
             variant="outline"
             icon="plus"
-            disabled={isPending}
+            disabledReason={isPending ? "Loading skills" : undefined}
             onClick={() => setAdding(true)}
           >
             Add skills

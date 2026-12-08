@@ -43,7 +43,7 @@ import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { accessLabel } from "./product";
 import { RoleListRoleSheet, type RoleSheetMode } from "./role-list-role-sheet";
 import { useProjectScope } from "./scope";
@@ -181,8 +181,7 @@ export const ProjectRolesTab = () => {
       return (
         <>
           <DropdownMenuItem
-            disabled={!canEdit}
-            description={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : RESTRICTED}
             onSelect={() => openRole(role)}
           >
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
@@ -191,9 +190,8 @@ export const ProjectRolesTab = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={!custom || !canDelete}
-            description={
-              custom ? (!canDelete && RESTRICTED) || undefined : "Built-in roles cannot be deleted"
+            disabledReason={
+              (!custom && "Built-in roles can't be deleted") || (canDelete ? undefined : RESTRICTED)
             }
             onSelect={() => setDeleting(role)}
           >
@@ -225,16 +223,14 @@ export const ProjectRolesTab = () => {
         }
         actions={
           !isCertManager && (
-            <Gate allowed={canCreate}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canCreate}
-                onClick={() => openSheet({ kind: "create" })}
-              >
-                {`Add ${accessLabel(scope.projectType, "role").toLowerCase()}`}
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={canCreate ? undefined : RESTRICTED}
+              onClick={() => openSheet({ kind: "create" })}
+            >
+              {`Add ${accessLabel(scope.projectType, "role").toLowerCase()}`}
+            </Button>
           )
         }
       />

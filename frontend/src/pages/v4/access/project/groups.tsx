@@ -27,7 +27,7 @@ import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { useProjectPlanGates } from "../plan-gate";
 import { formatDate } from "../roles";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { GroupModal, RemoveGroupDialog } from "./group-modal";
 import { GroupRoles } from "./group-roles";
 import { accessLabel, accessNoun } from "./product";
@@ -91,8 +91,7 @@ export const ProjectGroupsTab = () => {
     renderMenu: (group) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canDelete}
-        description={canDelete ? undefined : RESTRICTED}
+        disabledReason={canDelete ? undefined : RESTRICTED}
         onSelect={() => setRemoving(group)}
       >
         <Icon icon={UserRoundXIcon} />
@@ -120,18 +119,16 @@ export const ProjectGroupsTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="plus"
-              disabled={!canCreate}
-              onClick={() => {
-                if (!gates.groupsBlocked()) setAdding(true);
-              }}
-            >
-              {`Add group to ${accessNoun(scope.projectType)}`}
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => {
+              if (!gates.groupsBlocked()) setAdding(true);
+            }}
+          >
+            {`Add group to ${accessNoun(scope.projectType)}`}
+          </Button>
         }
       />
       <DataTable

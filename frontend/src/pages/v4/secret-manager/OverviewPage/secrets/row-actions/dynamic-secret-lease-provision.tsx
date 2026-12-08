@@ -312,7 +312,9 @@ export function DynamicSecretLeaseProvision({
                         variant="outline"
                         icon="plus"
                         onClick={addPrincipal}
-                        disabled={!principalInput.trim()}
+                        disabledReason={
+                          principalInput.trim() ? undefined : "Enter a principal first"
+                        }
                       >
                         Add
                       </Button>

@@ -301,7 +301,11 @@ const VerifyConnectionStep = ({
         <Button variant="primary" loading={pending} onClick={verify}>
           {failure ? "Retry verification" : "Verify connection"}
         </Button>
-        <Button variant="outline" onClick={onClose} disabled={pending}>
+        <Button
+          variant="outline"
+          onClick={onClose}
+          disabledReason={pending ? "Wait for the verification to finish" : undefined}
+        >
           Close
         </Button>
       </SheetFooter>
@@ -343,7 +347,7 @@ const ConnectionExtras = ({
       <GitHubAppsField
         {...gitHubApps}
         throughGateway={Boolean(gateway?.value.gatewayId || gateway?.value.gatewayPoolId)}
-        disabled={pending}
+        disabledReason={pending ? "Wait for the connection to save" : undefined}
       />
     )}
     {gateway && (
@@ -653,7 +657,9 @@ export const AddConnectionSheet = ({
                         variant="outline"
                         size="sm"
                         icon="chev-left"
-                        disabled={pending}
+                        disabledReason={
+                          pending ? "Wait for the connection to be created" : undefined
+                        }
                         onClick={() => request(() => pick(undefined))}
                       >
                         Choose another app
@@ -691,7 +697,11 @@ export const AddConnectionSheet = ({
                 <Button variant="primary" type="submit" form={formId} loading={pending}>
                   {submitLabel}
                 </Button>
-                <Button variant="outline" onClick={() => request(close)} disabled={pending}>
+                <Button
+                  variant="outline"
+                  onClick={() => request(close)}
+                  disabledReason={pending ? "Wait for the connection to be created" : undefined}
+                >
                   Cancel
                 </Button>
               </SheetFooter>
@@ -1196,7 +1206,11 @@ const CredentialsForm = ({
             <Button variant="primary" type="submit" form={formId} loading={pending}>
               {submitLabel({ redirect, federated, failed: Boolean(failure) })}
             </Button>
-            <Button variant="outline" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="outline"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the credentials to update" : undefined}
+            >
               Cancel
             </Button>
           </SheetFooter>

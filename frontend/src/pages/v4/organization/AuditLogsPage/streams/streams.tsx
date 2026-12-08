@@ -277,8 +277,7 @@ export const AuditLogStreamsTab = () => {
           renderMenu: (stream) => (
             <DropdownMenuItem
               variant="destructive"
-              disabled={!canEdit}
-              description={canEdit ? undefined : RESTRICTED}
+              disabledReason={canEdit ? undefined : RESTRICTED}
               onSelect={() => setDeleting(stream)}
             >
               <Icon name="trash" />

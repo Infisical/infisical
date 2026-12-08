@@ -212,8 +212,7 @@ const SkillEntryActions = ({ name, actions }: { name: string; actions: TEntryAct
         icon="more"
         iconOnly
         aria-label={`Options for ${name}`}
-        disabled={!actions.length}
-        disabledReason={actions.length ? undefined : `${name} can't be renamed or deleted.`}
+        disabledReason={actions.length ? undefined : `${name} can't be renamed or deleted`}
       />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
@@ -248,7 +247,7 @@ const SkillEntryContextMenu = ({ name, actions }: { name: string; actions: TEntr
       </Fragment>
     ))
   ) : (
-    <ContextMenuItem disabled>{`${name} can't be renamed or deleted.`}</ContextMenuItem>
+    <ContextMenuItem disabled>{`${name} can't be renamed or deleted`}</ContextMenuItem>
   );
 
 const SkillFileView = ({
@@ -356,10 +355,7 @@ const SkillTreeToolbar = ({
       variant="ghost"
       size="sm"
       icon={FilePlusIcon}
-      disabled={atFileLimit}
-      disabledReason={
-        atFileLimit ? `A skill can hold at most ${SKILL_MAX_FILES} files.` : undefined
-      }
+      disabledReason={atFileLimit ? `A skill can hold at most ${SKILL_MAX_FILES} files` : undefined}
       onClick={() => onCreate("file")}
     >
       New file

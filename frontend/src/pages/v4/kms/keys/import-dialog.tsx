@@ -453,7 +453,11 @@ export const ImportKeysDialog = ({
             )}
             {!failures && parsed && (
               <>
-                <Button variant="outline" disabled={pending} onClick={reset}>
+                <Button
+                  variant="outline"
+                  disabledReason={pending ? "Wait for the import to finish" : undefined}
+                  onClick={reset}
+                >
                   Back
                 </Button>
                 <Button

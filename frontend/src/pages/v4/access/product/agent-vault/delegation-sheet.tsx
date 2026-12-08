@@ -111,7 +111,6 @@ const Content = ({ identity }: { identity: Identity }) => {
   const candidateCount = available.data?.totalCount ?? 0;
   const isAvailableLoading =
     available.isPending || (available.isPlaceholderData && !candidates.length);
-  const isAddLocked = changing || available.isFetching;
   const searching = Boolean(debouncedSearch || typeFilter);
 
   const add = async (member: (typeof candidates)[number]) => {
@@ -226,7 +225,10 @@ const Content = ({ identity }: { identity: Identity }) => {
         <Button
           variant="outline"
           size="sm"
-          disabled={isAddLocked}
+          disabledReason={
+            (changing && "Wait for the delegation to update") ||
+            (available.isFetching ? "Loading members" : undefined)
+          }
           aria-label={`Add ${memberDisplayName(member)} to the delegation`}
           onClick={() => add(member)}
         >

@@ -126,12 +126,7 @@ const SessionMenu = ({
         View details
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem
-        variant="destructive"
-        disabled={Boolean(reason)}
-        description={reason}
-        onSelect={onTerminate}
-      >
+      <DropdownMenuItem variant="destructive" disabledReason={reason} onSelect={onTerminate}>
         <Icon name="x" />
         Terminate session
       </DropdownMenuItem>

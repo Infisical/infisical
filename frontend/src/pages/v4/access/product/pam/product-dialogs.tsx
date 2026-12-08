@@ -91,7 +91,12 @@ export const ProductRoleDialog = ({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="accent" loading={pending} disabled={role === currentRole} onClick={save}>
+          <Button
+            variant="accent"
+            loading={pending}
+            disabledReason={role === currentRole ? "Already the current role" : undefined}
+            onClick={save}
+          >
             Save
           </Button>
         </DialogFooter>

@@ -239,9 +239,6 @@ const ConnectorDetail = ({
 
   const blocked = (action: ProjectPermissionHsmConnectorActions) =>
     permission.can(action, ProjectPermissionSub.HsmConnectors) ? undefined : RESTRICTED;
-  const testBlocked =
-    blocked(ProjectPermissionHsmConnectorActions.Test) ??
-    (test.isPending ? "Verifying" : undefined);
   const editBlocked =
     blocked(ProjectPermissionHsmConnectorActions.Edit) ?? (plan ? undefined : "Loading your plan");
   const deleteBlocked = blocked(ProjectPermissionHsmConnectorActions.Delete);
@@ -301,19 +298,14 @@ const ConnectorDetail = ({
                   <Icon name="copy" />
                   Copy connector ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={Boolean(editBlocked)}
-                  description={editBlocked}
-                  onSelect={() => setEditing(true)}
-                >
+                <DropdownMenuItem disabledReason={editBlocked} onSelect={() => setEditing(true)}>
                   <Icon name="pencil" />
                   Edit details
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -326,7 +318,6 @@ const ConnectorDetail = ({
               icon="check-c"
               loading={test.isPending}
               disabledReason={blocked(ProjectPermissionHsmConnectorActions.Test)}
-              disabled={Boolean(testBlocked)}
               onClick={verify}
             >
               Verify

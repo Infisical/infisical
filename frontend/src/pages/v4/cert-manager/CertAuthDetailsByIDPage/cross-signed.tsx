@@ -516,7 +516,13 @@ const ImportDialog = ({
             >
               {action}
             </Button>
-            <Button variant="outline" disabled={importCert.isPending} onClick={requestClose}>
+            <Button
+              variant="outline"
+              disabledReason={
+                importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
+              }
+              onClick={requestClose}
+            >
               Cancel
             </Button>
           </DialogFooter>
