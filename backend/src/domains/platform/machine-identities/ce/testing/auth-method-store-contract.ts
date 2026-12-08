@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { StateConflictError } from "@app/domains/lib/errors";
 import { extractIPDetails } from "@app/lib/ip";
 
 import { AccessTokenPolicy } from "../models/access-token-policy";
@@ -46,7 +47,12 @@ export const describeAuthMethodStoreContract = <TModel extends TAuthMethodConfig
       const found = await store.findByIdentityId(config.identityId);
 
       // Assert
-      const expected = { ...config.toJSON(), createdAt: expect.any(Date) as Date, updatedAt: expect.any(Date) as Date };
+      const expected = {
+        ...config.toJSON(),
+        version: expect.any(String) as string,
+        createdAt: expect.any(Date) as Date,
+        updatedAt: expect.any(Date) as Date
+      };
       expect(inserted.toJSON()).toEqual(expected);
       expect(found?.toJSON()).toEqual(expected);
     });
@@ -54,8 +60,7 @@ export const describeAuthMethodStoreContract = <TModel extends TAuthMethodConfig
     test("should update a config and return the row as stored", async () => {
       // Setup
       const { store, newIdentityId } = await setup();
-      const config = factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"]));
-      await store.insert(config);
+      const config = await store.insert(factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"])));
       factory.change(config, policyWith(["192.168.1.1"], 60));
 
       // Action
@@ -63,41 +68,46 @@ export const describeAuthMethodStoreContract = <TModel extends TAuthMethodConfig
       const found = await store.findByIdentityId(config.identityId);
 
       // Assert
-      const { createdAt, updatedAt, ...written } = config.toJSON();
+      const { createdAt, updatedAt, version, ...written } = config.toJSON();
       expect(updated.toJSON()).toMatchObject(written);
+      expect(updated.version).not.toBe(version);
       expect(found?.policy.toJSON()).toEqual(policyWith(["192.168.1.1"], 60).toJSON());
     });
 
-    test("should keep a column another update saved after this one read the config", async () => {
+    test("should refuse a save over a version another save moved past, and keep that save", async () => {
       // Setup
       const { store, newIdentityId } = await setup();
       const config = factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"]));
       await store.insert(config);
-      const shortening = (await store.findByIdentityId(config.identityId)) as TModel;
-      const narrowing = (await store.findByIdentityId(config.identityId)) as TModel;
-      factory.change(narrowing, policyWith(["192.168.1.1"]));
-      await store.update(narrowing);
-      factory.change(shortening, policyWith(["10.0.0.0/8"], 60));
+      const first = (await store.findByIdentityId(config.identityId)) as TModel;
+      const second = (await store.findByIdentityId(config.identityId)) as TModel;
+      factory.change(first, policyWith(["192.168.1.1"], 60));
+      await store.update(first);
+      factory.change(second, policyWith(["172.16.0.1"], 90));
 
       // Action
-      const updated = await store.update(shortening);
+      const result = store.update(second);
 
       // Assert
-      expect(updated.policy.toJSON()).toEqual(policyWith(["192.168.1.1"], 60).toJSON());
+      await expect(result).rejects.toBeInstanceOf(StateConflictError);
+      const found = await store.findByIdentityId(config.identityId);
+      expect(found?.policy.toJSON()).toEqual(policyWith(["192.168.1.1"], 60).toJSON());
     });
 
-    test("should leave the row alone when nothing was set", async () => {
+    test("should save again from the config a save returned", async () => {
       // Setup
       const { store, newIdentityId } = await setup();
-      const config = factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"]));
-      const inserted = await store.insert(config);
-      const unchanged = (await store.findByIdentityId(config.identityId)) as TModel;
+      const config = await store.insert(factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"])));
+      factory.change(config, policyWith(["192.168.1.1"], 60));
+      const saved = await store.update(config);
+      factory.change(saved, policyWith(["172.16.0.1"], 90));
 
       // Action
-      const updated = await store.update(unchanged);
+      await store.update(saved);
 
       // Assert
-      expect(updated.toJSON()).toEqual(inserted.toJSON());
+      const found = await store.findByIdentityId(config.identityId);
+      expect(found?.policy.toJSON()).toEqual(policyWith(["172.16.0.1"], 90).toJSON());
     });
 
     test("should delete the identity's config and return it once", async () => {

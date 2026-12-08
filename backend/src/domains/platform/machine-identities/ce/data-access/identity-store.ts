@@ -5,9 +5,11 @@ import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { Identity } from "../models/identity";
+import { staleSaveError, unreadSaveError } from "../models/row-version";
 import { TIdentityNameSearch, TIdentityStore } from "../services/dependencies";
+import { takeVersion, TVersionedRow, VERSION_COLUMN, WITH_VERSION } from "./row-version";
 
-const toRecord = (row: TIdentities) => ({
+const toRecord = (row: TIdentities & TVersionedRow) => ({
   id: row.id,
   name: row.name,
   orgId: row.orgId,
@@ -15,7 +17,8 @@ const toRecord = (row: TIdentities) => ({
   hasDeleteProtection: row.hasDeleteProtection,
   authMethod: row.authMethod ?? null,
   createdAt: row.createdAt,
-  updatedAt: row.updatedAt
+  updatedAt: row.updatedAt,
+  version: takeVersion(row).version
 });
 
 export class IdentityStore implements TIdentityStore {
@@ -24,9 +27,10 @@ export class IdentityStore implements TIdentityStore {
   async findById(identityId: string, options?: TReadOptions): Promise<Identity | null> {
     if (!isUuidV4(identityId)) return null;
     try {
-      const row = (await this.connection.reader(options)(TableName.Identity).where({ id: identityId }).first()) as
-        | TIdentities
-        | undefined;
+      const row = (await this.connection
+        .reader(options)(TableName.Identity)
+        .where({ id: identityId })
+        .first(WITH_VERSION)) as TIdentities | undefined;
       return row ? Identity.restore(toRecord(row)) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentityById" });
@@ -38,7 +42,9 @@ export class IdentityStore implements TIdentityStore {
     if (!ids.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.Identity).where(inList(knex, "id", ids, "uuid"))) as TIdentities[];
+      const rows = (await knex(TableName.Identity)
+        .where(inList(knex, "id", ids, "uuid"))
+        .select(WITH_VERSION)) as TIdentities[];
       return rows.map((row) => Identity.restore(toRecord(row)));
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentitiesByIds" });
@@ -53,7 +59,7 @@ export class IdentityStore implements TIdentityStore {
       const query = this.connection.reader(options)(TableName.Identity);
       if (searchTerm) void query.whereILike("name", `%${sanitizeSqlLikeString(searchTerm)}%`);
       const [rows, totalRow] = await Promise.all([
-        query.clone().orderBy("name").limit(limit).offset(offset).select("*") as Promise<TIdentities[]>,
+        query.clone().orderBy("name").limit(limit).offset(offset).select(WITH_VERSION) as Promise<TIdentities[]>,
         query.clone().countDistinct(`${TableName.Identity}.id`, { as: "count" }).first() as Promise<
           { count?: string | number } | undefined
         >
@@ -65,22 +71,29 @@ export class IdentityStore implements TIdentityStore {
   }
 
   async insert(identity: Identity): Promise<void> {
+    const { version, ...record } = identity.toJSON();
     try {
-      await this.connection.writer()(TableName.Identity).insert(identity.toJSON());
+      await this.connection.writer()(TableName.Identity).insert(record);
     } catch (error) {
       throw new DatabaseError({ error, name: "InsertIdentity" });
     }
   }
 
-  // Writes only the columns the identity's methods set: a rename leaves delete protection as another request saved it.
   async update(identity: Identity): Promise<void> {
-    const changes = identity.changes();
-    if (!Object.keys(changes).length) return;
+    const { id, name, hasDeleteProtection, version } = identity.toJSON();
+    if (version === null) throw unreadSaveError("Identity");
+    let isStale = false;
     try {
-      await this.connection.writer()(TableName.Identity).where({ id: identity.id }).update(changes);
+      const db = this.connection.writer();
+      const updated = await db(TableName.Identity)
+        .where({ id })
+        .whereRaw("?? = ?", [VERSION_COLUMN, version])
+        .update({ name, hasDeleteProtection });
+      if (!updated) isStale = Boolean(await db(TableName.Identity).where({ id }).first("id"));
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentity" });
     }
+    if (isStale) throw staleSaveError("The identity");
   }
 
   async deleteById(identityId: string): Promise<boolean> {

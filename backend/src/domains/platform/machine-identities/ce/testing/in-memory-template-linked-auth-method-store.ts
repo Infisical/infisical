@@ -1,6 +1,7 @@
 import { TAuthMethodConfig, TAuthMethodConfigRecord } from "../models/auth-method-config";
 import { TTemplateLinkedConfigStore } from "../services/dependencies";
 import { InMemoryAuthMethodStore } from "./in-memory-auth-method-store";
+import { nextVersion } from "./row-version";
 
 // Knex leaves a column out when its value is undefined.
 const copyColumns = <T extends object>(columns: T): T =>
@@ -40,7 +41,12 @@ export class InMemoryTemplateLinkedAuthMethodStore<
     this.rows.forEach((row, identityId) => {
       if (row.templateId !== templateId) return;
       if (identityIds && !identityIds.includes(identityId)) return;
-      this.rows.set(identityId, { ...row, ...copyColumns(columns), updatedAt: new Date() });
+      this.rows.set(identityId, {
+        ...row,
+        ...copyColumns(columns),
+        version: nextVersion(row.version),
+        updatedAt: new Date()
+      });
       written.push(identityId);
     });
     return written;

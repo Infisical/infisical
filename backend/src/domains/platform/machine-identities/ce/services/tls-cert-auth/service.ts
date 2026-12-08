@@ -139,7 +139,7 @@ export class TlsCertAuthService implements TTlsCertAuthService {
       baseMessage: "Failed to update TLS Certificate auth of identity with more privileged role"
     });
     const tlsCertAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.tlsCertAuthStore.findByIdentityId(identityId)
+      ? await this.deps.tlsCertAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!tlsCertAuth)
       throw new EntityNotFoundError({ message: "The identity does not have TLS Certificate Auth attached" });

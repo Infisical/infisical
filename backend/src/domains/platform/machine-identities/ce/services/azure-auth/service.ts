@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
@@ -126,7 +127,7 @@ export class AzureAuthService implements TAzureAuthService {
       baseMessage: "Failed to update azure auth of identity with more privileged role"
     });
     const azureAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.azureAuthStore.findByIdentityId(identityId)
+      ? await this.deps.azureAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!azureAuth) throw new RuleViolationError({ message: "Failed to update Azure Auth" });
 

@@ -5,6 +5,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { TUniversalAuthRecord, UniversalAuth } from "../models/universal-auth";
 import { TUniversalAuthStore } from "../services/dependencies";
 import { AuthMethodStore } from "./auth-method-store";
+import { WITH_VERSION } from "./row-version";
 
 export class UniversalAuthStore
   extends AuthMethodStore<UniversalAuth, TUniversalAuthRecord>
@@ -24,7 +25,7 @@ export class UniversalAuthStore
       const row = (await this.connection
         .reader(options)(TableName.IdentityUniversalAuth)
         .where({ clientId })
-        .first()) as TUniversalAuthRecord | undefined;
+        .first(WITH_VERSION)) as TUniversalAuthRecord | undefined;
       return row ? this.toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentityUniversalAuthByClientId" });

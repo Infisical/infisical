@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { extractPrincipalArnEntity } from "@app/lib/credential-checks/aws";
@@ -146,7 +147,7 @@ export class AwsAuthService implements TAwsAuthService {
       baseMessage: "Failed to update aws auth of identity with more privileged role"
     });
     const awsAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.awsAuthStore.findByIdentityId(identityId)
+      ? await this.deps.awsAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!awsAuth) throw new EntityNotFoundError({ message: "The identity does not have AWS Auth attached" });
 

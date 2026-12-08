@@ -47,7 +47,8 @@ const setup = () => {
       hasDeleteProtection: false,
       authMethod: null,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
+      version: "1"
     })
   );
   const permission = Object.assign(

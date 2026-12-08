@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
@@ -89,7 +90,7 @@ export class TokenAuthService implements TTokenAuthService {
       action: OrgPermissionIdentityActions.EditAuth,
       baseMessage: "Failed to update token auth of identity with more privileged role"
     });
-    const tokenAuth = await this.$findConfig(managed);
+    const tokenAuth = await this.$findConfig(managed, { readFrom: ReadFrom.Primary });
     if (!tokenAuth) throw new RuleViolationError({ message: "The identity does not have token auth" });
 
     const policy = await authMethodAdminService.validatePolicy({
@@ -235,7 +236,7 @@ export class TokenAuthService implements TTokenAuthService {
     name?: string;
   }): Promise<TTokenAuthTokenWithIdentity> {
     const { authMethodAdminService } = this.deps;
-    const token = await this.$findToken(tokenId);
+    const token = await this.$findToken(tokenId, { readFrom: ReadFrom.Primary });
     const managed = await authMethodAdminService.assertCanManage({
       actor,
       identityId: token.identityId,
@@ -263,11 +264,10 @@ export class TokenAuthService implements TTokenAuthService {
     tokenId: string;
   }): Promise<TTokenAuthTokenWithIdentity> {
     const { authMethodAdminService } = this.deps;
-    const token = await this.deps.accessTokenStore.findForAuthMethod({
-      tokenId,
-      authMethod: AUTH_METHOD,
-      activeOnly: true
-    });
+    const token = await this.deps.accessTokenStore.findForAuthMethod(
+      { tokenId, authMethod: AUTH_METHOD, activeOnly: true },
+      { readFrom: ReadFrom.Primary }
+    );
     if (!token) throw new EntityNotFoundError({ message: `Token with ID ${tokenId} not found or already revoked` });
     const managed = await authMethodAdminService.assertCanAccess({
       actor,
@@ -278,26 +278,29 @@ export class TokenAuthService implements TTokenAuthService {
     const expiresAt = token.revocationMarkerExpiry({
       ceilingSeconds: this.deps.config.maxMachineIdentityTokenAgeSeconds
     });
-    token.revoke();
 
     const stored = await authMethodAdminService.runChange(
       {
         ...changeOf(managed, actor, IdentityAuthMethodChange.CredentialRevoked),
         credential: { id: token.id, name: token.name }
       },
-      ({ stores }) => this.$writeToken(stores.accessTokenStore, token)
+      async ({ stores }) => {
+        const revoked = await stores.accessTokenStore.revoke(token.id);
+        if (!revoked) throw new EntityNotFoundError({ message: `Token with ID ${token.id} not found` });
+        return revoked;
+      }
     );
     await this.deps.accessTokenService.revokeToken({ tokenId: token.id, identityId: token.identityId, expiresAt });
     return { token: stored.toJSON(), identity: managed.identity, orgId: managed.orgId };
   }
 
-  private async $findConfig(managed: TManagedIdentity) {
+  private async $findConfig(managed: TManagedIdentity, options?: TReadOptions) {
     if (!managed.authMethods.includes(AUTH_METHOD)) return null;
-    return this.deps.tokenAuthStore.findByIdentityId(managed.identity.id);
+    return this.deps.tokenAuthStore.findByIdentityId(managed.identity.id, options);
   }
 
-  private async $findToken(tokenId: string): Promise<AccessToken> {
-    const token = await this.deps.accessTokenStore.findForAuthMethod({ tokenId, authMethod: AUTH_METHOD });
+  private async $findToken(tokenId: string, options?: TReadOptions): Promise<AccessToken> {
+    const token = await this.deps.accessTokenStore.findForAuthMethod({ tokenId, authMethod: AUTH_METHOD }, options);
     if (!token) throw new EntityNotFoundError({ message: `Token with ID ${tokenId} not found` });
     return token;
   }

@@ -1,5 +1,6 @@
 import { AccessScope, ProjectMembershipRole, ProjectType, TemporaryPermissionMode } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TMembershipService, TRoleInput, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -130,7 +131,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
       fields: { identityId }
     });
 
-    const identity = await this.requireProjectIdentity(actor, projectId, identityId);
+    const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
     const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
@@ -348,8 +349,13 @@ export class ProjectIdentityService implements TProjectIdentityService {
     return { roles: [{ role, isTemporary: false }], customRoleIds: new Map() };
   }
 
-  private async requireProjectIdentity(actor: TActorContext, projectId: string, identityId: string): Promise<Identity> {
-    const identity = await this.deps.identityStore.findById(identityId);
+  private async requireProjectIdentity(
+    actor: TActorContext,
+    projectId: string,
+    identityId: string,
+    options?: TReadOptions
+  ): Promise<Identity> {
+    const identity = await this.deps.identityStore.findById(identityId, options);
     if (!identity || !identity.isOwnedBy(actor.org.id) || identity.projectId !== projectId) {
       throw new EntityNotFoundError({
         message: `Identity with id ${identityId} not found`

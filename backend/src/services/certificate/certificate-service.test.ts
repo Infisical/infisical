@@ -41,7 +41,8 @@ const deployBot = () =>
     hasDeleteProtection: false,
     authMethod: null,
     createdAt: new Date(),
-    updatedAt: new Date()
+    updatedAt: new Date(),
+    version: "1"
   });
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -672,7 +673,7 @@ describe("certificate deletion behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     policyId: "policy-1",
-    requestData: { version: 1, requestData: deletionRequestData }
+    requestData: { version: "1", requestData: deletionRequestData }
   } as unknown as TApprovalRequest;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
@@ -714,7 +715,7 @@ describe("certificate deletion behind an approval policy", () => {
           type: ApprovalPolicyType.CertDeletion,
           requesterName: "Grace Hopper",
           requesterEmail: "grace@example.com",
-          requestData: { version: 1, requestData: deletionRequestData },
+          requestData: { version: "1", requestData: deletionRequestData },
           ...data
         }
       ]),
@@ -1971,7 +1972,7 @@ describe("certificate revocation behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     requestData: {
-      version: 1,
+      version: "1",
       requestData: {
         certificateId: "cert-1",
         serialNumber: applicationCertificate.serialNumber,
@@ -3067,7 +3068,7 @@ describe("certificate revocation behind an approval policy", () => {
       const { requestData } = approvedRevocation.requestData as { requestData: Record<string, unknown> };
       const unnamedRevocation = {
         ...approvedRevocation,
-        requestData: { version: 1, requestData: { ...requestData, commonName: "" } }
+        requestData: { version: "1", requestData: { ...requestData, commonName: "" } }
       } as unknown as TApprovalRequest;
 
       await ctx.service.revokeApprovedCertificate(unnamedRevocation);

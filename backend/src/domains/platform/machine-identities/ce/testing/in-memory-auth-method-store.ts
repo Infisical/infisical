@@ -1,6 +1,8 @@
 import { TTrustedIp } from "../models/access-token-policy";
 import { TAuthMethodConfig, TAuthMethodConfigRecord } from "../models/auth-method-config";
+import { staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAuthMethodStore } from "../services/dependencies";
+import { nextVersion } from "./row-version";
 
 // structuredClone turns a Buffer into a plain Uint8Array, and Postgres hands the models Buffers.
 const cloneRecord = <T extends object>(record: T): T => {
@@ -32,18 +34,28 @@ export class InMemoryAuthMethodStore<
     const record = model.toJSON();
     if (this.rows.has(record.identityId)) throw new Error(`duplicate auth method row for ${record.identityId}`);
     const now = new Date();
-    this.rows.set(record.identityId, { ...cloneRecord(record), createdAt: now, updatedAt: now });
+    this.rows.set(record.identityId, {
+      ...cloneRecord(record),
+      version: nextVersion(null),
+      createdAt: now,
+      updatedAt: now
+    });
     return (await this.findByIdentityId(record.identityId)) as TModel;
   }
 
   async update(model: TModel): Promise<TModel> {
-    const row = this.rows.get(model.identityId);
-    if (!row || row.id !== model.id) throw new Error(`auth method row ${model.id} is gone`);
-    const { id, identityId, createdAt, updatedAt, ...changes } = model.changes() as Partial<TRecord>;
-    if (Object.keys(changes).length) {
-      this.rows.set(model.identityId, { ...row, ...cloneRecord(changes), updatedAt: new Date() });
-    }
-    return (await this.findByIdentityId(model.identityId)) as TModel;
+    const record = model.toJSON();
+    const row = this.rows.get(record.identityId);
+    if (!row || row.id !== record.id) throw new Error(`auth method row ${record.id} is gone`);
+    if (record.version === null) throw unreadSaveError("Auth method config");
+    if (row.version !== record.version) throw staleSaveError("The identity's authentication settings");
+    this.rows.set(record.identityId, {
+      ...cloneRecord(record),
+      version: nextVersion(row.version),
+      createdAt: row.createdAt,
+      updatedAt: new Date()
+    });
+    return (await this.findByIdentityId(record.identityId)) as TModel;
   }
 
   async deleteByIdentityId(identityId: string): Promise<TModel | null> {

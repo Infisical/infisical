@@ -2,6 +2,7 @@ import type https from "https";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
   getMissingGatewayMessage,
@@ -382,7 +383,7 @@ export class KubernetesAuthService implements TKubernetesAuthService {
       baseMessage: "Failed to update kubernetes auth of identity with more privileged role"
     });
     const kubernetesAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.kubernetesAuthStore.findByIdentityId(identityId)
+      ? await this.deps.kubernetesAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!kubernetesAuth) throw new RuleViolationError({ message: "Failed to update Kubernetes Auth" });
 

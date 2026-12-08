@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
@@ -173,7 +174,7 @@ export class UniversalAuthService implements TUniversalAuthService {
       action: OrgPermissionIdentityActions.EditAuth,
       baseMessage: "Failed to update universal auth of identity with more privileged role"
     });
-    const universalAuth = await this.$findConfigRowFirst(managed);
+    const universalAuth = await this.$findConfigRowFirst(managed, { readFrom: ReadFrom.Primary });
 
     const policy = await authMethodAdminService.validatePolicy({
       orgId: managed.orgId,
@@ -446,14 +447,14 @@ export class UniversalAuthService implements TUniversalAuthService {
 
   // Get and update look the row up before checking the identity's auth methods, so a missing config is a 404 there
   // and a 400 everywhere else, as in the legacy API.
-  private async $findConfigRowFirst(managed: TManagedIdentity): Promise<UniversalAuth> {
-    const universalAuth = await this.$loadConfig(managed);
+  private async $findConfigRowFirst(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
+    const universalAuth = await this.$loadConfig(managed, options);
     this.$assertHasUniversalAuth(managed);
     return universalAuth;
   }
 
-  private async $loadConfig(managed: TManagedIdentity): Promise<UniversalAuth> {
-    const universalAuth = await this.deps.universalAuthStore.findByIdentityId(managed.identity.id);
+  private async $loadConfig(managed: TManagedIdentity, options?: TReadOptions): Promise<UniversalAuth> {
+    const universalAuth = await this.deps.universalAuthStore.findByIdentityId(managed.identity.id, options);
     if (!universalAuth) {
       throw new EntityNotFoundError({
         message: `Failed to find universal auth for identity with ID ${managed.identity.id}`

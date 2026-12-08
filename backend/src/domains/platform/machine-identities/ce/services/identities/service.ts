@@ -1,6 +1,6 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, ProjectType, ProjectVersion } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
-import { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -252,7 +252,7 @@ export class IdentityService implements TIdentityService {
     }
 
     await this.deps.lifecycle.assertMayModify(actor, identityId);
-    const identity = await this.requireIdentity(identityId);
+    const identity = await this.requireIdentity(identityId, { readFrom: ReadFrom.Primary });
     identity.assertNotProjectManaged();
     if (name) identity.assertCanBeRenamedTo(name);
 
@@ -401,7 +401,7 @@ export class IdentityService implements TIdentityService {
       subject: OrgPermissionSubjects.Identity
     });
 
-    const identity = await this.requireOrgOwnedIdentity(actor, identityId);
+    const identity = await this.requireOrgOwnedIdentity(actor, identityId, { readFrom: ReadFrom.Primary });
     const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
@@ -527,8 +527,8 @@ export class IdentityService implements TIdentityService {
     return { membership, permission };
   }
 
-  private async requireIdentity(identityId: string): Promise<Identity> {
-    const identity = await this.deps.identityStore.findById(identityId);
+  private async requireIdentity(identityId: string, options?: TReadOptions): Promise<Identity> {
+    const identity = await this.deps.identityStore.findById(identityId, options);
     if (!identity)
       throw new EntityNotFoundError({
         message: `Failed to find identity with id ${identityId}`
@@ -537,8 +537,12 @@ export class IdentityService implements TIdentityService {
   }
 
   // The v2 org routes reach only identities the actor's org owns, never a project's.
-  private async requireOrgOwnedIdentity(actor: TActorContext, identityId: string): Promise<Identity> {
-    const identity = await this.deps.identityStore.findById(identityId);
+  private async requireOrgOwnedIdentity(
+    actor: TActorContext,
+    identityId: string,
+    options?: TReadOptions
+  ): Promise<Identity> {
+    const identity = await this.deps.identityStore.findById(identityId, options);
     if (!identity || !identity.isOwnedBy(actor.org.id) || identity.isProjectManaged()) {
       throw new EntityNotFoundError({
         message: `Identity with id ${identityId} not found`

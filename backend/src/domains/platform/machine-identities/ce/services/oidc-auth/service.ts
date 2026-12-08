@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
@@ -209,7 +210,7 @@ export class OidcAuthService implements TOidcAuthService {
       baseMessage: "Failed to update oidc auth of identity with more privileged role"
     });
     const oidcAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.oidcAuthStore.findByIdentityId(identityId)
+      ? await this.deps.oidcAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!oidcAuth) throw new RuleViolationError({ message: "Failed to update OIDC Auth" });
 

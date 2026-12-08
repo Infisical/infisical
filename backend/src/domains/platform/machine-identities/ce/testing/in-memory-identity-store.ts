@@ -1,5 +1,7 @@
 import { Identity, TIdentityRecord } from "../models/identity";
+import { staleSaveError, unreadSaveError } from "../models/row-version";
 import { TIdentityNameSearch, TIdentityStore } from "../services/dependencies";
+import { nextVersion } from "./row-version";
 
 export class InMemoryIdentityStore implements TIdentityStore {
   private rows = new Map<string, TIdentityRecord>();
@@ -33,14 +35,22 @@ export class InMemoryIdentityStore implements TIdentityStore {
 
   async insert(identity: Identity): Promise<void> {
     if (this.rows.has(identity.id)) throw new Error(`duplicate identity ${identity.id}`);
-    this.rows.set(identity.id, identity.toJSON());
+    this.rows.set(identity.id, { ...identity.toJSON(), version: nextVersion(null) });
   }
 
   async update(identity: Identity): Promise<void> {
     const row = this.rows.get(identity.id);
-    const changes = identity.changes();
-    if (!row || !Object.keys(changes).length) return;
-    this.rows.set(identity.id, { ...row, ...changes, updatedAt: new Date() });
+    if (!row) return;
+    const { name, hasDeleteProtection, version } = identity.toJSON();
+    if (version === null) throw unreadSaveError("Identity");
+    if (row.version !== version) throw staleSaveError("The identity");
+    this.rows.set(identity.id, {
+      ...row,
+      name,
+      hasDeleteProtection,
+      version: nextVersion(row.version),
+      updatedAt: new Date()
+    });
   }
 
   async deleteById(identityId: string): Promise<boolean> {

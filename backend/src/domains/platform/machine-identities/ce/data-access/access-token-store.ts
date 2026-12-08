@@ -4,13 +4,15 @@ import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS } from "../models/access-token";
+import { staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAccessTokenStore, TAccessTokenWithIdentity } from "../services/dependencies";
+import { takeVersion, TVersionedRow, VERSION_COLUMN, WITH_VERSION } from "./row-version";
 
 const PRUNE_STATEMENT_TIMEOUT_MS = 10 * 60 * 1000;
 
 type TAccessTokenRow = TIdentityAccessTokens & { identityOrgId: string; identityName: string };
 
-const toAccessToken = (row: TIdentityAccessTokens) =>
+const toAccessToken = (row: TIdentityAccessTokens & TVersionedRow) =>
   AccessToken.restore({
     id: row.id,
     identityId: row.identityId,
@@ -27,7 +29,8 @@ const toAccessToken = (row: TIdentityAccessTokens) =>
     isAccessTokenRevoked: row.isAccessTokenRevoked,
     identityUAClientSecretId: row.identityUAClientSecretId ?? null,
     createdAt: row.createdAt,
-    updatedAt: row.updatedAt
+    updatedAt: row.updatedAt,
+    version: takeVersion(row).version
   });
 
 export class AccessTokenStore implements TAccessTokenStore {
@@ -35,7 +38,8 @@ export class AccessTokenStore implements TAccessTokenStore {
 
   async insert(token: AccessToken): Promise<void> {
     try {
-      await this.connection.writer()(TableName.IdentityAccessToken).insert(token.toJSON());
+      const { version, ...record } = token.toJSON();
+      await this.connection.writer()(TableName.IdentityAccessToken).insert(record);
     } catch (error) {
       throw new DatabaseError({ error, name: "InsertIdentityAccessToken" });
     }
@@ -47,7 +51,7 @@ export class AccessTokenStore implements TAccessTokenStore {
       const row = (await db(TableName.IdentityAccessToken)
         .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.IdentityAccessToken}.identityId`)
         .where(`${TableName.IdentityAccessToken}.id`, tokenId)
-        .select(`${TableName.IdentityAccessToken}.*`)
+        .select(`${TableName.IdentityAccessToken}.*`, `${TableName.IdentityAccessToken}.${VERSION_COLUMN}`)
         .select(db.ref("orgId").withSchema(TableName.Identity).as("identityOrgId"))
         .select(db.ref("name").withSchema(TableName.Identity).as("identityName"))
         .first()) as TAccessTokenRow | undefined;
@@ -66,7 +70,7 @@ export class AccessTokenStore implements TAccessTokenStore {
     try {
       const query = this.connection.reader(options)(TableName.IdentityAccessToken).where({ id: tokenId, authMethod });
       if (activeOnly) void query.where({ isAccessTokenRevoked: false });
-      const row = (await query.first()) as TIdentityAccessTokens | undefined;
+      const row = (await query.first(WITH_VERSION)) as TIdentityAccessTokens | undefined;
       return row ? toAccessToken(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindIdentityAccessTokenForAuthMethod" });
@@ -89,24 +93,46 @@ export class AccessTokenStore implements TAccessTokenStore {
         .where({ identityId, authMethod })
         .orderBy("updatedAt", "desc")
         .offset(offset)
-        .limit(limit)) as TIdentityAccessTokens[];
+        .limit(limit)
+        .select(WITH_VERSION)) as TIdentityAccessTokens[];
       return rows.map(toAccessToken);
     } catch (error) {
       throw new DatabaseError({ error, name: "ListIdentityAccessTokensForAuthMethod" });
     }
   }
 
-  // Writes only the columns the token's methods set, so a rename cannot undo a revoke that landed after its read.
   async update(token: AccessToken): Promise<AccessToken | null> {
-    const changes = token.changes();
+    const { id, name, isAccessTokenRevoked, version } = token.toJSON();
+    if (version === null) throw unreadSaveError("Access token");
+    let row: TIdentityAccessTokens | undefined;
+    let exists = false;
     try {
-      const query = this.connection.writer()(TableName.IdentityAccessToken).where({ id: token.id });
-      const [row] = (
-        Object.keys(changes).length ? await query.update(changes).returning("*") : [await query.first()]
-      ) as (TIdentityAccessTokens | undefined)[];
-      return row ? toAccessToken(row) : null;
+      const db = this.connection.writer();
+      [row] = (await db(TableName.IdentityAccessToken)
+        .where({ id })
+        .whereRaw("?? = ?", [VERSION_COLUMN, version])
+        .update({ name, isAccessTokenRevoked })
+        .returning(WITH_VERSION)) as TIdentityAccessTokens[];
+      if (!row) exists = Boolean(await db(TableName.IdentityAccessToken).where({ id }).first("id"));
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentityAccessToken" });
+    }
+    if (row) return toAccessToken(row);
+    if (exists) throw staleSaveError("The access token");
+    return null;
+  }
+
+  async revoke(tokenId: string): Promise<AccessToken | null> {
+    if (!isUuidV4(tokenId)) return null;
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.IdentityAccessToken)
+        .where({ id: tokenId })
+        .update({ isAccessTokenRevoked: true })
+        .returning(WITH_VERSION)) as TIdentityAccessTokens[];
+      return row ? toAccessToken(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "RevokeIdentityAccessToken" });
     }
   }
 

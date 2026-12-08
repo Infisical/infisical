@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { StateConflictError } from "@app/domains/lib/errors";
+
 import { Identity } from "../models/identity";
 import { TIdentityStore } from "../services/dependencies";
 import { InMemoryIdentityStore } from "./in-memory-identity-store";
@@ -34,6 +36,7 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       // Assert
       expect(found?.toJSON()).toEqual({
         ...identity.toJSON(),
+        version: expect.any(String) as string,
         createdAt: expect.any(Date) as Date,
         updatedAt: expect.any(Date) as Date
       });
@@ -66,6 +69,7 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found.map((identity) => identity.toJSON().name).sort()).toEqual(["first", "second"]);
       expect(found.find((identity) => identity.id === first.id)?.toJSON()).toEqual({
         ...first.toJSON(),
+        version: expect.any(String) as string,
         createdAt: expect.any(Date) as Date,
         updatedAt: expect.any(Date) as Date
       });
@@ -118,8 +122,9 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
     test("should write the name and delete protection and move updatedAt", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();
-      const identity = Identity.create({ name: "before", orgId: await newOrgId() }, at("2026-01-01T00:00:00Z"));
-      await identityStore.insert(identity);
+      const created = Identity.create({ name: "before", orgId: await newOrgId() }, at("2026-01-01T00:00:00Z"));
+      await identityStore.insert(created);
+      const identity = (await identityStore.findById(created.id)) as Identity;
       identity.rename("after", at("2026-02-01T00:00:00Z"));
       identity.enableDeleteProtection(at("2026-02-01T00:00:00Z"));
 
@@ -133,42 +138,42 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found?.updatedAt.getTime()).toBeGreaterThan(at("2026-01-01T00:00:00Z").getTime());
     });
 
-    test("should keep a column another update saved after this one read the identity", async () => {
+    test("should refuse a save over a version another save moved past, and keep that save", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();
       const identity = Identity.create({ name: "before", orgId: await newOrgId() });
       await identityStore.insert(identity);
-      const renaming = await identityStore.findById(identity.id);
-      const protecting = await identityStore.findById(identity.id);
-      protecting?.enableDeleteProtection();
-      await identityStore.update(protecting as Identity);
-      renaming?.rename("after");
+      const first = (await identityStore.findById(identity.id)) as Identity;
+      const second = (await identityStore.findById(identity.id)) as Identity;
+      first.rename("first");
+      await identityStore.update(first);
+      second.enableDeleteProtection();
 
       // Action
-      await identityStore.update(renaming as Identity);
+      const result = identityStore.update(second);
 
       // Assert
+      await expect(result).rejects.toBeInstanceOf(StateConflictError);
       const found = await identityStore.findById(identity.id);
-      expect(found?.toJSON()).toMatchObject({ name: "after", hasDeleteProtection: true });
+      expect(found?.name).toBe("first");
+      expect(found?.hasDeleteProtection).toBe(false);
     });
 
-    test("should write a value the edit supplied even when the read already held it", async () => {
+    test("should leave an identity that is gone alone", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();
-      const identity = Identity.create({ name: "before", orgId: await newOrgId() });
-      identity.enableDeleteProtection();
-      await identityStore.insert(identity);
-      const protecting = (await identityStore.findById(identity.id)) as Identity;
-      const unprotecting = (await identityStore.findById(identity.id)) as Identity;
-      unprotecting.disableDeleteProtection();
-      await identityStore.update(unprotecting);
-      protecting.applyEdits({ hasDeleteProtection: true });
+      const created = Identity.create({ name: "gone", orgId: await newOrgId() });
+      await identityStore.insert(created);
+      const identity = (await identityStore.findById(created.id)) as Identity;
+      await identityStore.deleteById(created.id);
+      identity.rename("renamed");
 
       // Action
-      await identityStore.update(protecting);
+      const result = identityStore.update(identity);
 
       // Assert
-      expect((await identityStore.findById(identity.id))?.hasDeleteProtection).toBe(true);
+      await expect(result).resolves.toBeUndefined();
+      expect(await identityStore.findById(identity.id)).toBeNull();
     });
 
     test("should delete an identity once", async () => {

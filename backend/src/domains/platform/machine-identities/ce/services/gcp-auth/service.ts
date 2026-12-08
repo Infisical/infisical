@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
@@ -133,7 +134,7 @@ export class GcpAuthService implements TGcpAuthService {
       baseMessage: "Failed to update gcp auth of identity with more privileged role"
     });
     const gcpAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.gcpAuthStore.findByIdentityId(identityId)
+      ? await this.deps.gcpAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!gcpAuth) throw new RuleViolationError({ message: "Failed to update GCP Auth" });
     gcpAuth.assertUpdateKeepsTrustBinding({ type, allowedServiceAccounts, allowedProjects });

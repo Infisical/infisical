@@ -57,7 +57,8 @@ const restoreIdentity = (orgId: string, projectId: string | null = null) =>
     hasDeleteProtection: false,
     authMethod: null,
     createdAt: new Date(),
-    updatedAt: new Date()
+    updatedAt: new Date(),
+    version: "1"
   });
 
 const createService = ({

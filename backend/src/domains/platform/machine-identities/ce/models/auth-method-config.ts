@@ -8,6 +8,8 @@ export type TAuthMethodConfigRecord = TAccessTokenPolicyRecord & {
   identityId: string;
   createdAt: Date;
   updatedAt: Date;
+  // The row's Postgres xmin as read; null until the row is stored. A save over a row that moved on is refused.
+  version: string | null;
 };
 
 // What the shared auth method store and its in-memory double need from a method's config model.
@@ -15,9 +17,8 @@ export type TAuthMethodConfig<TRecord extends TAuthMethodConfigRecord = TAuthMet
   readonly id: string;
   readonly identityId: string;
   readonly policy: AccessTokenPolicy;
+  readonly version: string | null;
   toJSON(): TRecord;
-  // The columns set since the row was read: all an update writes.
-  changes(): Partial<TRecord>;
 };
 
 // The shared columns of a config row attached now.
@@ -30,7 +31,8 @@ export const newAuthMethodConfigRecord = (
   identityId,
   ...policy.toJSON(),
   createdAt: now,
-  updatedAt: now
+  updatedAt: now,
+  version: null
 });
 
 export const policyOf = (record: TAccessTokenPolicyRecord): AccessTokenPolicy =>

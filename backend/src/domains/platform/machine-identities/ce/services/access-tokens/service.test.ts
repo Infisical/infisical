@@ -122,6 +122,7 @@ const legacyTokenRow = (overrides: Partial<TAccessTokenRecord> = {}): TAccessTok
   identityUAClientSecretId: null,
   createdAt: at(NOW_SECONDS),
   updatedAt: at(NOW_SECONDS),
+  version: "1",
   ...overrides
 });
 
@@ -163,7 +164,8 @@ const arrange = async ({
       hasDeleteProtection: false,
       authMethod: null,
       createdAt: at(NOW_SECONDS),
-      updatedAt: at(NOW_SECONDS)
+      updatedAt: at(NOW_SECONDS),
+      version: "1"
     })
   );
   const authMethodTrustedIps = new InMemoryAuthMethodTrustedIps();

@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -280,7 +281,7 @@ export class LdapAuthService implements TLdapAuthService {
       baseMessage: "Failed to update LDAP auth of identity with more privileged role"
     });
     const ldapAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.ldapAuthStore.findByIdentityId(identityId)
+      ? await this.deps.ldapAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!ldapAuth) throw new EntityNotFoundError({ message: "The identity does not have LDAP Auth attached" });
     if (url) await this.deps.outboundUrlGuard.assertAllowed(url);

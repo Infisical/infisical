@@ -17,6 +17,9 @@ import {
   TPage
 } from "../services/dependencies";
 
+// An identities row as selected here, without the xmin a save needs.
+type TStoredIdentityRow = Omit<TIdentityRecord, "version">;
+
 // In the order the API lists an identity's auth methods.
 const AUTH_METHOD_TABLES = [
   { alias: "uaId", table: TableName.IdentityUniversalAuth, method: IdentityAuthMethod.UNIVERSAL_AUTH },
@@ -69,7 +72,7 @@ export class IdentityListingStore implements TIdentityListingStore {
         .first();
       joinAuthMethods(knex, query, `${TableName.Identity}.id`);
 
-      const row = (await query) as (TIdentityRecord & TAuthMethodRow) | undefined;
+      const row = (await query) as (TStoredIdentityRow & TAuthMethodRow) | undefined;
       if (!row) return null;
       return { ...IdentityListingStore.identityRecordOf(row), authMethods: authMethodsOf(row) };
     } catch (error) {
@@ -87,7 +90,7 @@ export class IdentityListingStore implements TIdentityListingStore {
         .first();
       joinAuthMethods(knex, query, `${TableName.Identity}.id`);
 
-      const row = (await query) as (TIdentityRecord & TAuthMethodRow) | undefined;
+      const row = (await query) as (TStoredIdentityRow & TAuthMethodRow) | undefined;
       if (!row) return null;
       return { identity: IdentityListingStore.identityRecordOf(row), authMethods: authMethodsOf(row) };
     } catch (error) {
@@ -116,7 +119,7 @@ export class IdentityListingStore implements TIdentityListingStore {
 
       const [countRow, rows] = await Promise.all([
         countQuery as Promise<{ count?: string | number } | undefined>,
-        dataQuery as Promise<TIdentityRecord[]>
+        dataQuery as Promise<TStoredIdentityRow[]>
       ]);
       return { docs: rows.map((row) => IdentityListingStore.identityRecordOf(row)), count: toCount(countRow?.count) };
     } catch (error) {
@@ -164,7 +167,7 @@ export class IdentityListingStore implements TIdentityListingStore {
     }
   }
 
-  private static identityRecordOf(row: TIdentityRecord): TIdentityRecord {
+  private static identityRecordOf(row: TStoredIdentityRow): TIdentityRecord {
     return {
       id: row.id,
       name: row.name,
@@ -173,7 +176,9 @@ export class IdentityListingStore implements TIdentityListingStore {
       hasDeleteProtection: row.hasDeleteProtection,
       authMethod: row.authMethod ?? null,
       createdAt: row.createdAt,
-      updatedAt: row.updatedAt
+      updatedAt: row.updatedAt,
+      // Listings are read-only views: nothing saves an identity read here.
+      version: null
     };
   }
 }

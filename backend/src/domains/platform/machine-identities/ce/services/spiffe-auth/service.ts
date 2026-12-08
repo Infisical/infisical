@@ -2,6 +2,7 @@ import { createLocalJWKSet, errors as joseErrors, jwtVerify } from "jose";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
@@ -260,7 +261,7 @@ export class SpiffeAuthService implements TSpiffeAuthService {
       baseMessage: "Failed to update SPIFFE auth of identity with more privileged role"
     });
     const spiffeAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.spiffeAuthStore.findByIdentityId(identityId)
+      ? await this.deps.spiffeAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!spiffeAuth) throw new RuleViolationError({ message: "Failed to update SPIFFE Auth" });
 

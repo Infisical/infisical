@@ -38,8 +38,7 @@ describe("TlsCertAuthStore", () => {
       accessTokenPeriod: 0,
       accessTokenTrustedIps: []
     });
-    const config = tlsCertAuthFactory.create(await newIdentityId(), policy);
-    await store.insert(config);
+    const config = await store.insert(tlsCertAuthFactory.create(await newIdentityId(), policy));
     tlsCertAuthFactory.change(config, policy);
 
     // Action

@@ -862,7 +862,7 @@ describe("AuthTemplateService.deleteTemplate", () => {
       authMethod: AuthTemplateMethod.Oidc,
       fields: OIDC_FIELDS
     });
-    const { templateId, updatedAt, ...settings } = await linkedConfig();
+    const { templateId, updatedAt, version, ...settings } = await linkedConfig();
 
     // Action
     const { propagation } = await service.deleteTemplate({ actor: buildActor(), templateId: template.id });

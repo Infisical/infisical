@@ -1,3 +1,5 @@
+import { StateConflictError } from "@app/domains/lib/errors";
+
 import { AccessTokenPolicy } from "../models/access-token-policy";
 import { TAuthMethodConfig } from "../models/auth-method-config";
 import { TAuthMethodStore, TTemplateLinkedConfigStore } from "../services/dependencies";
@@ -71,6 +73,27 @@ export const describeTemplateLinkedConfigStoreContract = <TModel extends TAuthMe
       expect(await stored(store, second)).toMatchObject({ ...factory.patch, templateId });
     });
 
+    test("should refuse an edit of a config read before a template write reached it", async () => {
+      // Setup
+      const { store, templateId, first, second } = await seed();
+      const readBeforeApply = (await store.findByIdentityId(first.identityId)) as TModel;
+      const readBeforeUnlink = (await store.findByIdentityId(second.identityId)) as TModel;
+      await store.applyTemplateFields({ templateId, identityIds: [first.identityId] }, factory.patch);
+      await store.unlinkTemplate({ templateId, identityIds: [second.identityId] });
+
+      // Action
+      const [afterApply, afterUnlink] = await Promise.allSettled([
+        store.update(readBeforeApply),
+        store.update(readBeforeUnlink)
+      ]);
+
+      // Assert
+      expect(afterApply).toMatchObject({ status: "rejected", reason: expect.any(StateConflictError) as unknown });
+      expect(afterUnlink).toMatchObject({ status: "rejected", reason: expect.any(StateConflictError) as unknown });
+      expect(await stored(store, first)).toMatchObject({ ...factory.patch, templateId });
+      expect(await stored(store, second)).toMatchObject({ templateId: null });
+    });
+
     test("should leave configs out of the edit and configs of another template unchanged", async () => {
       // Setup
       const { store, templateId, first, leftOut, other } = await seed();
@@ -100,7 +123,7 @@ export const describeTemplateLinkedConfigStoreContract = <TModel extends TAuthMe
     test("should unlink every config of the template and keep the settings they copied", async () => {
       // Setup
       const { store, templateId, otherTemplateId, first, second, leftOut, other } = await seed();
-      const { templateId: linkedTemplateId, updatedAt, ...settings } = await stored(store, first);
+      const { templateId: linkedTemplateId, updatedAt, version, ...settings } = await stored(store, first);
 
       // Action
       const unlinked = await store.unlinkTemplate({ templateId });

@@ -2,7 +2,6 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { TrackedRecord } from "./tracked-record";
 
 export type TGcpAuthRecord = TAuthMethodConfigRecord & {
   // "gce" (a Compute Engine ID token) or "iam" (a signed service account JWT).
@@ -36,10 +35,8 @@ const hasListEntry = (list?: string | null) => Boolean(list?.split(",").some((en
 const listIncludes = (list: string, value?: string) => list.split(",").some((entry) => entry.trim() === value);
 
 // An identity's GCP Auth config: which service accounts, and for GCE which projects and zones, may log in as it.
-export class GcpAuth extends TrackedRecord<TGcpAuthRecord> {
-  private constructor(record: TGcpAuthRecord) {
-    super(record);
-  }
+export class GcpAuth {
+  private constructor(private record: TGcpAuthRecord) {}
 
   // Zones are shared by every GCP customer, so a zone alone does not tie the identity to an owner. A project does,
   // because a project ID belongs to one customer, but only a GCE token carries one.
@@ -81,6 +78,10 @@ export class GcpAuth extends TrackedRecord<TGcpAuthRecord> {
     return policyOf(this.record);
   }
 
+  get version(): string | null {
+    return this.record.version;
+  }
+
   hasTrustBinding(): boolean {
     return GcpAuth.hasTrustBinding(this.record);
   }
@@ -94,13 +95,7 @@ export class GcpAuth extends TrackedRecord<TGcpAuthRecord> {
   update(settings: Partial<TGcpAuthSettings>, policy: AccessTokenPolicy): void {
     const next = this.$settingsAfter(settings);
     GcpAuth.assertTrustBinding(next);
-    this.set({
-      type: settings.type ?? undefined,
-      allowedServiceAccounts: settings.allowedServiceAccounts ?? undefined,
-      allowedProjects: settings.allowedProjects ?? undefined,
-      allowedZones: settings.allowedZones ?? undefined
-    });
-    this.setWhereChanged(policy.toJSON());
+    this.record = { ...this.record, ...next, ...policy.toJSON() };
   }
 
   // Null when the caller may log in.

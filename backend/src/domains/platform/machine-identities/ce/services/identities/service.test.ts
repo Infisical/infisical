@@ -458,7 +458,7 @@ describe("IdentityService.findByIds", () => {
     const found = await services.identityService.findByIds([identity.id, "00000000-0000-4000-8000-000000000000"]);
 
     // Assert
-    expect(found.map((row) => row.toJSON())).toEqual([identity.toJSON()]);
+    expect(found.map((row) => row.toJSON())).toEqual([{ ...identity.toJSON(), version: expect.any(String) as string }]);
   });
 });
 

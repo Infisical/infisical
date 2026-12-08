@@ -88,8 +88,7 @@ describe("LdapAuthStore", () => {
   test("should keep null allowed fields null on an update that sets none", async () => {
     // Setup
     const store = new LdapAuthStore(connection());
-    const config = unrestricted(await newIdentityId());
-    await store.insert(config);
+    const config = await store.insert(unrestricted(await newIdentityId()));
     config.update({ searchFilter: "(mail={{username}})", templateId: null, lockout: {} }, POLICY);
 
     // Action

@@ -3,7 +3,6 @@ import RE2 from "re2";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { TrackedRecord } from "./tracked-record";
 
 // Frozen: the values the identity_kubernetes_auths.tokenReviewMode column holds and the API's mode names.
 export enum KubernetesTokenReviewMode {
@@ -109,10 +108,8 @@ const matchesAny = (patterns: string, value: string) =>
     .some((pattern) => pattern === value || picomatch.isMatch(value, pattern));
 
 // An identity's Kubernetes Auth config: where service account tokens are reviewed and which accounts may log in.
-export class KubernetesAuth extends TrackedRecord<TKubernetesAuthRecord> {
-  private constructor(record: TKubernetesAuthRecord) {
-    super(record);
-  }
+export class KubernetesAuth {
+  private constructor(private record: TKubernetesAuthRecord) {}
 
   static create(
     { identityId, policy, ...settings }: TKubernetesAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -148,6 +145,10 @@ export class KubernetesAuth extends TrackedRecord<TKubernetesAuthRecord> {
 
   get policy(): AccessTokenPolicy {
     return policyOf(this.record);
+  }
+
+  get version(): string | null {
+    return this.record.version;
   }
 
   get kubernetesHost(): string | null {
@@ -235,8 +236,8 @@ export class KubernetesAuth extends TrackedRecord<TKubernetesAuthRecord> {
 
   // A setting left out keeps its value; null clears it.
   update(settings: Partial<TKubernetesAuthSettings>, policy: AccessTokenPolicy): void {
-    this.set(settings);
-    this.setWhereChanged(policy.toJSON());
+    const changes = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
+    this.record = { ...this.record, ...changes, ...policy.toJSON() };
   }
 
   toJSON(): TKubernetesAuthRecord {

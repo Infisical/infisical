@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
@@ -156,7 +157,7 @@ export class JwtAuthService implements TJwtAuthService {
       baseMessage: "Failed to update jwt auth of identity with more privileged role"
     });
     const jwtAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.jwtAuthStore.findByIdentityId(identityId)
+      ? await this.deps.jwtAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!jwtAuth) throw new RuleViolationError({ message: "Failed to update JWT Auth" });
 

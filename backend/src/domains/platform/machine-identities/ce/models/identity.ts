@@ -14,9 +14,9 @@ export type TIdentityRecord = {
   authMethod: string | null;
   createdAt: Date;
   updatedAt: Date;
+  // The row's Postgres xmin as read; null until the row is stored. A save over a row that moved on is refused.
+  version: string | null;
 };
-
-type TIdentityEditableField = "name" | "hasDeleteProtection";
 
 const DELETE_PROTECTED = "Identity has delete protection";
 
@@ -32,10 +32,9 @@ export class Identity {
     private deleteProtected: boolean,
     private readonly legacyAuthMethod: string | null,
     private readonly createdAtValue: Date,
-    private updatedAtValue: Date
+    private updatedAtValue: Date,
+    private readonly versionValue: string | null
   ) {}
-
-  private readonly setFields = new Set<TIdentityEditableField>();
 
   static create(
     {
@@ -52,7 +51,7 @@ export class Identity {
     now: Date = new Date()
   ): Identity {
     Identity.assertNameIsLogSafe(name);
-    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, null, now, now);
+    return new Identity(randomUUID(), name, orgId, projectId, hasDeleteProtection, null, now, now, null);
   }
 
   static restore(record: TIdentityRecord): Identity {
@@ -64,7 +63,8 @@ export class Identity {
       record.hasDeleteProtection,
       record.authMethod ?? null,
       record.createdAt,
-      record.updatedAt
+      record.updatedAt,
+      record.version
     );
   }
 
@@ -96,6 +96,10 @@ export class Identity {
     return this.updatedAtValue;
   }
 
+  get version(): string | null {
+    return this.versionValue;
+  }
+
   isProjectManaged(): boolean {
     return this.projectIdValue !== null;
   }
@@ -123,9 +127,7 @@ export class Identity {
     if (name !== this.nameValue) Identity.assertNameIsLogSafe(name);
   }
 
-  // A value the edit supplies is written even when the read already held it, so it overrides a change saved since.
   rename(name: string, now: Date = new Date()): void {
-    this.setFields.add("name");
     if (name === this.nameValue) return;
     Identity.assertNameIsLogSafe(name);
     this.nameValue = name;
@@ -133,14 +135,12 @@ export class Identity {
   }
 
   enableDeleteProtection(now: Date = new Date()): void {
-    this.setFields.add("hasDeleteProtection");
     if (this.deleteProtected) return;
     this.deleteProtected = true;
     this.updatedAtValue = now;
   }
 
   disableDeleteProtection(now: Date = new Date()): void {
-    this.setFields.add("hasDeleteProtection");
     if (!this.deleteProtected) return;
     this.deleteProtected = false;
     this.updatedAtValue = now;
@@ -165,12 +165,6 @@ export class Identity {
     });
   }
 
-  // The columns set since the row was read: all an update writes, so it cannot put back a value another request saved.
-  changes(): Partial<Pick<TIdentityRecord, TIdentityEditableField>> {
-    const record = this.toJSON();
-    return Object.fromEntries([...this.setFields].map((field) => [field, record[field]]));
-  }
-
   toJSON(): TIdentityRecord {
     return {
       id: this.idValue,
@@ -180,7 +174,8 @@ export class Identity {
       hasDeleteProtection: this.deleteProtected,
       authMethod: this.legacyAuthMethod,
       createdAt: this.createdAtValue,
-      updatedAt: this.updatedAtValue
+      updatedAt: this.updatedAtValue,
+      version: this.versionValue
     };
   }
 

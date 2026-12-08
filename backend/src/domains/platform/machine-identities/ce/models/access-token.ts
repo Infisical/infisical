@@ -21,6 +21,8 @@ export type TAccessTokenRecord = {
   identityUAClientSecretId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  // The row's Postgres xmin as read; null until the row is stored. A rename over a row that moved on is refused.
+  version: string | null;
 };
 
 // Ten years: the longest TTL a token can be configured with.
@@ -29,8 +31,6 @@ export const MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS = 315_360_000;
 // Kept past a marker's computed expiry so clock drift between servers and a lagging replica cannot drop a marker
 // before the last token it blocks has expired.
 const REVOCATION_MARKER_SKEW_SECONDS = 300;
-
-type TAccessTokenEditableField = "name" | "isAccessTokenRevoked";
 
 // One identity access token. Only Token Auth stores a row when it issues one (admins list and name them); every other
 // method issues a JWT with an id and no row. Rows of tokens issued before JWTs carried their own claims are still read
@@ -52,10 +52,9 @@ export class AccessToken {
     private revoked: boolean,
     private readonly clientSecretId: string | null,
     private readonly tokenCreatedAt: Date,
-    private lastUpdatedAt: Date
+    private lastUpdatedAt: Date,
+    private readonly rowVersion: string | null
   ) {}
-
-  private readonly setFields = new Set<TAccessTokenEditableField>();
 
   // `accessTokenTTL` is the TTL the token was issued with (already capped), not the configured one.
   static issue(
@@ -89,7 +88,8 @@ export class AccessToken {
       false,
       input.clientSecretId ?? null,
       now,
-      now
+      now,
+      null
     );
   }
 
@@ -110,7 +110,8 @@ export class AccessToken {
       record.isAccessTokenRevoked,
       record.identityUAClientSecretId ?? null,
       record.createdAt,
-      record.updatedAt
+      record.updatedAt,
+      record.version
     );
   }
 
@@ -185,6 +186,10 @@ export class AccessToken {
     return this.lastUpdatedAt;
   }
 
+  get version(): string | null {
+    return this.rowVersion;
+  }
+
   // The org whose scope the token carries: the sub-organization it was issued for, else the identity's own org.
   scopeOrgId(identityOrgId: string): string {
     return this.subOrganizationId || identityOrgId;
@@ -209,19 +214,11 @@ export class AccessToken {
   rename(name: string | null, now: Date = new Date()): void {
     this.currentName = name;
     this.lastUpdatedAt = now;
-    this.setFields.add("name");
   }
 
   revoke(now: Date = new Date()): void {
     this.revoked = true;
     this.lastUpdatedAt = now;
-    this.setFields.add("isAccessTokenRevoked");
-  }
-
-  // The columns set since the row was read: all an update writes, so a rename cannot undo a revoke or the other way round.
-  changes(): Partial<Pick<TAccessTokenRecord, TAccessTokenEditableField>> {
-    const record = this.toJSON();
-    return Object.fromEntries([...this.setFields].map((field) => [field, record[field]]));
   }
 
   toJSON(): TAccessTokenRecord {
@@ -241,7 +238,8 @@ export class AccessToken {
       isAccessTokenRevoked: this.revoked,
       identityUAClientSecretId: this.clientSecretId,
       createdAt: this.tokenCreatedAt,
-      updatedAt: this.lastUpdatedAt
+      updatedAt: this.lastUpdatedAt,
+      version: this.rowVersion
     };
   }
 }

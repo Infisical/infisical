@@ -1,6 +1,5 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { TrackedRecord } from "./tracked-record";
 
 export type TAzureAuthRecord = TAuthMethodConfigRecord & {
   tenantId: string;
@@ -19,10 +18,8 @@ export type TAzureCaller = { tid: string; oid: string };
 export type TAzureCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's Azure Auth config: which tenant, and which service principals in it, may log in as it.
-export class AzureAuth extends TrackedRecord<TAzureAuthRecord> {
-  private constructor(record: TAzureAuthRecord) {
-    super(record);
-  }
+export class AzureAuth {
+  private constructor(private record: TAzureAuthRecord) {}
 
   static create(
     { identityId, policy, ...settings }: TAzureAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -55,14 +52,19 @@ export class AzureAuth extends TrackedRecord<TAzureAuthRecord> {
     return policyOf(this.record);
   }
 
+  get version(): string | null {
+    return this.record.version;
+  }
+
   // A setting left out keeps its value.
   update(settings: Partial<TAzureAuthSettings>, policy: AccessTokenPolicy): void {
-    this.set({
-      tenantId: settings.tenantId ?? undefined,
-      resource: settings.resource ?? undefined,
-      allowedServicePrincipalIds: settings.allowedServicePrincipalIds ?? undefined
-    });
-    this.setWhereChanged(policy.toJSON());
+    this.record = {
+      ...this.record,
+      tenantId: settings.tenantId ?? this.record.tenantId,
+      resource: settings.resource ?? this.record.resource,
+      allowedServicePrincipalIds: settings.allowedServicePrincipalIds ?? this.record.allowedServicePrincipalIds,
+      ...policy.toJSON()
+    };
   }
 
   // Null when the caller may log in.

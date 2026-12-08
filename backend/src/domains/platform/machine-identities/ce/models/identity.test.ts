@@ -43,7 +43,8 @@ describe("Identity.rename", () => {
       hasDeleteProtection: false,
       authMethod: null,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
+      version: "1"
     });
 
     // Action

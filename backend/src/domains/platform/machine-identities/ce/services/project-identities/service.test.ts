@@ -254,6 +254,7 @@ describe("ProjectIdentityService.listProjectIdentities", () => {
       hasDeleteProtection: false,
       createdAt: new Date(),
       updatedAt: new Date(),
+      version: "1",
       metadata: []
     });
     services.listingStore.listIdentities.mockResolvedValue({ docs: [row("visible"), row("hidden")], count: 2 });

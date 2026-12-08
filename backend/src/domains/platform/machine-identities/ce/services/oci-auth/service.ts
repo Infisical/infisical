@@ -1,5 +1,6 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
 
@@ -142,7 +143,7 @@ export class OciAuthService implements TOciAuthService {
       baseMessage: "Failed to update OCI auth of identity with more privileged role"
     });
     const ociAuth = managed.authMethods.includes(AUTH_METHOD)
-      ? await this.deps.ociAuthStore.findByIdentityId(identityId)
+      ? await this.deps.ociAuthStore.findByIdentityId(identityId, { readFrom: ReadFrom.Primary })
       : null;
     if (!ociAuth) throw new EntityNotFoundError({ message: "The identity does not have OCI Auth attached" });
 

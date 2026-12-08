@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { StateConflictError } from "@app/domains/lib/errors";
 
 import { AccessToken } from "../models/access-token";
 import { Identity } from "../models/identity";
@@ -25,6 +26,8 @@ export const inMemoryAccessTokenStoreFixture = async (): Promise<TAccessTokenSto
     }
   };
 };
+
+const { TOKEN_AUTH } = IdentityAuthMethod;
 
 const issue = (identityId: string, authMethod = IdentityAuthMethod.TOKEN_AUTH, name: string | null = "ci token") =>
   AccessToken.issue({
@@ -53,6 +56,7 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       // Assert
       expect(found?.token.toJSON()).toEqual({
         ...token.toJSON(),
+        version: expect.any(String) as string,
         createdAt: expect.any(Date) as Date,
         updatedAt: expect.any(Date) as Date
       });
@@ -114,8 +118,12 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       await accessTokenStore.insert(older);
       await accessTokenStore.insert(newer);
       await accessTokenStore.insert(issue(identity.id, IdentityAuthMethod.UNIVERSAL_AUTH, null));
-      older.rename("renamed");
-      await accessTokenStore.update(older);
+      const storedOlder = (await accessTokenStore.findForAuthMethod({
+        tokenId: older.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
+      storedOlder.rename("renamed");
+      await accessTokenStore.update(storedOlder);
 
       // Action
       const firstPage = await accessTokenStore.listForAuthMethod({
@@ -140,38 +148,99 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       // Setup
       const { accessTokenStore, newIdentity } = await setup();
       const identity = await newIdentity();
-      const token = issue(identity.id);
-      await accessTokenStore.insert(token);
+      const issued = issue(identity.id);
+      await accessTokenStore.insert(issued);
+      const token = (await accessTokenStore.findForAuthMethod({
+        tokenId: issued.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
       token.rename("rotated");
       token.revoke();
+      const removed = issue(identity.id, IdentityAuthMethod.UNIVERSAL_AUTH);
+      await accessTokenStore.insert(removed);
+      const readBeforeDelete = (await accessTokenStore.findForAuthMethod({
+        tokenId: removed.id,
+        authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+      })) as AccessToken;
+      await accessTokenStore.deleteForAuthMethod({
+        identityId: identity.id,
+        authMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+      });
 
       // Action
       const stored = await accessTokenStore.update(token);
-      const missing = await accessTokenStore.update(issue(identity.id));
+      const missing = await accessTokenStore.update(readBeforeDelete);
 
       // Assert
       expect(stored?.toJSON()).toMatchObject({ id: token.id, name: "rotated", isAccessTokenRevoked: true });
       expect(missing).toBeNull();
     });
 
-    test("should keep a column another update saved after this one read the token", async () => {
+    test("should refuse a rename over a version another save moved past", async () => {
       // Setup
       const { accessTokenStore, newIdentity } = await setup();
       const identity = await newIdentity();
       const token = issue(identity.id);
       await accessTokenStore.insert(token);
-      const find = () => accessTokenStore.findForAuthMethod({ tokenId: token.id, authMethod: token.authMethod });
-      const renaming = (await find()) as AccessToken;
-      const revoking = (await find()) as AccessToken;
-      revoking.revoke();
-      await accessTokenStore.update(revoking);
-      renaming.rename("rotated");
+      const first = (await accessTokenStore.findForAuthMethod({
+        tokenId: token.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
+      const second = (await accessTokenStore.findForAuthMethod({
+        tokenId: token.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
+      first.rename("first");
+      await accessTokenStore.update(first);
+      second.rename("second");
 
       // Action
-      const stored = await accessTokenStore.update(renaming);
+      const result = accessTokenStore.update(second);
 
       // Assert
-      expect(stored?.toJSON()).toMatchObject({ name: "rotated", isAccessTokenRevoked: true });
+      await expect(result).rejects.toBeInstanceOf(StateConflictError);
+      const found = await accessTokenStore.findForAuthMethod({ tokenId: token.id, authMethod: TOKEN_AUTH });
+      expect(found?.name).toBe("first");
+    });
+
+    test("should revoke over a rename saved after the read, and refuse a rename read before the revocation", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const token = issue(identity.id);
+      await accessTokenStore.insert(token);
+      const renamedFirst = (await accessTokenStore.findForAuthMethod({
+        tokenId: token.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
+      const renamedLater = (await accessTokenStore.findForAuthMethod({
+        tokenId: token.id,
+        authMethod: TOKEN_AUTH
+      })) as AccessToken;
+      renamedFirst.rename("before revocation");
+      await accessTokenStore.update(renamedFirst);
+
+      // Action
+      const revoked = await accessTokenStore.revoke(token.id);
+      renamedLater.rename("after revocation");
+      const lateRename = accessTokenStore.update(renamedLater);
+
+      // Assert
+      expect(revoked?.toJSON()).toMatchObject({ name: "before revocation", isAccessTokenRevoked: true });
+      await expect(lateRename).rejects.toBeInstanceOf(StateConflictError);
+      const found = await accessTokenStore.findForAuthMethod({ tokenId: token.id, authMethod: TOKEN_AUTH });
+      expect(found?.toJSON()).toMatchObject({ name: "before revocation", isAccessTokenRevoked: true });
+    });
+
+    test("should revoke nothing for a token that does not exist", async () => {
+      // Setup
+      const { accessTokenStore } = await setup();
+
+      // Action
+      const revoked = await accessTokenStore.revoke(randomUUID());
+
+      // Assert
+      expect(revoked).toBeNull();
     });
 
     test("should delete only the identity's tokens of the method", async () => {

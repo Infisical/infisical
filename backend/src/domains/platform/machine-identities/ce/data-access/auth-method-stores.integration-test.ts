@@ -73,12 +73,12 @@ describe("Auth method stores", () => {
 
   describe("AuthMethodStore on a table without accessTokenPeriod", () => {
     type TPeriodlessRecord = TAuthMethodConfigRecord & { encryptedCaCertificate: Buffer };
-    const restore = (record: TPeriodlessRecord, changes: Partial<TPeriodlessRecord> = {}) => ({
+    const restore = (record: TPeriodlessRecord) => ({
       id: record.id,
       identityId: record.identityId,
-      policy: policyOf({ ...record, ...changes }),
-      toJSON: () => ({ ...record, ...changes }),
-      changes: () => changes
+      policy: policyOf(record),
+      version: record.version,
+      toJSON: () => record
     });
     const store = () =>
       new AuthMethodStore(connection(), {
@@ -106,8 +106,8 @@ describe("Auth method stores", () => {
       const record = configFor(await newIdentityId());
 
       // Action
-      await store().insert(restore(record));
-      await store().update(restore(record, { accessTokenTTL: 60, accessTokenPeriod: 0 }));
+      const inserted = await store().insert(restore(record));
+      await store().update(restore({ ...inserted.toJSON(), accessTokenTTL: 60 }));
       const found = await store().findByIdentityId(record.identityId);
 
       // Assert

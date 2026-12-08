@@ -60,7 +60,7 @@ describe("IdentityProjectMembershipService.createMembership on Postgres", () => 
         .db(TableName.Identity)
         .insert({ name: `bot-${isActive ? "active" : "inactive"}`, orgId: org.id })
         .returning("*");
-      const identity = Identity.restore({ ...row, projectId: null, authMethod: null });
+      const identity = Identity.restore({ ...row, projectId: null, authMethod: null, version: null });
       await identityStore.insert(identity);
       const [membership] = await h
         .db(TableName.Membership)

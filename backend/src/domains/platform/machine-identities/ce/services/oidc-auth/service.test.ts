@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { StateConflictError } from "@app/domains/lib/errors";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { OrgPermissionIdentityActions } from "@app/domains/platform/organizations/ce/module";
@@ -478,7 +479,7 @@ describe("OidcAuthService.update", () => {
     });
   });
 
-  test("should keep provider settings another request saved while a token TTL edit was in flight", async () => {
+  test("should refuse a token TTL edit when another request saved the config while it was in flight", async () => {
     // Setup
     const { service, admin, kms, identity } = await build({ attached: { boundSubject: "svc" } });
     const store = admin.stores.oidcAuthStore;
@@ -491,11 +492,13 @@ describe("OidcAuthService.update", () => {
     });
 
     // Action
-    const updated = await service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 60 });
+    const result = service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 60 });
 
     // Assert
-    expect(updated).toMatchObject({ boundIssuer: "https://rotated.example.com", accessTokenTTL: 60 });
-    expect((await store.findByIdentityId(identity.id))?.boundIssuer).toBe("https://rotated.example.com");
+    await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    const stored = await store.findByIdentityId(identity.id);
+    expect(stored?.boundIssuer).toBe("https://rotated.example.com");
+    expect(stored?.policy.accessTokenTTL).not.toBe(60);
   });
 
   test("should refuse changing a linked identity's provider settings without unlinking", async () => {

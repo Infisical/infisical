@@ -1,14 +1,11 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
-import { TrackedRecord } from "./tracked-record";
 
 export type TTokenAuthRecord = TAuthMethodConfigRecord;
 
 // An identity's Token Auth config: the policy the tokens an admin creates for it are issued with.
-export class TokenAuth extends TrackedRecord<TTokenAuthRecord> {
-  private constructor(record: TTokenAuthRecord) {
-    super(record);
-  }
+export class TokenAuth {
+  private constructor(private record: TTokenAuthRecord) {}
 
   static create(
     { identityId, policy }: { identityId: string; policy: AccessTokenPolicy },
@@ -33,8 +30,12 @@ export class TokenAuth extends TrackedRecord<TTokenAuthRecord> {
     return policyOf(this.record);
   }
 
+  get version(): string | null {
+    return this.record.version;
+  }
+
   update(policy: AccessTokenPolicy): void {
-    this.setWhereChanged(policy.toJSON());
+    this.record = { ...this.record, ...policy.toJSON() };
   }
 
   toJSON(): TTokenAuthRecord {

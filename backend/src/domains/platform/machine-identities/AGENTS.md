@@ -73,6 +73,15 @@ identity delete, because their transaction also runs legacy project access revoc
   empty name as "no change" and refuses with "Identity has delete protection"; v2 compares against `undefined` and
   refuses with "Cannot delete identity while delete protection is enabled". Only an instance admin (a super-admin user
   or an instance-admin identity, read from `actor.principal`) may modify an instance-admin identity.
+- **An edit saves over the version it read.** A row's version is Postgres's `xmin` (`ce/data-access/row-version.ts`),
+  which every UPDATE to the row changes. `IdentityStore.update`, `AccessTokenStore.update` and `AuthMethodStore.update`
+  write only where `xmin` still matches the model's `version`, else throw `staleSaveError` (a 409), so a save never puts
+  back a value another request wrote after this one read the row. Select `WITH_VERSION` in every read a model is built
+  from, or its saves fail; a model from `create` has no version until it is read back. Read the row an edit saves from
+  the primary, and save the model a save returned, never the one you passed. Any other UPDATE of these rows also
+  refuses an edit in flight: intended for template writes and `AccessTokenStore.revoke` (never version-checked, so a
+  revocation cannot fail), and accepted for SPIFFE's `updateCachedBundle`, where an edit racing a login's bundle
+  refresh gets a retryable 409. Think twice before adding a bookkeeping write to one of these rows.
 - **The legacy v1 delete stays legacy for a parent org's identity.** `DELETE /api/v1/identities/:id` runs in
   `membershipIdentityService.deleteIdentity`: an identity the actor's org owns goes to `deleteOwnedOrgIdentity`; one
   inherited from a parent org is only removed from the sub-org, in the same transaction as a membership removal.
@@ -82,11 +91,7 @@ identity delete, because their transaction also runs legacy project access revoc
 Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). Per method:
 
 - `ce/models/<method>.ts`: the config model over `AccessTokenPolicy`, with its allow rules (`assert*`). A method with
-  an external system gets a client in `ce/clients/<method>/` behind a port, and a `Fake*` in `ce/testing/`. It
-  `extends TrackedRecord` and changes its row only through `set` (a setting the request supplied) or
-  `setWhereChanged` (the merged policy), because `AuthMethodStore.update` writes only `changes()`: a whole-row write
-  would put back a column another request saved after the read, such as a template rotation's issuer. `Identity` and
-  `AccessToken` track their editable columns the same way.
+  an external system gets a client in `ce/clients/<method>/` behind a port, and a `Fake*` in `ce/testing/`.
 - `ce/services/<method>/dependencies.ts`: the method's store, client and service types, re-exported from
   `ce/services/dependencies.ts` with `export type * from`; stores and clients import them through
   `../services/dependencies`, never the method folder (lint enforces it).

@@ -1,7 +1,9 @@
 import { IdentityAuthMethod } from "@app/db/schemas";
 
 import { AccessToken, MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS, TAccessTokenRecord } from "../models/access-token";
+import { staleSaveError, unreadSaveError } from "../models/row-version";
 import { TAccessTokenStore, TAccessTokenWithIdentity, TIdentityStore } from "../services/dependencies";
+import { nextVersion } from "./row-version";
 
 // Reads identities through the identity store it is given, as the Postgres store joins them.
 export class InMemoryAccessTokenStore implements TAccessTokenStore {
@@ -11,7 +13,7 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
 
   async insert(token: AccessToken): Promise<void> {
     if (this.rows.has(token.id)) throw new Error(`duplicate access token ${token.id}`);
-    this.rows.set(token.id, token.toJSON());
+    this.rows.set(token.id, { ...token.toJSON(), version: nextVersion(null) });
   }
 
   async findById(tokenId: string): Promise<TAccessTokenWithIdentity | null> {
@@ -57,10 +59,19 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
   async update(token: AccessToken): Promise<AccessToken | null> {
     const row = this.rows.get(token.id);
     if (!row) return null;
-    const changes = token.changes();
-    if (!Object.keys(changes).length) return AccessToken.restore({ ...row });
-    const updated = { ...row, ...changes, updatedAt: new Date() };
+    const { name, isAccessTokenRevoked, version } = token.toJSON();
+    if (version === null) throw unreadSaveError("Access token");
+    if (row.version !== version) throw staleSaveError("The access token");
+    const updated = { ...row, name, isAccessTokenRevoked, version: nextVersion(row.version), updatedAt: new Date() };
     this.rows.set(token.id, updated);
+    return AccessToken.restore({ ...updated });
+  }
+
+  async revoke(tokenId: string): Promise<AccessToken | null> {
+    const row = this.rows.get(tokenId);
+    if (!row) return null;
+    const updated = { ...row, isAccessTokenRevoked: true, version: nextVersion(row.version), updatedAt: new Date() };
+    this.rows.set(tokenId, updated);
     return AccessToken.restore({ ...updated });
   }
 
