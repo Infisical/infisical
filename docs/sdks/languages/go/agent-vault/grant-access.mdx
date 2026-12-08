@@ -1,0 +1,80 @@
+---
+title: "Grant access"
+description: "Grant an Agent Vault access bundle with the Go SDK."
+---
+
+`client.AgentVault().AccessBundles().Grant()` grants an access bundle to users, machine identities, or groups. Pass at least one ID, and at most 100 in total. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Each user, machine identity, and group must be a member of the Agent Vault project. If a user or machine identity is in the Agent Vault project only through a group, `Grant` fails and grants nothing. Grant the access bundle to the group instead, or first [add the user or machine identity to the Agent Vault project](/documentation/platform/agent-vault/access-control#adding-members).
+
+## Parameters
+
+<ResponseField name="accessBundleID" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="options" type="infisical.AgentVaultChangeGrantsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="UserIDs" type="[]string">
+      The IDs of the users to grant the access bundle to.
+    </ResponseField>
+    <ResponseField name="MachineIdentityIDs" type="[]string">
+      The IDs of the machine identities to grant the access bundle to.
+    </ResponseField>
+    <ResponseField name="GroupIDs" type="[]string">
+      The IDs of the groups to grant the access bundle to.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultGrantResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Members" type="[]infisical.AgentVaultGrant">
+      The new grants.
+    </ResponseField>
+    <ResponseField name="Skipped" type="[]infisical.AgentVaultActorRef">
+      The users, machine identities, and groups that already had the access bundle.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().AccessBundles().Grant("<access-bundle-id>", infisical.AgentVaultChangeGrantsOptions{
+	UserIDs:            []string{"<user-id>"},             // Optional
+	MachineIdentityIDs: []string{"<machine-identity-id>"}, // Optional
+	GroupIDs:           []string{"<group-id>"},            // Optional
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "grantedAt": "2026-12-02T12:45:00Z"
+    },
+    {
+      "type": "machineIdentity",
+      "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+      "grantedAt": "2026-12-02T12:45:00Z"
+    }
+  ],
+  "skipped": [
+    {
+      "type": "group",
+      "id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"
+    }
+  ]
+}
+```
+
+</ResponseExample>

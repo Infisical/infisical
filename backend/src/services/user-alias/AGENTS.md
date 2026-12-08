@@ -8,7 +8,7 @@ path that resolves people by identifier.
 Invite and removal paths resolve a person by `users.username` (always equal to their email). An IdP may
 only know them by another identifier (a UPN), which SSO login stores as `user_aliases.externalId`.
 `resolveUsersBySsoExternalId` (backed by `userAliasDAL.findBySsoExternalIds`) is the one place that maps
-it. It is wired into `$getUsers` (`membership-user-service.ts`), `project-membership-service.ts` and PAM's
+it. It is wired into `$resolveUsers` (`membership-user-service.ts`), `project-membership-service.ts` and PAM's
 `addProductUserMembers`.
 
 - **Run it only after an exact `username` lookup missed**, so an alias never shadows a real account.

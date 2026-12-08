@@ -55,7 +55,7 @@ export const getDefaultSigningAlgorithm = (cmek: TCmek): SigningAlgorithm => {
     return cmek.algorithm as unknown as SigningAlgorithm;
   }
   if (cmek?.algorithm?.startsWith("RSA")) {
-    return SigningAlgorithm.RSASSA_PSS_SHA_512;
+    return SigningAlgorithm.RSASSA_PKCS1_V1_5_SHA_256;
   }
   return SigningAlgorithm.ECDSA_SHA_256;
 };

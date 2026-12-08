@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { packRules, unpackRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, RESOURCE_SCOPE } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TGrantStore } from "../services/dependencies";
@@ -42,7 +43,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
     const orgId = await fixture.newOrg();
     const projectId = await fixture.newProject(orgId);
     const userId = await fixture.newUser();
-    const user = { type: ActorType.USER as const, id: userId };
+    const user = Actor.user(userId);
     const projectScope = { scope: AccessScope.Project as const, orgId, projectId };
     const projectMembership = (actor: TSeedActor | { groupId: string }, roles?: TSeedRole[], inProject = projectId) =>
       fixture.seed.membership({
@@ -106,7 +107,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         await projectMembership({ groupId: group.id });
 
         // Action
-        const grants = await store.findActorGrants({ type: ActorType.IDENTITY, id: identityId }, projectScope);
+        const grants = await store.findActorGrants(Actor.identity(identityId), projectScope);
 
         // Assert
         expect(grants.memberships.map((membership) => membership.viaGroupId)).toEqual([group.id]);
@@ -129,7 +130,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
           await projectMembership({ groupId: group.id }, undefined, otherProjectId);
 
           // Action
-          const grants = await store.findActorGrants({ type: actorType, id: actorId }, projectScope);
+          const grants = await store.findActorGrants(Actor.restore({ type: actorType, id: actorId }), projectScope);
 
           // Assert
           expect(sorted(grants.memberships.map((membership) => membership.id))).toEqual(
@@ -247,7 +248,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         await seed.attribute({ orgId, actor: { identityId: await newIdentity(orgId) }, key: "team", value: "b" });
 
         // Action
-        const grants = await store.findActorGrants({ type: ActorType.IDENTITY, id: identityId }, projectScope);
+        const grants = await store.findActorGrants(Actor.identity(identityId), projectScope);
 
         // Assert
         expect(grants.attributeMap()).toEqual({ team: "a" });
@@ -257,7 +258,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         // Setup
         const { store, seed, orgId, projectScope, projectMembership, newIdentity } = await arrange();
         const identityId = await newIdentity(orgId);
-        const identity = { type: ActorType.IDENTITY as const, id: identityId };
+        const identity = Actor.identity(identityId);
         await projectMembership({ identityId });
         await seed.renameIdentity(identityId, "ci-runner");
         const withoutAttributes = await store.findActorGrants(identity, projectScope);
@@ -438,7 +439,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
 
         // Action
         const memberships = await store.findResourceMembershipsForActors({
-          actors: [user, { type: ActorType.USER, id: otherUserId }, { type: ActorType.IDENTITY, id: identityId }],
+          actors: [user, Actor.user(otherUserId), Actor.identity(identityId)],
           projectId,
           resourceTypes: ["pam-folder", "pam-account"]
         });
@@ -547,7 +548,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         // Setup
         const { store, seed, orgId, projectId, projectMembership, newIdentity } = await arrange();
         const identityId = await newIdentity(orgId);
-        const identity = { type: ActorType.IDENTITY as const, id: identityId };
+        const identity = Actor.identity(identityId);
         await projectMembership({ identityId });
         const before = await store.findGrantsFingerprint(identity, { orgId, projectId });
 
@@ -664,7 +665,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         // Assert
         expect(sorted(members.directMembers().map(({ actor }) => actor.id))).toEqual(sorted([identityId, userId]));
         expect(members.groupMembers().map(({ groupId }) => groupId)).toEqual([group.id]);
-        const userGrants = members.grantsFor({ actor: { type: ActorType.USER, id: userId }, groupIds: [group.id] });
+        const userGrants = members.grantsFor({ actor: Actor.user(userId), groupIds: [group.id] });
         expect(userGrants.memberships).toHaveLength(2);
         expect(userGrants.toJSON().privileges.map(({ id }) => id)).toEqual([privilege.id]);
         expect(userGrants.attributeMap()).toEqual({ team: "a" });

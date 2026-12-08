@@ -1,0 +1,84 @@
+---
+title: "List available users and groups"
+description: "List who you can add to an Agent Vault delegation with the Node.js SDK."
+---
+
+`client.agentVault().delegations.listAvailableSubjects()` lists the users and groups in the Agent Vault project that you can add to a machine identity's delegation. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="machineIdentityId" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list users and groups from.
+    </ResponseField>
+    <ResponseField name="actorType" type="AgentVaultMemberType">
+      Either `AgentVaultMemberType.User` (`"user"`) to list only users or `AgentVaultMemberType.Group` (`"group"`) to list only groups (defaults to listing both).
+    </ResponseField>
+    <ResponseField name="search" type="string">
+      Text to find in user names, usernames, email addresses, and group names.
+    </ResponseField>
+    <ResponseField name="limit" type="number">
+      The maximum number of users and groups to return, from 1 to 100 (defaults to `20`).
+    </ResponseField>
+    <ResponseField name="offset" type="number">
+      The number of users and groups to skip (defaults to `0`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="ListAgentVaultMembersResponse">
+  The users and groups in `members`, and the total number of matching users and groups in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { members, totalCount } = await client.agentVault().delegations.listAvailableSubjects("<machine-identity-id>", {
+  projectId: "<project-id>"
+});
+```
+
+```typescript Users only
+import { AgentVaultMemberType } from "@infisical/sdk";
+
+const { members, totalCount } = await client.agentVault().delegations.listAvailableSubjects("<machine-identity-id>", {
+  projectId: "<project-id>",
+  actorType: AgentVaultMemberType.User,
+  search: "jsmith",
+  limit: 20,
+  offset: 0
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "isOrgMembershipPending": false,
+      "role": "member",
+      "isActive": true,
+      "addedAt": "2026-11-10T16:05:00.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

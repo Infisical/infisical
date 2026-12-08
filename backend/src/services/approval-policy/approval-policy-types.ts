@@ -24,6 +24,7 @@ import {
 } from "./approval-policy-enums";
 import {
   TAutoApprovalConfig,
+  TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalInputValue,
   TAutoApprovalOutcome,
@@ -256,6 +257,14 @@ export type TApprovalResource<
 
   // Policies of this type can hold auto-approval rules
   supportsAutoApproval?: boolean;
+  // Their rules can check the requester's device, read through getAutoApprovalDevice
+  supportsDevicePosture?: boolean;
+  // A passed device check attached to the request, for the rules' device posture conditions
+  getAutoApprovalDevice?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActorContext;
+  }) => Promise<TAutoApprovalContext["device"]>;
   // Whether the policy's auto-approval rules may decide this request
   allowsAutoApproval?: (args: {
     projectId: string;
@@ -371,6 +380,13 @@ export type TApprovalResource<
     actor: TApprovalActor;
     hasAutoApprovalRules: boolean;
     skipsAutoApproval: boolean;
+  }) => Promise<void>;
+  // Runs only when the request is about to be stored as pending: after auto-approval, never for approved requests.
+  assertCanCreatePendingRequest?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActor;
+    skipsApproverNotification: boolean;
   }) => Promise<void>;
   // stepApprovers are the saved approver entries of the step being decided. tx is set when the check runs under the
   // request's lock, which happens only for a type that sets assertCanReviewReadsThroughTx: its reads must all go

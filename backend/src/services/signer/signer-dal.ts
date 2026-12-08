@@ -63,9 +63,13 @@ export const signerDALFactory = (db: TDbClient) => {
       SignerIssuanceJobStatus.Pending
     ]);
 
-  const findByIdWithCertificate = async (signerId: string, tx?: Knex): Promise<TSignerWithCertificate | undefined> => {
+  const findByIdWithCertificate = async (
+    signerId: string,
+    tx?: Knex
+  ): Promise<(TSignerWithCertificate & { ownerOrgId: string }) | undefined> => {
     try {
       const result = (await (tx || db.replicaNode())(TableName.PkiSigners)
+        .join(TableName.Project, `${TableName.PkiSigners}.projectId`, `${TableName.Project}.id`)
         .leftJoin(TableName.Certificate, `${TableName.PkiSigners}.certificateId`, `${TableName.Certificate}.id`)
         .leftJoin(
           TableName.ApprovalPolicies,
@@ -120,10 +124,11 @@ export const signerDALFactory = (db: TDbClient) => {
             "signerCaType"
           ]),
           db.ref("name").withSchema(TableName.ApprovalPolicies).as("approvalPolicyName"),
+          db.ref("orgId").withSchema(TableName.Project).as("ownerOrgId"),
           selectHasOpenCertificateRequest()
         )
         .where(`${TableName.PkiSigners}.id`, signerId)
-        .first()) as TSignerWithCertificate | undefined;
+        .first()) as (TSignerWithCertificate & { ownerOrgId: string }) | undefined;
 
       return result;
     } catch (error) {
@@ -269,6 +274,22 @@ export const signerDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findByIdWithOwnerOrgId = async (
+    signerId: string,
+    tx?: Knex
+  ): Promise<(TPkiSigners & { ownerOrgId: string }) | undefined> => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.PkiSigners)
+        .join(TableName.Project, `${TableName.PkiSigners}.projectId`, `${TableName.Project}.id`)
+        .where(`${TableName.PkiSigners}.id`, signerId)
+        .select(selectAllTableCols(TableName.PkiSigners))
+        .select(db.ref("orgId").withSchema(TableName.Project).as("ownerOrgId"))
+        .first()) as (TPkiSigners & { ownerOrgId: string }) | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindSignerByIdWithOwnerOrgId" });
+    }
+  };
+
   const findByIdForUpdate = async (signerId: string, tx: Knex): Promise<TPkiSigners | undefined> => {
     try {
       return (await tx(TableName.PkiSigners).where({ id: signerId }).forUpdate().first()) as TPkiSigners | undefined;
@@ -326,6 +347,7 @@ export const signerDALFactory = (db: TDbClient) => {
     findNamesByProjectId,
     countByProjectId,
     findOneInOrgByCurrentHsmPublicKey,
-    findByIdForUpdate
+    findByIdForUpdate,
+    findByIdWithOwnerOrgId
   };
 };

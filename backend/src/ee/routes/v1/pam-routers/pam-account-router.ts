@@ -5,11 +5,12 @@ import { PamResourcePermissionActions } from "@app/domains/pam/pam/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ROTATION_STATUS } from "@app/ee/services/pam-account-rotation/pam-account-rotation-service";
 import {
-  PamAccountSettingsOverridesSchema,
+  PamAccountSettingsOverridesInputSchema,
   PamTemplateSettingsSchema
 } from "@app/ee/services/pam-account-template/pam-account-template-schemas";
 import {
   ACCOUNT_TYPE_CONFIGS,
+  boundAccountInput,
   buildPamAccountTypeMetadata,
   PamAccountAccessibilityIssue,
   PamAccountTypeMetadataSchema,
@@ -75,6 +76,11 @@ const PamAccountListItemSchema = SanitizedAccountListItemSchema.extend({
   requiresApproval: z.boolean().describe("Whether this account requires approval before launching a session"),
   requireReason: z.boolean().describe("Whether the account's template requires a reason for access"),
   maxAccessDurationSeconds: MaxAccessDurationSecondsResponseSchema,
+  requireDevicePosture: z
+    .boolean()
+    .describe(
+      "Whether the account's template requires a device check (Require Device Posture). Users check their device with the Infisical CLI; machine identities cannot."
+    ),
   accessStatus: z.nativeEnum(ApprovalAccessStatus).describe("Current approval status for the caller"),
   grantExpiresAt: z.date().nullable().describe("When the current grant expires, if granted"),
   pendingRequestId: z.string().nullable().describe("The caller's pending access request for this account, if any"),
@@ -157,12 +163,12 @@ const registerPerTypeEndpoints = (
         description: z.string().trim().max(256).optional().describe("Optional description of the account"),
         folderId: z.string().uuid().describe("The ID of the folder to place the account in"),
         templateId: z.string().uuid().describe("The ID of the account template to use"),
-        connectionDetails: config.connectionDetails,
-        credentials: config.credentials,
+        connectionDetails: boundAccountInput(config.connectionDetails),
+        credentials: boundAccountInput(config.credentials),
         gatewayId: z.string().uuid().optional().describe("The ID of the gateway to use"),
         gatewayPoolId: z.string().uuid().optional().describe("The ID of the gateway pool to use"),
         recordingConnectionId: z.string().uuid().optional().describe("The ID of the recording connection to use"),
-        settingsOverrides: PamAccountSettingsOverridesSchema.nullable()
+        settingsOverrides: PamAccountSettingsOverridesInputSchema.nullable()
           .optional()
           .describe("Account-level template settings overrides")
       }),
@@ -234,8 +240,8 @@ const registerPerTypeEndpoints = (
         description: z.string().trim().max(256).nullable().optional().describe("Optional description of the account"),
         folderId: z.string().uuid().optional().describe("The ID of the folder to move the account to"),
         templateId: z.string().uuid().optional().describe("The ID of the account template to use"),
-        connectionDetails: config.connectionDetails.optional(),
-        credentials: config.credentials.optional(),
+        connectionDetails: boundAccountInput(config.connectionDetails).optional(),
+        credentials: boundAccountInput(config.credentials).optional(),
         gatewayId: z.string().uuid().nullable().optional().describe("The ID of the gateway to use"),
         gatewayPoolId: z.string().uuid().nullable().optional().describe("The ID of the gateway pool to use"),
         recordingConnectionId: z
@@ -244,7 +250,7 @@ const registerPerTypeEndpoints = (
           .nullable()
           .optional()
           .describe("The ID of the recording connection to use"),
-        settingsOverrides: PamAccountSettingsOverridesSchema.nullable()
+        settingsOverrides: PamAccountSettingsOverridesInputSchema.nullable()
           .optional()
           .describe("Account-level template settings overrides")
       }),
@@ -454,6 +460,11 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
                 .describe("Whether this account requires approval before launching a session"),
               requireReason: z.boolean().describe("Whether the account's template requires a reason for access"),
               maxAccessDurationSeconds: MaxAccessDurationSecondsResponseSchema,
+              requireDevicePosture: z
+                .boolean()
+                .describe(
+                  "Whether the account's template requires a device check (Require Device Posture). Users check their device with the Infisical CLI; machine identities cannot."
+                ),
               requireMfa: z
                 .boolean()
                 .describe(
@@ -872,7 +883,14 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
           .string()
           .max(64)
           .optional()
-          .describe("A verified MFA session ID. Required when the template requires MFA.")
+          .describe("A verified MFA session ID. Required when the template requires MFA."),
+        deviceVerificationId: z
+          .string()
+          .uuid()
+          .optional()
+          .describe(
+            "A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device."
+          )
       }),
       response: {
         200: PamAccountCredentialsSchema
@@ -888,6 +906,7 @@ export const registerPamAccountRouter = async (server: FastifyZodProvider) => {
         reason: req.body.reason,
         mfaSessionId: req.body.mfaSessionId,
         tokenVersionId: isUserSessionAuth(req.auth) ? req.auth.tokenVersionId : undefined,
+        deviceVerificationId: req.body.deviceVerificationId,
         actor: req.actor
       });
 

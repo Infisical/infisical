@@ -6,7 +6,7 @@ description: "Learn how to configure a Linear connection for Infisical."
 
 import ConnectionFormFields from "/snippets/app-connections/linear/form-fields.mdx";
 
-A Linear connection authenticates Infisical to Linear with a [personal API key](https://linear.app/docs/api-and-webhooks#api-keys), so Infisical can read the Linear issues that requesters link to PAM access requests.
+A Linear connection authenticates Infisical to Linear with a [personal API key](https://linear.app/docs/api-and-webhooks#api-keys), so Infisical can read the Linear issues that requesters link to PAM access requests and secret change requests.
 
 <Note>
     This guide only authenticates Infisical with Linear. Once the app connection is ready, you can [use it to set up integrations](#step-3-configure-integrations).
@@ -71,6 +71,11 @@ When you select **Connect to Linear**, Infisical checks that Linear accepts the 
 
 Now that your Linear app connection is configured, you can use it to set up the following integrations:
 
-<Card title="PAM auto-approval" icon="zap" href="/documentation/platform/pam/access-requests/auto-approval">
-    Check the Linear issues that requesters link to PAM access requests, and let AI checks read them.
-</Card>
+<CardGroup cols={2}>
+    <Card title="PAM auto-approval" icon="zap" href="/documentation/platform/pam/access-requests/auto-approval">
+        Check the Linear issues that requesters link to PAM access requests, and let AI checks read them.
+    </Card>
+    <Card title="Change request auto-approval" icon="zap" href="/documentation/platform/secrets-mgmt/auto-approval">
+        Check the Linear issues that requesters submit on secret change requests, and let AI checks read them.
+    </Card>
+</CardGroup>

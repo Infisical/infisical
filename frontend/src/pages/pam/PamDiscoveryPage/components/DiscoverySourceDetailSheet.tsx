@@ -747,10 +747,16 @@ export const DiscoverySourceDetailSheet = ({ isOpen, sourceId, onOpenChange }: P
                   const machineErrors = run.machineErrors ?? [];
                   // A completed run can still have per-machine failures; surface them full-width below the row
                   const hasMachineErrors = run.status !== "failed" && machineErrors.length > 0;
+                  const skippedAccounts = run.skippedAccountCount ?? 0;
+                  const skippedDependencies = run.skippedDependencyCount ?? 0;
+                  const hasSkipped =
+                    run.status !== "failed" && (skippedAccounts > 0 || skippedDependencies > 0);
 
                   return (
                     <Fragment key={run.id}>
-                      <TableRow className={hasMachineErrors ? "[&>td]:border-b-0" : undefined}>
+                      <TableRow
+                        className={hasMachineErrors || hasSkipped ? "[&>td]:border-b-0" : undefined}
+                      >
                         <TableCell className="text-muted">
                           {run.startedAt
                             ? format(new Date(run.startedAt), "MMM d, yyyy h:mm a")
@@ -786,6 +792,37 @@ export const DiscoverySourceDetailSheet = ({ isOpen, sourceId, onOpenChange }: P
                           )}
                         </TableCell>
                       </TableRow>
+
+                      {hasSkipped && (
+                        <TableRow
+                          className={`bg-warning/[0.04] hover:bg-warning/[0.04] ${hasMachineErrors ? "[&>td]:border-b-0" : ""}`}
+                        >
+                          <TableCell colSpan={3} className="pt-3 pb-4 whitespace-normal">
+                            <div className="flex items-center gap-2 text-sm font-medium text-warning">
+                              <TriangleAlert className="size-4 shrink-0" />
+                              Some results were not stored because of your plan limits
+                            </div>
+                            <ul className="mt-2 flex flex-col gap-1.5 text-xs text-muted">
+                              {skippedAccounts > 0 && (
+                                <li>
+                                  {skippedAccounts} newly found{" "}
+                                  {skippedAccounts === 1 ? "account was" : "accounts were"} not
+                                  stored. This discovery source has reached its account limit.
+                                </li>
+                              )}
+                              {skippedDependencies > 0 && (
+                                <li>
+                                  {skippedDependencies}{" "}
+                                  {skippedDependencies === 1
+                                    ? "dependency was"
+                                    : "dependencies were"}{" "}
+                                  not stored. Some accounts have reached their dependency limit.
+                                </li>
+                              )}
+                            </ul>
+                          </TableCell>
+                        </TableRow>
+                      )}
 
                       {hasMachineErrors && (
                         <TableRow className="bg-warning/[0.04] hover:bg-warning/[0.04]">

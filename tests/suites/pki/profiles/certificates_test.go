@@ -11,7 +11,6 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -61,38 +60,13 @@ func TestCertificateProfile_Certificates(t *testing.T) {
 		require.Nil(t, res.JSON200.Certificate)
 	})
 
-	t.Run("should not list another organization's profile certificates", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		owner, other := h.NewTenant(t), h.NewTenant(t)
-		g := pki.NewGraph(t, owner)
-		cert := g.Issue(t, pki.ServerCertificate(id.Short()+".cross.test"))
-
-		// Action
-		res, err := other.Admin.API.ListCertificateProfileCertificatesWithResponse(t.Context(), g.Profile.ID, nil)
-
-		// Assert
-		require.NoError(t, err)
-		require.Containsf(t, []int{http.StatusForbidden, http.StatusNotFound}, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.NotContains(t, string(res.Body), cert.SerialNumber)
-		require.NotContains(t, string(res.Body), cert.ID.String())
-	})
-}
-
-func TestCertificateProfile_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
 	t.Run("should answer another organization's profile id with the same 404 as an unknown id", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `[BUG?] Another organization's profile id answers 403 naming the project, while an
-			unknown id answers 404, which tells a caller the id exists.`)
 
 		// Setup
 		owner, other := h.NewTenant(t), h.NewTenant(t)
 		g := pki.NewGraph(t, owner)
-
+		g.Issue(t, pki.ServerCertificate(id.Short()+".cross.test"))
 		unknownID := uuid.New()
 
 		// Action
@@ -108,7 +82,7 @@ func TestCertificateProfile_KnownIssues(t *testing.T) {
 			apierr.Public(t, cross.Body))
 	})
 
-	t.Run("should page through the profile's live certificates without gaps, duplicates or another profile's instead of failing on a missing column", func(t *testing.T) {
+	t.Run("should page through the profile's live certificates without gaps, duplicates or another profile's", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -117,10 +91,10 @@ func TestCertificateProfile_KnownIssues(t *testing.T) {
 
 		// Action
 		var pages [][]string
-		for _, offset := range []float32{0, 2, 4} {
+		for _, offset := range []int{0, 2, 4} {
 			pages = append(pages, profileCertificateIDs(t, tn, set.profile, &api.ListCertificateProfileCertificatesParams{
 				Offset: new(offset),
-				Limit:  new(float32(2)),
+				Limit:  new(2),
 			}))
 		}
 
@@ -131,7 +105,7 @@ func TestCertificateProfile_KnownIssues(t *testing.T) {
 		require.ElementsMatch(t, set.live, append(pages[0], pages[1]...))
 	})
 
-	t.Run("should list exactly the certificate each status and search filter names", func(t *testing.T) {
+	t.Run("should list exactly the certificate each status and search filter names, reading LIKE wildcards literally", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -145,10 +119,14 @@ func TestCertificateProfile_KnownIssues(t *testing.T) {
 		revoked := list(api.ListCertificateProfileCertificatesParams{Status: new(api.ListCertificateProfileCertificatesParamsStatusRevoked)})
 		deleted := list(api.ListCertificateProfileCertificatesParams{Status: new(api.ListCertificateProfileCertificatesParamsStatusDeleted)})
 		searched := list(api.ListCertificateProfileCertificatesParams{Search: new(set.searchCN)})
+		percent := list(api.ListCertificateProfileCertificatesParams{Search: new("%")})
+		underscore := list(api.ListCertificateProfileCertificatesParams{Search: new("_")})
 
 		// Assert
 		require.Equal(t, []string{set.revoked}, revoked)
 		require.Equal(t, []string{set.deleted}, deleted)
 		require.Equal(t, []string{set.searched}, searched)
+		require.Empty(t, percent)
+		require.Empty(t, underscore)
 	})
 }

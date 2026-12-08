@@ -97,10 +97,17 @@ export class InMemoryGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async group({ orgId }: { orgId: string }) {
+  async group({ orgId, name, slug }: Parameters<TGrantSeeder["group"]>[0]) {
     const id = randomUUID();
     const now = new Date();
-    const row: TGroups = { id, orgId, name: `group-${id}`, slug: `group-${id}`, createdAt: now, updatedAt: now };
+    const row: TGroups = {
+      id,
+      orgId,
+      name: name ?? `group-${id}`,
+      slug: slug ?? `group-${id}`,
+      createdAt: now,
+      updatedAt: now
+    };
     this.store.rows.groups.set(id, row);
     return row;
   }

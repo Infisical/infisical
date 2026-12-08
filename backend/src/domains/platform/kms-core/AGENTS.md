@@ -5,11 +5,11 @@ project certificate key), root key rotation, and, through the enterprise edition
 KMS keys (AWS, GCP). Depends on no other domain. Every product that encrypts calls it; CMEK and KMIP are the KMS
 product built on it.
 
-| Layer             | Holds                                                                                                                                                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`) |
-| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                           |
-| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types) |
+| Layer             | Holds                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ce/models/`      | `KmsKey` (`kms_keys` + `internal_kms` + `external_kms`), `KeyMaterial`, `RootKey`, `RootKeyConfig`, `RootKeyRing`, `KekHistoryEntry`, `OrganizationKey`, `ProjectKey`, `DataKey`, `EncryptedDataKey`, and the frozen formats (`KmsCiphertext`, `WrappedKeyPayload`, `ProjectKeyBackup`, `InstanceEncryptionKey`)                                                                     |
+| `ce/data-access/` | One store per entity, `kms-core-locks.ts` (the frozen lock ids), `kms-core-stores.ts` (`buildKmsCoreStoreAccess`), `project-data-key-cache.ts` (Redis)                                                                                                                                                                                                                               |
+| `ce/services/`    | `root-key/` (`KmsRootKeyService`, `RootKeyLoader`, `RootKeyWrappings`: the software or HSM wrapping per strategy), `kms-key/` (`KmsKeyService`), `data-key/` (`KmsDataKeyService`), `helpers/key-cipher.ts` (`KeyCipher`: internal or external key dispatch, one per store binding), `dependencies.ts` (store, cache and enterprise port types)                                      |
 | `ee/`             | `models/` (`AwsProviderInputs`, `ExternalKmsProviderInputsVersion`), `clients/hsm/` (PKCS#11 client, `HsmRootKeyWrapper`), `clients/external-kms/` (AWS, GCP), `services/external-key-cipher/` (`ExternalKeyCipherService`), `KmsCoreEeModule` handing both to CE as `TKmsCoreHooks`; `services/external-kms/` (`ExternalKmsService`, key management) built by `ExternalKmsEeModule` |
 
 `KmsCoreModule.create` loads the root key (from the env key or the HSM, bootstrapping it on a new instance) before any
@@ -92,15 +92,15 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
 - **External KMS lives in `ee/`** but its rows are part of the `KmsKey` entity, owned by `KmsKeyStore`. It is two
   pieces built at different times, and nothing else in CE knows about external key management:
   - `ExternalKeyCipherService` (the `TExternalKmsHook`: assertInputsAllowed, encrypt, decrypt) is built with
-    `KmsCoreEeModule` *before* KMS Core, which calls it whenever a data key sits behind AWS or GCP. It cannot hold KMS
+    `KmsCoreEeModule` _before_ KMS Core, which calls it whenever a data key sits behind AWS or GCP. It cannot hold KMS
     Core, so CE hands it the org data-key cipher on every call. `KeyCipher` awaits `assertInputsAllowed` before it
     returns an encryptor or decryptor, never inside one: it reads the database, and a closure built on a caller's
     transaction may run after that commits.
   - `ExternalKmsService` (`TExternalKmsService`: create, update, delete, read, list, GCP key listing) is built by
-    `ExternalKmsEeModule` in `domains.ts` *after* KMS Core, from `kmsDataKeyService`. KMS Core never calls it; the
+    `ExternalKmsEeModule` in `domains.ts` _after_ KMS Core, from `kmsDataKeyService`. KMS Core never calls it; the
     type lives in CE only so legacy code can import it from `ce/module`.
-  CE never imports `@app/ee/**` (lint). Without the hook, external keys and an HSM root config fail with a readable
-  error.
+    CE never imports `@app/ee/**` (lint). Without the hook, external keys and an HSM root config fail with a readable
+    error.
 - **An AWS assume-role external ID is the organization ID** (`AwsProviderInputs` in `ee/models/`), or a role could be
   pointed at another organization's trust policy. `external_kms.providerInputsVersion` records the rules a row was
   saved under: `2` binds the ID to the org, `1` (the column default, so old pods stay legacy during a deploy) sends the

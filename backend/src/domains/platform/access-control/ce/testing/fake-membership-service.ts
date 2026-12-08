@@ -1,0 +1,48 @@
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { TTransaction } from "@app/domains/lib/transactions";
+
+import { Membership, TMembershipScope } from "../models/membership";
+import { TReachableProjectsPage } from "../services/dependencies";
+import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
+import {
+  TAddMembersRequest,
+  TChangeMembershipRequest,
+  TMembershipService,
+  TResolveMembershipRolesInput
+} from "../services/memberships/service";
+import { buildAccessControl } from "./build-access-control";
+
+// The real service over in-memory rows. `access` has the seeder, the grant rows and the recorded events.
+export class FakeMembershipService implements TMembershipService {
+  readonly access = buildAccessControl();
+
+  resolveRoles = (input: TResolveMembershipRolesInput) => this.access.membershipService.resolveRoles(input);
+
+  addMembers = (input: TAddMembersRequest) => this.access.membershipService.addMembers(input);
+
+  changeMembership = (input: TChangeMembershipRequest) => this.access.membershipService.changeMembership(input);
+
+  removeMembers = (input: TRemoveMembersInput): Promise<TRemoveMembersResult> =>
+    this.access.membershipService.removeMembers(input);
+
+  getMemberById = (membershipId: string) => this.access.membershipService.getMemberById(membershipId);
+
+  getMember = (scope: TMembershipScope, actor: Actor): Promise<Membership | null> =>
+    this.access.membershipService.getMember(scope, actor);
+
+  hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: Actor }) =>
+    this.access.membershipService.hasDirectMembershipInProject(input);
+
+  listMembers = (scope: TMembershipScope, filter?: { actorType?: Actor["type"] }) =>
+    this.access.membershipService.listMembers(scope, filter);
+
+  getMembersByIds = (scope: TMembershipScope, ids: string[], filter?: { actorType?: Actor["type"] }) =>
+    this.access.membershipService.getMembersByIds(scope, ids, filter);
+
+  pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
+
+  findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
+    this.access.membershipService.findOrgsWithActiveMembership(input);
+
+  within = (tx: TTransaction) => this.access.membershipService.within(tx);
+}

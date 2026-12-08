@@ -1,0 +1,41 @@
+---
+title: "Get a key's public key"
+sidebarTitle: "Get a public key"
+description: "Fetch the public key of a KMS signing key with the Go SDK."
+---
+
+`client.Kms().Signing().GetPublicKey()` fetches the public key of a signing key, so that you can verify signatures outside Infisical.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsGetPublicKeyOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="publicKey" type="string">
+  The public key.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+publicKey, err := client.Kms().Signing().GetPublicKey(infisical.KmsGetPublicKeyOptions{
+	KeyId: "<key-id>",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA..."
+```
+
+</ResponseExample>

@@ -52,6 +52,7 @@ import {
   SessionSkillsList
 } from "./SessionAccessHoverCard";
 import { SessionExpiry } from "./SessionExpiry";
+import { SessionLlmCostDetail } from "./SessionLlmUsage";
 import { SessionLogsPanel } from "./SessionLogsPanel";
 import { SessionRequestCount } from "./SessionRequestCount";
 import { SessionStatusBadge } from "./SessionStatusBadge";
@@ -233,6 +234,7 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
         session.revokedAt,
         session.status !== AgentVaultSessionStatus.Revoked,
         session.stats,
+        session.llmUsage,
         metadataEntries.length
       ].filter(Boolean).length
     : 0;
@@ -455,6 +457,11 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                   {session.stats && (
                     <DetailRow label="Requests">
                       <SessionRequestCount stats={session.stats} />
+                    </DetailRow>
+                  )}
+                  {session.llmUsage && (
+                    <DetailRow label="Estimated Cost">
+                      <SessionLlmCostDetail usage={session.llmUsage} />
                     </DetailRow>
                   )}
                 </DetailSection>

@@ -39,7 +39,7 @@ type TAuthSignupDep = {
   authDAL: TAuthDALFactory;
   userDAL: TUserDALFactory;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "updateById">;
-  orgService: Pick<TOrgServiceFactory, "createOrganization" | "findOrganizationById">;
+  orgService: Pick<TOrgServiceFactory, "createOrganization">;
   orgDAL: TOrgDALFactory;
   tokenService: TAuthTokenServiceFactory;
   smtpService: TSmtpService;
@@ -226,7 +226,7 @@ export const authSignupServiceFactory = ({
       user = { ...user, isEmailVerified: true };
     } else {
       // isAccepted guard should have been caught in beginEmailSignupProcess, but defend here too.
-      throw new Error("Invalid or expired verification request");
+      throw new BadRequestError({ message: "Invalid or expired verification request" });
     }
 
     const appCfg = getConfig();

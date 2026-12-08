@@ -10,6 +10,7 @@ import { registerAzureDevOpsSyncRouter } from "./azure-devops-sync-router";
 import { registerAzureEntraIdScimSyncRouter } from "./azure-entra-id-scim-sync-router";
 import { registerAzureKeyVaultSyncRouter } from "./azure-key-vault-sync-router";
 import { registerBitbucketSyncRouter } from "./bitbucket-sync-router";
+import { registerBuildkiteSyncRouter } from "./buildkite-sync-router";
 import { registerCamundaSyncRouter } from "./camunda-sync-router";
 import { registerChecklySyncRouter } from "./checkly-sync-router";
 import { registerCircleCISyncRouter } from "./circleci-sync-router";
@@ -113,5 +114,6 @@ export const SECRET_SYNC_REGISTER_ROUTER_MAP: Record<SecretSync, (server: Fastif
   [SecretSync.Daytona]: registerDaytonaSyncRouter,
   [SecretSync.Keeper]: registerKeeperSyncRouter,
   [SecretSync.Jenkins]: registerJenkinsSyncRouter,
-  [SecretSync.Coolify]: registerCoolifySyncRouter
+  [SecretSync.Coolify]: registerCoolifySyncRouter,
+  [SecretSync.Buildkite]: registerBuildkiteSyncRouter
 };

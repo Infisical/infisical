@@ -20,6 +20,19 @@ type SecretScanningDataSourceSchemaOpts = {
   isConnectionRequired: boolean;
 };
 
+// The config keys every data source type has; each type's config schema extends this. Each key has a default, so a
+// data source saved before the key existed reads as the default. Read them only through `getSecretScanningSharedConfig`:
+// the stored config can lack keys its type says are there.
+export const SecretScanningSharedConfigSchema = z.object({
+  isScanMergeCommitsEnabled: z
+    .boolean()
+    .default(true)
+    .describe(SecretScanningDataSources.CONFIG.SHARED.isScanMergeCommitsEnabled)
+});
+
+export const getSecretScanningSharedConfig = ({ config }: { config?: unknown }) =>
+  SecretScanningSharedConfigSchema.parse(config ?? {});
+
 export const BaseSecretScanningDataSourceSchema = ({
   type,
   isConnectionRequired

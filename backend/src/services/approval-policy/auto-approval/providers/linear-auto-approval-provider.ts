@@ -21,6 +21,7 @@ import {
 import {
   anyOf,
   AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createCreatedRelativeToChangeConstraints,
   createOptionsErrorWrapper,
   includesIgnoreCase,
   testValueIsOneOf
@@ -31,16 +32,7 @@ import {
   TAutoApprovalProvider,
   TAutoApprovalProviderDeps
 } from "../auto-approval-types";
-
-export const LINEAR_SUBMITTED_ISSUE_SUBJECT = "submitted-issue";
-
-export enum LinearIssueConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Status = "status",
-  Team = "team",
-  Label = "label",
-  StatusSetBy = "status-set-by"
-}
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
 
 export type TLinearIssueFacts = {
   // Stays the same when the issue moves to another team and gets a new identifier
@@ -52,6 +44,7 @@ export type TLinearIssueFacts = {
   statusNames: Record<string, string>;
   teamKey: string | null;
   labels: string[];
+  createdAt: string | null;
   assignee: { matchesRequester: boolean; reason: string | null } | null;
   statusSetter: { email: string | null; reason: string | null } | null;
 };
@@ -223,6 +216,12 @@ const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAu
 const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
   values.map((value) => facts.statusNames?.[value] ?? value);
 
+const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinearIssueFacts>({
+  appName: "Linear",
+  noun: "issue",
+  getRecord: ({ identifier, createdAt }) => ({ id: identifier, createdAt })
+});
+
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
 export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnection> = {
@@ -270,6 +269,7 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
             : {},
           teamKey: issue.team?.key ?? null,
           labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
+          createdAt: issue.createdAt ?? null,
           assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
             ? matchAssigneeToRequester({ ...issue, identifier }, ctx)
             : null,
@@ -373,7 +373,9 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
               ? { pass: true }
               : { pass: false, reason: `status wasn't set by ${anyOf(values)}` };
           }
-        }
+        },
+        [LinearIssueConstraint.CreatedAfterChange]: createdRelativeToChange.after,
+        [LinearIssueConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
   }

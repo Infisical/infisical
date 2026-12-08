@@ -1,3 +1,4 @@
+import { TAutoApprovalConfig, TAutoApprovalConfigResponse } from "../approvalPolicies/types";
 import { EnforcementLevel } from "../policies/enums";
 import { ProjectEnv } from "../projects/types";
 
@@ -14,6 +15,11 @@ export type TSecretApprovalPolicy = {
   allowedSelfApprovals: boolean;
   bypassForMachineIdentities: boolean;
   enforceOnSecretImports: boolean;
+  autoApproval?: TAutoApprovalConfigResponse;
+};
+
+export type TSecretApprovalBoardPolicy = Omit<TSecretApprovalPolicy, "autoApproval"> & {
+  hasAutoApproval: boolean;
 };
 
 export enum ApproverType {
@@ -95,6 +101,7 @@ export type TCreateSecretPolicyDTO = {
   allowedSelfApprovals: boolean;
   bypassForMachineIdentities?: boolean;
   enforceOnSecretImports?: boolean;
+  autoApproval?: TAutoApprovalConfig;
 };
 
 export type TUpdateSecretPolicyDTO = {
@@ -108,6 +115,7 @@ export type TUpdateSecretPolicyDTO = {
   bypassForMachineIdentities?: boolean;
   enforceOnSecretImports?: boolean;
   enforcementLevel?: EnforcementLevel;
+  autoApproval?: TAutoApprovalConfig;
   // for invalidating list
   projectId: string;
   environments?: string[];

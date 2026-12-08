@@ -282,6 +282,7 @@ export enum TableName {
   PamResourceFavorite = "pam_resource_favorites",
   PamDomain = "pam_domains",
   PamAccountPolicy = "pam_account_policies",
+  PamDeviceVerification = "pam_device_verifications",
   AgentVaultAccessBundle = "agent_vault_access_bundles",
   AgentVaultService = "agent_vault_services",
   AgentVaultServiceCustomHeader = "agent_vault_service_custom_headers",
@@ -296,6 +297,9 @@ export enum TableName {
   AgentVaultSessionService = "agent_vault_session_services",
   AgentVaultSessionSkill = "agent_vault_session_skills",
   AgentVaultSessionStats = "agent_vault_session_stats",
+  AgentVaultSessionLlmUsage = "agent_vault_session_llm_usage",
+  AgentVaultSessionLlmUnknownUsage = "agent_vault_session_llm_unknown_usage",
+  AgentVaultSessionCountedChunk = "agent_vault_session_counted_chunks",
   AgentVaultDelegation = "agent_vault_delegations",
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",
@@ -510,18 +514,6 @@ export enum ProjectType {
   PAM = "pam",
   AgentVault = "agent-vault"
 }
-
-// These products resolve every non-admin slug to their member rule set, so a viewer, no-access or
-// custom role would promise less access than it grants. Write paths reject those roles outright;
-// rows written before a product joined this list are not re-validated.
-const ADMIN_MEMBER_ONLY_PRODUCT_LABELS: Partial<Record<ProjectType, string>> = {
-  [ProjectType.CertificateManager]: "Certificate Manager",
-  [ProjectType.PAM]: "Privileged Access Manager",
-  [ProjectType.AgentVault]: "Agent Vault"
-};
-
-export const getAdminMemberOnlyProductLabel = (projectType?: string | null) =>
-  projectType ? ADMIN_MEMBER_ONLY_PRODUCT_LABELS[projectType as ProjectType] : undefined;
 
 export enum OrganizationActionScope {
   ChildOrganization = "child-organization-only",

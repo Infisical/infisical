@@ -6,7 +6,7 @@ import { ApiDocsTags, KUBERNETES_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -52,7 +52,7 @@ export const registerIdentityKubernetesRouter = async (server: FastifyZodProvide
     method: "POST",
     url: "/kubernetes-auth/login",
     config: {
-      rateLimit: writeLimit
+      rateLimit: identityLoginLimit
     },
     schema: {
       hide: false,
@@ -73,6 +73,7 @@ export const registerIdentityKubernetesRouter = async (server: FastifyZodProvide
         })
       }
     },
+    preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
         const { identityKubernetesAuth, accessToken, identityAccessToken, identity } =

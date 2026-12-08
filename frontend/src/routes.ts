@@ -1,5 +1,7 @@
 import { index, layout, rootRoute, route, VirtualRouteNode } from "@tanstack/virtual-file-routes";
 
+import { v4Routes } from "./pages/v4/routes";
+
 const middleware = (fileName: string, virtualRoutes: VirtualRouteNode[]) =>
   layout(`middlewares/${fileName}`, virtualRoutes);
 
@@ -480,6 +482,7 @@ export const routes = rootRoute("root.tsx", [
   route("/shared/new", "public/ShareSecretPage/route.tsx"),
   route("/secret-request/secret/$secretRequestId", "public/ViewSecretRequestByIDPage/route.tsx"),
   route("/share-secret", "public/ShareSecretPage/legacy-route.tsx"),
+  v4Routes,
   route("/cli-redirect", "auth/CliRedirectPage/route.tsx"),
   route("/account-blocked", "auth/AccountBlockedPage/route.tsx"),
   middleware("restrict-login-signup.tsx", [

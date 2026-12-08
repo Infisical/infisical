@@ -210,6 +210,7 @@ Qovery
 Northflank
 Portainer
 Coolify
+Buildkite
 Fly.io
 DigitalOcean
 Cloudflare
@@ -723,3 +724,7 @@ gVisor
 
 # --- Surfaced by the Agent Vault E2B guide ---
 SOCKS5
+
+# --- Surfaced by the Agent Vault guide catalog ---
+Ashby
+Droplet

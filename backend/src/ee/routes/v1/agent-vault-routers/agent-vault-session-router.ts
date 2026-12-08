@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AgentVaultSessionLlmUsageViewSchema } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-schemas";
 import {
   agentVaultSessionLabelSchema,
   agentVaultSessionLabelUpdateSchema,
@@ -82,7 +83,8 @@ const SessionWithAccessBundleSchema = SessionSchema.extend({
   accessBundle: SessionAccessBundleSchema.nullable().describe(AGENT_VAULT.SESSION.accessBundleRead),
   services: SessionServicesSchema,
   skills: SessionSkillsSchema,
-  stats: SessionStatsSchema.nullable().describe(AGENT_VAULT.SESSION.stats)
+  stats: SessionStatsSchema.nullable().describe(AGENT_VAULT.SESSION.stats),
+  llmUsage: AgentVaultSessionLlmUsageViewSchema.nullable()
 });
 
 // CLI 0.43.132+ and the Python SDK send the list form. Keep until 2027-01-04, then remove.
@@ -119,7 +121,34 @@ const EXAMPLE_SESSION = {
   accessBundle: EXAMPLE_ACCESS_BUNDLE,
   services: [],
   skills: [],
-  stats: { requests: 1284, brokered: 1102 }
+  stats: { requests: 1284, brokered: 1102 },
+  llmUsage: {
+    estimatedCostUsd: 1.8423,
+    requests: 214,
+    inputTokens: 182400,
+    outputTokens: 61250,
+    cacheReadInputTokens: 2310000,
+    cacheWriteInputTokens: 96000,
+    unpricedRequests: 0,
+    unknownRequests: 2,
+    models: [
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-5-5",
+        requests: 212,
+        inputTokens: 182400,
+        outputTokens: 61250,
+        cacheReadInputTokens: 2310000,
+        cacheWriteInputTokens: 96000,
+        webSearchRequests: 0,
+        estimatedCostUsd: 1.8423,
+        unpricedRequests: 0,
+        calls: 212,
+        unpricedCalls: 0
+      }
+    ],
+    unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 2 }]
+  }
 };
 
 // What a session that lists services by name reads back, matching the create example's request.

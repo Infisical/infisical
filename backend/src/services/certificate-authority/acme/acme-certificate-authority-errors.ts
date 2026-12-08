@@ -19,7 +19,19 @@ export class AcmeRateLimitError extends Error {
   }
 }
 
-const ACME_ERROR_URN_PREFIX = "urn:ietf:params:acme:error:";
+// An error response from an ACME server; type and detail are set only when the body is an ACME problem document.
+export class AcmeProblemError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly type?: string,
+    public readonly detail?: string
+  ) {
+    super(detail || type || `HTTP ${status}`);
+    this.name = "AcmeProblemError";
+  }
+}
+
+export const ACME_ERROR_URN_PREFIX = "urn:ietf:params:acme:error:";
 
 const RATE_LIMIT_URN = `${ACME_ERROR_URN_PREFIX}rateLimited`;
 

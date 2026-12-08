@@ -1,0 +1,76 @@
+---
+title: "Verify a signature"
+description: "Check a signature with a KMS key from the Go SDK."
+---
+
+`client.Kms().Signing().VerifyData()` checks a signature that [`SignData`](/sdks/languages/go/kms/sign) made.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.KmsVerifyDataOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="KeyId" type="string" required>
+      The ID of the key that signed the data.
+    </ResponseField>
+    <ResponseField name="Data" type="string" required>
+      The data that was signed, encoded in base64.
+    </ResponseField>
+    <ResponseField name="Signature" type="string" required>
+      The signature that `SignData` returned, encoded in base64.
+    </ResponseField>
+    <ResponseField name="SigningAlgorithm" type="string" required>
+      The algorithm that signed the data.
+    </ResponseField>
+    <ResponseField name="IsDigest" type="bool" default="false">
+      Whether `Data` is a hash of the data that was signed.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.KmsVerifyDataResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="SignatureValid" type="bool">
+      `true` if the signature is valid.
+    </ResponseField>
+    <ResponseField name="KeyId" type="string">
+      The ID of the key.
+    </ResponseField>
+    <ResponseField name="SigningAlgorithm" type="string">
+      The algorithm that the signature was checked with.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+import "encoding/base64"
+
+result, err := client.Kms().Signing().VerifyData(infisical.KmsVerifyDataOptions{
+	KeyId:            "<key-id>",
+	Data:             base64.StdEncoding.EncodeToString([]byte("release-v1.4.0")),
+	Signature:        base64.StdEncoding.EncodeToString(signature),
+	SigningAlgorithm: "RSASSA_PSS_SHA_256",
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(result.SignatureValid)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "signatureValid": true,
+  "keyId": "1f2a3b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c",
+  "signingAlgorithm": "RSASSA_PSS_SHA_256"
+}
+```
+
+</ResponseExample>

@@ -1,16 +1,21 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { CliCapability, cliSupports, isCliUserAgent } from "@app/lib/cli-version/cli-version-fns";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
@@ -33,13 +38,16 @@ import {
   resolveGatewayAccountType,
   resolveSelectedHost
 } from "../pam-account/pam-account-schemas";
+import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
 import {
   assertGatewaySupportsRecording,
   combineGatewayOptions,
   recordingGatewayOptions
 } from "../pam-session-recording/pam-recording-backends";
+import { TPamSessionEventChunkDALFactory } from "../pam-session-recording/pam-recording-chunk-dal";
 import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
+import { assertPostgresRecordingQuota } from "../pam-session-recording/pam-recording-quota-fns";
 import { decryptSessionKey, generateSessionRecordingSecrets } from "../pam-session-recording/pam-recording-secrets";
 import {
   accountTypeSupportsSessionLogMasking,
@@ -83,10 +91,12 @@ import {
   pamSessionRemainingSeconds,
   reportPamSessionEnded,
   resolvePamSessionDistinctId,
+  publishPamSessionTerminated,
   sendPamSessionCancellationSignal
 } from "./pam-session-fns";
 
 type TPamSessionServiceFactoryDep = {
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
   pamSessionDAL: Pick<
     TPamSessionDALFactory,
     | "findAccessibleByProjectId"
@@ -99,6 +109,8 @@ type TPamSessionServiceFactoryDep = {
     | "updateById"
     | "claimRecordingSecrets"
     | "activateSession"
+    | "countLivePostgresRecordingInOrgTree"
+    | "countLiveCliSessionsForActor"
   >;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails" | "findOne">;
   pamFolderDAL: Pick<TPamFolderDALFactory, "findOne">;
@@ -126,6 +138,10 @@ type TPamSessionServiceFactoryDep = {
     "checkGrant" | "getAccessStatusBatch" | "getFolderPolicyConfigured"
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
+  pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TPamSessionServiceFactory = ReturnType<typeof pamSessionServiceFactory>;
@@ -154,7 +170,12 @@ export const pamSessionServiceFactory = ({
   userService,
   orgDAL,
   pamAccessRequestService,
-  telemetryService
+  telemetryService,
+  licenseService,
+  keyStore,
+  pamSessionEventChunkDAL,
+  pamDevicePostureService,
+  eventBusService
 }: TPamSessionServiceFactoryDep) => {
   const decrypt = async (projectId: string, blob: Buffer): Promise<Record<string, unknown>> => {
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -555,7 +576,8 @@ export const pamSessionServiceFactory = ({
     mfaSessionId,
     tokenVersionId,
     accessMethod = PamAccessMethod.Cli,
-    targetHost
+    targetHost,
+    deviceVerificationId
   }: {
     path: string;
     projectId: string;
@@ -570,6 +592,7 @@ export const pamSessionServiceFactory = ({
     tokenVersionId?: string;
     accessMethod?: PamAccessMethod;
     targetHost?: string;
+    deviceVerificationId?: string;
   }) => {
     const account = await resolveAccountByPath(projectId, path);
 
@@ -585,6 +608,43 @@ export const pamSessionServiceFactory = ({
     await checkAccount(account.id, account.folderId, projectId, PamResourcePermissionActions.LaunchSessions, actor);
 
     const trimmedReason = reason?.trim() || null;
+
+    // An AWS IAM account with a gateway brokers CLI sessions through it, where credentials are re-minted
+    // as they expire. The console, and any account without a gateway, gets credentials directly.
+    const awsIamThroughGateway =
+      account.accountType === PamAccountType.AwsIam &&
+      accessMethod === PamAccessMethod.Cli &&
+      Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
+
+    // Before MFA, so a refused launch keeps the MFA step. Every launch but the AWS console is stored as a CLI session.
+    const storesCliSession = !(
+      account.accountType === PamAccountType.AwsIam &&
+      !awsIamThroughGateway &&
+      accessMethod === PamAccessMethod.Web
+    );
+    if (storesCliSession) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+      if (resourceLimits.max(ResourceLimit.PamCliSessionsPerUser) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PamCliSessionsPerUser,
+          used: await pamSessionDAL.countLiveCliSessionsForActor(
+            isUserActor ? { userId: actor.principal.id } : { identityId: actor.principal.id },
+            actor.org.rootOrgId
+          ),
+          describe: (max) =>
+            `You already have the maximum of ${max} active PAM CLI sessions. Close a session you no longer need, or wait for one to expire, before starting another.`
+        });
+      }
+    }
+    if (account.accountType !== PamAccountType.AwsIam || awsIamThroughGateway) {
+      await assertPostgresRecordingQuota(
+        { licenseService, pamSessionEventChunkDAL, pamSessionDAL, keyStore },
+        account,
+        actor.org
+      );
+    }
+    // The device is checked before MFA, so a CLI retrying with a device check can reuse its MFA session
+    const { grant: deviceGrant } = await pamDevicePostureService.enforce({ account, deviceVerificationId, actor });
 
     if (policy.requireMfa) {
       if (!isUserActor) {
@@ -621,7 +681,7 @@ export const pamSessionServiceFactory = ({
     }
 
     const launchAccessRemainingMs = await pamPermissionService.getLaunchAccessRemainingMs({
-      actor: { type: actor.principal.type, id: actor.principal.id } as TGrantActor,
+      actor: Actor.fromPrincipal(actor.principal),
       projectId,
       account
     });
@@ -670,8 +730,9 @@ export const pamSessionServiceFactory = ({
         });
       }
       // A null expiresAt means a never-expiring grant per the checkGrant contract
-      if (grant.expiresAt) {
-        const grantRemainingMs = new Date(grant.expiresAt).getTime() - Date.now();
+      const grantExpiresAt = deviceGrant ? deviceGrant.expiresAt : grant.expiresAt;
+      if (grantExpiresAt) {
+        const grantRemainingMs = new Date(grantExpiresAt).getTime() - Date.now();
         if (grantRemainingMs <= 0) {
           throw new ForbiddenRequestError({
             name: "PAM_GRANT_EXPIRED",
@@ -689,13 +750,6 @@ export const pamSessionServiceFactory = ({
         message: "A reason is required to access this account"
       });
     }
-
-    // An AWS IAM account with a gateway brokers CLI sessions through it, where credentials are re-minted
-    // as they expire. The console, and any account without a gateway, gets credentials directly.
-    const awsIamThroughGateway =
-      account.accountType === PamAccountType.AwsIam &&
-      accessMethod === PamAccessMethod.Cli &&
-      Boolean(account.gatewayId ?? account.templateGatewayId ?? account.gatewayPoolId ?? account.templateGatewayPoolId);
 
     if (
       awsIamThroughGateway &&
@@ -891,27 +945,39 @@ export const pamSessionServiceFactory = ({
       );
     });
 
-    await pamSessionDAL.activateSession(session.id);
-    await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
-
-    const certs = await gatewayV2Service.getPAMConnectionDetails({
-      gatewayId: effectiveGatewayId,
-      sessionId: session.id,
-      accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
-      host: connectHost,
-      port: gatewayTarget.port,
-      duration: sessionDurationMs,
-      actorMetadata: {
-        id: actor.principal.id,
-        type: actor.principal.type,
-        name: user?.email ?? actorName
-      },
-      // The platform dials for web sessions, so only a CLI caller is gated on its version.
-      clientSupportsDirect:
-        accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
-    });
+    // A launch that fails after the row exists must not leave it live, or it holds a session cap slot until it expires.
+    const certs = await (async () => {
+      try {
+        await pamSessionDAL.activateSession(session.id);
+        await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
+        return await gatewayV2Service.getPAMConnectionDetails({
+          gatewayId: effectiveGatewayId,
+          sessionId: session.id,
+          accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
+          host: connectHost,
+          port: gatewayTarget.port,
+          duration: sessionDurationMs,
+          actorMetadata: {
+            id: actor.principal.id,
+            type: actor.principal.type,
+            name: user?.email ?? actorName
+          },
+          // The platform dials for web sessions, so only a CLI caller is gated on its version.
+          clientSupportsDirect:
+            accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
+        });
+      } catch (err) {
+        await pamSessionDAL
+          .endSessionById(session.id)
+          .catch((endErr) =>
+            logger.error(endErr, `Failed to end PAM session after a failed launch [sessionId=${session.id}]`)
+          );
+        throw err;
+      }
+    })();
 
     if (!certs) {
+      await pamSessionDAL.endSessionById(session.id);
       throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
     }
 
@@ -998,6 +1064,8 @@ export const pamSessionServiceFactory = ({
     if (!updated) {
       throw new BadRequestError({ message: "Session could not be terminated" });
     }
+
+    publishPamSessionTerminated(eventBusService, sessionId);
 
     if (session.gatewayId) {
       const user = await userDAL.findById(ctx.principal.id);

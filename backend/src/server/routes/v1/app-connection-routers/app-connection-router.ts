@@ -63,6 +63,10 @@ import {
   SanitizedBitbucketConnectionSchema
 } from "@app/services/app-connection/bitbucket";
 import {
+  BuildkiteConnectionListItemSchema,
+  SanitizedBuildkiteConnectionSchema
+} from "@app/services/app-connection/buildkite";
+import {
   CamundaConnectionListItemSchema,
   SanitizedCamundaConnectionSchema
 } from "@app/services/app-connection/camunda";
@@ -271,6 +275,10 @@ import {
   SanitizedSalesforceConnectionSchema
 } from "@app/services/app-connection/salesforce";
 import {
+  SentinelOneConnectionListItemSchema,
+  SanitizedSentinelOneConnectionSchema
+} from "@app/services/app-connection/sentinelone";
+import {
   SanitizedServiceNowConnectionSchema,
   ServiceNowConnectionListItemSchema
 } from "@app/services/app-connection/servicenow";
@@ -411,6 +419,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedPortainerConnectionSchema.options,
   ...SanitizedJenkinsConnectionSchema.options,
   ...SanitizedCoolifyConnectionSchema.options,
+  ...SanitizedBuildkiteConnectionSchema.options,
   ...SanitizedQoveryConnectionSchema.options,
   ...SanitizedLiteLLMConnectionSchema.options,
   ...SanitizedFireworksConnectionSchema.options,
@@ -427,6 +436,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedJiraConnectionSchema.options,
   ...SanitizedClickHouseConnectionSchema.options,
   ...SanitizedIncidentIoConnectionSchema.options,
+  ...SanitizedSentinelOneConnectionSchema.options,
   ...SanitizedLinearConnectionSchema.options,
   ...SanitizedRfc2136ConnectionSchema.options
 ]);
@@ -516,6 +526,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   PortainerConnectionListItemSchema,
   JenkinsConnectionListItemSchema,
   CoolifyConnectionListItemSchema,
+  BuildkiteConnectionListItemSchema,
   QoveryConnectionListItemSchema,
   LiteLLMConnectionListItemSchema,
   FireworksConnectionListItemSchema,
@@ -532,6 +543,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   JiraConnectionListItemSchema,
   ClickHouseConnectionListItemSchema,
   IncidentIoConnectionListItemSchema,
+  SentinelOneConnectionListItemSchema,
   LinearConnectionListItemSchema,
   Rfc2136ConnectionListItemSchema
 ]);

@@ -1,0 +1,89 @@
+---
+title: "List delegations"
+description: "List Agent Vault delegations with the Go SDK."
+---
+
+`client.AgentVault().Delegations().List()` lists the [delegations](/documentation/platform/agent-vault/sessions-on-behalf-of-users) in an Agent Vault project. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="options" type="infisical.AgentVaultListDelegationsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list delegations from.
+    </ResponseField>
+    <ResponseField name="MachineIdentityIDs" type="[]string">
+      The IDs of up to 100 machine identities, to list only their delegations.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="100">
+      The maximum number of delegations to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of delegations to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultListDelegationsResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Delegations" type="[]infisical.AgentVaultDelegation">
+      The matching delegations, up to `Limit` of them, without `MissingAccessBundles`. To get `MissingAccessBundles`, call [`Get`](/sdks/languages/go/agent-vault/get-delegation).
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching delegations.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Delegations().List(infisical.AgentVaultListDelegationsOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+```go With filters
+result, err := client.AgentVault().Delegations().List(infisical.AgentVaultListDelegationsOptions{
+	ProjectID:          "<project-id>",
+	MachineIdentityIDs: []string{"<machine-identity-id>"},
+	Limit:              100,
+	Offset:             0,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "delegations": [
+    {
+      "machineIdentity": {
+        "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+        "name": "deploy-bot"
+      },
+      "scope": "selected",
+      "users": [
+        {
+          "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "username": "jsmith@example.com",
+          "email": "jsmith@example.com",
+          "firstName": "Jo",
+          "lastName": "Smith",
+          "addedAt": "2026-11-20T10:00:00Z"
+        }
+      ],
+      "groups": [],
+      "createdAt": "2026-11-20T10:00:00Z",
+      "updatedAt": "2026-11-20T10:00:00Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

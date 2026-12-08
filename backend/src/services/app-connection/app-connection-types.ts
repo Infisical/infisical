@@ -106,6 +106,12 @@ import {
   TValidateBitbucketConnectionCredentialsSchema
 } from "./bitbucket";
 import {
+  TBuildkiteConnection,
+  TBuildkiteConnectionConfig,
+  TBuildkiteConnectionInput,
+  TValidateBuildkiteConnectionCredentialsSchema
+} from "./buildkite";
+import {
   TCamundaConnection,
   TCamundaConnectionConfig,
   TCamundaConnectionInput,
@@ -497,6 +503,12 @@ import {
   TValidateSalesforceConnectionCredentialsSchema
 } from "./salesforce";
 import {
+  TSentinelOneConnection,
+  TSentinelOneConnectionConfig,
+  TSentinelOneConnectionInput,
+  TValidateSentinelOneConnectionCredentialsSchema
+} from "./sentinelone";
+import {
   TServiceNowConnection,
   TServiceNowConnectionConfig,
   TServiceNowConnectionInput,
@@ -691,6 +703,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TPortainerConnection
   | TJenkinsConnection
   | TCoolifyConnection
+  | TBuildkiteConnection
   | THasuraCloudConnection
   | TQoveryConnection
   | TLiteLLMConnection
@@ -708,6 +721,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TSentinelOneConnection
   | TLinearConnection
   | TRfc2136Connection
 );
@@ -804,6 +818,7 @@ export type TAppConnectionInput = { id: string } & (
   | TPortainerConnectionInput
   | TJenkinsConnectionInput
   | TCoolifyConnectionInput
+  | TBuildkiteConnectionInput
   | THasuraCloudConnectionInput
   | TQoveryConnectionInput
   | TLiteLLMConnectionInput
@@ -821,6 +836,7 @@ export type TAppConnectionInput = { id: string } & (
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
+  | TSentinelOneConnectionInput
   | TLinearConnectionInput
   | TRfc2136ConnectionInput
 );
@@ -951,6 +967,7 @@ export type TAppConnectionConfig =
   | TPortainerConnectionConfig
   | TJenkinsConnectionConfig
   | TCoolifyConnectionConfig
+  | TBuildkiteConnectionConfig
   | THasuraCloudConnectionConfig
   | TQoveryConnectionConfig
   | TLiteLLMConnectionConfig
@@ -968,6 +985,7 @@ export type TAppConnectionConfig =
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
+  | TSentinelOneConnectionConfig
   | TLinearConnectionConfig
   | TRfc2136ConnectionConfig;
 
@@ -1055,6 +1073,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidatePortainerConnectionCredentialsSchema
   | TValidateJenkinsConnectionCredentialsSchema
   | TValidateCoolifyConnectionCredentialsSchema
+  | TValidateBuildkiteConnectionCredentialsSchema
   | TValidateHasuraCloudConnectionCredentialsSchema
   | TValidateQoveryConnectionCredentialsSchema
   | TValidateLiteLLMConnectionCredentialsSchema
@@ -1072,6 +1091,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
+  | TValidateSentinelOneConnectionCredentialsSchema
   | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 

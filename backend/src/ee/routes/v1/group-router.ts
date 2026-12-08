@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { GroupsSchema, IdentitiesSchema, OrgMembershipRole, ProjectsSchema } from "@app/db/schemas";
+import { GroupsSchema, IdentitiesSchema, ProjectsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   FilterMemberType,
@@ -15,7 +15,6 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
@@ -24,11 +23,6 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 const GroupIdentityResponseSchema = IdentitiesSchema.pick({
   id: true,
   name: true
-});
-
-const GroupWithRoleSchema = GroupsSchema.extend({
-  role: z.string(),
-  roleId: z.string().nullish()
 });
 
 // Member/identity search matches free-form user names, emails, and machine-identity names, so allow
@@ -49,179 +43,6 @@ const MEMBER_SEARCH_INVALID_MESSAGE =
   "Invalid search: only letters, numbers, spaces, and the characters - . _ @ + ' / : are allowed.";
 
 export const registerGroupRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    url: "/",
-    method: "POST",
-    config: {
-      rateLimit: writeLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    schema: {
-      hide: false,
-      operationId: "createGroup",
-      tags: [ApiDocsTags.Groups],
-      body: z.object({
-        name: z.string().trim().min(1).max(255).describe(GROUPS.CREATE.name),
-        slug: slugSchema({ min: 5, max: 255 }).optional().describe(GROUPS.CREATE.slug),
-        role: z.string().trim().min(1).default(OrgMembershipRole.NoAccess).describe(GROUPS.CREATE.role)
-      }),
-      response: {
-        200: GroupsSchema
-      }
-    },
-    handler: async (req) => {
-      const group = await server.services.group.createGroup({
-        actor: req.actor,
-        ...req.body
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.CREATE_GROUP,
-          metadata: {
-            groupId: group.id,
-            name: group.name,
-            slug: group.slug,
-            role: req.body.role
-          }
-        }
-      });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            groupId: group.id,
-            name: group.name
-          }
-        })
-        .catch(() => {});
-
-      return group;
-    }
-  });
-
-  server.route({
-    url: "/:id",
-    method: "GET",
-    config: {
-      rateLimit: readLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    schema: {
-      hide: false,
-      operationId: "getGroupById",
-      tags: [ApiDocsTags.Groups],
-      params: z.object({
-        id: z.string().trim().uuid().describe(GROUPS.GET_BY_ID.id)
-      }),
-      response: {
-        200: GroupWithRoleSchema.extend({
-          customRoleSlug: z.string().nullable()
-        })
-      }
-    },
-    handler: async (req) => {
-      const group = await server.services.group.getGroupById({
-        actor: req.actor,
-        id: req.params.id
-      });
-
-      return group;
-    }
-  });
-
-  server.route({
-    url: "/",
-    method: "GET",
-    config: {
-      rateLimit: readLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    schema: {
-      hide: false,
-      operationId: "listGroups",
-      tags: [ApiDocsTags.Groups],
-      response: {
-        200: GroupWithRoleSchema.array()
-      }
-    },
-    handler: async (req) => {
-      const groups = await server.services.org.getOrgGroups({
-        actor: req.actor,
-        orgId: req.actor.orgId
-      });
-
-      return groups;
-    }
-  });
-
-  server.route({
-    url: "/:id",
-    method: "PATCH",
-    config: {
-      rateLimit: writeLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    schema: {
-      hide: false,
-      operationId: "updateGroup",
-      tags: [ApiDocsTags.Groups],
-      params: z.object({
-        id: z.string().trim().uuid().describe(GROUPS.UPDATE.id)
-      }),
-      body: z
-        .object({
-          name: z.string().trim().min(1).max(255).describe(GROUPS.UPDATE.name),
-          slug: slugSchema({ min: 5, max: 255 }).describe(GROUPS.UPDATE.slug),
-          role: z.string().trim().min(1).describe(GROUPS.UPDATE.role)
-        })
-        .partial(),
-      response: {
-        200: GroupsSchema
-      }
-    },
-    handler: async (req) => {
-      const group = await server.services.group.updateGroup({
-        id: req.params.id,
-        actor: req.actor,
-        ...req.body
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.UPDATE_GROUP,
-          metadata: {
-            groupId: group.id,
-            name: req.body.name,
-            slug: req.body.slug,
-            role: req.body.role
-          }
-        }
-      });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            groupId: group.id,
-            name: group.name
-          }
-        })
-        .catch(() => {});
-
-      return group;
-    }
-  });
-
   server.route({
     url: "/:id",
     method: "DELETE",

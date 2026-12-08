@@ -67,6 +67,7 @@ const PRODUCT_ACCESS = [
       },
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },

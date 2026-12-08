@@ -1,0 +1,33 @@
+---
+title: "Errors"
+description: "Handle errors in the Rust SDK."
+---
+
+If a call fails, it returns an `InfisicalError`. These are the variants you're most likely to see:
+
+| Variant | When the SDK returns it |
+| --- | --- |
+| `HttpError { status, message }` | Infisical returned an error response. `status` holds the [HTTP status code](/api-reference/overview/errors#common-status-codes), and `message` holds the body of the response, which describes the error. |
+| `RequestError` | The SDK couldn't send the request or read the response, such as because it couldn't reach Infisical, the request timed out, or the response wasn't in the shape that the SDK expects |
+| `NotAuthenticated` | You called a method before [`login`](/sdks/languages/rust/client#log-in) |
+| `Base64DecodeError` or `FromUtf8Error` | [`decode_base64`](/sdks/languages/rust/kms/decrypt) got data that isn't base64, or that doesn't decode to UTF-8 text |
+
+This example creates a secret if it doesn't exist yet:
+
+```rust
+use infisical::secrets::{CreateSecretRequest, GetSecretRequest};
+use infisical::InfisicalError;
+
+let request = GetSecretRequest::builder("SESSION_KEY", "<project-id>", "dev").build();
+
+match client.secrets().get(request).await {
+    Ok(secret) => println!("{}", secret.secret_value),
+    Err(InfisicalError::HttpError { status, .. }) if status.as_u16() == 404 => {
+        let request = CreateSecretRequest::builder("SESSION_KEY", "<new-session-key>", "<project-id>", "dev").build();
+        client.secrets().create(request).await?;
+    }
+    Err(e) => return Err(e.into()),
+}
+```
+
+The SDK doesn't retry a request that fails. To retry one, call the method again.

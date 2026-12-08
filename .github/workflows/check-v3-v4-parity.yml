@@ -1,0 +1,33 @@
+name: Check v3/v4 parity
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  parity:
+    name: v3/v4 Parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: ☁️ Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            frontend/src
+            frontend/scripts
+      - name: 🔎 List changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api --paginate "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" -q '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed-files.txt"
+      - name: ⚖️ Check v3/v4 parity
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node frontend/scripts/check-v3-v4-parity.mjs --files "$RUNNER_TEMP/changed-files.txt"

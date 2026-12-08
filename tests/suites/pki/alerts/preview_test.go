@@ -11,7 +11,6 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
-	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -20,9 +19,9 @@ import (
 // filter and expires inside a 60-day window, one that matches but expires outside it,
 // and one inside the window that does not match.
 type previewSet struct {
-	g               *pki.Graph
-	filterValue     string
-	matched, others uuid.UUID
+	g           *pki.Graph
+	filterValue string
+	matched     uuid.UUID
 }
 
 func newPreviewSet(t *testing.T, tn *harness.Tenant) previewSet {
@@ -33,12 +32,8 @@ func newPreviewSet(t *testing.T, tn *harness.Tenant) previewSet {
 	long.Attributes.Ttl = new("120d")
 	matched := g.Issue(t, pki.ServerCertificate("short."+marker+".preview.test")).ID
 	g.Issue(t, long)
-	return previewSet{
-		g:           g,
-		filterValue: marker,
-		matched:     matched,
-		others:      g.Issue(t, pki.ServerCertificate(id.Short()+".unmatched.test")).ID,
-	}
+	g.Issue(t, pki.ServerCertificate(id.Short()+".unmatched.test"))
+	return previewSet{g: g, filterValue: marker, matched: matched}
 }
 
 // preview asks, as actor, which certificates an expiry alert warning 60 days ahead
@@ -69,7 +64,7 @@ func TestAlertPreview(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should leave out a certificate whose common name does not match the filter", func(t *testing.T) {
+	t.Run("should list only the certificate whose common name matches and that expires inside the alert window", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -80,9 +75,7 @@ func TestAlertPreview(t *testing.T) {
 		res := preview(t, tn.Admin, set.filterValue)
 
 		// Assert
-		ids := previewIDs(t, res)
-		require.NotContains(t, ids, set.others)
-		require.Contains(t, ids, set.matched)
+		require.Equal(t, []uuid.UUID{set.matched}, previewIDs(t, res))
 	})
 
 	t.Run("should refuse a Product Member who cannot read alerts", func(t *testing.T) {
@@ -98,27 +91,5 @@ func TestAlertPreview(t *testing.T) {
 		// Assert
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
 		require.NotContains(t, string(res.Body), set.matched.String())
-	})
-}
-
-func TestAlertPreview_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should list only the matching certificate that expires inside the alert window", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `The preview sets showPreview, and findMatchingCertificates (pki-alert-v2-dal.ts)
-			checks showPreview before alertBefore, so the window is ignored and a certificate
-			expiring after it is listed too.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		set := newPreviewSet(t, tn)
-
-		// Action
-		res := preview(t, tn.Admin, set.filterValue)
-
-		// Assert
-		require.Equal(t, []uuid.UUID{set.matched}, previewIDs(t, res))
 	})
 }
