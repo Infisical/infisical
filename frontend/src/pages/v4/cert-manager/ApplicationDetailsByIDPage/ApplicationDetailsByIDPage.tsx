@@ -281,7 +281,7 @@ const Page = () => {
   if (isPending && !error) return <Loader size="page" label="Loading application" />;
   if (isForbidden(error) || isForbidden(permissions.error))
     return (
-      <AccessRestricted layout="detail" missing={[labelledPermission("Access", applicationName)]} />
+      <AccessRestricted layout="cards" missing={[labelledPermission("Access", applicationName)]} />
     );
   if (!application)
     return (

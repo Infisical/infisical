@@ -7,20 +7,18 @@
   align-items: center;
 }
 .backdrop {
-  --access-ghost-opacity: 0.75;
-  --access-ghost-blur: 2px;
+  --access-ghost-opacity: 1;
+  --access-ghost-blur: 1px;
   position: absolute;
   inset: 0;
   z-index: -1;
   display: flex;
   flex-direction: column;
-  gap: var(--cipher-space-12);
   overflow: hidden;
   opacity: var(--access-ghost-opacity);
   filter: blur(var(--access-ghost-blur));
   pointer-events: none;
   user-select: none;
-  mask-image: linear-gradient(to bottom, var(--cipher-ink) 35%, transparent 100%);
 }
 /* v4-check-ignore page-css-frame -- drawn only at page level; inside a frame the card is display: contents */
 .card {
@@ -38,86 +36,6 @@
 }
 .page[data-framed] .card {
   display: contents;
-}
-.toolbar {
-  display: flex;
-  gap: var(--cipher-space-8);
-}
-.search {
-  flex: 1;
-  max-width: 24rem;
-  height: var(--cipher-size-row);
-  background: var(--cipher-line-soft);
-}
-.action {
-  width: 7rem;
-  height: var(--cipher-size-row);
-  margin-left: auto;
-  background: var(--cipher-line-soft);
-}
-.table {
-  display: grid;
-}
-.ghostRow {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--cipher-space-24);
-  height: var(--cipher-size-row);
-  padding-inline: var(--cipher-space-16);
-  border-bottom: var(--cipher-size-control-border) solid var(--cipher-line);
-}
-.ghostRow:first-child {
-  background: var(--cipher-line-soft);
-}
-.ghostRow span {
-  height: var(--cipher-space-8);
-  background: var(--cipher-line);
-}
-.ghostRow span:first-child {
-  width: 60%;
-}
-.ghostRow:nth-child(even) span:first-child {
-  width: 45%;
-}
-.ghostRow span:not(:first-child) {
-  width: 50%;
-}
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cipher-size-card-min)), 1fr));
-  gap: var(--cipher-space-16);
-}
-.ghostCard {
-  height: var(--cipher-size-ghost-card);
-  background: var(--cipher-line-soft);
-}
-.detail {
-  display: grid;
-  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
-  gap: var(--cipher-space-16);
-}
-.aside {
-  display: grid;
-  align-content: start;
-  gap: var(--cipher-space-12);
-  padding: var(--cipher-space-16);
-  background: var(--cipher-line-soft);
-}
-.aside span {
-  height: var(--cipher-space-8);
-  background: var(--cipher-line);
-}
-.aside span:nth-child(odd) {
-  width: 70%;
-}
-.main {
-  display: grid;
-  gap: var(--cipher-space-16);
-}
-.section {
-  height: calc(5 * var(--cipher-size-row));
-  background: var(--cipher-line-soft);
 }
 .block {
   display: flex;
@@ -156,17 +74,6 @@
 }
 .row dd {
   color: var(--cipher-ink);
-}
-@media (max-width: 40rem) {
-  .detail {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ghostRow span:last-child {
-    display: none;
-  }
-  .ghostRow {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
 }
 @media (max-width: 30rem) {
   .card {

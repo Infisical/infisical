@@ -268,7 +268,7 @@ export const OrgIdentityDetail = () => {
   if (!can(OrgPermissionIdentityActions.Read))
     return (
       <AccessRestricted
-        layout="detail"
+        layout="cards"
         missing={[orgPermission(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity)]}
       />
     );

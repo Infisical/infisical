@@ -311,7 +311,7 @@ export const TemplateDetail = ({
   else if (!canRead)
     body = (
       <AccessRestricted
-        layout="detail"
+        layout="cards"
         missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
       />
     );

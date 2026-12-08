@@ -461,7 +461,7 @@ export const SecretSyncDetailsByIDPage = () => {
   if (!permission.can(ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs))
     return (
       <AccessRestricted
-        layout="detail"
+        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionSecretSyncActions.Read,

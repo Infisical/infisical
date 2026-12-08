@@ -418,7 +418,7 @@ const Page = () => {
   const can = (action: SignerPermissionActions) =>
     Boolean(access?.permission.can(action, SignerPermissionSub.Signer));
   if (!can(SignerPermissionActions.Read))
-    return <AccessRestricted layout="detail" missing={[labelledPermission("Read", signer.name)]} />;
+    return <AccessRestricted layout="cards" missing={[labelledPermission("Read", signer.name)]} />;
   return <SignerDetail orgId={orgId} signer={signer} can={can} />;
 };
 

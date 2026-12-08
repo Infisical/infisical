@@ -14,13 +14,9 @@ import { saved } from "./toast";
 
 import styles from "./access-restricted.module.css";
 
-export type AccessRestrictedLayout = "table" | "cards" | "detail";
+export type AccessRestrictedLayout = "table" | "cards";
 
 const NONE: readonly MissingPermission[] = [];
-const ROWS = ["a", "b", "c", "d", "e", "f", "g", "h"];
-const CARDS = ["a", "b", "c", "d", "e", "f"];
-const FACTS = ["a", "b", "c", "d", "e"];
-
 const copyFor = (count: number) => {
   if (!count) return { title: "You don't have access", body: "Ask an admin for access." };
   if (count === 1)
@@ -32,44 +28,8 @@ const copyFor = (count: number) => {
 };
 
 const Backdrop = ({ layout }: { layout: AccessRestrictedLayout }) => (
-  <div className={styles.backdrop} data-layout={layout} aria-hidden="true" inert>
-    {layout === "table" && (
-      <>
-        <div className={styles.toolbar}>
-          <span className={styles.search} />
-          <span className={styles.action} />
-        </div>
-        <div className={styles.table}>
-          {ROWS.map((id) => (
-            <div key={id} className={styles.ghostRow}>
-              <span />
-              <span />
-              <span />
-            </div>
-          ))}
-        </div>
-      </>
-    )}
-    {layout === "cards" && (
-      <div className={styles.cards}>
-        {CARDS.map((id) => (
-          <span key={id} className={styles.ghostCard} />
-        ))}
-      </div>
-    )}
-    {layout === "detail" && (
-      <div className={styles.detail}>
-        <div className={styles.aside}>
-          {FACTS.map((id) => (
-            <span key={id} />
-          ))}
-        </div>
-        <div className={styles.main}>
-          <span className={styles.section} />
-          <span className={styles.section} />
-        </div>
-      </div>
-    )}
+  <div className={styles.backdrop} aria-hidden="true" inert>
+    <Empty ghost={layout === "cards" ? "cards" : "rows"} />
   </div>
 );
 

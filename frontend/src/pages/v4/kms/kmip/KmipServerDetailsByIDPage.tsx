@@ -95,7 +95,7 @@ export const KmipServerDetailsByIDPage = () => {
   if (!can(OrgKmipServerPermissionActions.ListKmipServers))
     return (
       <AccessRestricted
-        layout="detail"
+        layout="cards"
         missing={[
           orgPermission(
             OrgKmipServerPermissionActions.ListKmipServers,

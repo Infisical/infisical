@@ -437,7 +437,7 @@ export const ProjectIdentityDetail = () => {
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title="Machine identity" />
         <AccessRestricted
-          layout="detail"
+          layout="cards"
           missing={[
             projectPermission(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity)
           ]}

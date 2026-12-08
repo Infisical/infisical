@@ -447,7 +447,7 @@ const CaDetailScreen = ({
   if (caBlock(permission, ProjectPermissionCertificateAuthorityActions.Read, ca.name))
     return (
       <AccessRestricted
-        layout="detail"
+        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionCertificateAuthorityActions.Read,
