@@ -400,13 +400,16 @@ export const OverviewPage = () => {
     ALL_ENVIRONMENTS,
     { tabLocal: true }
   );
-  const linkedEnvironments = search.environments.join(",");
+  const isProjectEnvironment = (slug: string) =>
+    projectEnvironments.some((environment) => environment.value === slug);
+  const linkedEnvironmentIds = search.environments.filter(isProjectEnvironment);
+  const linkedEnvironments = linkedEnvironmentIds.join(",");
   useEffect(() => {
     if (linkedEnvironments) setStoredEnvironmentIds(linkedEnvironments.split(","));
   }, [linkedEnvironments, setStoredEnvironmentIds]);
-  const environmentIds = (
-    search.environments.length ? search.environments : storedEnvironmentIds
-  ).filter((slug) => projectEnvironments.some((environment) => environment.value === slug));
+  const environmentIds = linkedEnvironmentIds.length
+    ? linkedEnvironmentIds
+    : storedEnvironmentIds.filter(isProjectEnvironment);
   const visibleEnvironments = projectEnvironments.filter(
     (environment) => !environmentIds.length || environmentIds.includes(environment.value)
   );
