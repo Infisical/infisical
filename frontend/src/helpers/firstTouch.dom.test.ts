@@ -48,6 +48,7 @@ describe("captureFirstTouch after an OAuth return", () => {
   afterEach(() => {
     clearCookie();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   test("restores the copy saved before the redirect instead of recording the return page", () => {
@@ -65,6 +66,18 @@ describe("captureFirstTouch after an OAuth return", () => {
       utmSource: "google",
       landingPage: "https://infisical.com/pricing?utm_source=google"
     });
+  });
+
+  test("ignores a saved copy older than an OAuth round trip", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    setCookie({ v: 1, utmSource: "old-campaign" });
+    preserveFirstTouch();
+    clearCookie();
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+
+    captureFirstTouch();
+
+    expect(getFirstTouch()).toEqual({ landingPage: "https://app.infisical.com/login" });
   });
 
   test("records the current page when nothing was saved", () => {
