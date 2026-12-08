@@ -43,6 +43,27 @@ const cleanValue = (value: unknown): string | undefined => {
   return cleaned || undefined;
 };
 
+// App URLs can carry a bearer ID in the path (a shared secret link opens with no account), so on an app host only
+// these public entry pages keep their path; every other app page is reduced to its origin. Marketing pages on
+// infisical.com and external referrers keep their path.
+const APP_ATTRIBUTION_PATHS = new Set([
+  "/",
+  "/login",
+  "/signup",
+  "/signup/sso",
+  "/signupinvite",
+  "/shared/new"
+]);
+
+const isAppHost = (hostname: string) =>
+  hostname.endsWith(".infisical.com") && hostname !== "www.infisical.com";
+
+const getAttributionPath = ({ hostname, pathname }: URL) => {
+  if (!isAppHost(hostname)) return pathname;
+  const appPath = pathname.replace(/^\/v4(?=\/|$)/, "").replace(/\/+$/, "") || "/";
+  return APP_ATTRIBUTION_PATHS.has(appPath) ? pathname : "/";
+};
+
 /**
  * Reduces a URL to origin, path and (optionally) the attribution query params. App URLs carry invite tokens and
  * verification codes in their query strings, so nothing else may be stored or sent.
@@ -61,7 +82,7 @@ export const sanitizeAttributionUrl = (
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
 
-  const sanitized = new URL(`${parsed.origin}${parsed.pathname}`);
+  const sanitized = new URL(`${parsed.origin}${getAttributionPath(parsed)}`);
   if (keepAttributionParams) {
     Object.keys(ATTRIBUTION_PARAMS).forEach((param) => {
       const paramValue = cleanValue(parsed.searchParams.get(param));

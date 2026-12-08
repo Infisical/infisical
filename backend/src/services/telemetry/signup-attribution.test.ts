@@ -33,6 +33,43 @@ describe("sanitizeAttributionUrl", () => {
   });
 });
 
+describe("sanitizeAttributionUrl on app hosts", () => {
+  test("drops a path that can carry a bearer ID, such as a shared secret link", () => {
+    expect(
+      sanitizeAttributionUrl("https://app.infisical.com/shared/secret/abc123?utm_source=x", {
+        keepAttributionParams: true
+      })
+    ).toBe("https://app.infisical.com/?utm_source=x");
+    expect(
+      sanitizeAttributionUrl("https://eu.infisical.com/v4/shared/secret/abc123", { keepAttributionParams: false })
+    ).toBe("https://eu.infisical.com/");
+    expect(
+      sanitizeAttributionUrl("https://app.infisical.com/secret-request/secret/req1", { keepAttributionParams: true })
+    ).toBe("https://app.infisical.com/");
+  });
+
+  test("keeps public entry pages and marketing site paths", () => {
+    expect(sanitizeAttributionUrl("https://app.infisical.com/v4/signup/", { keepAttributionParams: true })).toBe(
+      "https://app.infisical.com/v4/signup/"
+    );
+    expect(sanitizeAttributionUrl("https://app.infisical.com/login", { keepAttributionParams: true })).toBe(
+      "https://app.infisical.com/login"
+    );
+    expect(sanitizeAttributionUrl("https://infisical.com/blog/post", { keepAttributionParams: true })).toBe(
+      "https://infisical.com/blog/post"
+    );
+    expect(sanitizeAttributionUrl("https://www.infisical.com/pricing", { keepAttributionParams: true })).toBe(
+      "https://www.infisical.com/pricing"
+    );
+  });
+
+  test("never sends a shared secret path from the first-touch cookie to HubSpot", () => {
+    expect(buildHubSpotFirstTouchFields({ landingPage: "https://app.infisical.com/shared/secret/abc123" })).toEqual([
+      { name: "first_touch_landing_page", value: "https://app.infisical.com/" }
+    ]);
+  });
+});
+
 describe("parseFirstTouchCookie", () => {
   const value = { utmSource: "test", landingPage: "https://infisical.com/?utm_source=test", unknownKey: "x" };
 
