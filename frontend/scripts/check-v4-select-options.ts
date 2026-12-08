@@ -73,7 +73,7 @@ const boundNames = (pattern: Node | null | undefined): string[] => {
 
 type Binding =
   | { kind: "value"; node: Node; file: string }
-  | { kind: "enum"; size: number }
+  | { kind: "enum"; names: string[] }
   | { kind: "input" };
 type Scoped = Binding & { scope: [number, number] };
 type Env = ReadonlyMap<string, { node: Node; file: string; env: Env }>;
@@ -103,7 +103,13 @@ const scopedBindings = (file: string, name: string, seen: Set<string>): Scoped[]
         found.push({ kind: "input", scope });
     } else if (node.type === "TSEnumDeclaration" && (node.id as { name: string }).name === name) {
       const body = node.body as { members?: unknown[] } | undefined;
-      found.push({ kind: "enum", size: (body?.members ?? []).length, scope });
+      found.push({
+        kind: "enum",
+        names: ((body?.members ?? []) as { id: { name?: string; value?: string } }[]).map(
+          (member) => member.id.name ?? member.id.value ?? ""
+        ),
+        scope
+      });
     } else if (
       node.type === "FunctionDeclaration" &&
       (node.id as { name?: string } | null)?.name === name
@@ -191,43 +197,56 @@ const unwrap = (node: Node) => {
   return current;
 };
 
-/** How many keys a record holds, following spreads of other records; undefined when any part comes from data. */
-const keyCount = (node: Node, file: string, depth: number): number | undefined => {
+const keyName = (property: Node) => {
+  const key = property.key as { type: string; name?: string; value?: unknown; start: number };
+  if (property.computed) return `#${key.start}`;
+  return key.name ?? String(key.value);
+};
+
+/** The keys a record holds, following spreads of other records; undefined when any part comes from data. */
+const keyNames = (node: Node, file: string, depth: number): Set<string> | undefined => {
   const object = unwrap(node);
   if (depth > 40 || object.type !== "ObjectExpression") return undefined;
-  return (object.properties as Node[]).reduce<number | undefined>((total, property) => {
-    if (total === undefined) return undefined;
-    if (property.type !== "SpreadElement") return total + 1;
-    const argument = unwrap(property.argument as Node);
-    if (argument.type === "ObjectExpression") {
-      const inner = keyCount(argument, file, depth + 1);
-      return inner === undefined ? undefined : total + inner;
+  const names = new Set<string>();
+  for (const property of object.properties as Node[]) {
+    if (property.type !== "SpreadElement") names.add(keyName(property));
+    else {
+      const argument = unwrap(property.argument as Node);
+      let inner: Set<string> | undefined;
+      if (argument.type === "ObjectExpression") inner = keyNames(argument, file, depth + 1);
+      else if (argument.type === "Identifier") {
+        const sets = bindings(file, argument.name as string, new Set(), argument.start).map(
+          (item) => bindingKeys(item, depth + 1)
+        );
+        if (sets.length && sets.every((set) => set !== undefined))
+          inner = (sets as Set<string>[]).reduce((largest, set) =>
+            set.size > largest.size ? set : largest
+          );
+      }
+      if (!inner) return undefined;
+      inner.forEach((name) => names.add(name));
     }
-    if (argument.type !== "Identifier") return undefined;
-    const sizes = bindings(file, argument.name as string, new Set(), argument.start).map((item) =>
-      bindingKeys(item, depth + 1)
-    );
-    if (!sizes.length || sizes.some((size) => size === undefined)) return undefined;
-    return total + Math.max(...(sizes as number[]));
-  }, 0);
+  }
+  return names;
 };
 
-const bindingKeys = (binding: Binding, depth: number): number | undefined => {
-  if (binding.kind === "enum") return binding.size;
+const keyCount = (node: Node, file: string, depth: number) => keyNames(node, file, depth)?.size;
+
+const bindingKeys = (binding: Binding, depth: number): Set<string> | undefined => {
+  if (binding.kind === "enum") return new Set(binding.names);
   if (binding.kind !== "value") return undefined;
-  return keyCount(binding.node, binding.file, depth);
+  return keyNames(binding.node, binding.file, depth);
 };
 
-/** The identifier a spread draws from, through filter, map and sort calls, so a list split into parts is counted once. */
+/** The identifier a spread filters, so a list split into parts by filters is counted once. */
 const spreadSource = (node: Node): string | undefined => {
   const current = unwrap(node);
   if (current.type === "Identifier") return current.name as string;
-  if (current.type === "CallExpression") {
-    const callee = current.callee as Node;
-    if (callee.type === "MemberExpression" && !callee.computed)
-      return spreadSource(callee.object as Node);
-  }
-  return undefined;
+  if (current.type !== "CallExpression") return undefined;
+  const callee = current.callee as Node;
+  if (callee.type !== "MemberExpression" || callee.computed) return undefined;
+  if ((callee.property as { name: string }).name !== "filter") return undefined;
+  return spreadSource(callee.object as Node);
 };
 
 const sourceText = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
@@ -285,7 +304,7 @@ export const countOptions = (
         return { dynamic: `${name} comes from props or data` };
       return most(
         found.map((item) => {
-          if (item.kind === "enum") return { count: item.size };
+          if (item.kind === "enum") return { count: item.names.length };
           if (item.kind === "value")
             return countOptions(item.node, item.file, depth + 1, item.file === file ? env : noEnv);
           return { dynamic: name };
@@ -354,14 +373,14 @@ export const countOptions = (
                   named.name as string,
                   new Set(),
                   named.start
-                ).map((item) => bindingKeys(item, depth + 1));
+                ).map((item) => bindingKeys(item, depth + 1)?.size);
                 if (sizes.length && sizes.every((size) => size !== undefined))
                   return { count: Math.max(...(sizes as number[])) };
               }
               return { dynamic: text() };
             }
             const sizes = bindings(file, target.name as string, new Set(), target.start).map(
-              (item) => bindingKeys(item, depth + 1)
+              (item) => bindingKeys(item, depth + 1)?.size
             );
             if (sizes.length && sizes.every((size) => size !== undefined))
               return { count: Math.max(...(sizes as number[])) };
