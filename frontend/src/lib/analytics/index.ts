@@ -1,3 +1,4 @@
+import { isPostHogEnabled } from "@app/components/analytics/posthog";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 
 import {
@@ -8,8 +9,17 @@ import {
   ThemePreferenceChangedProperties,
   UiVersion
 } from "./events";
+import { type FeedbackSubmission, feedbackSurveyProperties } from "./feedback";
 
 export const analytics = {
+  isFeedbackAvailable: isPostHogEnabled,
+  captureFeedback(orgId: string, submission: FeedbackSubmission) {
+    this.captureForOrganization(
+      AnalyticsEvent.FeedbackSurveySent,
+      orgId,
+      feedbackSurveyProperties(submission)
+    );
+  },
   captureThemePreferenceChanged(properties: ThemePreferenceChangedProperties) {
     const telemetry = new Telemetry().getInstance();
     telemetry.capture(AnalyticsEvent.ThemePreferenceChanged, properties);
@@ -51,6 +61,8 @@ export const analytics = {
 };
 
 export { AnalyticsEvent };
+export { FEEDBACK_MAX_LENGTH, feedbackPage } from "./feedback";
+export type { FeedbackSentiment } from "./feedback";
 export type {
   BillingCancellationAction,
   FolderAccessChangeSource,

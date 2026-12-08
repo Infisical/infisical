@@ -1,10 +1,27 @@
-import type { PostHog } from "posthog-js";
+import type { CaptureResult, PostHog, Properties } from "posthog-js";
 import posthog from "posthog-js";
 
 import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
 let initializationAttempted = false;
+
+const PAGE_URL_PROPERTY = /^\$.*(url|pathname|referrer|referring_domain)$/;
+
+const withoutPageUrls = (properties?: Properties) =>
+  properties &&
+  Object.fromEntries(Object.entries(properties).filter(([key]) => !PAGE_URL_PROPERTY.test(key)));
+
+// Feedback carries its own route-level page, so the concrete URL (resource names, folder paths) stays out.
+const scrubFeedbackUrls = (result: CaptureResult | null) =>
+  result?.event === "survey sent"
+    ? {
+        ...result,
+        properties: withoutPageUrls(result.properties) ?? {},
+        $set: withoutPageUrls(result.$set),
+        $set_once: withoutPageUrls(result.$set_once)
+      }
+    : result;
 
 export const isPostHogEnabled = () =>
   typeof window !== "undefined" &&
@@ -39,7 +56,8 @@ export const initPostHog = (): PostHog | undefined => {
       disable_surveys: true,
       disable_conversations: true,
       disable_web_experiments: true,
-      disable_external_dependency_loading: true
+      disable_external_dependency_loading: true,
+      before_send: scrubFeedbackUrls
     });
     postHogClient = posthog;
   } catch (error) {
