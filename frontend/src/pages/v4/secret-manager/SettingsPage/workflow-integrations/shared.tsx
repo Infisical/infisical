@@ -46,7 +46,7 @@ export const SheetForm = ({
   lead,
   pending = false,
   loading = false,
-  saveDisabled = false,
+  saveDisabledReason,
   onSubmit,
   children
 }: {
@@ -54,7 +54,7 @@ export const SheetForm = ({
   lead?: ReactNode;
   pending?: boolean;
   loading?: boolean;
-  saveDisabled?: boolean;
+  saveDisabledReason?: string;
   onSubmit?: () => void;
   children?: ReactNode;
 }) => {
@@ -73,7 +73,7 @@ export const SheetForm = ({
             form={formId}
             variant="accent"
             loading={pending}
-            disabled={saveDisabled || loading}
+            disabledReason={loading ? "Wait for the settings to load" : saveDisabledReason}
           >
             Save
           </Button>

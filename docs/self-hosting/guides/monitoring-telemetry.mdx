@@ -1272,6 +1272,40 @@ The secret service caches encrypted secret payloads to avoid redundant decryptio
   </Accordion>
 </AccordionGroup>
 
+### Secret read size metrics (InfisicalCore)
+
+These metrics show how large the responses to requests to list secrets are. Infisical records them for every request to list secrets, whether the cache served the request or not.
+
+If a response is larger than [`SECRET_READ_LARGE_RESPONSE_BYTES`](/self-hosting/configuration/envars#param-secret-read-large-response-bytes), Infisical also logs a warning with the project, environment, secret path, and the user or machine identity that made the request. Use the warning to find the folder that the large response came from.
+
+<AccordionGroup>
+  <Accordion title="Secret Read Bytes">
+    **Metric Name**: `infisical.secret.read.bytes`
+
+    **Type**: Histogram
+
+    **Unit**: `By`
+
+    **Description**: Size of the secrets that a request to list secrets returned, before compression, recorded once per request.
+
+    **Attributes**:
+      - `cache.result` (string): `hit` or `miss`
+  </Accordion>
+
+  <Accordion title="Secret Read Large Response">
+    **Metric Name**: `infisical.secret.read.large_response.count`
+
+    **Type**: Counter
+
+    **Unit**: `{request}`
+
+    **Description**: Requests to list secrets whose response was larger than `SECRET_READ_LARGE_RESPONSE_BYTES`. Use this metric to alert when a project starts reading very large folders.
+
+    **Attributes**:
+      - `cache.result` (string): `hit` or `miss`
+  </Accordion>
+</AccordionGroup>
+
 ### Secret list limit metrics (InfisicalCore)
 
 Infisical records the `infisical.secret.read_budget.*` and `infisical.secret.read.*` metrics if [`SECRET_READ_CONCURRENCY_LIMIT_MODE`](/self-hosting/configuration/envars) is `observe` or `enforce`. They show how close each instance is to the number of secrets it can hold in memory for requests to list secrets, and how many of those requests Infisical refuses. In `observe` mode, Infisical refuses no request, and the metrics show how many requests `enforce` mode would refuse.

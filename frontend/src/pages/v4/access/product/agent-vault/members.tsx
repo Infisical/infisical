@@ -33,7 +33,7 @@ import { useV4Session } from "../../../data/session/contract";
 import { useProjectPermission } from "../../permissions";
 import { useProjectScope } from "../../project/scope";
 import { failed, saved } from "../../toast";
-import { Gate } from "../../ui";
+import { RESTRICTED } from "../../ui";
 import { InviteMembersDialog } from "./members-invite-dialog";
 import {
   ChangeRoleDialog,
@@ -126,16 +126,14 @@ export const AgentVaultMembersTab = () => {
           />
         }
         actions={
-          <Gate allowed={canAdd} reason="You don't have permission to add users to this project">
-            <Button
-              variant="accent"
-              icon="user-plus"
-              disabled={!canAdd}
-              onClick={() => setInviting(true)}
-            >
-              Add users
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="user-plus"
+            disabledReason={canAdd ? undefined : RESTRICTED}
+            onClick={() => setInviting(true)}
+          >
+            Add users
+          </Button>
         }
       />
       <DataTable

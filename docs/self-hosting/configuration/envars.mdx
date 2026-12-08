@@ -1278,6 +1278,10 @@ If the export type is set to `otlp`, you'll have to configure a value for `OTEL_
   Tokens for other namespaces, such as `database`, are left alone.
 </ParamField>
 
+<ParamField query="SECRET_READ_LARGE_RESPONSE_BYTES" type="int" default="33554432" optional>
+  The response size, in bytes, above which Infisical logs a request to list secrets and counts it in the [`infisical.secret.read.large_response.count`](/self-hosting/guides/monitoring-telemetry#secret-read-size-metrics-infisicalcore) metric. Infisical still returns the response.
+</ParamField>
+
 ## Identity auth method
 
 <ParamField

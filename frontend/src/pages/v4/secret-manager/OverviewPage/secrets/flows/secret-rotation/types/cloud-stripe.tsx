@@ -158,7 +158,9 @@ export function StripePermissionSelector({
                     type="button"
                     variant="outline"
                     size="xs"
-                    disabled={!visibleGroups.length}
+                    disabledReason={
+                      visibleGroups.length ? undefined : "No permissions match the filter"
+                    }
                     onClick={() => applyToVisible(level)}
                   >
                     {LEVEL_LABELS[level]}

@@ -326,8 +326,7 @@ const IncidentContactsTable = ({
         renderMenu: (row) => (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!canDelete}
-            description={canDelete ? undefined : RESTRICTED}
+            disabledReason={canDelete ? undefined : RESTRICTED}
             onSelect={() => onRemove(row)}
           >
             <Icon name="trash" />

@@ -331,7 +331,7 @@ const DeleteProject = ({ project, canDelete }: { project: Project; canDelete: bo
             <Button
               variant="danger-ghost"
               size="sm"
-              disabled={pending}
+              disabledReason={pending ? "Wait for the deletion to be scheduled" : undefined}
               onClick={() => setDialog("delete")}
             >
               Delete now

@@ -145,19 +145,14 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
                   <Icon name="copy" />
                   Copy policy ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={Boolean(editBlocked)}
-                  description={editBlocked}
-                  onSelect={() => setEditing(policy)}
-                >
+                <DropdownMenuItem disabledReason={editBlocked} onSelect={() => setEditing(policy)}>
                   <Icon name="pencil" />
                   Edit policy
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(policy)}
                 >
                   <Icon name="trash" />

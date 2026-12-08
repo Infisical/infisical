@@ -16,7 +16,12 @@ import {
   LocalRefreshOutcome,
   normalizeHttpMethod,
   recordLocalRefreshRunMetric,
+  recordSecretReadBytesMetric,
+  recordSecretSizeLimitExceededMetric,
   registerInfrastructureMetrics,
+  SecretCacheAccessResult,
+  SecretRateLimitOutcome,
+  SecretSizeLimit,
   shouldRecordHighCardinalityMetrics
 } from "./metrics";
 import { INFISICAL_CORE_METER_ATTRIBUTES } from "./telemetry-attributes";
@@ -237,5 +242,35 @@ describe("local refresh metrics", () => {
       (point) => point.attributes["job.name"] === "disabled"
     );
     expect(runs).toHaveLength(0);
+  });
+
+  test("records every secret read's size by cache result, and counts only the large ones", async () => {
+    recordSecretReadBytesMetric({ bytes: 2048, cacheResult: SecretCacheAccessResult.HIT, isLarge: false });
+    recordSecretReadBytesMetric({ bytes: 362_807_296, cacheResult: SecretCacheAccessResult.MISS, isLarge: true });
+
+    const sizes = await collectPoints("infisical.secret.read.bytes");
+    const sumFor = (cacheResult: string) =>
+      (sizes.find((point) => point.attributes["cache.result"] === cacheResult)?.value as unknown as { sum: number })
+        ?.sum;
+    expect(sumFor("hit")).toBe(2048);
+    expect(sumFor("miss")).toBe(362_807_296);
+
+    const large = await collectPoints("infisical.secret.read.large_response.count");
+    expect(large.map((point) => [point.attributes, point.value])).toEqual([[{ "cache.result": "miss" }, 1]]);
+  });
+
+  test("counts size limit refusals by limit and outcome, keeping both labels through the allowlist", async () => {
+    recordSecretSizeLimitExceededMetric({ limit: SecretSizeLimit.Value, outcome: SecretRateLimitOutcome.Refused });
+    recordSecretSizeLimitExceededMetric({ limit: SecretSizeLimit.Folder, outcome: SecretRateLimitOutcome.WouldRefuse });
+    recordSecretSizeLimitExceededMetric({ limit: SecretSizeLimit.Folder, outcome: SecretRateLimitOutcome.WouldRefuse });
+
+    const points = await collectPoints("infisical.secret.size_limit.exceeded.count");
+    expect(points.map((point) => [point.attributes, point.value])).toEqual(
+      expect.arrayContaining([
+        [{ "size_limit.name": "value", outcome: "refused" }, 1],
+        [{ "size_limit.name": "folder", outcome: "would_refuse" }, 2]
+      ])
+    );
+    expect(points).toHaveLength(2);
   });
 });

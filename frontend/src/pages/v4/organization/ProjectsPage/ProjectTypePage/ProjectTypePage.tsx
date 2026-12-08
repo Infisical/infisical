@@ -346,7 +346,12 @@ const NoProjects = ({
       icon={productOf(projectType).folder}
       title={`No ${productOf(projectType).label} projects yet`}
       actions={
-        <Button variant="outline" icon="plus" disabled={!canCreate} onClick={onCreate}>
+        <Button
+          variant="outline"
+          icon="plus"
+          disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+          onClick={onCreate}
+        >
           Create project
         </Button>
       }
@@ -640,11 +645,10 @@ const AllProjects = ({
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
-            disabled
-            description={
+            disabledReason={
               project.isDirectMember
-                ? "Ask a project admin to upgrade this project first."
-                : "You have access through a group. Ask a group admin to remove your access."
+                ? "Ask a project admin to upgrade this project first"
+                : "You have access through a group. Ask a group admin to remove your access"
             }
           >
             <Icon name="x" />
@@ -1145,7 +1149,12 @@ const ProjectTypeContent = ({
     onCreate: startCreate
   };
   const newProject = (
-    <Button variant="accent" icon="plus" disabled={!canCreate} onClick={startCreate}>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+      onClick={startCreate}
+    >
       New project
     </Button>
   );
@@ -1155,15 +1164,7 @@ const ProjectTypeContent = ({
         <PageHeader
           title={productOf(projectType).label}
           description={productOf(projectType).blurb}
-          actions={
-            canCreate ? (
-              newProject
-            ) : (
-              <Tooltip content="You don't have permission to create projects">
-                <span>{newProject}</span>
-              </Tooltip>
-            )
-          }
+          actions={newProject}
         />
         {listView === ProjectListView.AllProjects && canRequestAccess ? (
           <AllProjects {...props} />

@@ -506,8 +506,7 @@ export const FolderAccessSection = ({
     renderMenu: (row) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canManage(row)}
-        description={canManage(row) ? undefined : RESTRICTED}
+        disabledReason={canManage(row) ? undefined : RESTRICTED}
         onSelect={() => setRemoving(row)}
       >
         <Icon name="trash" />

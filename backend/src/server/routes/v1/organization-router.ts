@@ -295,7 +295,15 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
           endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
           offset: z.coerce.number().default(0).describe(AUDIT_LOGS.EXPORT.offset),
           limit: z.coerce.number().max(1000).default(20).describe(AUDIT_LOGS.EXPORT.limit),
-          actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor)
+          actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor),
+          certificate: z
+            .string()
+            .trim()
+            .min(1)
+            .max(255)
+            .regex(new RE2("^[^\\x00-\\x1f\\x7f]+$"), "Certificate filter can't contain control characters")
+            .optional()
+            .describe(AUDIT_LOGS.EXPORT.certificate)
         })
         .superRefine((el, ctx) => {
           if (el.endDate && el.startDate) {

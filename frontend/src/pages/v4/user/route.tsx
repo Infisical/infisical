@@ -8,7 +8,7 @@ import { fetchOrganizations, organizationKeys } from "@app/hooks/api/organizatio
 import { V4PersonalSettingsLayout } from "./V4PersonalSettingsLayout";
 
 const SearchSchema = z.object({
-  selectedTab: z.enum(["general", "authentication", "api-keys"]).catch("general"),
+  selectedTab: z.enum(["general", "authentication"]).catch("general"),
   org: z.string().optional().catch(undefined)
 });
 

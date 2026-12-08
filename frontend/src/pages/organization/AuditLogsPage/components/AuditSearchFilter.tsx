@@ -71,7 +71,11 @@ const FILTER_PROPERTIES: FilterProperty[] = [
   { key: "project", hints: "project ID" },
   { key: "environment", hints: "e.g. production, staging, dev" },
   { key: "secret_path", hints: "e.g. /, /app, /services" },
-  { key: "secret_key", hints: "e.g. DATABASE_URL, API_KEY" }
+  { key: "secret_key", hints: "e.g. DATABASE_URL, API_KEY" },
+  {
+    key: "certificate",
+    hints: "common name, serial number, SHA-1 or SHA-256 thumbprint, or certificate ID"
+  }
 ];
 
 const PROJECT_DEPENDENT_KEYS = new Set(["environment", "secret_path", "secret_key"]);
@@ -82,8 +86,12 @@ const GENERIC_FILTER_KEYS = ["event", "class", "actor", "actor_id", "source"];
 // Per-product filter keys. Products not listed fall back to the full set (secrets default)
 const PRODUCT_FILTER_KEYS: Partial<Record<ProjectType, string[]>> = {
   [ProjectType.PAM]: GENERIC_FILTER_KEYS,
-  [ProjectType.AgentVault]: GENERIC_FILTER_KEYS
+  [ProjectType.AgentVault]: GENERIC_FILTER_KEYS,
+  [ProjectType.CertificateManager]: [...GENERIC_FILTER_KEYS, "certificate"]
 };
+
+// Offered org-wide and in the products that list them, never in the full-set fallback
+const PRODUCT_ONLY_FILTER_KEYS = new Set(["certificate"]);
 
 // Per-product example hints for the free-text event filter (products not listed use the default)
 const PRODUCT_EVENT_HINTS: Partial<Record<ProjectType, string>> = {
@@ -93,9 +101,10 @@ const PRODUCT_EVENT_HINTS: Partial<Record<ProjectType, string>> = {
 
 const getProductFilterProperties = (projectType?: ProjectType) => {
   const keys = projectType ? PRODUCT_FILTER_KEYS[projectType] : undefined;
-  const properties = keys
-    ? FILTER_PROPERTIES.filter((prop) => keys.includes(prop.key))
-    : FILTER_PROPERTIES;
+  let properties = FILTER_PROPERTIES;
+  if (keys) properties = FILTER_PROPERTIES.filter((prop) => keys.includes(prop.key));
+  else if (projectType)
+    properties = FILTER_PROPERTIES.filter((prop) => !PRODUCT_ONLY_FILTER_KEYS.has(prop.key));
 
   // Narrow event suggestions to the current product's events (secrets default shows all)
   const productEvents = projectType ? projectToEventsMap[projectType] : undefined;
@@ -634,6 +643,7 @@ export const appliedFiltersToLogFilter = (
   environment?: string;
   secretPath?: string;
   secretKey?: string;
+  certificate?: string;
 } => {
   const result: ReturnType<typeof appliedFiltersToLogFilter> = { eventType: [], eventClass: [] };
 
@@ -670,6 +680,9 @@ export const appliedFiltersToLogFilter = (
         break;
       case "secret_key":
         result.secretKey = value;
+        break;
+      case "certificate":
+        result.certificate = value;
         break;
       case "actor_id":
         result.actor = value;

@@ -455,8 +455,7 @@ const SessionLogSettingsCard = ({
               <DropdownMenuContent align="end">
                 {savedExternal?.appConnectionId && (
                   <DropdownMenuItem
-                    disabled={!canEditConnection}
-                    description={
+                    disabledReason={
                       canEditConnection
                         ? undefined
                         : "Session logs use an organization connection. Edit its credentials in Integrations."
