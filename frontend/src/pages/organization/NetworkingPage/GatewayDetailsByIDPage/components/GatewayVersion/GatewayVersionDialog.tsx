@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -29,6 +31,7 @@ import {
   isGatewayCliReleaseVersion,
   normalizeGatewayCliVersion
 } from "@app/hooks/api/gateways-v2/utils";
+import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 
 const formSchema = z
   .object({
@@ -50,14 +53,19 @@ type TFormData = z.infer<typeof formSchema>;
 type FormProps = {
   gateway: TGatewayV2;
   onClose: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
   updateGateway: ReturnType<typeof useUpdateGateway>;
 };
 
-const GatewayVersionForm = ({ gateway, onClose, updateGateway }: FormProps) => {
+const GatewayVersionForm = ({ gateway, onClose, onDirtyChange, updateGateway }: FormProps) => {
   const scopeVariant = useScopeVariant();
   const { mode: currentMode, pinnedVersion } = gateway.autoUpdate;
 
-  const { control, handleSubmit } = useForm<TFormData>({
+  const {
+    control,
+    handleSubmit,
+    formState: { isDirty }
+  } = useForm<TFormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       mode: currentMode,
@@ -69,6 +77,10 @@ const GatewayVersionForm = ({ gateway, onClose, updateGateway }: FormProps) => {
     }
   });
   const mode = useWatch({ control, name: "mode" });
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const onFormSubmit = ({ mode: nextMode, version }: TFormData) => {
     const nextPinnedVersion = normalizeGatewayCliVersion(version);
@@ -195,22 +207,49 @@ type Props = {
 
 export const GatewayVersionDialog = ({ isOpen, onOpenChange, gateway }: Props) => {
   const updateGateway = useUpdateGateway();
+  const [isDirty, setIsDirty] = useState(false);
+
+  const close = () => {
+    setIsDirty(false);
+    onOpenChange(false);
+  };
+
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty, onDiscard: close });
+
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
+      onOpenChange(true);
+      return;
+    }
+    requestDiscard();
+  };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent isPending={updateGateway.isPending}>
-        <DialogHeader>
-          <DialogTitle>Gateway Version</DialogTitle>
-          <DialogDescription>
-            Choose which Infisical CLI version this gateway runs.
-          </DialogDescription>
-        </DialogHeader>
-        <GatewayVersionForm
-          gateway={gateway}
-          updateGateway={updateGateway}
-          onClose={() => onOpenChange(false)}
-        />
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+        <DialogContent isPending={updateGateway.isPending}>
+          <DialogHeader>
+            <DialogTitle>Gateway Version</DialogTitle>
+            <DialogDescription>
+              Choose which Infisical CLI version this gateway runs.
+            </DialogDescription>
+          </DialogHeader>
+          <GatewayVersionForm
+            gateway={gateway}
+            updateGateway={updateGateway}
+            onClose={close}
+            onDirtyChange={setIsDirty}
+          />
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your gateway version change will be lost."
+      />
+    </>
   );
 };
