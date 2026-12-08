@@ -39,6 +39,10 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
   route("/cli-redirect", "v4/auth/CliRedirectPage/route.tsx"),
   route("/agent-vault/oauth/callback", "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx"),
   route(
+    "/dynamic-secrets/oauth/callback",
+    "v4/secret-manager/DynamicSecretOAuthCallbackPage/route.tsx"
+  ),
+  route(
     "/organization/app-connections/$appConnection/oauth/callback",
     "v4/redirects/LegacyAppConnectionOauthCallbackRedirect/route.tsx"
   ),

@@ -10,6 +10,12 @@ import {
   useRevokeDynamicSecretLease
 } from "@app/hooks/api/dynamicSecretLease/mutation";
 import { useGetDynamicSecretLeases } from "@app/hooks/api/dynamicSecretLease/queries";
+import {
+  useAuthorizeDynamicSecretOAuthConnection,
+  useCompleteDynamicSecretOAuthCallback,
+  useDeleteDynamicSecretOAuthConnection
+} from "@app/hooks/api/dynamicSecretOAuthConnection/mutations";
+import { useListDynamicSecretOAuthConnections } from "@app/hooks/api/dynamicSecretOAuthConnection/queries";
 import { useDeleteWsEnvironment } from "@app/hooks/api/projects/queries";
 import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders/queries";
 import {
@@ -58,6 +64,11 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useCreateDynamicSecretLease,
   useRenewDynamicSecretLease,
   useRevokeDynamicSecretLease,
+  useDynamicSecretOAuthConnections: ({ enabled, ...dto }) =>
+    useListDynamicSecretOAuthConnections(dto, { enabled }),
+  useAuthorizeDynamicSecretOAuthConnection,
+  useCompleteDynamicSecretOAuthCallback,
+  useDeleteDynamicSecretOAuthConnection,
   useSecretVersions: useGetSecretVersion,
   useSecretVersionValue: useGetSecretVersionValue,
   useRedactSecretVersion: useRedactSecretValue,
