@@ -274,6 +274,7 @@ const (
 	TriggerAdminCronJobParamsJobNameDigicertOrderPolling                          TriggerAdminCronJobParamsJobName = "digicert-order-polling"
 	TriggerAdminCronJobParamsJobNameDigicertRevocationSync                        TriggerAdminCronJobParamsJobName = "digicert-revocation-sync"
 	TriggerAdminCronJobParamsJobNameFrequentResourceCleanup                       TriggerAdminCronJobParamsJobName = "frequent-resource-cleanup"
+	TriggerAdminCronJobParamsJobNameGatewayCliReleaseRefresh                      TriggerAdminCronJobParamsJobName = "gateway-cli-release-refresh"
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
@@ -20309,6 +20310,29 @@ const (
 	VerifyMfaJSONBodyMfaMethodWebauthn VerifyMfaJSONBodyMfaMethod = "webauthn"
 )
 
+// Defines values for ListGateways200JSONResponseBodyAutoUpdateMode.
+const (
+	ListGateways200JSONResponseBodyAutoUpdateModeLatest ListGateways200JSONResponseBodyAutoUpdateMode = "latest"
+	ListGateways200JSONResponseBodyAutoUpdateModeManual ListGateways200JSONResponseBodyAutoUpdateMode = "manual"
+	ListGateways200JSONResponseBodyAutoUpdateModePinned ListGateways200JSONResponseBodyAutoUpdateMode = "pinned"
+)
+
+// Defines values for ListGateways200JSONResponseBodyAutoUpdateStatusState.
+const (
+	ListGateways200JSONResponseBodyAutoUpdateStatusStateDisabled ListGateways200JSONResponseBodyAutoUpdateStatusState = "disabled"
+	ListGateways200JSONResponseBodyAutoUpdateStatusStateFailed   ListGateways200JSONResponseBodyAutoUpdateStatusState = "failed"
+	ListGateways200JSONResponseBodyAutoUpdateStatusStateIdle     ListGateways200JSONResponseBodyAutoUpdateStatusState = "idle"
+	ListGateways200JSONResponseBodyAutoUpdateStatusStatePending  ListGateways200JSONResponseBodyAutoUpdateStatusState = "pending"
+)
+
+// Defines values for GatewayHeartbeatJSONBody1AutoUpdateStatus.
+const (
+	GatewayHeartbeatJSONBody1AutoUpdateStatusDisabled GatewayHeartbeatJSONBody1AutoUpdateStatus = "disabled"
+	GatewayHeartbeatJSONBody1AutoUpdateStatusFailed   GatewayHeartbeatJSONBody1AutoUpdateStatus = "failed"
+	GatewayHeartbeatJSONBody1AutoUpdateStatusIdle     GatewayHeartbeatJSONBody1AutoUpdateStatus = "idle"
+	GatewayHeartbeatJSONBody1AutoUpdateStatusPending  GatewayHeartbeatJSONBody1AutoUpdateStatus = "pending"
+)
+
 // Defines values for CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary.
 const (
 	CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporaryFalse CreateIdentityProjectAdditionalPrivilegeJSONBodyType0IsTemporary = false
@@ -20906,6 +20930,21 @@ const (
 	CreateGateway200JSONResponseBodyAuthMethod4MethodIdentity CreateGateway200JSONResponseBodyAuthMethod4Method = "identity"
 )
 
+// Defines values for CreateGateway200JSONResponseBodyAutoUpdateMode.
+const (
+	CreateGateway200JSONResponseBodyAutoUpdateModeLatest CreateGateway200JSONResponseBodyAutoUpdateMode = "latest"
+	CreateGateway200JSONResponseBodyAutoUpdateModeManual CreateGateway200JSONResponseBodyAutoUpdateMode = "manual"
+	CreateGateway200JSONResponseBodyAutoUpdateModePinned CreateGateway200JSONResponseBodyAutoUpdateMode = "pinned"
+)
+
+// Defines values for CreateGateway200JSONResponseBodyAutoUpdateStatusState.
+const (
+	CreateGateway200JSONResponseBodyAutoUpdateStatusStateDisabled CreateGateway200JSONResponseBodyAutoUpdateStatusState = "disabled"
+	CreateGateway200JSONResponseBodyAutoUpdateStatusStateFailed   CreateGateway200JSONResponseBodyAutoUpdateStatusState = "failed"
+	CreateGateway200JSONResponseBodyAutoUpdateStatusStateIdle     CreateGateway200JSONResponseBodyAutoUpdateStatusState = "idle"
+	CreateGateway200JSONResponseBodyAutoUpdateStatusStatePending  CreateGateway200JSONResponseBodyAutoUpdateStatusState = "pending"
+)
+
 // Defines values for LoginGatewayJSONBody0Method.
 const (
 	LoginGatewayJSONBody0MethodAws LoginGatewayJSONBody0Method = "aws"
@@ -20956,6 +20995,21 @@ const (
 	GetGateway200JSONResponseBodyAuthMethod4MethodIdentity GetGateway200JSONResponseBodyAuthMethod4Method = "identity"
 )
 
+// Defines values for GetGateway200JSONResponseBodyAutoUpdateMode.
+const (
+	GetGateway200JSONResponseBodyAutoUpdateModeLatest GetGateway200JSONResponseBodyAutoUpdateMode = "latest"
+	GetGateway200JSONResponseBodyAutoUpdateModeManual GetGateway200JSONResponseBodyAutoUpdateMode = "manual"
+	GetGateway200JSONResponseBodyAutoUpdateModePinned GetGateway200JSONResponseBodyAutoUpdateMode = "pinned"
+)
+
+// Defines values for GetGateway200JSONResponseBodyAutoUpdateStatusState.
+const (
+	GetGateway200JSONResponseBodyAutoUpdateStatusStateDisabled GetGateway200JSONResponseBodyAutoUpdateStatusState = "disabled"
+	GetGateway200JSONResponseBodyAutoUpdateStatusStateFailed   GetGateway200JSONResponseBodyAutoUpdateStatusState = "failed"
+	GetGateway200JSONResponseBodyAutoUpdateStatusStateIdle     GetGateway200JSONResponseBodyAutoUpdateStatusState = "idle"
+	GetGateway200JSONResponseBodyAutoUpdateStatusStatePending  GetGateway200JSONResponseBodyAutoUpdateStatusState = "pending"
+)
+
 // Defines values for UpdateGatewayJSONBodyAuthMethod0Method.
 const (
 	UpdateGatewayJSONBodyAuthMethod0MethodAws UpdateGatewayJSONBodyAuthMethod0Method = "aws"
@@ -20988,6 +21042,21 @@ const (
 	UpdateGatewayJSONBodyAuthMethod3MethodToken UpdateGatewayJSONBodyAuthMethod3Method = "token"
 )
 
+// Defines values for UpdateGatewayJSONBodyAutoUpdate0Mode.
+const (
+	UpdateGatewayJSONBodyAutoUpdate0ModeLatest UpdateGatewayJSONBodyAutoUpdate0Mode = "latest"
+)
+
+// Defines values for UpdateGatewayJSONBodyAutoUpdate1Mode.
+const (
+	UpdateGatewayJSONBodyAutoUpdate1ModePinned UpdateGatewayJSONBodyAutoUpdate1Mode = "pinned"
+)
+
+// Defines values for UpdateGatewayJSONBodyAutoUpdate2Mode.
+const (
+	UpdateGatewayJSONBodyAutoUpdate2ModeManual UpdateGatewayJSONBodyAutoUpdate2Mode = "manual"
+)
+
 // Defines values for UpdateGateway200JSONResponseBodyAuthMethod0Method.
 const (
 	UpdateGateway200JSONResponseBodyAuthMethod0MethodAws UpdateGateway200JSONResponseBodyAuthMethod0Method = "aws"
@@ -21011,6 +21080,21 @@ const (
 // Defines values for UpdateGateway200JSONResponseBodyAuthMethod4Method.
 const (
 	UpdateGateway200JSONResponseBodyAuthMethod4MethodIdentity UpdateGateway200JSONResponseBodyAuthMethod4Method = "identity"
+)
+
+// Defines values for UpdateGateway200JSONResponseBodyAutoUpdateMode.
+const (
+	UpdateGateway200JSONResponseBodyAutoUpdateModeLatest UpdateGateway200JSONResponseBodyAutoUpdateMode = "latest"
+	UpdateGateway200JSONResponseBodyAutoUpdateModeManual UpdateGateway200JSONResponseBodyAutoUpdateMode = "manual"
+	UpdateGateway200JSONResponseBodyAutoUpdateModePinned UpdateGateway200JSONResponseBodyAutoUpdateMode = "pinned"
+)
+
+// Defines values for UpdateGateway200JSONResponseBodyAutoUpdateStatusState.
+const (
+	UpdateGateway200JSONResponseBodyAutoUpdateStatusStateDisabled UpdateGateway200JSONResponseBodyAutoUpdateStatusState = "disabled"
+	UpdateGateway200JSONResponseBodyAutoUpdateStatusStateFailed   UpdateGateway200JSONResponseBodyAutoUpdateStatusState = "failed"
+	UpdateGateway200JSONResponseBodyAutoUpdateStatusStateIdle     UpdateGateway200JSONResponseBodyAutoUpdateStatusState = "idle"
+	UpdateGateway200JSONResponseBodyAutoUpdateStatusStatePending  UpdateGateway200JSONResponseBodyAutoUpdateStatusState = "pending"
 )
 
 // Defines values for RevokeGatewayAccess200JSONResponseBodyMethod.
@@ -51642,12 +51726,15 @@ type UpdateOrganizationJSONBody struct {
 	AllowedMfaMethods *[]UpdateOrganizationJSONBodyAllowedMfaMethods `json:"allowedMfaMethods,omitempty"`
 
 	// BlockDuplicateSecretSyncDestinations Block duplicate secret sync destinations across the organization
-	BlockDuplicateSecretSyncDestinations *bool    `json:"blockDuplicateSecretSyncDestinations,omitempty"`
-	DefaultMembershipRoleSlug            *string  `json:"defaultMembershipRoleSlug,omitempty"`
-	EnforceMfa                           *bool    `json:"enforceMfa,omitempty"`
-	KmsProductEnabled                    *bool    `json:"kmsProductEnabled,omitempty"`
-	MaxSharedSecretLifetime              *float32 `json:"maxSharedSecretLifetime,omitempty"`
-	MaxSharedSecretViewLimit             *float32 `json:"maxSharedSecretViewLimit,omitempty"`
+	BlockDuplicateSecretSyncDestinations *bool   `json:"blockDuplicateSecretSyncDestinations,omitempty"`
+	DefaultMembershipRoleSlug            *string `json:"defaultMembershipRoleSlug,omitempty"`
+	EnforceMfa                           *bool   `json:"enforceMfa,omitempty"`
+
+	// GatewayAutoUpdateEnabled Whether the organization's gateways update their Infisical CLI on their own. Turning it off keeps every gateway on the version it runs, whatever its own setting.
+	GatewayAutoUpdateEnabled *bool    `json:"gatewayAutoUpdateEnabled,omitempty"`
+	KmsProductEnabled        *bool    `json:"kmsProductEnabled,omitempty"`
+	MaxSharedSecretLifetime  *float32 `json:"maxSharedSecretLifetime,omitempty"`
+	MaxSharedSecretViewLimit *float32 `json:"maxSharedSecretViewLimit,omitempty"`
 
 	// McpEnabled Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting.
 	McpEnabled        *bool   `json:"mcpEnabled,omitempty"`
@@ -62283,6 +62370,12 @@ type UpdateSecretFolderJSONBody struct {
 	ProjectId string `json:"projectId"`
 }
 
+// ListGateways200JSONResponseBodyAutoUpdateMode defines parameters for ListGateways.
+type ListGateways200JSONResponseBodyAutoUpdateMode string
+
+// ListGateways200JSONResponseBodyAutoUpdateStatusState defines parameters for ListGateways.
+type ListGateways200JSONResponseBodyAutoUpdateStatusState string
+
 // RegisterGatewayJSONBody defines parameters for RegisterGateway.
 type RegisterGatewayJSONBody struct {
 	DirectAddress *string `json:"directAddress,omitempty"`
@@ -62300,8 +62393,20 @@ type GatewayHeartbeatJSONBody0 = interface{}
 
 // GatewayHeartbeatJSONBody1 defines parameters for GatewayHeartbeat.
 type GatewayHeartbeatJSONBody1 struct {
+	// AutoUpdate The gateway's report on updating itself. Sent by Infisical CLI releases that can update themselves; leave it out otherwise.
+	AutoUpdate *struct {
+		// Message Details to show an admin, such as why an update failed.
+		Message *string `json:"message,omitempty"`
+
+		// Status Where the gateway is with updating itself.
+		Status GatewayHeartbeatJSONBody1AutoUpdateStatus `json:"status"`
+
+		// Version The version the status is about: the one being installed, or the one that failed.
+		Version *string `json:"version,omitempty"`
+	} `json:"autoUpdate,omitempty"`
 	Capabilities *struct {
 		AdcsKerberos                      *bool     `json:"adcsKerberos,omitempty"`
+		AutoUpdate                        *bool     `json:"autoUpdate,omitempty"`
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
@@ -62313,6 +62418,9 @@ type GatewayHeartbeatJSONBody1 struct {
 		WindowsCertificateScan            *bool     `json:"windowsCertificateScan,omitempty"`
 	} `json:"capabilities,omitempty"`
 }
+
+// GatewayHeartbeatJSONBody1AutoUpdateStatus defines parameters for GatewayHeartbeat.
+type GatewayHeartbeatJSONBody1AutoUpdateStatus string
 
 // ListIdentityProjectAdditionalPrivilegesParams defines parameters for ListIdentityProjectAdditionalPrivileges.
 type ListIdentityProjectAdditionalPrivilegesParams struct {
@@ -63745,6 +63853,12 @@ type CreateGateway200JSONResponseBody_AuthMethod struct {
 	union json.RawMessage
 }
 
+// CreateGateway200JSONResponseBodyAutoUpdateMode defines parameters for CreateGateway.
+type CreateGateway200JSONResponseBodyAutoUpdateMode string
+
+// CreateGateway200JSONResponseBodyAutoUpdateStatusState defines parameters for CreateGateway.
+type CreateGateway200JSONResponseBodyAutoUpdateStatusState string
+
 // ConnectGatewayJSONBody defines parameters for ConnectGateway.
 type ConnectGatewayJSONBody struct {
 	DirectAddress *string `json:"directAddress,omitempty"`
@@ -63896,10 +64010,19 @@ type GetGateway200JSONResponseBody_AuthMethod struct {
 	union json.RawMessage
 }
 
+// GetGateway200JSONResponseBodyAutoUpdateMode defines parameters for GetGateway.
+type GetGateway200JSONResponseBodyAutoUpdateMode string
+
+// GetGateway200JSONResponseBodyAutoUpdateStatusState defines parameters for GetGateway.
+type GetGateway200JSONResponseBodyAutoUpdateStatusState string
+
 // UpdateGatewayJSONBody defines parameters for UpdateGateway.
 type UpdateGatewayJSONBody struct {
 	// AuthMethod Replacement auth method. Same shape as in create: `aws` with allowlists, `gcp` with GCP allowlists, `kubernetes` with cluster config, or `token` with no config. Existing gateways keep working until they restart and re-authenticate via the new method.
 	AuthMethod *UpdateGatewayJSONBody_AuthMethod `json:"authMethod,omitempty"`
+
+	// AutoUpdate How the gateway keeps its Infisical CLI up to date.
+	AutoUpdate *UpdateGatewayJSONBody_AutoUpdate `json:"autoUpdate,omitempty"`
 
 	// Name New name for the gateway. Renaming does not affect the gateway's ID, so resources referencing it keep working.
 	Name *string `json:"name,omitempty"`
@@ -63993,6 +64116,41 @@ type UpdateGatewayJSONBody_AuthMethod struct {
 	union json.RawMessage
 }
 
+// UpdateGatewayJSONBodyAutoUpdate0 defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate0 struct {
+	// Mode latest: update to each Infisical CLI release 48 hours after it's published. pinned: run pinnedVersion, even when the gateway runs a newer one. manual: don't update the gateway, which keeps the version it runs until someone installs another one on its host.
+	Mode UpdateGatewayJSONBodyAutoUpdate0Mode `json:"mode"`
+}
+
+// UpdateGatewayJSONBodyAutoUpdate0Mode defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate0Mode string
+
+// UpdateGatewayJSONBodyAutoUpdate1 defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate1 struct {
+	// Mode latest: update to each Infisical CLI release 48 hours after it's published. pinned: run pinnedVersion, even when the gateway runs a newer one. manual: don't update the gateway, which keeps the version it runs until someone installs another one on its host.
+	Mode UpdateGatewayJSONBodyAutoUpdate1Mode `json:"mode"`
+
+	// PinnedVersion Infisical CLI version to pin the gateway to, such as 0.45.19. The gateway refuses a release too old to update itself and reports why in its status.
+	PinnedVersion string `json:"pinnedVersion"`
+}
+
+// UpdateGatewayJSONBodyAutoUpdate1Mode defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate1Mode string
+
+// UpdateGatewayJSONBodyAutoUpdate2 defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate2 struct {
+	// Mode latest: update to each Infisical CLI release 48 hours after it's published. pinned: run pinnedVersion, even when the gateway runs a newer one. manual: don't update the gateway, which keeps the version it runs until someone installs another one on its host.
+	Mode UpdateGatewayJSONBodyAutoUpdate2Mode `json:"mode"`
+}
+
+// UpdateGatewayJSONBodyAutoUpdate2Mode defines parameters for UpdateGateway.
+type UpdateGatewayJSONBodyAutoUpdate2Mode string
+
+// UpdateGatewayJSONBody_AutoUpdate defines parameters for UpdateGateway.
+type UpdateGatewayJSONBody_AutoUpdate struct {
+	union json.RawMessage
+}
+
 // UpdateGateway200JSONResponseBodyAuthMethod0 defines parameters for UpdateGateway.
 type UpdateGateway200JSONResponseBodyAuthMethod0 struct {
 	Config struct {
@@ -64073,6 +64231,12 @@ type UpdateGateway200JSONResponseBodyAuthMethod4Method string
 type UpdateGateway200JSONResponseBody_AuthMethod struct {
 	union json.RawMessage
 }
+
+// UpdateGateway200JSONResponseBodyAutoUpdateMode defines parameters for UpdateGateway.
+type UpdateGateway200JSONResponseBodyAutoUpdateMode string
+
+// UpdateGateway200JSONResponseBodyAutoUpdateStatusState defines parameters for UpdateGateway.
+type UpdateGateway200JSONResponseBodyAutoUpdateStatusState string
 
 // RevokeGatewayAccess200JSONResponseBodyMethod defines parameters for RevokeGatewayAccess.
 type RevokeGatewayAccess200JSONResponseBodyMethod string
@@ -104816,6 +104980,94 @@ func (t *UpdateGatewayJSONBody_AuthMethod) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsUpdateGatewayJSONBodyAutoUpdate0 returns the union data inside the UpdateGatewayJSONBody_AutoUpdate as a UpdateGatewayJSONBodyAutoUpdate0
+func (t UpdateGatewayJSONBody_AutoUpdate) AsUpdateGatewayJSONBodyAutoUpdate0() (UpdateGatewayJSONBodyAutoUpdate0, error) {
+	var body UpdateGatewayJSONBodyAutoUpdate0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGatewayJSONBodyAutoUpdate0 overwrites any union data inside the UpdateGatewayJSONBody_AutoUpdate as the provided UpdateGatewayJSONBodyAutoUpdate0
+func (t *UpdateGatewayJSONBody_AutoUpdate) FromUpdateGatewayJSONBodyAutoUpdate0(v UpdateGatewayJSONBodyAutoUpdate0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGatewayJSONBodyAutoUpdate0 performs a merge with any union data inside the UpdateGatewayJSONBody_AutoUpdate, using the provided UpdateGatewayJSONBodyAutoUpdate0
+func (t *UpdateGatewayJSONBody_AutoUpdate) MergeUpdateGatewayJSONBodyAutoUpdate0(v UpdateGatewayJSONBodyAutoUpdate0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGatewayJSONBodyAutoUpdate1 returns the union data inside the UpdateGatewayJSONBody_AutoUpdate as a UpdateGatewayJSONBodyAutoUpdate1
+func (t UpdateGatewayJSONBody_AutoUpdate) AsUpdateGatewayJSONBodyAutoUpdate1() (UpdateGatewayJSONBodyAutoUpdate1, error) {
+	var body UpdateGatewayJSONBodyAutoUpdate1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGatewayJSONBodyAutoUpdate1 overwrites any union data inside the UpdateGatewayJSONBody_AutoUpdate as the provided UpdateGatewayJSONBodyAutoUpdate1
+func (t *UpdateGatewayJSONBody_AutoUpdate) FromUpdateGatewayJSONBodyAutoUpdate1(v UpdateGatewayJSONBodyAutoUpdate1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGatewayJSONBodyAutoUpdate1 performs a merge with any union data inside the UpdateGatewayJSONBody_AutoUpdate, using the provided UpdateGatewayJSONBodyAutoUpdate1
+func (t *UpdateGatewayJSONBody_AutoUpdate) MergeUpdateGatewayJSONBodyAutoUpdate1(v UpdateGatewayJSONBodyAutoUpdate1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateGatewayJSONBodyAutoUpdate2 returns the union data inside the UpdateGatewayJSONBody_AutoUpdate as a UpdateGatewayJSONBodyAutoUpdate2
+func (t UpdateGatewayJSONBody_AutoUpdate) AsUpdateGatewayJSONBodyAutoUpdate2() (UpdateGatewayJSONBodyAutoUpdate2, error) {
+	var body UpdateGatewayJSONBodyAutoUpdate2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateGatewayJSONBodyAutoUpdate2 overwrites any union data inside the UpdateGatewayJSONBody_AutoUpdate as the provided UpdateGatewayJSONBodyAutoUpdate2
+func (t *UpdateGatewayJSONBody_AutoUpdate) FromUpdateGatewayJSONBodyAutoUpdate2(v UpdateGatewayJSONBodyAutoUpdate2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateGatewayJSONBodyAutoUpdate2 performs a merge with any union data inside the UpdateGatewayJSONBody_AutoUpdate, using the provided UpdateGatewayJSONBodyAutoUpdate2
+func (t *UpdateGatewayJSONBody_AutoUpdate) MergeUpdateGatewayJSONBodyAutoUpdate2(v UpdateGatewayJSONBodyAutoUpdate2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateGatewayJSONBody_AutoUpdate) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateGatewayJSONBody_AutoUpdate) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsUpdateGateway200JSONResponseBodyAuthMethod0 returns the union data inside the UpdateGateway200JSONResponseBody_AuthMethod as a UpdateGateway200JSONResponseBodyAuthMethod0
 func (t UpdateGateway200JSONResponseBody_AuthMethod) AsUpdateGateway200JSONResponseBodyAuthMethod0() (UpdateGateway200JSONResponseBodyAuthMethod0, error) {
 	var body UpdateGateway200JSONResponseBodyAuthMethod0
@@ -106397,6 +106649,7 @@ type ListAdminOrganizationsResponse struct {
 			DefaultCertManagerProjectId           *string             `json:"defaultCertManagerProjectId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			GoogleSsoAuthLastUsed                 *time.Time          `json:"googleSsoAuthLastUsed,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
@@ -106479,6 +106732,7 @@ type DeleteAdminOrganizationResponse struct {
 			DefaultCertManagerProjectId           *string             `json:"defaultCertManagerProjectId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			GoogleSsoAuthLastUsed                 *time.Time          `json:"googleSsoAuthLastUsed,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
@@ -125810,6 +126064,7 @@ type ListOrganizationsResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -125930,6 +126185,7 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -126472,6 +126728,7 @@ type GetOrganizationByIdResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -126525,6 +126782,7 @@ type UpdateOrganizationResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -141862,6 +142120,35 @@ func (c *ClientWithResponses) GetSecretFolderByIdWithResponse(ctx context.Contex
 type ListGatewaysResponse struct {
 	Response
 	JSON200 *[]struct {
+		// AutoUpdate How the gateway keeps its Infisical CLI up to date, and what it last reported about it.
+		AutoUpdate struct {
+			// Mode latest: the gateway updates to each Infisical CLI release 48 hours after it's published, and never moves to an older one. pinned: the gateway moves to pinnedVersion, even when it is older than the version the gateway runs. manual: Infisical doesn't update the gateway, which keeps the version it runs until someone installs another one on its host.
+			Mode ListGateways200JSONResponseBodyAutoUpdateMode `json:"mode"`
+
+			// OrganizationEnabled Whether automatic gateway updates are on for the organization. When off, no gateway in the organization updates itself.
+			OrganizationEnabled bool `json:"organizationEnabled"`
+
+			// PinnedVersion Infisical CLI version the gateway is pinned to, such as 0.45.19. Null unless mode is pinned.
+			PinnedVersion *string `json:"pinnedVersion"`
+
+			// Status What the gateway last reported about updating itself. Null when the gateway runs an Infisical CLI that can't update itself.
+			Status *struct {
+				// Message Details from the gateway, such as why an update failed.
+				Message *string `json:"message"`
+
+				// ReportedAt When the gateway reported this status.
+				ReportedAt time.Time `json:"reportedAt"`
+
+				// State idle: nothing to do. pending: downloading the target, or waiting for active connections to close before restarting into it. failed: the last attempt at version failed and the gateway still runs its previous version. disabled: the gateway can't update itself, see message.
+				State ListGateways200JSONResponseBodyAutoUpdateStatusState `json:"state"`
+
+				// Version The version the status is about: the one being installed, or the one that failed.
+				Version *string `json:"version"`
+			} `json:"status"`
+
+			// TargetVersion Infisical CLI version Infisical tells the gateway to run: the pinned version, or else the newest release that has been public for 48 hours. A gateway that follows the latest release never moves to an older one. Null when automatic gateway updates are off for the organization, mode is manual, or the gateway follows the latest release and no release is known yet.
+			TargetVersion *string `json:"targetVersion"`
+		} `json:"autoUpdate"`
 		Capabilities interface{} `json:"capabilities,omitempty"`
 
 		// CliVersion Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.
@@ -141931,6 +142218,13 @@ func (c *ClientWithResponses) RegisterGatewayWithBodyWithResponse(ctx context.Co
 type GatewayHeartbeatResponse struct {
 	Response
 	JSON200 *struct {
+		AutoUpdate struct {
+			// Pinned Whether targetVersion is pinned, in which case the gateway installs it even when it is older than the version it runs.
+			Pinned bool `json:"pinned"`
+
+			// TargetVersion Infisical CLI version the gateway should run. Null when it should keep its current version.
+			TargetVersion *string `json:"targetVersion"`
+		} `json:"autoUpdate"`
 		Message string `json:"message"`
 	}
 }
@@ -142201,6 +142495,7 @@ type CreateOrganizationResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -142257,6 +142552,7 @@ type UpgradePrivilegeSystemResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -142355,6 +142651,7 @@ type DeleteOrganizationResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -144765,6 +145062,7 @@ type ListUserOrganizationsResponse struct {
 			CustomerId                            *string             `json:"customerId,omitempty"`
 			DefaultMembershipRole                 *string             `json:"defaultMembershipRole,omitempty"`
 			EnforceMfa                            *bool               `json:"enforceMfa,omitempty"`
+			GatewayAutoUpdateEnabled              *bool               `json:"gatewayAutoUpdateEnabled,omitempty"`
 			GoogleSsoAuthEnforced                 *bool               `json:"googleSsoAuthEnforced,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			KmsDefaultKeyId                       *openapi_types.UUID `json:"kmsDefaultKeyId,omitempty"`
@@ -145062,7 +145360,37 @@ type CreateGatewayResponse struct {
 	Response
 	JSON200 *struct {
 		AuthMethod CreateGateway200JSONResponseBody_AuthMethod `json:"authMethod"`
-		CanRevoke  bool                                        `json:"canRevoke"`
+
+		// AutoUpdate How the gateway keeps its Infisical CLI up to date, and what it last reported about it.
+		AutoUpdate struct {
+			// Mode latest: the gateway updates to each Infisical CLI release 48 hours after it's published, and never moves to an older one. pinned: the gateway moves to pinnedVersion, even when it is older than the version the gateway runs. manual: Infisical doesn't update the gateway, which keeps the version it runs until someone installs another one on its host.
+			Mode CreateGateway200JSONResponseBodyAutoUpdateMode `json:"mode"`
+
+			// OrganizationEnabled Whether automatic gateway updates are on for the organization. When off, no gateway in the organization updates itself.
+			OrganizationEnabled bool `json:"organizationEnabled"`
+
+			// PinnedVersion Infisical CLI version the gateway is pinned to, such as 0.45.19. Null unless mode is pinned.
+			PinnedVersion *string `json:"pinnedVersion"`
+
+			// Status What the gateway last reported about updating itself. Null when the gateway runs an Infisical CLI that can't update itself.
+			Status *struct {
+				// Message Details from the gateway, such as why an update failed.
+				Message *string `json:"message"`
+
+				// ReportedAt When the gateway reported this status.
+				ReportedAt time.Time `json:"reportedAt"`
+
+				// State idle: nothing to do. pending: downloading the target, or waiting for active connections to close before restarting into it. failed: the last attempt at version failed and the gateway still runs its previous version. disabled: the gateway can't update itself, see message.
+				State CreateGateway200JSONResponseBodyAutoUpdateStatusState `json:"state"`
+
+				// Version The version the status is about: the one being installed, or the one that failed.
+				Version *string `json:"version"`
+			} `json:"status"`
+
+			// TargetVersion Infisical CLI version Infisical tells the gateway to run: the pinned version, or else the newest release that has been public for 48 hours. A gateway that follows the latest release never moves to an older one. Null when automatic gateway updates are off for the organization, mode is manual, or the gateway follows the latest release and no release is known yet.
+			TargetVersion *string `json:"targetVersion"`
+		} `json:"autoUpdate"`
+		CanRevoke bool `json:"canRevoke"`
 
 		// CliVersion Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.
 		CliVersion *string `json:"cliVersion,omitempty"`
@@ -145156,7 +145484,37 @@ type GetGatewayResponse struct {
 	Response
 	JSON200 *struct {
 		AuthMethod GetGateway200JSONResponseBody_AuthMethod `json:"authMethod"`
-		CanRevoke  bool                                     `json:"canRevoke"`
+
+		// AutoUpdate How the gateway keeps its Infisical CLI up to date, and what it last reported about it.
+		AutoUpdate struct {
+			// Mode latest: the gateway updates to each Infisical CLI release 48 hours after it's published, and never moves to an older one. pinned: the gateway moves to pinnedVersion, even when it is older than the version the gateway runs. manual: Infisical doesn't update the gateway, which keeps the version it runs until someone installs another one on its host.
+			Mode GetGateway200JSONResponseBodyAutoUpdateMode `json:"mode"`
+
+			// OrganizationEnabled Whether automatic gateway updates are on for the organization. When off, no gateway in the organization updates itself.
+			OrganizationEnabled bool `json:"organizationEnabled"`
+
+			// PinnedVersion Infisical CLI version the gateway is pinned to, such as 0.45.19. Null unless mode is pinned.
+			PinnedVersion *string `json:"pinnedVersion"`
+
+			// Status What the gateway last reported about updating itself. Null when the gateway runs an Infisical CLI that can't update itself.
+			Status *struct {
+				// Message Details from the gateway, such as why an update failed.
+				Message *string `json:"message"`
+
+				// ReportedAt When the gateway reported this status.
+				ReportedAt time.Time `json:"reportedAt"`
+
+				// State idle: nothing to do. pending: downloading the target, or waiting for active connections to close before restarting into it. failed: the last attempt at version failed and the gateway still runs its previous version. disabled: the gateway can't update itself, see message.
+				State GetGateway200JSONResponseBodyAutoUpdateStatusState `json:"state"`
+
+				// Version The version the status is about: the one being installed, or the one that failed.
+				Version *string `json:"version"`
+			} `json:"status"`
+
+			// TargetVersion Infisical CLI version Infisical tells the gateway to run: the pinned version, or else the newest release that has been public for 48 hours. A gateway that follows the latest release never moves to an older one. Null when automatic gateway updates are off for the organization, mode is manual, or the gateway follows the latest release and no release is known yet.
+			TargetVersion *string `json:"targetVersion"`
+		} `json:"autoUpdate"`
+		CanRevoke bool `json:"canRevoke"`
 
 		// CliVersion Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.
 		CliVersion *string `json:"cliVersion,omitempty"`
@@ -145189,7 +145547,37 @@ type UpdateGatewayResponse struct {
 	Response
 	JSON200 *struct {
 		AuthMethod UpdateGateway200JSONResponseBody_AuthMethod `json:"authMethod"`
-		CanRevoke  bool                                        `json:"canRevoke"`
+
+		// AutoUpdate How the gateway keeps its Infisical CLI up to date, and what it last reported about it.
+		AutoUpdate struct {
+			// Mode latest: the gateway updates to each Infisical CLI release 48 hours after it's published, and never moves to an older one. pinned: the gateway moves to pinnedVersion, even when it is older than the version the gateway runs. manual: Infisical doesn't update the gateway, which keeps the version it runs until someone installs another one on its host.
+			Mode UpdateGateway200JSONResponseBodyAutoUpdateMode `json:"mode"`
+
+			// OrganizationEnabled Whether automatic gateway updates are on for the organization. When off, no gateway in the organization updates itself.
+			OrganizationEnabled bool `json:"organizationEnabled"`
+
+			// PinnedVersion Infisical CLI version the gateway is pinned to, such as 0.45.19. Null unless mode is pinned.
+			PinnedVersion *string `json:"pinnedVersion"`
+
+			// Status What the gateway last reported about updating itself. Null when the gateway runs an Infisical CLI that can't update itself.
+			Status *struct {
+				// Message Details from the gateway, such as why an update failed.
+				Message *string `json:"message"`
+
+				// ReportedAt When the gateway reported this status.
+				ReportedAt time.Time `json:"reportedAt"`
+
+				// State idle: nothing to do. pending: downloading the target, or waiting for active connections to close before restarting into it. failed: the last attempt at version failed and the gateway still runs its previous version. disabled: the gateway can't update itself, see message.
+				State UpdateGateway200JSONResponseBodyAutoUpdateStatusState `json:"state"`
+
+				// Version The version the status is about: the one being installed, or the one that failed.
+				Version *string `json:"version"`
+			} `json:"status"`
+
+			// TargetVersion Infisical CLI version Infisical tells the gateway to run: the pinned version, or else the newest release that has been public for 48 hours. A gateway that follows the latest release never moves to an older one. Null when automatic gateway updates are off for the organization, mode is manual, or the gateway follows the latest release and no release is known yet.
+			TargetVersion *string `json:"targetVersion"`
+		} `json:"autoUpdate"`
+		CanRevoke bool `json:"canRevoke"`
 
 		// CliVersion Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.
 		CliVersion *string `json:"cliVersion,omitempty"`
