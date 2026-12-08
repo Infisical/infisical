@@ -1,3 +1,5 @@
+import type { FeedbackSurveySentProperties } from "./feedback";
+
 export const AnalyticsEvent = {
   SecretsOverviewViewed: "Secrets Overview Viewed",
   SecretsOverviewLoaded: "Secrets Overview Loaded",
@@ -22,7 +24,8 @@ export const AnalyticsEvent = {
   SecretScanningOpened: "Secret Scanning Opened",
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
   NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
-  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted"
+  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  FeedbackSurveySent: "survey sent"
 } as const;
 
 export type OverviewCountBucket = "0" | "1" | "2-5" | "6-20" | "21-100" | "101+";
@@ -277,6 +280,7 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
   [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
   [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.FeedbackSurveySent]: FeedbackSurveySentProperties;
 };
 
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
