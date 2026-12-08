@@ -520,6 +520,7 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
   if (!canRead)
     return (
       <AccessRestricted
+        layout="detail"
         missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Role)]}
       />
     );
@@ -628,6 +629,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
   if (!canRead)
     return (
       <AccessRestricted
+        layout="detail"
         missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Role)]}
       />
     );

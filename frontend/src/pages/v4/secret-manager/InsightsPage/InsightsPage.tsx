@@ -86,6 +86,7 @@ const Insights = () => {
   if (!permission.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights))
     return (
       <AccessRestricted
+        layout="cards"
         missing={[
           projectPermission(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)
         ]}
