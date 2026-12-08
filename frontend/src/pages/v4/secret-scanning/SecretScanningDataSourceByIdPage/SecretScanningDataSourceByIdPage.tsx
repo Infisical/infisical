@@ -96,7 +96,6 @@ const DataSource = ({ dataSource }: { dataSource: TSecretScanningDataSource }) =
     if (!canReadFindings)
       return (
         <AccessRestricted
-          layout="cards"
           missing={[
             projectPermission(
               ProjectPermissionSecretScanningFindingActions.Read,
@@ -208,7 +207,6 @@ const Guarded = ({ dataSource }: { dataSource: TSecretScanningDataSource }) => {
   )
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionSecretScanningDataSourceActions.Read,

@@ -2,39 +2,35 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: calc(10 * var(--cipher-size-row));
+  flex: 1;
+  min-height: max(calc(12 * var(--cipher-size-row)), calc(100dvh - 22rem));
   flex-direction: column;
   align-items: center;
+  justify-content: center;
 }
-.backdrop {
-  --access-ghost-opacity: 1;
-  --access-ghost-blur: 1px;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  opacity: var(--access-ghost-opacity);
-  filter: blur(var(--access-ghost-blur));
-  pointer-events: none;
-  user-select: none;
-}
-/* v4-check-ignore page-css-frame -- drawn only at page level; inside a frame the card is display: contents */
-.card {
+.content {
   display: flex;
   width: min(100%, calc(var(--cipher-size-measure-field) + 2 * var(--cipher-space-32)));
-  margin-top: var(--cipher-space-48);
-  border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
-  background: var(--cipher-surface);
+}
+.halo {
+  position: absolute;
+  top: calc(50% - 9rem);
+  left: 50%;
+  z-index: -1;
+  display: flex;
+  width: min(100%, 28rem);
+  height: 12rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, var(--cipher-ink) 45%, transparent 100%);
 }
 .page[data-framed] {
   display: contents;
 }
-.page[data-framed] .backdrop {
+.page[data-framed] .halo {
   display: none;
 }
-.page[data-framed] .card {
+.page[data-framed] .content {
   display: contents;
 }
 .block {
@@ -76,9 +72,6 @@
   color: var(--cipher-ink);
 }
 @media (max-width: 30rem) {
-  .card {
-    margin-top: var(--cipher-space-24);
-  }
   .list {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -86,4 +79,7 @@
   .row:not(:last-child) dd {
     margin-bottom: var(--cipher-space-6);
   }
+}
+.page[data-framed] .halo {
+  display: none;
 }

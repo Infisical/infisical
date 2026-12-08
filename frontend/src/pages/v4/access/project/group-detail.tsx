@@ -372,7 +372,6 @@ export const ProjectGroupDetail = () => {
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title="Group" />
         <AccessRestricted
-          layout="cards"
           missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Groups)]}
         />
       </Stack>

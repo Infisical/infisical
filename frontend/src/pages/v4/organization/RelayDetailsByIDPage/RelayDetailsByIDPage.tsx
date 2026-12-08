@@ -362,7 +362,6 @@ export const RelayDetailsByIDPage = () => {
   if (!canList)
     return (
       <AccessRestricted
-        layout="cards"
         missing={[orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)]}
       />
     );

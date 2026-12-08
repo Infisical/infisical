@@ -353,7 +353,6 @@ const Page = () => {
   if (!access.installations(ProjectPermissionPkiCertificateInstallationActions.Read))
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionPkiCertificateInstallationActions.Read,

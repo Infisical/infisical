@@ -395,7 +395,6 @@ const Page = () => {
   )
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionHsmConnectorActions.Read,

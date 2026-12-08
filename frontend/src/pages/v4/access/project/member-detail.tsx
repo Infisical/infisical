@@ -65,7 +65,6 @@ export const ProjectMemberDetail = () => {
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title={`${accessLabel(scope.projectType, "user")}`} />
         <AccessRestricted
-          layout="cards"
           missing={[
             projectPermission(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member)
           ]}

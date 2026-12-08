@@ -6,6 +6,7 @@ import {
   EmptyMedia,
   EmptyTitle
 } from "@infisical/cipher/ui/empty";
+import { HalftoneFill } from "@infisical/cipher/ui/halftone";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 
@@ -13,8 +14,6 @@ import { permissionLabel, type MissingPermission } from "./missing-permission";
 import { saved } from "./toast";
 
 import styles from "./access-restricted.module.css";
-
-export type AccessRestrictedLayout = "table" | "cards";
 
 const NONE: readonly MissingPermission[] = [];
 const copyFor = (count: number) => {
@@ -27,18 +26,22 @@ const copyFor = (count: number) => {
   };
 };
 
-const Backdrop = ({ layout }: { layout: AccessRestrictedLayout }) => (
-  <div className={styles.backdrop} aria-hidden="true" inert>
-    <Empty ghost={layout === "cards" ? "cards" : "rows"} />
+const Halo = () => (
+  <div className={styles.halo} aria-hidden="true">
+    <HalftoneFill
+      d="M50 0 C80 0 100 13 100 30 C100 47 80 60 50 60 C20 60 0 47 0 30 C0 13 20 0 50 0 Z"
+      viewBox="0 0 100 60"
+      fade="down"
+      tone="hue"
+      cell={5}
+    />
   </div>
 );
 
 export const AccessRestricted = ({
-  missing = NONE,
-  layout = "table"
+  missing = NONE
 }: {
   missing?: readonly MissingPermission[];
-  layout?: AccessRestrictedLayout;
 }) => {
   const labels = missing.map(permissionLabel);
   const copy = copyFor(labels.length);
@@ -50,8 +53,8 @@ export const AccessRestricted = ({
   }, []);
   return (
     <div className={styles.page} data-framed={framed || undefined}>
-      <Backdrop layout={layout} />
-      <div className={styles.card}>
+      <Halo />
+      <div className={styles.content}>
         <Empty ref={emptyRef}>
           <EmptyMedia>
             <Icon icon="lock" />

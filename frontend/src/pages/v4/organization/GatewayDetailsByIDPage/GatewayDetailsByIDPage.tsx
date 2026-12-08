@@ -172,7 +172,6 @@ export const GatewayDetailsByIDPage = () => {
   if (!canList)
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           orgPermission(OrgGatewayPermissionActions.ListGateways, OrgPermissionSubjects.Gateway)
         ]}

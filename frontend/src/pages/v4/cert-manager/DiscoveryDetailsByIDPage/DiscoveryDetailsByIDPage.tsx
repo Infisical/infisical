@@ -502,7 +502,6 @@ const Page = () => {
   if (!access.discovery(ProjectPermissionPkiDiscoveryActions.Read))
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionPkiDiscoveryActions.Read,

@@ -399,7 +399,6 @@ const Page = () => {
   )
     return (
       <AccessRestricted
-        layout="cards"
         missing={[
           projectPermission(
             ProjectPermissionCertificateProfileActions.Read,
