@@ -82,5 +82,7 @@ Without filters, the alert covers every internal CA that has a certificate. To c
 
 - The alert doesn't cover external CAs, such as AWS Private CA, Active Directory Certificate Services, or DigiCert, because Infisical doesn't store when their certificates expire
 - A CA with no certificate isn't covered until you install one
+- The alert doesn't cover a CA's [cross-signed certificate](/documentation/platform/pki/ca/cross-signed-certificates#replace-the-cross-signed-certificate-before-it-expires), but the CA's **Cross-Signed Certificate** card shows a warning from 30 days before it expires
 - When you renew a CA, the alert follows its new certificate
-- If you delete a CA that the filter lists, the **Filters** step shows it as **Unknown CA** when you edit the alert, so you can remove it
+
+If you delete the last remaining CA in an alert's **Certificate Authorities** filter, Infisical deletes the alert, even if the filter still lists CAs you deleted earlier. If the filter lists another CA that still exists, the deleted CA stays in the filter. When you edit the alert, the **Filters** step shows it as **Unknown CA**, so you can remove it.
