@@ -10,7 +10,15 @@ export type TProcessEnv = Readonly<Record<string, string | undefined>>;
 
 export type TOrganizedEnvOverrides = Record<
   string,
-  { name: string; fields: { key: string; value: string; hasEnvEntry: boolean; description?: string }[] }
+  {
+    name: string;
+    fields: {
+      key: string;
+      value: string;
+      hasEnvEntry: boolean;
+      description?: string;
+    }[];
+  }
 >;
 
 const GITLAB_URL = "https://gitlab.com";
@@ -266,6 +274,16 @@ const OVERRIDE_GROUPS = {
       }
     ]
   },
+  newUiRollout: {
+    name: "New UI Rollout",
+    fields: [
+      {
+        key: "V4_ROLLOUT_PERCENTAGE",
+        description:
+          "Percentage of organizations (0 to 100) whose members are prompted to try the new UI. Organizations join in a fixed order as it rises. Defaults to 0."
+      }
+    ]
+  },
   secretSharing: {
     name: "Secret Sharing",
     fields: [
@@ -339,7 +357,8 @@ const OVERRIDABLE_ENV_SCHEMA = z
       .string()
       .optional()
       .transform((val) => (val === undefined ? undefined : val === "true")),
-    DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false")
+    DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false"),
+    V4_ROLLOUT_PERCENTAGE: zpStr(z.coerce.number().int().min(0).max(100).default(0))
   })
   .transform(
     (data) =>
@@ -397,6 +416,7 @@ const OVERRIDABLE_ENV_SCHEMA = z
         INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL: data.INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL,
         INF_APP_CONNECTION_STRIPE_SECRET_KEY: data.INF_APP_CONNECTION_STRIPE_SECRET_KEY,
         DISABLE_PUBLIC_SECRET_SHARING: data.DISABLE_PUBLIC_SECRET_SHARING,
+        V4_ROLLOUT_PERCENTAGE: data.V4_ROLLOUT_PERCENTAGE,
         isGithubRadarConfigured:
           Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID) &&
           Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY) &&
@@ -450,7 +470,10 @@ export class EnvOverrides {
 
   // These overrides on top of the process env, with the schema's coercion, defaults and fallbacks applied.
   resolve(processEnv: TProcessEnv): TOverridableEnvConfig {
-    const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse({ ...processEnv, ...this.values });
+    const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse({
+      ...processEnv,
+      ...this.values
+    });
     if (!parsed.success) throw new RuleViolationError({ message: readableIssues(parsed.error) });
     return parsed.data;
   }

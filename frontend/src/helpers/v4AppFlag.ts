@@ -15,6 +15,8 @@ const readPreference = () => {
   }
 };
 
+export const hasV4Preference = () => readPreference() !== undefined;
+
 export const setV4Preference = (enabled: boolean) => {
   try {
     window.localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");

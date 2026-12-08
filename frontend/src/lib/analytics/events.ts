@@ -22,7 +22,9 @@ export const AnalyticsEvent = {
   SecretScanningOpened: "Secret Scanning Opened",
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
   NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
-  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted"
+  SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  V4ShoutViewed: "V4 Shout Viewed",
+  V4ShoutDismissed: "V4 Shout Dismissed"
 } as const;
 
 export type OverviewCountBucket = "0" | "1" | "2-5" | "6-20" | "21-100" | "101+";
@@ -248,6 +250,11 @@ export type SecretApprovalReviewSubmittedProperties = {
   mergeRequested: boolean;
 };
 
+export type V4ShoutProperties = {
+  rolloutBucket: number;
+  rolloutPercentage: number;
+};
+
 export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.SecretsActivationModalViewed]: SecretsActivationProperties;
   [AnalyticsEvent.SecretsActivationModalMembersInvited]: SecretsActivationProperties & {
@@ -277,6 +284,8 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
   [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
   [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.V4ShoutViewed]: V4ShoutProperties;
+  [AnalyticsEvent.V4ShoutDismissed]: V4ShoutProperties;
 };
 
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;

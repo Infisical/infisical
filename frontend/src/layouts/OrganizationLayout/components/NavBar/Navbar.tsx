@@ -17,6 +17,7 @@ import {
   Moon,
   Plus,
   Settings,
+  Sparkles,
   Sun,
   User,
   UserPlus,
@@ -65,6 +66,7 @@ import {
 } from "@app/components/v3";
 import { SidebarTrigger } from "@app/components/v3/generic/Sidebar";
 import { type Theme, useTheme } from "@app/components/v3/platform/ThemeProvider";
+import { useSwitchToNewUi, useV4Rollout } from "@app/components/v4-rollout";
 import { envConfig } from "@app/config/env";
 import {
   OrgPermissionMemberActions,
@@ -148,6 +150,8 @@ export const Navbar = () => {
   const { currentOrg, isSubOrganization } = useOrganization();
   const { permission } = useOrgPermission();
   const { config: serverConfig } = useServerConfig();
+  const { isInRollout: isInV4Rollout } = useV4Rollout();
+  const switchToNewUi = useSwitchToNewUi();
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
@@ -676,6 +680,12 @@ export const Navbar = () => {
                 Personal Settings
               </Link>
             </DropdownMenuItem>
+            {isInV4Rollout && (
+              <DropdownMenuItem onSelect={switchToNewUi}>
+                <Sparkles />
+                Switch to New UI
+              </DropdownMenuItem>
+            )}
             <OrgPermissionCan
               I={OrgPermissionMemberActions.Create}
               a={OrgPermissionSubjects.Member}
