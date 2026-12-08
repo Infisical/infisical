@@ -21583,6 +21583,7 @@ type UpdateAdminConfigJSONBody struct {
 		INFAPPCONNECTIONSTRIPEOAUTHAUTHORIZEURL           string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL"`
 		INFAPPCONNECTIONSTRIPEOAUTHCLIENTID               string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID"`
 		INFAPPCONNECTIONSTRIPESECRETKEY                   string `json:"INF_APP_CONNECTION_STRIPE_SECRET_KEY"`
+		V4ROLLOUTPERCENTAGE                               string `json:"V4_ROLLOUT_PERCENTAGE"`
 	} `json:"envOverrides,omitempty"`
 	GitHubAppConnectionClientId     *string `json:"gitHubAppConnectionClientId,omitempty"`
 	GitHubAppConnectionClientSecret *string `json:"gitHubAppConnectionClientSecret,omitempty"`
@@ -106275,7 +106276,8 @@ type GetAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }
@@ -106343,7 +106345,8 @@ type UpdateAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }

@@ -47,8 +47,10 @@ export const V4RolloutShout = () => {
   if (!isVisible || rolloutBucket === undefined) return null;
 
   const dismiss = () => {
+    const wasDismissed = isV4ShoutDismissed();
     dismissV4Shout();
     setIsDismissed(true);
+    if (wasDismissed) return;
     analytics.captureForOrganization(AnalyticsEvent.V4ShoutDismissed, orgId, {
       rolloutBucket,
       rolloutPercentage
@@ -59,10 +61,10 @@ export const V4RolloutShout = () => {
     <Card
       role="region"
       aria-label="New UI"
-      className="fixed right-4 bottom-4 left-4 z-40 gap-4 shadow-lg sm:left-auto sm:w-96"
+      className="fixed right-4 bottom-4 left-4 z-40 gap-4 sm:left-auto sm:w-96"
     >
       <CardHeader>
-        <CardTitle>Try the new UI</CardTitle>
+        <CardTitle>Try the New UI</CardTitle>
         <CardDescription>Switch back anytime from the account menu.</CardDescription>
         <CardAction>
           <IconButton variant="ghost" size="xs" aria-label="Dismiss" onClick={dismiss}>

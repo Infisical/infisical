@@ -304,6 +304,11 @@ const stringBool = z
   .optional()
   .transform((val) => val === "true");
 
+const ROLLOUT_PERCENTAGE = z.coerce.number().int().min(0).max(100);
+
+// Reads fall back to 0 on a bad rollout value so the config route keeps working; saving an override still refuses it.
+const OVERRIDE_WRITE_SCHEMA = z.object({ V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.optional()) });
+
 // Every overridable value plus the env values that only back one of them (the shared Azure app, the legacy Heroku
 // app, the renamed GitLab URL). Each parses as the server has always read it, so an override behaves like the env value.
 const OVERRIDABLE_ENV_SCHEMA = z
@@ -358,7 +363,7 @@ const OVERRIDABLE_ENV_SCHEMA = z
       .optional()
       .transform((val) => (val === undefined ? undefined : val === "true")),
     DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false"),
-    V4_ROLLOUT_PERCENTAGE: zpStr(z.coerce.number().int().min(0).max(100).default(0))
+    V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.default(0)).catch(0)
   })
   .transform(
     (data) =>
@@ -450,6 +455,8 @@ export class EnvOverrides {
     const values = EnvOverrides.onlyOverridable(raw);
     const parsed = OVERRIDABLE_ENV_SCHEMA.safeParse(values);
     if (!parsed.success) throw new RuleViolationError({ message: readableIssues(parsed.error) });
+    const checked = OVERRIDE_WRITE_SCHEMA.safeParse(values);
+    if (!checked.success) throw new RuleViolationError({ message: readableIssues(checked.error) });
     return new EnvOverrides(values);
   }
 
