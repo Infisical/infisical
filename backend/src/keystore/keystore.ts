@@ -195,10 +195,7 @@ export const KeyStorePrefixes = {
   OauthAuthorizationCode: (code: string) => `oauth-authorization-code:${code}` as const,
 
   // Project SSE Connection Rate Limiting
-  ProjectSSEConnectionsSet: (projectId: string) => `project-sse-connections:${projectId}` as const,
-  ProjectSSEConnectionsLockoutKey: (projectId: string) => `project-sse-connections:lockout:${projectId}` as const,
-  ProjectSSEConnection: (projectId: string, connectionId: string) =>
-    `project-sse-conn:${projectId}:${connectionId}` as const,
+  ProjectSSEConnectionSlots: (projectId: string) => `project-sse-connection-slots:${projectId}` as const,
 
   ProjectDeleteLock: (projectId: string) => `project-delete-lock-${projectId}` as const,
   HoneyTokenCreateLock: (orgId: string) => `honey-token-create-lock-${orgId}` as const,
@@ -489,6 +486,11 @@ export type TKeyStoreFactory = {
   deleteIndexedItems: (arg: { indexKey: string; members: string[]; itemKeys: string[] }) => Promise<void>;
   sortedSetRangeByScore: (key: string, min: string | number, max: string | number) => Promise<string[]>;
   sortedSetMembersPrimary: (key: string) => Promise<string[]>;
+  // sorted-set slots: members are scored by their expiry, so a slot frees itself when its holder stops refreshing it.
+  // claimSortedSetSlot prunes expired slots and adds the member only while fewer than `limit` remain, atomically.
+  claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
+  refreshSortedSetSlot: (key: string, member: string, expiryInSeconds: number) => Promise<void>;
+  releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
   // pg
   pgIncrementBy: (key: string, dto: { incr?: number; expiry?: string; tx?: Knex }) => Promise<number>;
   pgGetIntItem: (key: string, prefix?: string) => Promise<number | undefined>;
@@ -926,6 +928,54 @@ export const keyStoreFactory = (
 
   const sortedSetMembersPrimary = async (key: string) => primaryRedis.zrange(key, 0, -1);
 
+  const CLAIM_SORTED_SET_SLOT = `
+    redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
+    if redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
+      return 0
+    end
+    redis.call("ZADD", KEYS[1], ARGV[3], ARGV[4])
+    redis.call("EXPIRE", KEYS[1], ARGV[5])
+    return 1
+  `;
+
+  // XX: a slot that was released or already pruned as expired is never brought back by a late refresh.
+  const REFRESH_SORTED_SET_SLOT = `
+    if redis.call("ZADD", KEYS[1], "XX", "CH", ARGV[1], ARGV[2]) == 1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[3])
+    end
+    return 1
+  `;
+
+  const claimSortedSetSlot = async (key: string, member: string, limit: number, expiryInSeconds: number) => {
+    const now = Date.now();
+    const result = await primaryRedis.eval(
+      CLAIM_SORTED_SET_SLOT,
+      1,
+      key,
+      String(now),
+      String(limit),
+      String(now + expiryInSeconds * 1000),
+      member,
+      String(expiryInSeconds)
+    );
+    return Number(result) === 1;
+  };
+
+  const refreshSortedSetSlot = async (key: string, member: string, expiryInSeconds: number) => {
+    await primaryRedis.eval(
+      REFRESH_SORTED_SET_SLOT,
+      1,
+      key,
+      String(Date.now() + expiryInSeconds * 1000),
+      member,
+      String(expiryInSeconds)
+    );
+  };
+
+  const releaseSortedSetSlot = async (key: string, member: string) => {
+    await primaryRedis.zrem(key, member);
+  };
+
   // List operations
   const listPush = async (key: string, value: string) => primaryRedis.rpush(key, value);
 
@@ -1073,6 +1123,9 @@ export const keyStoreFactory = (
     deleteIndexedItems,
     sortedSetRangeByScore,
     sortedSetMembersPrimary,
+    claimSortedSetSlot,
+    refreshSortedSetSlot,
+    releaseSortedSetSlot,
     listPush,
     listRange,
     listRemove,

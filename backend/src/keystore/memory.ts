@@ -119,6 +119,24 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
         .sort(([, a], [, b]) => a - b)
         .map(([member]) => member);
     },
+    claimSortedSetSlot: async (key, member, limit, expiryInSeconds) => {
+      const now = Date.now();
+      const slots = sortedSetStore[key] ?? {};
+      Object.entries(slots).forEach(([slot, expiresAt]) => {
+        if (expiresAt <= now) delete slots[slot];
+      });
+      if (Object.keys(slots).length >= limit) return false;
+      slots[member] = now + expiryInSeconds * 1000;
+      sortedSetStore[key] = slots;
+      return true;
+    },
+    refreshSortedSetSlot: async (key, member, expiryInSeconds) => {
+      const slots = sortedSetStore[key];
+      if (slots?.[member] !== undefined) slots[member] = Date.now() + expiryInSeconds * 1000;
+    },
+    releaseSortedSetSlot: async (key, member) => {
+      delete sortedSetStore[key]?.[member];
+    },
     pgIncrementBy: async () => {
       return 1;
     },

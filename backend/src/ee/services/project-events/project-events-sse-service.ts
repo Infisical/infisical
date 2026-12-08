@@ -99,48 +99,20 @@ export const projectEventsSSEServiceFactory = ({
   >();
 
   // Connection management functions for rate limiting
-  const $registerConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
-    await keyStore.listPush(set, connectionId);
-  };
-
   const $refreshConnection = async (projectId: string, connectionId: string): Promise<void> => {
-    const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-    await keyStore.setItemWithExpiry(key, CONNECTION_TTL_SECONDS, "1");
+    await keyStore.refreshSortedSetSlot(
+      KeyStorePrefixes.ProjectSSEConnectionSlots(projectId),
+      connectionId,
+      CONNECTION_TTL_SECONDS
+    );
   };
 
   const $removeConnection = async (projectId: string, connectionId: string): Promise<void> => {
     try {
-      const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-      const key = KeyStorePrefixes.ProjectSSEConnection(projectId, connectionId);
-      await keyStore.listRemove(set, 0, connectionId);
-      await keyStore.deleteItem(key);
+      await keyStore.releaseSortedSetSlot(KeyStorePrefixes.ProjectSSEConnectionSlots(projectId), connectionId);
     } catch (error) {
       logger.error(error, "Failed to remove SSE connection from keystore");
     }
-  };
-
-  const getActiveConnectionsCountFromKeyStore = async (projectId: string): Promise<number> => {
-    const set = KeyStorePrefixes.ProjectSSEConnectionsSet(projectId);
-    const connections = await keyStore.listRange(set, 0, -1);
-
-    if (connections.length === 0) {
-      return 0;
-    }
-
-    // Check which connections are alive (have valid TTL keys)
-    const keys = connections.map((c) => KeyStorePrefixes.ProjectSSEConnection(projectId, c));
-    const values = await keyStore.getItems(keys);
-
-    // Clean up stale connections (crashed servers - expired TTL keys)
-    const staleConnections = connections.filter((_, i) => values[i] === null);
-    for await (const staleConnection of staleConnections) {
-      await keyStore.listRemove(set, 0, staleConnection);
-    }
-
-    return connections.length - staleConnections.length;
   };
 
   // Heartbeat interval to keep connections alive
@@ -313,26 +285,16 @@ export const projectEventsSSEServiceFactory = ({
       });
     }
 
-    const lock = await keyStore
-      .acquireLock([KeyStorePrefixes.ProjectSSEConnectionsLockoutKey(opts.projectId)], 5000, {
-        retryCount: -1,
-        retryDelay: 200,
-        retryJitter: 50
-      })
-      .catch(() => null);
-    try {
-      // Rate limit check
-      const activeCount = await getActiveConnectionsCountFromKeyStore(opts.projectId);
-      if (activeCount >= MAX_CONNECTIONS_PER_PROJECT) {
-        throw new RateLimitError({
-          message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
-        });
-      }
-
-      // Register connection in keystore
-      await $registerConnection(opts.projectId, id);
-    } finally {
-      await lock?.release();
+    const isSlotClaimed = await keyStore.claimSortedSetSlot(
+      KeyStorePrefixes.ProjectSSEConnectionSlots(opts.projectId),
+      id,
+      MAX_CONNECTIONS_PER_PROJECT,
+      CONNECTION_TTL_SECONDS
+    );
+    if (!isSlotClaimed) {
+      throw new RateLimitError({
+        message: `You have reached your maximum concurrent event subscriptions for this project. Your project supports ${MAX_CONNECTIONS_PER_PROJECT} concurrent event subscriptions.`
+      });
     }
 
     // Create the readable stream

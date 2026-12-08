@@ -8,8 +8,10 @@ import {
   ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { inMemoryKeyStore } from "@app/keystore/memory";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, RateLimitError } from "@app/lib/errors";
 
 import { projectEventsSSEServiceFactory } from "./project-events-sse-service";
 import { ProjectEvents } from "./project-events-types";
@@ -30,16 +32,24 @@ const subscribeToCreation: TPermissionRule<ProjectPermissionSet>[] = [
 
 // The plan refuses event subscriptions, so a subscribe that passes the permission checks stops there, before any
 // stream opens.
-const buildService = ({ rules }: { rules: TPermissionRule<ProjectPermissionSet>[] }) => {
+const buildService = ({
+  rules,
+  planAllowsSubscriptions = false,
+  keyStore = inMemoryKeyStore()
+}: {
+  rules: TPermissionRule<ProjectPermissionSet>[];
+  planAllowsSubscriptions?: boolean;
+  keyStore?: TKeyStoreFactory;
+}) => {
   const secretsPermissionService = {
     getProjectPermissionWithFolderGrants: vi.fn(async () => Permission.fromRules({ rules }))
   };
   const service = projectEventsSSEServiceFactory({
-    projectEventsService: { subscribe: vi.fn() },
+    projectEventsService: { subscribe: vi.fn(() => vi.fn()) },
     secretsPermissionService,
     actorContextService: {},
-    licenseService: { getPlan: vi.fn(async () => ({ has: () => false })) },
-    keyStore: {},
+    licenseService: { getPlan: vi.fn(async () => ({ has: () => planAllowsSubscriptions })) },
+    keyStore,
     projectEnvDAL: { find: vi.fn(async () => []) }
   } as unknown as Parameters<typeof projectEventsSSEServiceFactory>[0]);
   return { service, secretsPermissionService };
@@ -80,5 +90,70 @@ describe("projectEventsSSEService.subscribe", () => {
 
     // Action and assert
     await expect(subscribe(service)).rejects.toThrow(PermissionDeniedError);
+  });
+});
+
+describe("projectEventsSSEService.subscribe connection cap", () => {
+  const slotsKey = KeyStorePrefixes.ProjectSSEConnectionSlots(PROJECT_ID);
+  let close: (() => Promise<void>) | undefined;
+
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  // Fills all but `free` of the project's 100 connection slots, as other pods' subscribers would.
+  const fillSlots = async (keyStore: TKeyStoreFactory, free: number) => {
+    for (let i = 0; i < 100 - free; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await keyStore.claimSortedSetSlot(slotsKey, `other-${i}`, 100, 180);
+    }
+  };
+
+  test("should take the project's last free connection slot", async () => {
+    // Setup
+    const keyStore = inMemoryKeyStore();
+    await fillSlots(keyStore, 1);
+    const { service } = buildService({ rules: subscribeToCreation, planAllowsSubscriptions: true, keyStore });
+    close = service.close;
+
+    // Action
+    const client = await subscribe(service);
+
+    // Assert
+    expect(client.projectId).toBe(PROJECT_ID);
+    expect(await keyStore.sortedSetMembersPrimary(slotsKey)).toContain(client.id);
+  });
+
+  test("should refuse a subscription when every connection slot is taken", async () => {
+    // Setup
+    const keyStore = inMemoryKeyStore();
+    await fillSlots(keyStore, 0);
+    const acquireLock = vi.spyOn(keyStore, "acquireLock");
+    const { service } = buildService({ rules: subscribeToCreation, planAllowsSubscriptions: true, keyStore });
+    close = service.close;
+
+    // Action and assert
+    await expect(subscribe(service)).rejects.toThrow(RateLimitError);
+    expect(await keyStore.sortedSetMembersPrimary(slotsKey)).toHaveLength(100);
+    expect(acquireLock).not.toHaveBeenCalled();
+  });
+
+  test("should free the connection slot when the subscriber disconnects", async () => {
+    // Setup
+    const keyStore = inMemoryKeyStore();
+    await fillSlots(keyStore, 1);
+    const { service } = buildService({ rules: subscribeToCreation, planAllowsSubscriptions: true, keyStore });
+    close = service.close;
+    const client = await subscribe(service);
+
+    // Action
+    client.close();
+
+    // Assert
+    await vi.waitFor(async () => {
+      expect(await keyStore.sortedSetMembersPrimary(slotsKey)).not.toContain(client.id);
+    });
+    await expect(subscribe(service)).resolves.toMatchObject({ projectId: PROJECT_ID });
   });
 });
