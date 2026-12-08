@@ -40,7 +40,7 @@ export type TImportDataIntoInfisicalDTO = {
 
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany">;
 
-  folderDAL: Pick<TSecretFolderDALFactory, "create" | "findBySecretPath" | "findById">;
+  folderDAL: Pick<TSecretFolderDALFactory, "create" | "findBySecretPath" | "findById" | "countByEnvId">;
   projectService: Pick<TProjectServiceFactory, "createProject">;
   projectEnvService: Pick<TProjectEnvServiceFactory, "createEnvironment">;
   secretV2BridgeService: Pick<TSecretV2BridgeServiceFactory, "createManySecret">;

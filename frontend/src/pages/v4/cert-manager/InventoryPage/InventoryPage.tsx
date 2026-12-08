@@ -58,7 +58,7 @@ import {
 import { certificatesToCsv } from "./csv-export";
 import { enrollmentLabel, filterParams, inventoryFields } from "./inventory-filters";
 import { type InventoryView, useInventoryViewBand } from "./inventory-views";
-import { VIEW_KEY_ALGORITHMS } from "./view-key-algorithms";
+import { VIEW_ALGORITHM_FILTERS } from "./view-key-algorithms";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/inventory");
 
@@ -86,13 +86,13 @@ const filtersFromSearch = (search: InventorySearch): FilterBarFilter[] => {
       field: "enrollmentType",
       values: [search.filterEnrollmentType]
     });
-  const viewAlgorithms = VIEW_KEY_ALGORITHMS[search.viewId ?? ""];
+  const viewAlgorithmFilter = VIEW_ALGORITHM_FILTERS[search.viewId ?? ""];
   if (search.filterKeyAlgorithm)
     filters.push({
       field: "keyAlgorithm",
       values: [search.filterKeyAlgorithm]
     });
-  else if (viewAlgorithms) filters.push({ field: "keyAlgorithm", values: [...viewAlgorithms] });
+  else if (viewAlgorithmFilter) filters.push(viewAlgorithmFilter);
   if (search.filterCaId) filters.push({ field: "caId", values: [search.filterCaId] });
   if (search.filterExpiresDays)
     filters.push({

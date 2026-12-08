@@ -152,6 +152,15 @@ describe("cloud plan Secrets Management resource caps", () => {
     expect(cloudPlan({}).secretsProjectsPerOrgLimit).toBeUndefined();
   });
 
+  test("reads the folders-per-environment cap from secrets_folders_per_environment_limit", () => {
+    expect(
+      cloudPlan({ secrets_folders_per_environment_limit: { value: 25000 } }).secretsFoldersPerEnvironmentLimit
+    ).toBe(25000);
+    expect(
+      cloudPlan({ secrets_folders_per_environment_limit: { value: null } }).secretsFoldersPerEnvironmentLimit
+    ).toBe(null);
+  });
+
   test("are absent in the stand-in plan used while the License Server can't be reached", () => {
     expect(cloudPlanFeatures(null).secretsWebhooksPerProjectLimit).toBeUndefined();
   });
