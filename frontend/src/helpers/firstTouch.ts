@@ -7,6 +7,8 @@ import { isInfisicalCloud } from "./platform";
 export const FIRST_TOUCH_COOKIE_NAME = "infisical_first_touch";
 const FIRST_TOUCH_STORAGE_KEY = "infisical__first-touch";
 const FIRST_TOUCH_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
+// The backup only has to outlive an OAuth round trip. Kept longer, it would bring back a campaign whose cookie expired.
+const FIRST_TOUCH_STORAGE_TTL_MS = 60 * 60 * 1000;
 const FIRST_TOUCH_VERSION = 1;
 
 const MAX_VALUE_LENGTH = 256;
@@ -161,7 +163,18 @@ const readCookie = (): TFirstTouch | undefined => {
 const readStoredFirstTouch = (): TFirstTouch | undefined => {
   try {
     const stored = localStorage.getItem(FIRST_TOUCH_STORAGE_KEY);
-    return stored ? sanitizeFirstTouch(JSON.parse(stored)) : undefined;
+    if (!stored) return undefined;
+
+    const { savedAt, firstTouch } = JSON.parse(stored) as {
+      savedAt?: unknown;
+      firstTouch?: unknown;
+    };
+    const age = typeof savedAt === "number" ? Date.now() - savedAt : NaN;
+    if (!(age >= 0 && age <= FIRST_TOUCH_STORAGE_TTL_MS)) {
+      localStorage.removeItem(FIRST_TOUCH_STORAGE_KEY);
+      return undefined;
+    }
+    return sanitizeFirstTouch(firstTouch);
   } catch {
     return undefined;
   }
@@ -227,7 +240,12 @@ export const getFirstTouch = (): TFirstTouch | undefined => {
 export const preserveFirstTouch = (): void => {
   try {
     const firstTouch = isInfisicalCloud() ? readCookie() : undefined;
-    if (firstTouch) localStorage.setItem(FIRST_TOUCH_STORAGE_KEY, JSON.stringify(firstTouch));
+    if (firstTouch) {
+      localStorage.setItem(
+        FIRST_TOUCH_STORAGE_KEY,
+        JSON.stringify({ savedAt: Date.now(), firstTouch })
+      );
+    }
   } catch {
     // attribution must never break the app
   }
