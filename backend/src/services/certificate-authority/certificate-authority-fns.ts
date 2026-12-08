@@ -7,7 +7,7 @@ import RE2 from "re2";
 import { DomainError } from "@app/domains/lib/errors";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
+import { KeyStorePrefixes, PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { derivePublicKeyFromSecret, getPqcCrypto, isPqcAlgorithm, PqcCryptoKey } from "@app/lib/crypto/pqc";
@@ -1115,6 +1115,7 @@ export const deleteCaAndReleaseExternalKey = async ({
   // CA alerts name their CAs in condition.caIds, which nothing cascades from, so an alert whose last live CA this was
   // goes with it rather than staying enabled with nothing to watch.
   const deletedCa = await certificateAuthorityDAL.transaction(async (tx) => {
+    await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeleteCertificateAuthority(projectId)]);
     const [deleted] = await certificateAuthorityDAL
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);

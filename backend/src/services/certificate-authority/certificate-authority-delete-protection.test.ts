@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { PgSqlLock } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 
 import { CaStatus, CaType } from "./certificate-authority-enums";
@@ -100,7 +101,7 @@ describe("certificate authority delete protection", () => {
 });
 
 describe("deleteCaAndReleaseExternalKey", () => {
-  const TX = { tx: true };
+  const TX = { raw: vi.fn(async () => undefined) };
   const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }, orphanedAlertIds: string[] = []) => {
     const actual = await vi.importActual<typeof import("./certificate-authority-fns")>("./certificate-authority-fns");
     const releaseKeys = vi.fn();
@@ -154,6 +155,9 @@ describe("deleteCaAndReleaseExternalKey", () => {
     ]);
 
     await result;
+    expect(TX.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(?)", [
+      PgSqlLock.DeleteCertificateAuthority("project-1")
+    ]);
     expect(findAlertIdsTargetingOnlyCaForUpdate).toHaveBeenCalledWith({ projectId: "project-1", caId: CA_ID }, TX);
     expect(deleteAlertsByIds).toHaveBeenCalledWith(["alert-1"], TX);
   });
