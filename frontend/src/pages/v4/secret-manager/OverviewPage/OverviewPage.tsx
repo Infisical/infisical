@@ -2546,6 +2546,7 @@ export const OverviewPage = () => {
                     />
                     {unavailableState ?? (
                       <Table
+                        raised
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}

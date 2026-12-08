@@ -9,6 +9,8 @@ import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Select, type SelectOption } from "@infisical/cipher/ui/select";
 import { SmallText } from "@infisical/cipher/ui/text";
 
+import { OptionSelect } from "@app/pages/v4/components/option-select";
+
 import { useV4Adapter } from "../../../../../../data/adapters";
 import {
   InfoTip,
@@ -89,10 +91,11 @@ function RotationMethodField({
           description={description(field.value)}
           error={error?.message}
         >
-          <Select
+          <OptionSelect
+            label="Rotation method"
             disabledReason={isUpdate ? "Can't be changed after creation" : undefined}
             value={field.value ?? ""}
-            onValueChange={(value) => {
+            onChange={(value) => {
               onMethodChange(value);
               field.onChange(value);
             }}
@@ -442,7 +445,7 @@ function DbtServiceTokenParameters() {
                 name={`parameters.permissionGrants.${i}.permissionSet`}
                 render={({ field, fieldState: { error } }) => (
                   <Stack gap={4} className="min-w-0">
-                    <Select
+                    <Combobox
                       label={`Permission set ${i + 1}`}
                       value={field.value}
                       onValueChange={(next) => {

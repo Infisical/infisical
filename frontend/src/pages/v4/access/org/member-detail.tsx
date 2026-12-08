@@ -65,7 +65,14 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, ListToolbar, usePagedList, RESTRICTED } from "../ui";
+import {
+  AccessRestricted,
+  EditDetailsButton,
+  ListToolbar,
+  usePagedList,
+  RESTRICTED,
+  orgPermission
+} from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 import { Dash, MetadataBadges, VerifiedMark } from "./detail-parts";
 import { type InviteLink, InviteUsersSheet } from "./invite-users-sheet";
@@ -314,7 +321,11 @@ export const OrgMemberDetail = () => {
   const back = () => go(backHref);
   if (permissionPending || isPending) return <Loader size="page" label="Loading user" />;
   if (!permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member))
-    return <AccessRestricted requirement="read Member" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)]}
+      />
+    );
   if (!membership)
     return (
       <EmptyState

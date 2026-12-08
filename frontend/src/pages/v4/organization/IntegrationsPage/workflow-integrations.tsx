@@ -39,7 +39,7 @@ import {
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, type Sort } from "../../access/ui";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { PLATFORM_ICONS, PLATFORM_NAMES, PLATFORMS } from "./workflow-platforms";
@@ -135,7 +135,11 @@ export const WorkflowIntegrationsTab = () => {
 
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Settings);
   if (!permissionPending && !canRead)
-    return <AccessRestricted requirement="read organization settings" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Settings)]}
+      />
+    );
 
   const canCreate = permission.can(OrgPermissionActions.Create, OrgPermissionSubjects.Settings);
   const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);

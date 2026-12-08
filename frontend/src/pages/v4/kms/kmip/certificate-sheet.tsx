@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldDescription, FieldLegend, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -169,7 +170,7 @@ export const KmipCertificateSheet = ({
                 </>
               ) : (
                 <Field label="Key algorithm" description="Signs the client certificate." wide>
-                  <Select
+                  <Combobox
                     label="Key algorithm"
                     value={keyAlgorithm}
                     options={keyAlgorithmOptions}

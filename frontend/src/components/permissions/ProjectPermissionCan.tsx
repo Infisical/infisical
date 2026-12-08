@@ -21,9 +21,9 @@ export const ProjectPermissionGuardBanner = ({
   accessRestrictedMode?: "dialog" | "notice";
 }) => {
   return accessRestrictedMode === "dialog" ? (
-    <AccessRestrictedDialog requirement={requirement} />
+    <AccessRestrictedDialog missing={requirement ? [requirement] : []} />
   ) : (
-    <AccessRestrictedNotice />
+    <AccessRestrictedNotice missing={requirement ? [requirement] : []} />
   );
 };
 
@@ -64,7 +64,7 @@ export const ProjectPermissionCan: FunctionComponent<Props<ProjectPermissionSet>
           return (
             <ProjectPermissionGuardBanner
               accessRestrictedMode={accessRestrictedMode}
-              requirement={toPermissionRequirement(props.I, props.a)}
+              requirement={toPermissionRequirement(props.I, props.a, "project")}
             />
           );
         }

@@ -37,7 +37,7 @@ import { OauthGrantType, type TOauthClient } from "@app/hooks/api/oauthClients/t
 
 import { useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
@@ -320,7 +320,7 @@ export const OauthApplicationsPage = () => {
             onSecret={setSecret}
           />
         ) : (
-          <AccessRestricted requirement="Read OAuth applications" />
+          <AccessRestricted missing={[labelledPermission("Read", "OAuth applications")]} />
         )}
       </Stack>
       <OauthClientSheet

@@ -3,12 +3,12 @@ import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-chan
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -243,10 +243,10 @@ const DetailsStep = ({
   return (
     <Stack gap={16}>
       <Field wide label="Alert type" description={getAlertEventDescription(scope, eventType)}>
-        <Select
+        <Combobox
           label="Alert type"
           value={eventType}
-          disabled={isEditing}
+          disabledReason={isEditing ? "The alert type can't be changed after creation" : undefined}
           options={getScopeEventGroups(scope).flatMap((group) =>
             group.events.map((event) => ({
               value: event,

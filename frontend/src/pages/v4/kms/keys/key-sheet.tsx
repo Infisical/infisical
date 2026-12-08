@@ -1,16 +1,10 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@infisical/cipher/ui/select";
+import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -163,27 +157,25 @@ export const KeySheet = ({
                   </Field>
                   <Field label="Algorithm" wide>
                     <Select
+                      label="Algorithm"
                       value={algorithm}
                       onValueChange={(value) => setAlgorithm(value as Algorithm)}
-                    >
-                      <SelectTrigger aria-label="Algorithm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {algorithmsByUsage[keyUsage].map((value) => {
-                          const locked = value.startsWith("ML_DSA") && !subscription?.kmsPqc;
-                          return (
-                            <SelectItem key={value} value={value} disabled={locked}>
-                              <Inline gap={8} align="center" wrap={false}>
-                                {algorithmLabel(value)}
-                                {locked && <Badge tone="soft">Enterprise</Badge>}
-                                {legacyHmac.includes(value) && <Badge tone="warn">Legacy</Badge>}
-                              </Inline>
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
+                      options={algorithmsByUsage[keyUsage].map((value) => {
+                        const locked = value.startsWith("ML_DSA") && !subscription?.kmsPqc;
+                        let badge: ReactNode;
+                        if (locked) badge = <Badge tone="soft">Enterprise</Badge>;
+                        else if (legacyHmac.includes(value))
+                          badge = <Badge tone="warn">Legacy</Badge>;
+                        return {
+                          value,
+                          label: algorithmLabel(value),
+                          disabledReason: locked
+                            ? "Post-quantum algorithms need an Enterprise plan"
+                            : undefined,
+                          badge
+                        };
+                      })}
+                    />
                   </Field>
                 </>
               )}

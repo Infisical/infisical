@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { SELECT_OPTION_LIMIT, selectsOverLimit } from "./check-v4-select-options";
+
 export type V4Check = {
   id: string;
   /** The Cipher rule this check enforces. */
@@ -1260,6 +1262,13 @@ export const v4Checks: readonly V4Check[] = [
     markup: [
       /(?<![=$\w])\{\s*(?:[A-Z][A-Z_]*_MAP\[[^\]]+\]\??\.name|identityAuthToNameMap\[[^\]]+\]|(?:destinationNameOf|appName|appConnectionName|authMethodName)\([^()]*\))\s*\}/g
     ]
+  },
+  {
+    id: "select-option-count",
+    rule: "select-or-combobox",
+    message: `A Select holds at most ${SELECT_OPTION_LIMIT} options written out in source. Past that, or when the options come from data (an API response, props, a spec), use Combobox so people can search. A shared field renderer that receives options picks with OptionSelect (pages/v4/components/option-select.tsx). A list built from data that can never pass the limit takes v4-check-ignore select-option-count with the reason.`,
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: selectsOverLimit
   }
 ];
 

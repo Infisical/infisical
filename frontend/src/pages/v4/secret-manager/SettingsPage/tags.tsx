@@ -44,7 +44,14 @@ import type { WsTag } from "@app/hooks/api/tags/types";
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { saved } from "../../access/toast";
-import { AccessRestricted, ListToolbar, Muted, RESTRICTED, usePagedList } from "../../access/ui";
+import {
+  AccessRestricted,
+  ListToolbar,
+  Muted,
+  projectPermission,
+  RESTRICTED,
+  usePagedList
+} from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 
 import styles from "./tags.module.css";
@@ -299,7 +306,11 @@ export const TagsSettings = () => {
           </Inline>
         }
       >
-        {!loading && !canRead && <AccessRestricted />}
+        {!loading && !canRead && (
+          <AccessRestricted
+            missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Tags)]}
+          />
+        )}
         {(loading || canRead) &&
           (hasRows ? (
             <DataTable

@@ -26,7 +26,7 @@ import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -145,7 +145,13 @@ export const GatewaysPanel = ({
     permission.can(action, OrgPermissionSubjects.Gateway);
 
   if (!permissionPending && !can(OrgGatewayPermissionActions.ListGateways))
-    return <AccessRestricted requirement="list Gateways" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgGatewayPermissionActions.ListGateways, OrgPermissionSubjects.Gateway)
+        ]}
+      />
+    );
 
   const canEdit = can(OrgGatewayPermissionActions.EditGateways);
   const canDelete = can(OrgGatewayPermissionActions.DeleteGateways);
