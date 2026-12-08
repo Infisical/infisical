@@ -1,9 +1,9 @@
 import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { Detail, DetailGroup, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
-import { EmptyState } from "@infisical/cipher/ui/empty";
 import { EventCalendar, type EventCalendarEvent } from "@infisical/cipher/ui/event-calendar";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import {
@@ -218,14 +218,12 @@ export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: s
 
   return (
     <Card title="Rotation & Reminder Calendar">
-      {error ? (
-        <EmptyState
-          size="sm"
-          icon="alert-c"
-          title="Couldn't load rotations and reminders"
-          description={errorMessage(error) ?? "Try again in a moment."}
-        />
-      ) : (
+      <Stack gap={16}>
+        {Boolean(error) && (
+          <Alert tone="bad" title="Couldn't load rotations and reminders for this month">
+            {errorMessage(error) ?? "Try again in a moment."}
+          </Alert>
+        )}
         <EventCalendar
           aria-label="Rotations and reminders"
           events={events}
@@ -235,7 +233,7 @@ export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: s
           loading={isPending}
           onEventSelect={(event) => setSelected(items.get(event.id) ?? null)}
         />
-      )}
+      </Stack>
       <EventSheet
         orgId={orgId}
         projectId={projectId}
