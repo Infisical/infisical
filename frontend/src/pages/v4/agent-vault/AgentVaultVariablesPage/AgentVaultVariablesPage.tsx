@@ -28,7 +28,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -136,23 +136,25 @@ const VariableValue = ({
   onToggle: () => void;
 }) => (
   <Inline gap={4} align="center" wrap={false}>
-    <Meta mono title={value}>
+    <Meta mono truncate={value !== undefined} title={value}>
       {value ?? MASK}
     </Meta>
     {canReveal && (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        iconOnly
-        icon={value === undefined ? "eye" : "eye-off"}
-        loading={isRevealing}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggle();
-        }}
-      >
-        {`${value === undefined ? "Reveal" : "Hide"} ${variableKey}`}
-      </Button>
+      <InlineItem shrink={false}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          iconOnly
+          icon={value === undefined ? "eye" : "eye-off"}
+          loading={isRevealing}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
+        >
+          {`${value === undefined ? "Reveal" : "Hide"} ${variableKey}`}
+        </Button>
+      </InlineItem>
     )}
   </Inline>
 );
