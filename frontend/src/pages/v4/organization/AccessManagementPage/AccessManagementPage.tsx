@@ -104,9 +104,7 @@ export const AccessManagementPage = () => {
         {allowed.length && readable[active.value] ? (
           <active.Body />
         ) : (
-          <AccessRestricted
-            missing={allowed.length ? [active.missing] : tabs.map((tab) => tab.missing)}
-          />
+          <AccessRestricted missing={[active.missing]} />
         )}
       </Stack>
     </AccessFrame>

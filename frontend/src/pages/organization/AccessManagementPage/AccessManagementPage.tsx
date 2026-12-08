@@ -147,7 +147,7 @@ export const AccessManagementPage = () => {
           onOpenChange={setIsUpgradePrivilegeSystemModalOpen}
         />
         {visibleTabSections.length === 0 ? (
-          <AccessRestrictedDialog missing={tabSections.map(({ requirement }) => requirement)} />
+          <AccessRestrictedDialog missing={[(selectedTabSection ?? tabSections[0]).requirement]} />
         ) : (
           <Tabs value={activeTab} onValueChange={updateSelectedTab}>
             <TabsList

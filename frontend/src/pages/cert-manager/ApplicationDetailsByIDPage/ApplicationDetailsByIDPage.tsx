@@ -182,7 +182,9 @@ export const ApplicationDetailsByIDPage = () => {
     return (
       <>
         <PageTitle title="Application" />
-        <AccessRestrictedDialog description="You don't have access to this application. An administrator can grant it." />
+        <AccessRestrictedDialog
+          missing={[{ action: "Access", subject: applicationName ?? "Application" }]}
+        />
       </>
     );
   }
