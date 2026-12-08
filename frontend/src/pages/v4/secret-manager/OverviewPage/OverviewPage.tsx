@@ -407,9 +407,22 @@ export const OverviewPage = () => {
   useEffect(() => {
     if (linkedEnvironments) setStoredEnvironmentIds(linkedEnvironments.split(","));
   }, [linkedEnvironments, setStoredEnvironmentIds]);
-  const environmentIds = linkedEnvironmentIds.length
-    ? linkedEnvironmentIds
-    : storedEnvironmentIds.filter(isProjectEnvironment);
+  const savedEnvironments = storedEnvironmentIds.filter(isProjectEnvironment).join(",");
+  const restoredEnvironmentsFor = useRef<string | undefined>(undefined);
+  const restoringEnvironments = restoredEnvironmentsFor.current !== projectId;
+  useEffect(() => {
+    if (!projectQuery.data || restoredEnvironmentsFor.current === projectId) return;
+    restoredEnvironmentsFor.current = projectId;
+    if (search.environments.length || !savedEnvironments) return;
+    routerNavigate({
+      replace: true,
+      search: (previous) => ({ ...previous, environments: savedEnvironments.split(",") })
+    });
+  }, [projectId, projectQuery.data, routerNavigate, savedEnvironments, search.environments.length]);
+  const environmentIds =
+    linkedEnvironmentIds.length || !restoringEnvironments
+      ? linkedEnvironmentIds
+      : parseList(savedEnvironments);
   const visibleEnvironments = projectEnvironments.filter(
     (environment) => !environmentIds.length || environmentIds.includes(environment.value)
   );
