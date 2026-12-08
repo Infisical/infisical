@@ -26,6 +26,11 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 vi.mock("./digicert/digicert-certificate-authority-fns", () => ({
   DigiCertCertificateAuthorityFns: () => digicertFns
 }));
+const digicertDomainValidation = { validateDomainsBeforeOrder: vi.fn() };
+vi.mock("./digicert/digicert-domain-validation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./digicert/digicert-domain-validation")>()),
+  digiCertDomainValidationFactory: () => digicertDomainValidation
+}));
 
 const acmeFns = { orderCertificate: vi.fn() };
 
@@ -184,6 +189,78 @@ const digicertResult = {
   privateKey: "",
   orderId: ORDER_ID
 };
+
+describe("certificate issuance queue, DigiCert domain validation DigiCert hasn't confirmed yet", () => {
+  const NOT_CONFIRMED =
+    "DigiCert hadn't confirmed the persistent DNS TXT record for example.com yet, so the order waits for DigiCert to recheck it";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    digicertDomainValidation.validateDomainsBeforeOrder.mockResolvedValue({
+      failures: [NOT_CONFIRMED],
+      unconfirmedDomainIds: { "example.com": 5 }
+    });
+    digicertFns.orderCertificate.mockImplementation(
+      async ({ onBeforeOrder }: { onBeforeOrder: (order: object) => Promise<void> }) => {
+        await onBeforeOrder({ dnsNames: ["example.com"] });
+        return digicertResult;
+      }
+    );
+  });
+
+  test("saves the domain id and rechecks in 30 seconds instead of placing the order", async () => {
+    const runJob = buildQueue();
+
+    await expect(runJob({ isRenewal: false, originalCertificateId: undefined }, "lock-token")).rejects.toBeInstanceOf(
+      DelayedError
+    );
+
+    expect(runJob.certificateRequestDAL.saveExternalCaResumeState).toHaveBeenCalledWith(CERTIFICATE_REQUEST_ID, {
+      metadataPatch: { digicertDcv: { domainIds: { "example.com": 5 }, waitStartedAt: expect.any(String) as string } }
+    });
+    const [[delayedUntil]] = runJob.moveToDelayed.mock.calls as [[number]];
+    expect(delayedUntil - Date.now()).toBeGreaterThan(25_000);
+    expect(runJob.certificateRequestDAL.transitionToPendingValidation).not.toHaveBeenCalled();
+  });
+
+  test("rechecks only the saved domain on the next run", async () => {
+    const runJob = buildQueue();
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      metadata: JSON.stringify({
+        digicertDcv: { domainIds: { "example.com": 5 }, waitStartedAt: new Date().toISOString() }
+      })
+    });
+
+    await expect(runJob({ isRenewal: false, originalCertificateId: undefined }, "lock-token")).rejects.toBeInstanceOf(
+      DelayedError
+    );
+
+    expect(digicertDomainValidation.validateDomainsBeforeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ recheckDomainIds: { "example.com": 5 } })
+    );
+  });
+
+  test("places the order with the note once the recheck window is over", async () => {
+    const runJob = buildQueue();
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      metadata: JSON.stringify({
+        digicertDcv: { domainIds: { "example.com": 5 }, waitStartedAt: new Date(Date.now() - 170_000).toISOString() }
+      })
+    });
+
+    await runJob({ isRenewal: false, originalCertificateId: undefined }, "lock-token");
+
+    expect(runJob.moveToDelayed).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.transitionToPendingValidation).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      expect.objectContaining({ metadata: expect.stringContaining(NOT_CONFIRMED) as string })
+    );
+  });
+});
 
 describe("certificate issuance queue, DigiCert renewals", () => {
   beforeEach(() => {
@@ -478,6 +555,34 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
   );
 
   test.each(EXTERNAL_CA_CASES)(
+    "keeps a renewal's link to its original in every saved $caType order",
+    async ({ caType, key, submissions }) => {
+      const { runJob, order } = setup(caType);
+      runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+      order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+        for (const submission of submissions) {
+          // eslint-disable-next-line no-await-in-loop
+          await onSubmitted(submission);
+        }
+        throw stillPending();
+      });
+
+      await expect(
+        runJob({ caType, isRenewal: true, originalCertificateId: ORIGINAL_CERTIFICATE_ID }, "lock-token")
+      ).rejects.toBeInstanceOf(DelayedError);
+
+      const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+        string,
+        { metadataPatch: Record<string, object> }
+      ][];
+      expect(saves.length).toBeGreaterThan(0);
+      for (const [, { metadataPatch }] of saves) {
+        expect(metadataPatch[key]).toMatchObject({ isRenewal: true, originalCertificateId: ORIGINAL_CERTIFICATE_ID });
+      }
+    }
+  );
+
+  test.each(EXTERNAL_CA_CASES)(
     "passes $caType the saved order and the saved key, and skips the start-of-issuance writes",
     async ({ caType, key, saved }) => {
       const { runJob, order, run } = setup(caType, savedRow(key, saved, new Date()));
@@ -563,7 +668,7 @@ describe("certificate issuance queue, an ACME CA that is busy or unreachable", (
     );
     expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenCalledWith(
       CERTIFICATE_REQUEST_ID,
-      "Waiting to retry the ACME certificate authority, which answered: Service busy; retry later."
+      "Waiting to retry the ACME certificate authority: Service busy; retry later."
     );
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
 
@@ -578,7 +683,7 @@ describe("certificate issuance queue, an ACME CA that is busy or unreachable", (
     order.mockRejectedValue(new AcmeTransientError("too many new orders recently", 3 * 60 * 60 * 1000));
 
     await expect(run()).rejects.toThrow(
-      "past the 5 minute limit for an order. Last answer: too many new orders recently"
+      "past the 5 minute limit for an order. Last error: too many new orders recently"
     );
 
     expect(runJob.moveToDelayed).not.toHaveBeenCalled();
@@ -657,8 +762,6 @@ describe("certificate issuance queue, a temporary CA error", () => {
     return { runJob, order, run };
   };
 
-  const awsTransient = () => Object.assign(new Error("Service unavailable"), { $metadata: { httpStatusCode: 503 } });
-
   test("keeps the request pending and rethrows while attempts remain", async () => {
     const { runJob, order, run } = setup(CaType.VENAFI_TPP);
     order.mockRejectedValue(new RetryableCaError("Venafi TPP is unreachable"));
@@ -668,7 +771,7 @@ describe("certificate issuance queue, a temporary CA error", () => {
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
     expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenCalledWith(
       CERTIFICATE_REQUEST_ID,
-      expect.stringContaining("try again")
+      "Retrying shortly: Venafi TPP is unreachable"
     );
   });
 
@@ -694,59 +797,6 @@ describe("certificate issuance queue, a temporary CA error", () => {
         errorMessage: expect.stringContaining("Venafi TPP is unreachable") as string
       })
     );
-  });
-
-  test("retries an AWS Private CA transient error that happened before the order was submitted", async () => {
-    const { runJob, order, run } = setup(CaType.AWS_PCA);
-    order.mockRejectedValue(awsTransient());
-
-    await expect(run(0)).rejects.toBeInstanceOf(RetryableCaError);
-
-    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
-    expect(runJob.moveToDelayed).not.toHaveBeenCalled();
-  });
-
-  test("waits on the submitted order when an AWS Private CA transient error follows the submission", async () => {
-    const { runJob, order, run } = setup(CaType.AWS_PCA);
-    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
-      await onSubmitted({ certificateArn: ARN });
-      throw awsTransient();
-    });
-
-    await expect(run(0)).rejects.toBeInstanceOf(DelayedError);
-
-    expect(runJob.moveToDelayed).toHaveBeenCalledTimes(1);
-    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
-  });
-
-  test("fails without retrying when an AWS Private CA transient error follows the issue call", async () => {
-    const { runJob, order, run } = setup(CaType.AWS_PCA);
-    order.mockImplementation(async ({ onIssueSent }: { onIssueSent: () => void }) => {
-      onIssueSent();
-      throw awsTransient();
-    });
-
-    await expect(run(0)).rejects.toThrow("may have been issued in AWS Private CA");
-
-    expect(runJob.moveToDelayed).not.toHaveBeenCalled();
-    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: CertificateRequestStatus.FAILED })
-    );
-  });
-
-  test("retries AWS Private CA throttling of the issue call", async () => {
-    const { runJob, order, run } = setup(CaType.AWS_PCA);
-    order.mockImplementation(async ({ onIssueSent }: { onIssueSent: () => void }) => {
-      onIssueSent();
-      throw Object.assign(new Error("Rate exceeded"), {
-        name: "ThrottlingException",
-        $metadata: { httpStatusCode: 400 }
-      });
-    });
-
-    await expect(run(0)).rejects.toBeInstanceOf(RetryableCaError);
-
-    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
   });
 
   test("still fails a non-retryable error on the first attempt", async () => {

@@ -498,8 +498,6 @@ export const assertHsmKeyMatchesCertificate = async (
 
 export const IN_FLIGHT_ATTEMPT_MS = 5 * 60_000;
 
-const EXTERNAL_CA_RECHECK_INTERVAL_MS = 10_000;
-
 export const orderWhileExternalCaPending = async <TResume, TResult>(
   orderCertificate: (
     resume: TResume | undefined,
@@ -517,11 +515,10 @@ export const orderWhileExternalCaPending = async <TResume, TResult>(
       return await orderCertificate(resume, onSubmitted);
     } catch (error) {
       if (!(error instanceof ExternalCaPendingError)) throw error;
-      if (Date.now() >= waitStartedAt + error.waitLimitMs) {
-        throw new BadRequestError({ message: error.timeoutMessage });
-      }
+      const recheckInMs = error.nextRecheckInMs(waitStartedAt);
+      if (recheckInMs === undefined) throw new BadRequestError({ message: error.timeoutMessage });
       // eslint-disable-next-line no-await-in-loop
-      await delay(EXTERNAL_CA_RECHECK_INTERVAL_MS);
+      await delay(recheckInMs);
     }
   }
 };

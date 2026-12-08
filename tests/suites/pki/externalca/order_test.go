@@ -155,6 +155,30 @@ func TestCertificateOrder_Create(t *testing.T) {
 		require.Equal(t, 1, up.Received(t, http.MethodPost, scope+"/new-order"), "no second order was placed")
 	})
 
+	t.Run("should retry an authorization fetch in place once the order exists, without a second order", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "Some CAs don't reuse a pending order, so restarting the job after the order exists would leave it behind and spend new-order quota; one request uses one CA order.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
+		dir, err := url.Parse(up.DirectoryURL())
+		require.NoError(t, err)
+		scope := path.Dir(dir.Path)
+		up.Fail(t, http.MethodPost, scope+"/authz/*", http.StatusServiceUnavailable, fakenet.Times(1),
+			fakenet.Body(`{"type":"urn:ietf:params:acme:error:serverInternal","detail":"the CA is busy, retry later","status":503}`))
+		o := newOrderIssuer(t, proj, ca)
+
+		// Action
+		res := o.order(t, pki.ServerCertificate(id.Short()+".order.test"))
+
+		// Assert
+		got := o.Settled(t, res.JSON200.CertificateRequestId)
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		require.Equal(t, 1, up.Received(t, http.MethodPost, scope+"/new-order"), "no second order was placed")
+	})
+
 	t.Run("should fail without a second order when the CA keeps erroring after the order was finalized", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, "Once the CA has finalized an order the certificate may already exist, so retrying with a new order would issue a duplicate and spend the account's issuance limits.")

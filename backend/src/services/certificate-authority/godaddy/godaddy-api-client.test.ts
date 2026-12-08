@@ -35,6 +35,12 @@ describe("GoDaddy API client, certificate order placement", () => {
     await expect(client.createCertificate(ORDER)).rejects.toBeInstanceOf(RetryableCaError);
   });
 
+  test("retries an order GoDaddy refused with 429, since no order was placed", async () => {
+    post.mockRejectedValue(axiosErrorWithStatus(429));
+
+    await expect(client.createCertificate(ORDER)).rejects.toBeInstanceOf(RetryableCaError);
+  });
+
   test("asks the user to check GoDaddy after a 503 instead of retrying", async () => {
     post.mockRejectedValue(axiosErrorWithStatus(503));
 

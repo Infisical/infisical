@@ -16,7 +16,7 @@ import {
 } from "@app/lib/gateway-v2/adcs-rpc";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
+import { AdcsNoAnswerError, executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
@@ -29,6 +29,7 @@ import {
 } from "@app/services/certificate-common/certificate-extension-fns";
 import { calculateFinalRenewBeforeDays } from "@app/services/certificate-common/certificate-issuance-utils";
 import {
+  CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
   RetryableCaError
 } from "@app/services/certificate-common/certificate-request-errors";
@@ -536,6 +537,11 @@ export const ADCSCertificateAuthorityFns = ({
       { gatewayV2Service, gatewayPoolService }
     ).catch((error: unknown) => {
       if (error instanceof GatewayTransportError) throw new RetryableCaError(error.message);
+      if (error instanceof AdcsNoAnswerError) {
+        throw new CaOrderOutcomeUnknownError(
+          `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may have been issued by CA '${adcsCa.configuration.caName}': check there before requesting it again.`
+        );
+      }
       throw error;
     });
 

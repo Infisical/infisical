@@ -75,7 +75,7 @@ export const isAwsTransientError = (error: unknown) => {
     httpStatusCode >= 500 ||
     httpStatusCode === 429 ||
     $retryable !== undefined ||
-    AWS_THROTTLING_ERROR_NAMES.includes(error.name) ||
+    isAwsThrottlingError(error) ||
     AWS_TIMEOUT_ERROR_NAMES.includes(error.name) ||
     (code !== undefined && NETWORK_ERROR_CODES.includes(code))
   );
@@ -100,7 +100,9 @@ export const isCaRequestNeverSent = (error: unknown) => {
 
 export const awsTransientCaError = (service: string, error: Error) => {
   const { code } = error as { code?: string };
-  return new RetryableCaError(`${service} failed with a temporary error (${code ?? error.name})`);
+  return new RetryableCaError(
+    `${service} is temporarily unavailable (${code ?? error.name}). If this request fails, request the certificate again in a few minutes.`
+  );
 };
 
 export const awsTransientError = (service: string, error: Error) => {

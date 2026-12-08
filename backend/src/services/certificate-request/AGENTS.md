@@ -31,6 +31,7 @@ rules:
   check the CA, since a retry could place a duplicate order.
 - Recheck what a later run depends on (request still pending, original certificate unchanged) right before each
   irreversible call, not only at the start of the run.
-- The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the job through
-  `saveExternalCaResumeState`; `createCertificateRequest` refuses them, so a caller can't plant resume state. The key copy
+- The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the issuance job
+  (`saveExternalCaResumeState`, or `transitionToPendingValidation` and its processors for DigiCert and GoDaddy);
+  `createCertificateRequest` refuses them, so a caller can't plant resume state. The key copy
   in `encryptedPrivateKey` is cleared when the request is attached, failed or rejected.

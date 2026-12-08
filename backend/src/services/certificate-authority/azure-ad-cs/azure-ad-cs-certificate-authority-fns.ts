@@ -1,5 +1,6 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
+import { AxiosError } from "axios";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
@@ -18,6 +19,7 @@ import {
 } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import {
+  CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
   ExternalCaPendingError,
   RetryableCaError
@@ -556,6 +558,11 @@ const submitCertificateRequest = async (
       }
 
       if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
+      if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {
+        throw new CaOrderOutcomeUnknownError(
+          `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate from template '${certificateRequest.template}' may have been issued: check the CA's issued and pending requests before requesting it again.`
+        );
+      }
       throw new BadRequestError({ message: errorMessage });
     }
 
@@ -1320,8 +1327,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
           ) {
             throw new ExternalCaPendingError({
               message: "Waiting for Azure AD CS to resolve the certificate template",
-              timeoutMessage:
-                "Failed to submit certificate request after multiple attempts due to OID resolution issues",
+              timeoutMessage: `Azure AD CS couldn't resolve the certificate template after several attempts. ${error.message}`,
               waitLimitMs: AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS
             });
           }

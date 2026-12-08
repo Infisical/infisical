@@ -577,14 +577,14 @@ export const executeAcmeOrder = async (
   const transientOrFinalizedError = (message: string, retryAfterMs?: number, isRateLimit = false) =>
     finalizeSent
       ? new AcmeOrderFinalizedError(
-          `The ACME certificate authority answered "${message}" after the order was finalized, so the certificate may already be issued. Check the CA before requesting it again.`
+          `An error occurred after the order was finalized (${message}), so the certificate may already be issued by the ACME certificate authority. Check the CA before requesting it again.`
         )
       : new AcmeTransientError(message, retryAfterMs, isRateLimit);
   const finalizeRequestInterceptorId = orderSignal
     ? acme.axios.interceptors.request.use((config) => {
         if (getAcmeCancellationSignal() !== orderSignal) return config;
         if (finalizeUrl && config.url === finalizeUrl) finalizeSent = true;
-        if (!finalizeSent) {
+        if (!finalizeUrl) {
           // eslint-disable-next-line no-param-reassign
           (config as typeof config & { retryAttempt?: number }).retryAttempt = Number.MAX_SAFE_INTEGER;
         }

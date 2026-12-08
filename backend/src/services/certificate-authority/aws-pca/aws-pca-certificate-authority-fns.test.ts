@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { ExternalCaPendingError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm, CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
@@ -186,17 +190,28 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
 
   const commandsSent = () => send.mock.calls.map(([command]) => (command as object).constructor.name);
 
-  const answerAws = (getCertificate: () => Promise<unknown>) =>
+  const answerAws = (
+    getCertificate: () => Promise<unknown>,
+    {
+      describeCa = async () => ({
+        CertificateAuthority: { CertificateAuthorityConfiguration: { KeyAlgorithm: "EC_prime256v1" } }
+      }),
+      issue = async () => ({ CertificateArn: CERTIFICATE_ARN })
+    }: { describeCa?: () => Promise<unknown>; issue?: () => Promise<unknown> } = {}
+  ) =>
     send.mockImplementation(async (command: object) => {
       switch (command.constructor.name) {
         case "DescribeCertificateAuthorityCommand":
-          return { CertificateAuthority: { CertificateAuthorityConfiguration: { KeyAlgorithm: "EC_prime256v1" } } };
+          return describeCa();
         case "IssueCertificateCommand":
-          return { CertificateArn: CERTIFICATE_ARN };
+          return issue();
         default:
           return getCertificate();
       }
     });
+
+  const awsFault = (name: string, httpStatusCode: number) =>
+    Promise.reject(Object.assign(new Error("Service unavailable"), { name, $metadata: { httpStatusCode } }));
 
   const inProgress = () => Promise.reject(new RequestInProgressException({ message: "in progress", $metadata: {} }));
 
@@ -268,5 +283,50 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
     await expect(order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: saved.pem } })).rejects.toThrow(
       `AWS Private CA 'private-aws' returned a certificate for ${CERTIFICATE_ARN} whose public key doesn't match this request's key.`
     );
+  });
+
+  it("retries when AWS Private CA can't describe the CA, before anything is issued", async () => {
+    answerAws(inProgress, { describeCa: () => awsFault("ServiceUnavailableException", 503) });
+
+    await expect(order({})).rejects.toBeInstanceOf(RetryableCaError);
+    expect(commandsSent()).not.toContain("IssueCertificateCommand");
+  });
+
+  it("stops with outcome unknown, naming the AWS error code, when IssueCertificate fails on AWS's side", async () => {
+    answerAws(inProgress, { issue: () => awsFault("InternalFailure", 500) });
+
+    const result = order({});
+
+    await expect(result).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+    await expect(result).rejects.toThrow(
+      "AWS Private CA didn't confirm the certificate request (InternalFailure). A certificate for 'web.example.com' may have been issued"
+    );
+  });
+
+  it("retries when AWS Private CA throttles IssueCertificate, since nothing was issued", async () => {
+    answerAws(inProgress, { issue: () => awsFault("ThrottlingException", 400) });
+
+    await expect(order({})).rejects.toBeInstanceOf(RetryableCaError);
+  });
+
+  it("keeps waiting on the issued ARN when GetCertificate fails on AWS's side", async () => {
+    answerAws(() => awsFault("ServiceUnavailableException", 503));
+
+    const result = order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: (await generateKeyPem()).pem } });
+
+    await expect(result).rejects.toBeInstanceOf(ExternalCaPendingError);
+    await expect(result).rejects.toThrow(CERTIFICATE_ARN);
+  });
+
+  it("doesn't build a new CSR when it resumes polling a saved ARN", async () => {
+    const { keys, pem } = await generateKeyPem();
+    const certificate = await certificateFor(keys);
+    answerAws(async () => ({ Certificate: certificate, CertificateChain: "" }));
+    const buildCsr = vi.spyOn(x509.Pkcs10CertificateRequestGenerator, "create");
+
+    await order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: pem } });
+
+    expect(buildCsr).not.toHaveBeenCalled();
+    buildCsr.mockRestore();
   });
 });

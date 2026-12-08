@@ -29,7 +29,9 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
     fn().catch((error: unknown) => {
       if (error instanceof AxiosError) {
         const message = `GoDaddy ${action} failed: ${extractGoDaddyErrorMessage(error)}`;
-        if (placesOrder && isCaRequestNeverSent(error)) throw new RetryableCaError(message);
+        if (placesOrder && (isCaRequestNeverSent(error) || error.response?.status === 429)) {
+          throw new RetryableCaError(message);
+        }
         if (placesOrder && (!error.response || error.response.status >= 500)) {
           throw new CaOrderOutcomeUnknownError(
             `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`

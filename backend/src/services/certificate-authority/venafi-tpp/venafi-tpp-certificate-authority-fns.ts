@@ -290,7 +290,8 @@ const retrieveCertificateFromTpp = async ({
         Format: "Base64",
         IncludeChain: includeChain,
         IncludePrivateKey: false,
-        RootFirstOrder: false
+        RootFirstOrder: false,
+        WorkToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
       },
       headers: getVenafiTppHeaders(accessToken),
       validateStatus: (s) => s === 200 || s === 202
@@ -781,6 +782,11 @@ export const VenafiTppCertificateAuthorityFns = ({
           if (isCaRequestNeverSent(error)) {
             throw new RetryableCaError(
               `Infisical could not reach Venafi TPP to submit the certificate request: ${(error as Error).message}`
+            );
+          }
+          if (error instanceof AxiosError && error.response?.status === 429) {
+            throw new RetryableCaError(
+              "Venafi TPP refused the certificate request because it received too many requests."
             );
           }
           if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {

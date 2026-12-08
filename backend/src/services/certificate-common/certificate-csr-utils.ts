@@ -79,10 +79,9 @@ export const isCsrKeyOfCertificate = (csr: x509.Pkcs10CertificateRequest, certif
 
 const isPrivateKeyOfCertificate = (privateKeyPem: string, certificate: x509.X509Certificate) => {
   try {
-    return crypto.nativeCrypto
-      .createPublicKey(privateKeyPem)
-      .export({ format: "der", type: "spki" })
-      .equals(toCanonicalSpki(certificate.publicKey));
+    return new crypto.nativeCrypto.X509Certificate(Buffer.from(certificate.rawData)).checkPrivateKey(
+      crypto.nativeCrypto.createPrivateKey(privateKeyPem)
+    );
   } catch {
     return false;
   }
